@@ -32,7 +32,8 @@ The mine, the ice cave and the abbey are far below the valley, at y = -300.
 
 - **Attack tokens.** `foe.gd` hands out a turn to attack. `Rules.press()` says how many may attack at once and `Rules.pause()` how long the gap is; shooters share one token of their own. Everyone without a token circles at a distance (`_watch`), sidesteps and taunts.
 - **Paths.** `Paths` keeps a small grid round the player up to date and runs A* on it. Foes, companions and villagers all walk by it.
-- **Bosses** that are pinned, beaten without an answer, or cannot reach the player leap to open ground (`_cornered`, `_spring`). `tests/rooms.tscn` measures the open space in every indoor boss room.
+- **Bosses** that are pinned, beaten without an answer, or cannot reach the player leap to open ground (`_cornered`, `_spring`). `tests/rooms.tscn` measures the open space in every indoor boss room. `tests/arena.tscn -- foes=krampus pin=closed` walls a boss in and counts its leaps.
+- `tests/leak.tscn` shows whether the path map leaks into houses, `tests/lens.tscn` whether the camera can leave a room, `tests/arena.tscn -- foes=runner roll=1` prints two rolls in a row, and `tests/lie.tscn` checks that a fallen character stays down.
 - **Arrivals.** `Director.foe()` never lets one appear in view: it moves the spot out of sight, or the foe digs itself out of the snow.
 - Difficulty is one table per setting at the top of `rules.gd`.
 

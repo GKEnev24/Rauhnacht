@@ -26,8 +26,8 @@ void fragment() {
 	col = mix(col, vec3(0.75, 0.86, 0.95), rim * 0.6);
 	col = mix(col, vec3(0.006, 0.012, 0.02), hole);
 	ALBEDO = col;
-	ROUGHNESS = mix(mix(0.13, 0.72, dust), 0.03, hole);
-	SPECULAR = 0.6;
+	ROUGHNESS = mix(mix(0.22, 0.72, dust), 0.03, hole);
+	SPECULAR = 0.35;
 	vec3 n = texture(normal_tex, w * 0.075).xyz * 2.0 - 1.0;
 	vec3 sn = texture(snow_n, w * 0.4).xyz * 2.0 - 1.0;
 	vec2 wave = vec2(sin(w.x * 3.0 + TIME * 1.4), cos(w.y * 3.4 + TIME)) * 0.04;

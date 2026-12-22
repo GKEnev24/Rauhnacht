@@ -279,6 +279,7 @@ func cine(skippable := true) -> void:
 	player.control = false
 	player.lock = null
 	player.enter("scene")
+	player.ember = 0.0
 	player.person.player.speed_scale = 1.0
 	player.person.loop("idle", 0.3)
 	player.velocity = Vector3.ZERO

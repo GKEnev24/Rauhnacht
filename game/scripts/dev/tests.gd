@@ -377,8 +377,11 @@ class Wild extends Node:
 		print("WILD silver %d to %d" % [ore, Game.state.ore])
 		var c: Array = land.camps[0]
 		main.player.hp = main.player.max_hp
+		# From far off, as a player comes: a camp fills only while nobody can see it
+		main.player.global_position = g.ground(Vector3(c[1] + 100, 0, c[3])) + Vector3.UP * 0.3
+		await get_tree().create_timer(2.0).timeout
 		main.player.global_position = g.ground(Vector3(c[1] + 14, 0, c[3])) + Vector3.UP * 0.3
-		for i in 25:
+		for i in 40:
 			await get_tree().create_timer(1.0).timeout
 			if 0 in Game.state.camps:
 				break
@@ -388,6 +391,8 @@ class Wild extends Node:
 		print("WILD camp cleared %s" % [Game.state.camps])
 		await use(g.ground(Vector3(c[1] + 4, 0, c[3] + 3)))
 		print("WILD chests %s ore %d" % [Game.state.chests, Game.state.ore])
+		main.player.global_position = g.ground(Vector3(-128 + 100, 0, 512)) + Vector3.UP * 0.3
+		await get_tree().create_timer(2.0).timeout
 		main.player.global_position = g.ground(Vector3(-128 + 9, 0, 512)) + Vector3.UP * 0.3
 		await get_tree().create_timer(2.0).timeout
 		var beast: Array = main.wilds._live.get("hunt0", [])

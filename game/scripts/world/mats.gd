@@ -9,7 +9,7 @@ const SURFACES := {
 	"snow": ["snow", 2.4, Color(1.35, 1.40, 1.48)], "iron": ["iron", 1.2, Color(0.85, 0.85, 0.88), 0.85], "rust": ["rust", 1.4, Color(0.62, 0.55, 0.5), 0.6], "steel": ["steel", 1.0, Color(0.9, 0.92, 0.96), 1.0],
 	"brass": ["steel", 1.0, Color(0.78, 0.50, 0.20), 1.0], "flag": ["flag", 3.0, Color(1.1, 1.05, 1.0)], "marble": ["marble", 3.0, Color(0.72, 0.70, 0.70)], "bark": ["bark", 1.6, Color(0.30, 0.25, 0.21)],
 	"rope": ["rope", 0.4, Color(0.7, 0.62, 0.5)], "cloth": ["cloth", 0.8, Color(0.6, 0.5, 0.42)], "hide": ["leather", 1.2, Color(2.6, 1.9, 1.4)], "leather": ["leather", 0.8, Color(1.6, 1.1, 0.8)], "charred": ["plank_old", 1.5, Color(0.09, 0.08, 0.08)],
-	"cutwood": ["beam", 0.6, Color(2.4, 2.3, 2.2)], "rock": ["rock", 3.0, Color.WHITE], "wax": ["plaster", 3.0, Color(0.95, 0.85, 0.65)], "paving": ["paving", 2.4, Color(0.7, 0.7, 0.75)],
+	"cutwood": ["beam", 0.6, Color(2.4, 2.3, 2.2)], "rock": ["cliff", 1.4, Color(1.0, 0.98, 1.0)], "wax": ["plaster", 3.0, Color(0.95, 0.85, 0.65)], "paving": ["paving", 2.4, Color(0.7, 0.7, 0.75)],
 	"edge": ["steel", 0.3, Color(1.5, 1.55, 1.6), 1.0], "black_steel": ["iron", 0.5, Color(0.75, 0.75, 0.85), 0.95], "horn": ["bark", 0.5, Color(0.22, 0.18, 0.15)], "bone": ["plaster", 0.6, Color(0.72, 0.64, 0.48)],
 }
 const INDOOR := ["wax", "coals"]
@@ -75,7 +75,7 @@ static func surface(name: String, snow := 0.0) -> Material:
 		"cave_salt":
 			m = shader("rock", {"albedo_tex": tex("ice_pale"), "normal_tex": tex("rock", "n"), "orm_tex": tex("ice_pale", "r"), "floor_tex": tex("snow_fresh"), "tint": Color(1.0, 0.86, 0.80), "floor_tint": Color(0.86, 0.76, 0.72), "rough": 0.7, "scale": 0.16})
 		"cave_lair":
-			m = shader("rock", {"albedo_tex": tex("ice"), "normal_tex": tex("rock", "n"), "orm_tex": tex("ice", "r"), "floor_tex": tex("snow"), "tint": Color(1.9, 2.0, 2.2), "floor_tint": Color(0.82, 0.90, 1.0), "rough": 0.6, "scale": 0.13, "glow": Color(0.05, 0.22, 0.42)})
+			m = shader("rock", {"albedo_tex": tex("ice"), "normal_tex": tex("rock", "n"), "orm_tex": tex("ice", "r"), "floor_tex": tex("snow"), "tint": Color(1.9, 2.0, 2.2), "floor_tint": Color(0.46, 0.54, 0.64), "rough": 0.6, "scale": 0.13, "glow": Color(0.05, 0.22, 0.42)})
 		_:
 			var s: Array = SURFACES.get(name, SURFACES["rock"])
 			m = shader("surface", {"albedo_tex": tex(s[0]), "normal_tex": tex(s[0], "n"), "orm_tex": tex(s[0], "r"), "snow_n": tex("snow", "n"), "tint": s[2], "uv_scale": 1.0 / s[1], "metal": s[3] if s.size() > 3 else 0.0, "snow": snow if name != "snow" else 0.0})

@@ -679,6 +679,16 @@ func _exit_tree() -> void:
 
 # ---- Camera ----
 
+## How far the lens can travel from a to b before it touches something solid.
+func _sweep(a: Vector3, b: Vector3) -> Vector3:
+	var ball := PhysicsShapeQueryParameters3D.new()
+	ball.shape = _eye
+	ball.collision_mask = 1
+	ball.transform.origin = a
+	ball.motion = b - a
+	return a.lerp(b, get_world_3d().direct_space_state.cast_motion(ball)[0])
+
+
 func _camera(dt: float) -> void:
 	var stick := Input.get_vector("look_left", "look_right", "look_up", "look_down")
 	if stick.length() > 0.12 and control:
@@ -690,23 +700,16 @@ func _camera(dt: float) -> void:
 		yaw = lerp_angle(yaw, atan2(-d.x, -d.z), 1.0 - exp(-7.0 * dt))
 		pitch = lerpf(pitch, clampf(atan2(d.y, Vector2(d.x, d.z).length()) - 0.17, -0.6, 0.35), 1.0 - exp(-5.0 * dt))
 		close = lock.size - 1.0
-	_cam_at = _cam_at.lerp(global_position + Vector3.UP * 1.52, 1.0 - exp(-15.0 * dt))
+	# Head, lagging pivot, shoulder, lens: each step is swept, so the lens can never end up behind a wall
+	var head := global_position + Vector3.UP * 1.52
+	_cam_at = _sweep(head, _cam_at.lerp(head, 1.0 - exp(-15.0 * dt)))
 	var b := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch)
 	var want := (3.9 if _fighting() else 3.3) + close * 5.0
 	if state == "execute":
 		want = 2.7
-	var shoulder := _cam_at + b.x * (0.72 if lock else 0.5)
-	var space := get_world_3d().direct_space_state
-	var side := space.intersect_ray(PhysicsRayQueryParameters3D.create(_cam_at, shoulder + (shoulder - _cam_at).normalized() * 0.25, 1))
-	if not side.is_empty():
-		shoulder = _cam_at.lerp(side.position, 0.35)
-	var ball := PhysicsShapeQueryParameters3D.new()
-	ball.shape = _eye
-	ball.collision_mask = 1
-	ball.transform.origin = shoulder
-	ball.motion = b.z * want
-	var room := maxf(want * space.cast_motion(ball)[0], 0.35)
-	_cam_dist = lerpf(_cam_dist, minf(want, room), 1.0 - exp(-(22.0 if room < _cam_dist else 4.0) * dt))
+	var shoulder := _sweep(_cam_at, _cam_at + b.x * (0.72 if lock else 0.5))
+	var room := shoulder.distance_to(_sweep(shoulder, shoulder + b.z * want))
+	_cam_dist = minf(lerpf(_cam_dist, want, 1.0 - exp(-4.0 * dt)), room)
 	RenderingServer.global_shader_parameter_set("hero_pos", global_position)
 	_shake = maxf(_shake - dt * 1.7, 0.0)
 	var s := _shake * _shake * 0.55

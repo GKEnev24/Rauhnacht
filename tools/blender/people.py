@@ -92,7 +92,7 @@ CAST = {
     "perchta_crone": dict(body={**WOMAN, "age": .95, "height": 1.0, "weight": .15}, face={**HAG, "mouth-angles-down": .8}, skin="female_zombie_skin", skin_tint=(1.5, 1.45, 1.5), eyes="ice", glow=True, hair=("long01", (.26, .26, .27)), horns=("deer_antlers_1", 1.6), horn_tint=(.12, .1, .1),
                           wear=[("f_dress_09", (.20, .20, .23), .25), ("winter_coat", (.22, .22, .25), .3)], mantle=((.09, .085, .09), 1400, .24), claws=True),
     "saint": dict(body={**MAN, "age": .97, "muscle": .7, "height": 1.0, "weight": .45}, face={"nose-hump-incr": .6, "l-cheek-inner-decr": .7, "r-cheek-inner-decr": .7}, skin="old_caucasian_male", skin_tint=(.92, .92, .95), eyes="ice", glow=True, hair=("long01", (.62, .62, .6)), brow=("eyebrow009", (.9, .9, .88)),
-                  beard=[("beard_viking", (.64, .63, .6)), ("moustache_viking", (.64, .63, .6))], wear=[("wizard_robe", (.42, .035, .045), .03), ("winter_coat", (.62, .10, .10), .08), ("riding_boots", (.3, .2, .16), .6)], mitre=True, mantle=((.60, .59, .56), 1500, .12)),
+                  beard=[("beard_viking", (.64, .63, .6)), ("moustache_viking", (.64, .63, .6))], wear=[("wizard_robe", (.15, .014, .022), .03), ("winter_coat", (.19, .020, .028), .05), ("riding_boots", (.3, .2, .16), .6)], mitre=True, mantle=((.34, .32, .29), 1500, .12)),
     # The later chapters
     "carver": dict(body={**HIDE, "height": .8, "weight": .25, "muscle": .4}, percht=True, mask={**GRIN, "size": 1.15}, paint=(.66, .58, .44), horns=("deer_antlers_1", 1.0), fur=((.20, .16, .12), 1500, .16), bells=0, wear=[("monk_robe", (.30, .22, .16), .5)], claws=True),
     "carver_man": dict(body={**MAN, "age": .95, "muscle": .3, "weight": .25, "height": .8}, face={**HAG}, skin="old_caucasian_male", hair=("long01", (.55, .53, .5)), brow=("eyebrow008", (.6, .58, .55)), eyes="lightblue", wear=[("monk_robe", (.30, .22, .16), .5), ("medieval_boots", (.3, .24, .2), .6)]),
@@ -691,7 +691,7 @@ def mitre(rig, b):
             x, y = math.cos(a), math.sin(a)
             V.append((x * .094 * r, h.y - .012 + y * .112 * (1 - z * 1.5), top - .062 + z))
     F = [(i * n + k, i * n + (k + 1) % n, (i + 1) * n + (k + 1) % n, (i + 1) * n + k) for i in range(4) for k in range(n)]
-    rigid(new_mesh("mitre", V, F, rig, [material("cloth_mitre", color=(.42, .035, .045), rough=.7)]), "head")
+    rigid(new_mesh("mitre", V, F, rig, [material("cloth_mitre", color=(.15, .014, .022), rough=.7)]), "head")
     gold = material("brass_gold", color=(.80, .52, .18), rough=.35, metal=.65)
     V, F = lathe([(1.03, 0), (1.08, .02), (1.03, .04)], n)
     rigid(new_mesh("band", [(x * .096, h.y - .012 + y * .114, top - .062 + z) for x, y, z in V], F, rig, [gold]), "head")

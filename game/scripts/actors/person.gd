@@ -87,7 +87,7 @@ func material(src: Material) -> Material:
 	if b.albedo_texture and (n == "skin" or n == "eye" or n.begins_with("hair") or n.begins_with("fur") or n.begins_with("cloth")):
 		var made: ShaderMaterial
 		if n == "skin":
-			made = Mats.shader("skin", {"albedo_tex": b.albedo_texture, "pores": Mats.tex("pores", "n"), "age": 0.55 if who in ["hanne", "agnes", "liesl", "ottilie", "woman_1", "child_1", "child_2", "child_3"] else 1.1, "grime": 0.55 if who in ROUGH else 0.12, "cold": 0.0 if who in ["krampus", "perchta", "perchta_crone", "brine", "saint"] else 1.0})
+			made = Mats.shader("skin", {"albedo_tex": b.albedo_texture, "pores": Mats.tex("pores", "n"), "age": 0.55 if who in ["hanne", "agnes", "liesl", "ottilie", "woman_1", "child_1", "child_2", "child_3"] else 0.7, "grime": 0.55 if who in ROUGH else 0.12, "cold": 0.0 if who in ["krampus", "perchta", "perchta_crone", "brine", "saint"] else 1.0})
 		elif n == "eye":
 			made = Mats.shader("eye", {"albedo_tex": b.albedo_texture})
 		elif n.begins_with("cloth"):
@@ -129,6 +129,8 @@ func play(anim: String, blend := 0.15, speed := 1.0, from := 0.0) -> void:
 
 ## Keeps a looping animation going without restarting it.
 func loop(anim: String, blend := 0.2, speed := 1.0) -> void:
+	if current == anim and not player.is_playing() and player.get_animation(anim).loop_mode == Animation.LOOP_NONE:
+		return # a pose that ends, like lying on the ground, is held and not acted out again
 	if current != anim or not player.is_playing():
 		play(anim, blend, speed)
 	player.speed_scale = 1.0

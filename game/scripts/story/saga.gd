@@ -659,8 +659,8 @@ func _magdeburg() -> void:
 		Sound.play("scream", -6.0, 0.8)
 		await wait(1.4)
 		y.look(player.global_position)
-		y.rest = "stance"
-		y.person.loop("stance", 0.3)
+		y.rest = "idle"
+		y.person.loop("idle", 0.4)
 		await say("soldier", "It was an order. You were cold, and hungry, and it was an order. You have said it so often it has a tune.")
 		await say("matthias", "I was twenty-nine. I knew what a door was.", "anger")
 		await say("soldier", "And what will you do now? Kill me? I am the only part of you that ever came home.", "anger")

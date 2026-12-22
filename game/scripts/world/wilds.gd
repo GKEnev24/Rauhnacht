@@ -205,7 +205,7 @@ func _physics_process(dt: float) -> void:
 		var at := Vector3(c[1], c[2], c[3])
 		var key := "camp%d" % i
 		var d := p.distance_to(at)
-		if d < 130.0 and not _live.has(key) and not i in Game.state.camps and not i in story.claimed and not Paths.seen(at):
+		if d < 130.0 and not _live.has(key) and not i in Game.state.camps and not i in story.claimed and (story.hud.dark() or not Paths.seen(at)):
 			_spawn(key, CAMPS[i], at)
 		elif d > 175.0 and _live.has(key) and not i in Game.state.camps:
 			_leave(key)
@@ -226,7 +226,7 @@ func _physics_process(dt: float) -> void:
 			var key := "hunt%d" % i
 			if i in Game.state.hunts:
 				continue
-			if not _live.has(key) and p.distance_to(at) < 120.0 and not Paths.seen(at):
+			if not _live.has(key) and p.distance_to(at) < 120.0 and (story.hud.dark() or not Paths.seen(at)):
 				_spawn(key, [h[0]], at, 0.0)
 			elif _live.has(key) and _all_dead(_live[key]):
 				Game.state.hunts.append(i)

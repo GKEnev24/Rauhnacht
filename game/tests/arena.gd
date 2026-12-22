@@ -1,5 +1,5 @@
 extends Node3D
-## Development only. A bot fights in the valley. arena.tscn -- foes=reaver,runner axe=1 out=prefix time=40 [skills=b1,..] [abilities=chain,..]
+## Development only. A bot fights in the valley. arena.tscn -- foes=reaver,runner axe=1 out=prefix time=40 [pin: walls a boss in and stands behind the wall] [skills=b1,..] [abilities=chain,..]
 var p: Player
 var v: Valley
 var a := {}
@@ -34,6 +34,12 @@ func _ready() -> void:
 		f.arena_r = 24.0
 		f.wake()
 		i += 1
+	if a.has("roll"):
+		await _roll()
+		return
+	if a.has("pin"):
+		await _pin(c)
+		return
 	var bot := Bot.new()
 	bot.p = p
 	add_child(bot)
@@ -51,4 +57,57 @@ func _ready() -> void:
 		if left.is_empty() or not p.alive():
 			break
 	print("fps ", Engine.get_frames_per_second(), " ", bot.stats)
+	get_tree().quit()
+
+
+## Two dodges in quick succession: the body has to roll twice, for as long as it travels.
+func _roll() -> void:
+	for f: Node in get_tree().get_nodes_in_group("fighters"):
+		if f is Foe:
+			f.queue_free()
+	for i in 60:
+		await get_tree().physics_frame
+	Input.action_press("forward")
+	var last := p.global_position
+	for i in 110:
+		if i in [20, 42]:
+			p.press_key("dodge")
+		await get_tree().physics_frame
+		if i % 4 == 0:
+			print("ROLL %.2fs %-6s %s %.2f  %.1f m/s" % [i / 60.0, p.state, p.person.player.current_animation, p.person.player.current_animation_position, p.global_position.distance_to(last) * 15.0])
+			last = p.global_position
+	get_tree().quit()
+
+
+## The old trick: get a boss stuck in a corner and hit it, or just stand where it cannot come.
+func _pin(c: Vector3) -> void:
+	var f: Foe = get_tree().get_nodes_in_group("fighters").filter(func(o: Fighter) -> bool: return o is Foe)[0]
+	var at := v.terrain.ground(c + Vector3(0, 0, -8))
+	f.global_position = at + Vector3.UP * 0.1
+	for w: Array in [[Vector3(0, 0, 2.2), Vector3(7, 5, 0.5)], [Vector3(-3.2, 0, -1), Vector3(0.5, 5, 7)], [Vector3(3.2, 0, -1), Vector3(0.5, 5, 7)]] + ([[Vector3(0, 0, -4), Vector3(7, 5, 0.5)]] if a.pin == "closed" else []):
+		var b := StaticBody3D.new()
+		var s := CollisionShape3D.new()
+		var q := BoxShape3D.new()
+		q.size = w[1]
+		s.shape = q
+		b.add_child(s)
+		add_child(b)
+		b.global_position = at + w[0]
+	var clock := 0.0
+	var leaps := 0
+	var was := ""
+	var next := 0.0
+	while clock < 16.0:
+		await get_tree().physics_frame
+		clock += get_physics_process_delta_time()
+		if a.has("hit") and clock > next and f.state != "spring" and f.global_position.distance_to(at) < 3.0:
+			next = clock + 0.45
+			f.take(p, 12.0, 8.0, {})
+		if f.state != was:
+			if f.state == "spring":
+				leaps += 1
+				print("PIN leap at %.1fs" % clock)
+			was = f.state
+		p.hp = p.max_hp
+	print("PIN %s: leaps %d, boss %.1f m from its corner, hp %.0f of %.0f" % [f.kind, leaps, f.global_position.distance_to(at), f.hp, f.max_hp])
 	get_tree().quit()

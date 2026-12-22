@@ -323,12 +323,15 @@ func _hunt(dt: float) -> Vector3:
 	if _side_t <= 0.0:
 		_side_t = randf_range(1.4, 3.4)
 		_side = -_side if randf() < 0.5 else _side
+	# With a wall between, neither distance nor patience means anything: come round
+	if not _sees() and d > near:
+		return _approach(dt, d, near)
 	if keep > 0.0:
 		turn_to(target.global_position, 6.5, dt)
 		if d < keep * 0.6:
 			person.loop("walk_b", 0.2, 1.4)
 			return _apart(_steer(target.global_position - global_position, -1.0)) * data.speed * 0.6
-		if d < keep * 1.3 and _sees():
+		if d < keep * 1.3:
 			return _watch(dt, d, keep)
 		return _approach(dt, d, near)
 	if not mine:
@@ -417,15 +420,24 @@ func _steer(dir: Vector3, way := 1.0) -> Vector3:
 
 
 ## A boss cannot be held in a corner: when it is boxed in, beaten without an answer, or cannot reach its target, it leaps clear.
+var _post := Vector3.INF
+var _nowhere := 0.0
+
+
 func _cornered(dt: float, d: float) -> bool:
 	var moved := (global_position - _last).length()
 	_last = global_position
 	var near := 2.0 * size + target.radius + 0.8
 	_pinned = _pinned + dt if d > near and moved < 0.5 * dt else maxf(_pinned - dt * 2.0, 0.0)
 	_unreached = _unreached + dt if d > near and Engine.get_physics_frames() % 15 == 0 and not Paths.reaches(global_position, target.global_position) else (_unreached if Engine.get_physics_frames() % 15 != 0 else 0.0)
+	# Shuffling to and fro behind something is being stuck too
+	if d < near or _post.distance_to(global_position) > 1.8:
+		_post = global_position
+		_nowhere = 0.0
+	_nowhere += dt
 	if _spring_cd > 0.0:
 		return false
-	if _pinned > 0.9 or _suffered > 4.5 or _unreached > 0.1 or _suffered > 1.5 and _walls() >= 3:
+	if _pinned > 0.9 or _nowhere > 2.6 or _suffered > 4.5 or _unreached > 0.1 or _suffered > 1.5 and _walls() >= 3:
 		_spring()
 		return true
 	return false
@@ -450,6 +462,7 @@ var _to := Vector3.ZERO
 func _spring() -> void:
 	_spring_cd = 7.0
 	_pinned = 0.0
+	_nowhere = 0.0
 	_suffered = 0.0
 	_queue = -1
 	var mid := arena if arena != Vector3.INF else target.global_position

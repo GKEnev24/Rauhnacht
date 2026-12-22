@@ -133,6 +133,7 @@ static func glow(parent: Node3D, at: Vector3, color: Color, energy: float, life:
 	l.light_color = color
 	l.light_energy = energy
 	l.omni_range = reach
+	l.light_specular = 0.15
 	parent.get_tree().current_scene.add_child(l)
 	l.global_position = at
 	var t := l.create_tween()
@@ -207,11 +208,24 @@ static func _face(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3) -> void:
 static func spikes(parent: Node3D, at: Vector3, radius: float, n := 14, mat := "ice_clear", stay := 1.6) -> void:
 	var root := parent.get_tree().current_scene
 	for i in n:
-		var m := MeshInstance3D.new()
+		var m := Node3D.new()
 		var h := randf_range(0.6, 1.7)
-		m.mesh = _shard(i % 6)
-		m.scale = Vector3(h * randf_range(0.8, 1.3), h, h * randf_range(0.8, 1.3))
-		m.material_override = Mats.surface(mat)
+		if mat == "rock":
+			# Upthrust ground: a scanned boulder stood on end
+			h *= 0.8
+			var stone := Mats.prop("boulder_01", 0.0)
+			var body: MeshInstance3D = stone if stone is MeshInstance3D else stone.find_children("*", "MeshInstance3D", true, false)[0]
+			var box := body.mesh.get_aabb()
+			var wide := h * randf_range(0.45, 0.7)
+			stone.scale = Vector3(wide / box.size.x, h / box.size.y, wide / box.size.z)
+			stone.position = -box.get_center() * stone.scale
+			m.add_child(stone)
+		else:
+			var ice := MeshInstance3D.new()
+			ice.mesh = _shard(i % 6)
+			ice.material_override = Mats.surface(mat)
+			ice.scale = Vector3(h * randf_range(0.8, 1.3), h, h * randf_range(0.8, 1.3))
+			m.add_child(ice)
 		root.add_child(m)
 		var a := randf() * TAU
 		var r := radius * sqrt(randf_range(0.08, 1.0))
@@ -219,7 +233,7 @@ static func spikes(parent: Node3D, at: Vector3, radius: float, n := 14, mat := "
 		m.global_position = p - Vector3.UP * h
 		m.rotation = Vector3(sin(a) * 0.35, a, -cos(a) * 0.35)
 		var t := m.create_tween()
-		t.tween_property(m, "global_position:y", p.y + h * 0.32, 0.10).set_delay(r / radius * 0.12)
+		t.tween_property(m, "global_position:y", p.y + h * 0.22, 0.10).set_delay(r / radius * 0.12)
 		t.tween_interval(stay)
 		t.tween_property(m, "global_position:y", p.y - h, 0.5)
 		t.tween_callback(m.queue_free)
@@ -233,7 +247,7 @@ static func warn(parent: Node3D, at: Vector3, radius: float, life: float, color 
 	m.mesh = q
 	if not _mat.has("warn"):
 		var sh := Shader.new()
-		sh.code = "shader_type spatial;\nrender_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled;\nuniform vec3 color;\nuniform float k = 0.0;\nvoid fragment() { float r = length(UV * 2.0 - 1.0); float edge = smoothstep(0.86, 0.95, r) * smoothstep(1.0, 0.96, r); float fill = step(r, k) * 0.35 * smoothstep(0.0, 1.0, r); ALBEDO = color * (edge + fill); }"
+		sh.code = "shader_type spatial;\nrender_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled;\nuniform vec3 color;\nuniform float k = 0.0;\nvoid fragment() { float r = length(UV * 2.0 - 1.0); float edge = smoothstep(0.86, 0.95, r) * smoothstep(1.0, 0.96, r); float fill = smoothstep(k, k - 0.25, r) * 0.10 * smoothstep(0.0, 1.0, r); ALBEDO = color * (edge + fill); }"
 		_mat["warn"] = sh
 	var s := ShaderMaterial.new()
 	s.shader = _mat["warn"]

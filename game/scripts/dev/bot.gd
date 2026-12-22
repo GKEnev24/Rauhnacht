@@ -55,6 +55,9 @@ func _physics_process(dt: float) -> void:
 		return
 	if d > 2.4 + f.radius:
 		p.bot.move = Vector2(0, -1)
+		if f.target == null or not f._sees():
+			var way := Basis(Vector3.UP, -p.yaw) * (Paths.toward(p.global_position, f.global_position) - p.global_position)
+			p.bot.move = Vector2(way.x, way.z).normalized()
 		p.bot.sprint = d > 9.0
 	elif f.state == "broken":
 		p.press_key("light"); stats.exec += 1
