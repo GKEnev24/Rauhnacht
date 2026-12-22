@@ -1,0 +1,7 @@
+# Downloaded tools and scratch output
+.tools/
+build/
+__pycache__/
+
+# Godot's import cache
+game/.godot/
