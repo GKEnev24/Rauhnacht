@@ -603,12 +603,9 @@ func fence(c: Vector3, r: float, color := Color(0.5, 0.6, 0.75, 0.16)) -> void:
 	m.height = 7.0
 	m.cap_top = false
 	m.cap_bottom = false
-	m.radial_segments = 64
+	m.radial_segments = 96
 	_fence_mesh.mesh = m
-	var sh := Shader.new()
-	sh.code = "shader_type spatial;\nrender_mode unshaded, blend_mix, cull_disabled, depth_draw_never, shadows_disabled;\nuniform vec4 tint;\nfloat h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5); }\nfloat n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }\nvoid fragment() { vec2 u = vec2(UV.x * 60.0 + TIME * 0.8, UV.y * 5.0 - TIME * 0.3); float k = n(u) * 0.6 + n(u * 2.7 + TIME) * 0.4; ALBEDO = tint.rgb; ALPHA = tint.a * smoothstep(0.25, 0.8, k) * smoothstep(0.0, 0.55, UV.y) * 2.0; }"
-	var s := ShaderMaterial.new()
-	s.shader = sh
+	var s := Mats.shader("mist")
 	s.set_shader_parameter("tint", color)
 	_fence_mesh.material_override = s
 	_fence_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

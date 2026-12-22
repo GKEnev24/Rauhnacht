@@ -10,6 +10,7 @@ uniform float cut = 0.42;
 uniform float sway = 1.0;
 uniform float snow = 1.0;
 uniform float boost = 0.05;
+uniform float picture = 0.0; // 1 for the far tree, a photograph on two crossed cards
 varying vec3 wpos;
 varying float seed;
 
@@ -51,4 +52,15 @@ void fragment() {
 	AO = deep;
 	AO_LIGHT_AFFECT = 0.55;
 	NORMAL = normalize(vn + vec3(nm.x, nm.y, 0.0) * 0.55);
+	if (picture > 0.5) {
+		// Cards have no boughs of their own: the shape, the light and the snow all come from the photographed normals
+		float fine = vnoise(UV * vec2(260.0, 170.0) + seed * 40.0);
+		float lies = snow * smoothstep(0.30, 0.75, nm.y * 0.75 + (fine - 0.5) * 0.45 + a.g * 0.8);
+		ALBEDO = mix(a.rgb * mix(vec3(0.62, 0.68, 0.68), vec3(0.80, 0.74, 0.70), seed), vec3(0.62, 0.67, 0.74), lies * 0.8);
+		ROUGHNESS = 0.85;
+		BACKLIGHT = vec3(0.02, 0.03, 0.035);
+		AO = 0.75;
+		vec3 toward = normalize(vec3(nm.x * 1.1, 0.35 + nm.y * 0.6, 0.55));
+		NORMAL = normalize(vec3(toward.x, 0.0, toward.z) + (VIEW_MATRIX * vec4(0.0, toward.y, 0.0, 0.0)).xyz);
+	}
 }

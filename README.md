@@ -22,13 +22,14 @@ Needs 64-bit Windows 10 or 11, 8 GB of memory and a graphics card with Vulkan su
 
 ## Fighting
 
-It is meant to be hard. Watch the enemy, not your health.
+Pick Story, Adventure or Hard; Adventure is a normal action-adventure, and you can change it at any time. Enemies in a group take turns: while one attacks, the others circle and wait for an opening.
 
 - **One axe, five steps.** Silver ore from the valley reforges it. Each step looks different and adds a new trick.
-- **Parry** just before a blow lands and strike back at once. **Dodge** through what can't be parried.
+- **Parry** just before a blow lands and strike back at once. **Dodge** through what can't be parried. Attacking and running cost nothing; only dodging does.
 - Every enemy has a guard as well as health. Break it, then execute them.
 - **Four abilities**, won from the story, are paid for with the wrath you build by fighting well.
 - **Eighteen skills** in three branches: Blade, Winter and Blood.
+- You heal by killing and by catching your breath between fights. People you know may fight beside you.
 
 | | Keyboard and mouse | Gamepad |
 |---|---|---|
@@ -42,12 +43,12 @@ It is meant to be hard. Watch the enemy, not your health.
 | Drink a flask | R | X |
 | Use, talk, rest | E | A |
 | Abilities | 1 to 4 | D-pad |
-| Skills, axe, names / map | K / M | Back |
+| Map / skills / quests / inventory | M / K / J / I | Back, then LB and RB |
 | Pause | Esc | Start |
 
 ## The valley
 
-After the first mission you can leave the road. There are eight bell shrines to rest at and travel between, eight camps, four named beasts from the innkeeper's board, silver to break out of the rock, and the last belongings of twelve lost children.
+After the first mission you can leave the road. There are eight bell shrines to rest at and travel between from the map, eight camps, four named beasts from the innkeeper's board, silver to break out of the rock, and the last belongings of twelve lost children.
 
 ![The map](docs/images/map.jpg)
 

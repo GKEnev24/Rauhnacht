@@ -83,14 +83,21 @@ One continuous valley, about 1.5 km across, open after mission 1.
 
 ## Combat
 
-One hard enemy or many weaker ones, never padded health bars. Every attack can be read, dodged or parried.
+A normal action-adventure, not a punishing one: easy to pick up, spectacular to watch, with three difficulty settings. One strong enemy or many weaker ones, never padded health bars. Every attack can be read, dodged or parried.
 
 - Light chain (4), heavy and charged heavy, sprint attack, dodge, parry, riposte, execution on a broken guard, lock-on.
-- **Stamina** limits everything; **posture** breaks before health does if you press the attack.
+- Only dodging costs **stamina**; health comes back from kills and between fights. **Posture** breaks before health does if you press the attack.
 - **Wrath**, earned by fighting well, pays for abilities: *Chain* (drag an enemy in), *Ember* (burning blade), *Frostbreak* (ground slam), *Black Hour* (time slows, damage up).
+- **Attack tokens:** a group takes turns. The rest circle, sidestep and taunt.
+- **Boss fights** happen on wide, flat, open ground, and a boss cannot be pinned to a wall.
+- **People stay.** When a fight starts, villagers run for shelter and the smith and the guard fight.
 - **The axe** is the only weapon. Five tiers, each changing its look and its moves.
 - **Skill tree:** Blade, Winter, Blood; six skills each.
 - Enemies: Runner, Reaver, Shieldbearer, Bellringer (raises the others), Brute, Marksman.
+
+## Screens
+
+A pause menu, and one book with four pages: map, skills, quests, inventory. Travel is on the map, forging in the inventory.
 
 ## Look
 

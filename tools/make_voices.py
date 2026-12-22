@@ -23,9 +23,9 @@ SCRIPTS = ROOT / "game" / "scripts"
 CAST = {
     "matthias": ("A weary man in his late forties with a low, gravelly baritone and a slight British accent. A former soldier and a widower. He speaks slowly, close to the microphone, restrained, tired, with grief underneath. Natural film acting, not a narrator.", "I came home in the snow, and there was a light in the window. I stood outside for a long time. I did not know what I would say to her.", 1.0, ""),
     "liesl": ("An eight year old girl with a clear, small, honest voice and a slight British accent. Curious and a little brave, a natural child actor, never cartoonish.", "Papa, are you awake? I heard something on the roof again. I am not frightened. I only wanted to tell you, that is all.", 1.0, ""),
-    "benedikt": ("A kindly old priest in his seventies with a warm, soft, breathy tenor and a refined British accent. Gentle, patient, fatherly, with small smiles in the voice. Natural film acting.", "Sit down by the fire, my son. You have walked a long way in the dark. There is bread, and there is time. Tell me what you have seen.", 1.0, ""),
-    "stranger": ("", "", 1.0, "dream"),
-    "saint": ("", "", .94, "holy"),
+    "benedikt": ("A kindly old priest in his seventies with a warm, soft, breathy tenor and a refined British accent. Gentle, patient, fatherly, with small smiles in the voice. Natural film acting.", "Sit down by the fire, my son. You have walked a long way in the dark. There is bread, and there is time. Tell me what you have seen.", .90, ""),
+    "stranger": ("", "", .88, "dream"),
+    "saint": ("", "", .82, "holy"),
     "hanne": ("A dry, blunt woman in her fifties with a low, slightly hoarse alto voice and a northern English accent. A village healer who has seen too much. Unsentimental and tired, but caring underneath. Natural film acting.", "Hold still. It will hurt, and then it will hurt less. I have sewn up better men than you, and most of them complained more.", 1.0, ""),
     "korbinian": ("A big, burly blacksmith in his fifties with a deep, rough, booming bass voice and a gruff rural English accent. Warm-hearted and blunt, with rumbling humour. Natural film acting.", "Thirty winters I have stood at this forge, and it has never once been warm enough. Hand me that hammer. No, the heavy one. The heavy one.", 1.0, ""),
     "voss": ("A nervous, smooth town mayor in his fifties with a nasal, educated British accent. Speaks politely and a little too quickly, frightened beneath the manners. Natural film acting.", "I assure you, everything has been done that can be done. We have rules here, and we have always had them. Please, lower your voice.", 1.0, ""),
@@ -155,7 +155,8 @@ def model(path):
     import torch
     from qwen_tts import Qwen3TTSModel
     torch.manual_seed(1648)
-    return Qwen3TTSModel.from_pretrained(path, device_map="cuda:0", dtype=torch.bfloat16)
+    torch.cuda.set_per_process_memory_fraction(.8)  # past this Windows starts swapping to main memory and everything crawls
+    return Qwen3TTSModel.from_pretrained(path, device_map="cuda:0", dtype=torch.bfloat16, attn_implementation="sdpa")
 
 
 def design(path, work):
@@ -171,9 +172,17 @@ def design(path, work):
             print("DESIGNED", w, round(len(a) / sr, 1), "s", flush=True)
 
 
-def speak(path, work, size=10):
+def speak(path, work, size=20):
     import soundfile as sf
+    import torch
     m = model(path)
+    # Turning codes into sound takes far more memory than speaking, so the batch is unpacked one line at a time
+    codec = m.model.speech_tokenizer
+    whole = codec.decode
+    def one_by_one(items):
+        out = [whole([i]) for i in items]
+        return [w for ws, _ in out for w in ws], out[0][1]
+    codec.decode = one_by_one
     raw = work / "raw"
     raw.mkdir(parents=True, exist_ok=True)
     by = {}
@@ -187,6 +196,7 @@ def speak(path, work, size=10):
             out, sr = m.generate_voice_clone(text=[t for _, t in p], language=["English"] * len(p), voice_clone_prompt=prompt * len(p), max_new_tokens=60 + max(len(t) for _, t in p) * 2)
             for (key, _), a in zip(p, out):
                 sf.write(raw / f"{key}.wav", a, sr)
+            torch.cuda.empty_cache()
         print("SPOKEN", who, len(part), flush=True)
 
 
@@ -211,7 +221,8 @@ def check(path, work):
         a, sr = sf.read(work / "raw" / f"{k}.wav")
         like = difflib.SequenceMatcher(None, "".join(words(text)), "".join(words(r["text"]))).ratio()
         pace = len(text) / (len(a) / sr)
-        if like < (.80 if len(text) > 25 else .6) or pace < 4.5 or pace > 26:
+        numbers = re.search(r"\d", r["text"])  # it writes them as figures
+        if like < (.80 if len(text) > 25 else .6) and not numbers or pace < 4.5 and len(text) > 14 or pace > 26:
             bad += 1
             print(f"BAD {k} {like:.2f} {pace:.0f}/s | {text} | {r['text'].strip()}")
             (work / "raw" / f"{k}.wav").unlink()
@@ -248,5 +259,5 @@ def finish(onnx, voices, work, out):
 
 
 if __name__ == "__main__":
-    sys.path[:0] = [p for p in (str(ROOT / ".tools" / "tts"),) if sys.argv[1] == "finish" and Path(p).exists()]
+    sys.path[:0] = [p for p in (str(ROOT / ".tools" / "tts310"),) if sys.argv[1] == "finish" and Path(p).exists()]
     {"design": design, "speak": speak, "check": check, "finish": finish}[sys.argv[1]](*[Path(p) if i or sys.argv[1] == "finish" and i > 1 else p for i, p in enumerate(sys.argv[2:])])

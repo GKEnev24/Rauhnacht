@@ -35,6 +35,7 @@ static func make(parent: Node, at: Vector3, size := 0.4, energy_ := 3.0, reach :
 		l.omni_attenuation = 1.1
 		l.light_color = color
 		l.light_size = 0.12
+		l.light_specular = 0.25
 		l.shadow_enabled = shadow
 		l.shadow_bias = 0.08
 		l.distance_fade_enabled = true

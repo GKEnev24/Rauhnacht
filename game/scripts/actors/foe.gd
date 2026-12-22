@@ -614,7 +614,8 @@ func _impact() -> void:
 	if move.has("ring"):
 		var at := global_position + forward() * (1.6 * size if move.anim == "slam" else 0.0)
 		Fx.snow(self, at, 40, 1.6)
-		Fx.ring(self, at, move.ring * 1.5, Color(0.4, 0.45, 0.55) if move.get("fx", "") != "holy" else Color(2.2, 1.6, 0.7))
+		if move.get("fx", "") == "holy":
+			Fx.ring(self, at, move.ring * 1.5, Color(2.2, 1.6, 0.7))
 		Sound.play_at("slam", self, 4.0, randf_range(0.85, 1.0), 60.0)
 		_quake(0.55)
 		if move.get("fx", "") == "ice":

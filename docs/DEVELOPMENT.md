@@ -20,13 +20,21 @@ Create `build/` before exporting. The export templates for 4.8 must be installed
 | `core/` | `game.gd` (input, settings, saves), `rules.gd` (every number in the fighting: weapons, skills, enemies), `sound.gd` |
 | `actors/` | `fighter.gd` with `player.gd` and `foe.gd` on top, `person.gd` (a body, its face and what it holds), `actor.gd` (people in scenes), `fx.gd` |
 | `story/` | `director.gd` stages scenes: cameras, dialogue, lip movement, chases, interiors. `story.gd` and `saga.gd` are the plot, one function per mission; the table at the top of `saga.gd` is the order of play |
-| `world/` | Terrain, trees, weather, fires, materials. `wilds.gd` runs everything between missions |
+| `world/` | Terrain, trees, weather, fires, materials. `paths.gd` finds ways round obstacles near the player. `wilds.gd` runs everything between missions |
 | `ui/` | On-screen display and menus |
 | `dev/` | The automated player and the tests |
 
 A mission is a list of numbered steps. `Game.state.mission` and `Game.state.step` say where the player is, and any step can be started cold, which is how saves work.
 
 The mine, the ice cave and the abbey are far below the valley, at y = -300.
+
+## How enemies decide
+
+- **Attack tokens.** `foe.gd` hands out a turn to attack. `Rules.press()` says how many may attack at once and `Rules.pause()` how long the gap is; shooters share one token of their own. Everyone without a token circles at a distance (`_watch`), sidesteps and taunts.
+- **Paths.** `Paths` keeps a small grid round the player up to date and runs A* on it. Foes, companions and villagers all walk by it.
+- **Bosses** that are pinned, beaten without an answer, or cannot reach the player leap to open ground (`_cornered`, `_spring`). `tests/rooms.tscn` measures the open space in every indoor boss room.
+- **Arrivals.** `Director.foe()` never lets one appear in view: it moves the spot out of sight, or the foe digs itself out of the snow.
+- Difficulty is one table per setting at the top of `rules.gd`.
 
 ## Rebuild the assets
 
@@ -43,7 +51,7 @@ The generated files are committed, so this is only needed after changing a scrip
     blender -b -P tools/blender/buildings.py
     blender -b -P tools/blender/weapons.py
 
-A line of dialogue is found by a hash of the speaker and the words. After changing one, run `make_voices.py` again, or it will be silent.
+A line of dialogue is found by a hash of the speaker and the words. After changing one, run `make_voices.py` again, or it will be silent. Speaking the lines needs a second Python with `qwen-tts`, a graphics card with 8 GB, and about 10 GB of free memory.
 
 ## Tests
 

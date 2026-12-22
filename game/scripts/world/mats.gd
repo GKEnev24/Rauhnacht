@@ -64,18 +64,18 @@ static func surface(name: String, snow := 0.0) -> Material:
 			m.emission_energy_multiplier = {"rune": 4.0, "rune_edge": 0.9, "holy": 6.0}[name]
 		"ice_clear":
 			m = StandardMaterial3D.new()
-			m.albedo_color = Color(0.80, 0.86, 0.92, 0.5)
+			m.albedo_color = Color(0.42, 0.58, 0.72, 0.62)
 			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS
 			m.roughness = 0.12
 			m.metallic_specular = 0.7
 		"cave_mine":
-			m = shader("rock", {"albedo_tex": tex("rock_vein"), "normal_tex": tex("rock_vein", "n"), "orm_tex": tex("rock_vein", "r"), "floor_tex": tex("mud"), "tint": Color(0.62, 0.55, 0.50), "floor_tint": Color(0.5, 0.45, 0.42), "rough": 0.85})
+			m = shader("rock", {"albedo_tex": tex("cliff"), "normal_tex": tex("cliff", "n"), "orm_tex": tex("cliff", "r"), "floor_tex": tex("gravel"), "tint": Color(0.72, 0.74, 0.80), "floor_tint": Color(0.78, 0.74, 0.70), "rough": 1.0, "scale": 0.24})
 		"cave_burrow":
-			m = shader("rock", {"albedo_tex": tex("rock"), "normal_tex": tex("rock", "n"), "orm_tex": tex("rock", "r"), "floor_tex": tex("dirt"), "tint": Color(0.95, 0.80, 0.68), "floor_tint": Color(0.75, 0.62, 0.52), "rough": 0.95})
+			m = shader("rock", {"albedo_tex": tex("cliff"), "normal_tex": tex("cliff", "n"), "orm_tex": tex("cliff", "r"), "floor_tex": tex("dirt"), "tint": Color(0.60, 0.58, 0.58), "floor_tint": Color(0.44, 0.42, 0.42), "rough": 1.0, "scale": 0.24})
 		"cave_salt":
 			m = shader("rock", {"albedo_tex": tex("ice_pale"), "normal_tex": tex("rock", "n"), "orm_tex": tex("ice_pale", "r"), "floor_tex": tex("snow_fresh"), "tint": Color(1.0, 0.86, 0.80), "floor_tint": Color(0.86, 0.76, 0.72), "rough": 0.7, "scale": 0.16})
 		"cave_lair":
-			m = shader("rock", {"albedo_tex": tex("ice"), "normal_tex": tex("rock", "n"), "orm_tex": tex("ice", "r"), "floor_tex": tex("snow"), "tint": Color(0.95, 1.1, 1.25), "floor_tint": Color(1.0, 1.08, 1.2), "rough": 0.45, "scale": 0.13, "glow": Color(0.05, 0.22, 0.42)})
+			m = shader("rock", {"albedo_tex": tex("ice"), "normal_tex": tex("rock", "n"), "orm_tex": tex("ice", "r"), "floor_tex": tex("snow"), "tint": Color(1.9, 2.0, 2.2), "floor_tint": Color(0.82, 0.90, 1.0), "rough": 0.6, "scale": 0.13, "glow": Color(0.05, 0.22, 0.42)})
 		_:
 			var s: Array = SURFACES.get(name, SURFACES["rock"])
 			m = shader("surface", {"albedo_tex": tex(s[0]), "normal_tex": tex(s[0], "n"), "orm_tex": tex(s[0], "r"), "snow_n": tex("snow", "n"), "tint": s[2], "uv_scale": 1.0 / s[1], "metal": s[3] if s.size() > 3 else 0.0, "snow": snow if name != "snow" else 0.0})

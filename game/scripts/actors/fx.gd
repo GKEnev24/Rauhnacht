@@ -149,7 +149,7 @@ static func ring(parent: Node3D, at: Vector3, radius: float, color: Color, life 
 	var s := ShaderMaterial.new()
 	if not _mat.has("ring"):
 		var sh := Shader.new()
-		sh.code = "shader_type spatial;\nrender_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled;\nuniform vec3 color;\nuniform float k = 0.0;\nvoid fragment() { float r = length(UV * 2.0 - 1.0); float w = smoothstep(k - 0.16, k, r) * smoothstep(k + 0.02, k - 0.02, r); ALBEDO = color * w * (1.0 - k) * 0.55; }"
+		sh.code = "shader_type spatial;\nrender_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled;\nuniform vec3 color;\nuniform float k = 0.0;\nvoid fragment() { float r = length(UV * 2.0 - 1.0); float a = atan(UV.y - 0.5, UV.x - 0.5); float torn = 0.8 + 0.12 * sin(a * 3.0 + k * 3.0) + 0.08 * sin(a * 8.0 - k * 5.0); float w = smoothstep(k - 0.10 - 0.10 * torn, k, r) * smoothstep(k + 0.02, k - 0.02, r); ALBEDO = color * w * w * torn * (1.0 - k) * (1.0 - k) * 0.35; }"
 		_mat["ring"] = sh
 	s.shader = _mat["ring"]
 	s.set_shader_parameter("color", Vector3(color.r, color.g, color.b))
@@ -282,9 +282,9 @@ class Trail extends MeshInstance3D:
 			return
 		_im.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
 		for i in _pts.size():
-			var k := pow(1.0 - float(i) / (_pts.size() - 1), 1.6)
-			_im.surface_set_color(Color(color.r, color.g, color.b, 0.02 * k))
-			_im.surface_add_vertex(_pts[i][0])
-			_im.surface_set_color(Color(color.r, color.g, color.b, 0.20 * k))
+			var k := pow(1.0 - float(i) / (_pts.size() - 1), 1.6) * smoothstep(0.0, 2.0, i + 0.5)
+			_im.surface_set_color(Color(color.r, color.g, color.b, 0.0))
+			_im.surface_add_vertex(_pts[i][0].lerp(_pts[i][1], 0.45))
+			_im.surface_set_color(Color(color.r, color.g, color.b, 0.09 * k))
 			_im.surface_add_vertex(_pts[i][1])
 		_im.surface_end()

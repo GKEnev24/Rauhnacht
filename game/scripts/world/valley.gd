@@ -111,7 +111,7 @@ func _forest() -> void:
 	var scene: Node = load("res://assets/trees/trees.glb").instantiate()
 	var meshes := {}
 	var bough := Mats.shader("tree", {"albedo_tex": load("res://assets/trees/bough_c.png"), "normal_tex": load("res://assets/trees/bough_n.jpg")})
-	var far_mat := Mats.shader("tree", {"albedo_tex": load("res://assets/trees/far_c.png"), "normal_tex": load("res://assets/trees/far_n.jpg"), "sway": 0.0, "cut": 0.35, "snow": 0.9, "boost": 0.25})
+	var far_mat := Mats.shader("tree", {"albedo_tex": load("res://assets/trees/far_c.png"), "normal_tex": load("res://assets/trees/far_n.jpg"), "sway": 0.0, "cut": 0.40, "snow": 0.9, "boost": 0.12, "picture": 1.0})
 	for m: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
 		for i in m.mesh.get_surface_count():
 			var n: String = m.mesh.surface_get_material(i).resource_name
@@ -144,10 +144,10 @@ func _forest() -> void:
 		shades[k] = m
 	for key: Array in near:
 		_multimesh(meshes[key[1]], near[key], [], 0.0, 70.0, none)
-		_multimesh(meshes[key[1] + "_mid"], near[key], [], 70.0, 190.0, none)
+		_multimesh(meshes[key[1] + "_mid"], near[key], [], 70.0, 230.0, none)
 		_multimesh(shades[key[1]], near[key], [], 0.0, 110.0, GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY)
 	for key: Array in far:
-		_multimesh(meshes[key[1] + "_far"], far[key], [], 190.0, 0.0, none)
+		_multimesh(meshes[key[1] + "_far"], far[key], [], 230.0, 0.0, none)
 	for c: Vector2i in bodies:
 		var body := StaticBody3D.new()
 		body.collision_mask = 0

@@ -7,7 +7,7 @@ const CELL := 0.75
 const SIDE := 97
 const HALF := 48
 const STEP := 0.62
-const PER_FRAME := 150
+const PER_FRAME := 90
 
 static var it: Paths
 
@@ -54,7 +54,7 @@ func _physics_process(dt: float) -> void:
 			_begin(p)
 	if _next:
 		# A new place is felt out at once; the rest of the time it costs next to nothing
-		_feel(PER_FRAME if _map else PER_FRAME * 8)
+		_feel(PER_FRAME if _map else PER_FRAME * 12)
 
 
 func _begin(p: Vector3) -> void:
@@ -107,7 +107,7 @@ func _feel(n: int) -> void:
 				continue
 			fit.transform = Transform3D(Basis.IDENTITY, hit.position + Vector3.UP * 1.12)
 			_ny[_i(q, _nat)] = hit.position.y
-			if space.intersect_shape(fit, 1).is_empty():
+			if space.intersect_shape(fit, 1).is_empty() and not _walled(space, ray, hit.position):
 				_next.set_point_solid(q, false)
 				_open.append(q)
 			else:
@@ -119,6 +119,17 @@ func _feel(n: int) -> void:
 		_at = _nat
 		_level = _y[_i(_at, _at)]
 		_next = null
+
+
+## Walls are thinner than a square and hollow to a body standing astride them; crossed rays find them.
+func _walled(space: PhysicsDirectSpaceState3D, ray: PhysicsRayQueryParameters3D, p: Vector3) -> bool:
+	for h: float in [0.75, 1.35]:
+		for d: Vector3 in [Vector3(0.46, h, 0), Vector3(0, h, 0.46), Vector3(0.33, h, 0.33), Vector3(0.33, h, -0.33)]:
+			ray.from = p + d
+			ray.to = p + d * Vector3(-1, 1, -1)
+			if not space.intersect_ray(ray).is_empty():
+				return true
+	return false
 
 
 func _free(c: Vector2i) -> bool:
