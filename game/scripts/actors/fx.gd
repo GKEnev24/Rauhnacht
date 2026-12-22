@@ -1,0 +1,273 @@
+class_name Fx
+## Short-lived effects: blood, sparks, snow, shock rings, stains, light.
+
+static var _mat := {}
+
+
+static func _burst(parent: Node, at: Vector3, key: String, n: int, life: float, setup: Callable) -> void:
+	var p := GPUParticles3D.new()
+	p.amount = n
+	p.lifetime = life
+	p.one_shot = true
+	p.explosiveness = 0.92
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if not _mat.has(key):
+		var m := ParticleProcessMaterial.new()
+		var q := QuadMesh.new()
+		setup.call(m, q)
+		_mat[key] = [m, q]
+	p.process_material = _mat[key][0]
+	p.draw_pass_1 = _mat[key][1]
+	p.finished.connect(p.queue_free)
+	parent.add_child(p)
+	p.global_position = at
+	p.emitting = true
+
+
+static func blood(parent: Node3D, at: Vector3, dir: Vector3, amount := 1.0) -> void:
+	var root := parent.get_tree().current_scene
+	var d := Vector3(dir.x, 0.35, dir.z).normalized()
+	var p := Node3D.new()
+	root.add_child(p)
+	p.global_position = at
+	if absf(d.dot(Vector3.UP)) < 0.99:
+		p.look_at(at + d)
+	_burst(p, at, "blood", int(34 * amount), 0.75, func(m: ParticleProcessMaterial, q: QuadMesh) -> void:
+		m.direction = Vector3(0, 0, -1)
+		m.spread = 28.0
+		m.initial_velocity_min = 1.5
+		m.initial_velocity_max = 6.5
+		m.gravity = Vector3(0, -11, 0)
+		m.scale_min = 0.3
+		m.scale_max = 1.3
+		m.color_ramp = Mats.ramp([Color(0.20, 0.006, 0.004, 1), Color(0.12, 0.003, 0.002, 0.9), Color(0.08, 0, 0, 0)])
+		q.size = Vector2(0.075, 0.075)
+		q.material = Mats.sprite(Color.WHITE))
+	p.get_tree().create_timer(1.6).timeout.connect(p.queue_free)
+	stain(root, at + d * randf_range(0.4, 1.3), randf_range(0.5, 1.1) * amount)
+
+
+static func _splat() -> Texture2D:
+	if not _mat.has("splat"):
+		var img := Image.create(128, 128, true, Image.FORMAT_RGBA8)
+		var n := FastNoiseLite.new()
+		n.frequency = 0.035
+		for y in 128:
+			for x in 128:
+				var u := Vector2(x - 64, y - 64) / 64.0
+				var r := u.length() + n.get_noise_2d(x, y) * 0.75 + n.get_noise_2d(x * 3.0, y * 3.0) * 0.25
+				img.set_pixel(x, y, Color(0.16, 0.004, 0.003, smoothstep(0.55, 0.38, r) * smoothstep(1.0, 0.85, u.length()) * 0.93))
+		img.generate_mipmaps()
+		_mat["splat"] = ImageTexture.create_from_image(img)
+	return _mat["splat"]
+
+
+static func stain(root: Node, at: Vector3, size: float) -> void:
+	var stains := root.get_tree().get_nodes_in_group("stain")
+	if stains.size() > 46:
+		stains[0].queue_free()
+	var d := Decal.new()
+	d.texture_albedo = _splat()
+	d.size = Vector3(size * 1.6, 3.0, size * 1.6)
+	d.upper_fade = 0.02
+	d.lower_fade = 0.02
+	d.cull_mask = 1
+	d.distance_fade_enabled = true
+	d.distance_fade_begin = 40.0
+	d.add_to_group("stain")
+	root.add_child(d)
+	d.global_position = at + Vector3.DOWN * 0.9
+	d.rotation.y = randf() * TAU
+
+
+static func sparks(parent: Node3D, at: Vector3, color := Color(5, 3, 1.2)) -> void:
+	_burst(parent.get_tree().current_scene, at, "sparks%s" % color, 30, 0.45, func(m: ParticleProcessMaterial, q: QuadMesh) -> void:
+		m.direction = Vector3.UP
+		m.spread = 90.0
+		m.initial_velocity_min = 2.5
+		m.initial_velocity_max = 8.0
+		m.gravity = Vector3(0, -9, 0)
+		m.scale_min = 0.3
+		m.color_ramp = Mats.ramp([color, color * 0.6, Color(0.3, 0.05, 0, 0)])
+		q.size = Vector2(0.035, 0.035)
+		q.material = Mats.sprite(Color.WHITE, true))
+	glow(parent, at, Color(color.r, color.g, color.b) / 5.0, 1.8, 0.16, 5.0)
+
+
+static func snow(parent: Node3D, at: Vector3, n := 24, force := 1.0) -> void:
+	_burst(parent.get_tree().current_scene, at, "snow%d%.1f" % [n, force], n * 2, 1.0, func(m: ParticleProcessMaterial, q: QuadMesh) -> void:
+		m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+		m.emission_sphere_radius = 0.3 * force
+		m.direction = Vector3.UP
+		m.spread = 75.0
+		m.initial_velocity_min = 0.8 * force
+		m.initial_velocity_max = 3.6 * force
+		m.gravity = Vector3(0, -5, 0)
+		m.scale_min = 0.2
+		m.scale_max = 1.5
+		m.angle_max = 360.0
+		m.color_ramp = Mats.ramp([Color(0.45, 0.50, 0.60, 0.0), Color(0.45, 0.50, 0.60, 0.20), Color(0.45, 0.50, 0.60, 0.0)])
+		q.size = Vector2(0.30, 0.30) * sqrt(force)
+		q.material = Mats.sprite(Color.WHITE))
+
+
+static func glow(parent: Node3D, at: Vector3, color: Color, energy: float, life: float, reach := 8.0) -> void:
+	var l := OmniLight3D.new()
+	l.light_color = color
+	l.light_energy = energy
+	l.omni_range = reach
+	parent.get_tree().current_scene.add_child(l)
+	l.global_position = at
+	var t := l.create_tween()
+	t.tween_property(l, "light_energy", 0.0, life)
+	t.tween_callback(l.queue_free)
+
+
+## A ring racing over the ground: shockwaves, frost, holy light.
+static func ring(parent: Node3D, at: Vector3, radius: float, color: Color, life := 0.45) -> void:
+	var m := MeshInstance3D.new()
+	var q := PlaneMesh.new()
+	q.size = Vector2(2, 2)
+	m.mesh = q
+	var s := ShaderMaterial.new()
+	if not _mat.has("ring"):
+		var sh := Shader.new()
+		sh.code = "shader_type spatial;\nrender_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled;\nuniform vec3 color;\nuniform float k = 0.0;\nvoid fragment() { float r = length(UV * 2.0 - 1.0); float w = smoothstep(k - 0.16, k, r) * smoothstep(k + 0.02, k - 0.02, r); ALBEDO = color * w * (1.0 - k) * 0.55; }"
+		_mat["ring"] = sh
+	s.shader = _mat["ring"]
+	s.set_shader_parameter("color", Vector3(color.r, color.g, color.b))
+	m.material_override = s
+	m.scale = Vector3.ONE * radius
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.get_tree().current_scene.add_child(m)
+	m.global_position = at + Vector3.UP * 0.18
+	var t := m.create_tween()
+	t.tween_method(func(k: float) -> void: s.set_shader_parameter("k", k), 0.1, 1.0, life)
+	t.tween_callback(m.queue_free)
+
+
+## A broken splinter one metre tall, flat faced, no two sides alike.
+static func _shard(n: int) -> Mesh:
+	var key := "shard%d" % n
+	if not _mat.has(key):
+		var rng := RandomNumberGenerator.new()
+		rng.seed = n + 40
+		var rings: Array = []
+		var lean := Vector2(rng.randf_range(-0.12, 0.12), rng.randf_range(-0.12, 0.12))
+		for j in 4:
+			var ring_: Array = []
+			var y: float = [-0.5, -0.08, 0.22, 0.42][j]
+			for i in 6:
+				var a := i * TAU / 6.0 + rng.randf_range(-0.3, 0.3)
+				var r: float = [0.20, 0.15, 0.085, 0.03][j] * rng.randf_range(0.65, 1.3)
+				ring_.append(Vector3(cos(a) * r + lean.x * (y + 0.5), y + rng.randf_range(-0.06, 0.06), sin(a) * r + lean.y * (y + 0.5)))
+			rings.append(ring_)
+		var top := Vector3(lean.x, 0.5, lean.y)
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		st.set_smooth_group(-1)
+		for j in 4:
+			for i in 6:
+				var k := (i + 1) % 6
+				if j == 3:
+					_face(st, rings[3][i], top, rings[3][k])
+				else:
+					_face(st, rings[j][i], rings[j + 1][i], rings[j][k])
+					_face(st, rings[j][k], rings[j + 1][i], rings[j + 1][k])
+		st.generate_normals()
+		st.generate_tangents()
+		_mat[key] = st.commit()
+	return _mat[key]
+
+
+static func _face(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3) -> void:
+	for p: Vector3 in [a, b, c]:
+		st.set_uv(Vector2(p.x + p.z, p.y) * 2.0)
+		st.add_vertex(p)
+
+
+## Ice or stone teeth bursting from the ground.
+static func spikes(parent: Node3D, at: Vector3, radius: float, n := 14, mat := "ice_clear", stay := 1.6) -> void:
+	var root := parent.get_tree().current_scene
+	for i in n:
+		var m := MeshInstance3D.new()
+		var h := randf_range(0.6, 1.7)
+		m.mesh = _shard(i % 6)
+		m.scale = Vector3(h * randf_range(0.8, 1.3), h, h * randf_range(0.8, 1.3))
+		m.material_override = Mats.surface(mat)
+		root.add_child(m)
+		var a := randf() * TAU
+		var r := radius * sqrt(randf_range(0.08, 1.0))
+		var p := at + Vector3(cos(a) * r, 0, sin(a) * r)
+		m.global_position = p - Vector3.UP * h
+		m.rotation = Vector3(sin(a) * 0.35, a, -cos(a) * 0.35)
+		var t := m.create_tween()
+		t.tween_property(m, "global_position:y", p.y + h * 0.32, 0.10).set_delay(r / radius * 0.12)
+		t.tween_interval(stay)
+		t.tween_property(m, "global_position:y", p.y - h, 0.5)
+		t.tween_callback(m.queue_free)
+
+
+## Marks the ground where something is about to land.
+static func warn(parent: Node3D, at: Vector3, radius: float, life: float, color := Color(1.0, 0.12, 0.05)) -> void:
+	var m := MeshInstance3D.new()
+	var q := PlaneMesh.new()
+	q.size = Vector2(2, 2)
+	m.mesh = q
+	if not _mat.has("warn"):
+		var sh := Shader.new()
+		sh.code = "shader_type spatial;\nrender_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled;\nuniform vec3 color;\nuniform float k = 0.0;\nvoid fragment() { float r = length(UV * 2.0 - 1.0); float edge = smoothstep(0.86, 0.95, r) * smoothstep(1.0, 0.96, r); float fill = step(r, k) * 0.35 * smoothstep(0.0, 1.0, r); ALBEDO = color * (edge + fill); }"
+		_mat["warn"] = sh
+	var s := ShaderMaterial.new()
+	s.shader = _mat["warn"]
+	s.set_shader_parameter("color", Vector3(color.r, color.g, color.b))
+	m.material_override = s
+	m.scale = Vector3.ONE * radius
+	parent.get_tree().current_scene.add_child(m)
+	m.global_position = at + Vector3.UP * 0.12
+	var t := m.create_tween()
+	t.tween_method(func(k: float) -> void: s.set_shader_parameter("k", k), 0.0, 1.0, life)
+	t.tween_callback(m.queue_free)
+
+
+## The arc a blade leaves in the air, rebuilt from its last few positions.
+class Trail extends MeshInstance3D:
+	var tip: Node3D
+	var a := Vector3.ZERO
+	var b := Vector3.ZERO
+	var on := false
+	var color := Color(0.55, 0.62, 0.75)
+	var _pts: Array = []
+	var _age := 0.0
+	var _im := ImmediateMesh.new()
+
+	func _init() -> void:
+		mesh = _im
+		top_level = true
+		cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		m.vertex_color_use_as_albedo = true
+		material_override = m
+
+	func _process(d: float) -> void:
+		_age += d
+		global_transform = Transform3D.IDENTITY
+		if on and is_instance_valid(tip):
+			_pts.push_front([tip.global_transform * a, tip.global_transform * b, _age])
+		while not _pts.is_empty() and _age - _pts[-1][2] > 0.11:
+			_pts.pop_back()
+		_im.clear_surfaces()
+		if _pts.size() < 3:
+			return
+		_im.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+		for i in _pts.size():
+			var k := pow(1.0 - float(i) / (_pts.size() - 1), 1.6)
+			_im.surface_set_color(Color(color.r, color.g, color.b, 0.02 * k))
+			_im.surface_add_vertex(_pts[i][0])
+			_im.surface_set_color(Color(color.r, color.g, color.b, 0.20 * k))
+			_im.surface_add_vertex(_pts[i][1])
+		_im.surface_end()

@@ -1,47 +1,42 @@
-"""Composes and synthesises every sound in the game.
+"""Composes and synthesises all music and sound effects of Rauhnacht. Nothing is sampled; every sound is computed here.
 
-"The Lamplighter's Carol" is an original tune in D major, 3/4. Its first six notes are the
-melody of the music box and the answer to the bell puzzle, and every track is built from it.
+One tune runs through the score: Liesl's lullaby. Slow and in minor it is the title, broken up it drives the fights, in major it ends the story.
 
-Run:  python tools/make_audio.py            writes .wav files to .tools/tmp/audio
-      blender -b -P tools/blender/encode_audio.py   encodes them to game/assets/audio/*.ogg
+python tools/make_audio.py [names...]    writes Ogg files to game/assets/audio (numpy, scipy; soundfile for encoding)
 """
 import sys
-import wave
 from concurrent.futures import ProcessPoolExecutor
 from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
-from scipy.signal import butter, fftconvolve, sosfilt
+from scipy.signal import butter, fftconvolve, lfilter, sosfilt
 
 SR = 44100
-OUT = Path(__file__).resolve().parent.parent / ".tools" / "tmp" / "audio"
+ROOT = Path(__file__).resolve().parent.parent
 TAU = 2 * np.pi
-
-# --- helpers -----------------------------------------------------------------
+THEME = [(62, 1), (69, 2), (70, 1), (69, 1), (67, 1), (65, 1), (64, 1), (62, 1), (64, 3), (62, 1), (69, 2), (72, 1), (70, 1), (69, 1), (67, 1), (65, 1), (64, 1), (62, 3)]
+MAJOR = [(62, 1), (69, 2), (71, 1), (69, 1), (67, 1), (66, 1), (64, 1), (62, 1), (64, 3), (62, 1), (69, 2), (74, 1), (71, 1), (69, 1), (67, 1), (66, 1), (64, 1), (62, 3)]
 
 
 def hz(m):
     return 440 * 2 ** ((m - 69) / 12)
 
 
-def t_(sec):
-    return np.arange(int(sec * SR)) / SR
+def T(s):
+    return np.arange(int(s * SR)) / SR
 
 
-def noise(sec, seed):
-    return np.random.default_rng(seed).standard_normal(int(sec * SR))
+def noise(s, seed=1):
+    return np.random.default_rng(seed).standard_normal(int(s * SR))
 
 
 def band(x, lo=None, hi=None, order=2):
-    if lo and hi:
-        return sosfilt(butter(order, [lo, hi], "band", fs=SR, output="sos"), x)
-    return sosfilt(butter(order, lo or hi, "high" if lo else "low", fs=SR, output="sos"), x)
+    kind, f = ("band", [lo, hi]) if lo and hi else ("high", lo) if lo else ("low", hi)
+    return sosfilt(butter(order, f, kind, fs=SR, output="sos"), x, axis=0)
 
 
 def env(n, a, r):
-    """Attack / release envelope in seconds over n samples."""
     e = np.ones(n)
     a, r = min(int(a * SR), n), min(int(r * SR), n)
     if a:
@@ -52,513 +47,548 @@ def env(n, a, r):
 
 
 @lru_cache(None)
-def impulse(sec, bright, seed=5):
-    rng = np.random.default_rng(seed)
-    t = t_(sec)
-    ir = rng.standard_normal((len(t), 2)) * np.exp(-6.2 * t / sec)[:, None]
-    ir = sosfilt(butter(1, bright, "low", fs=SR, output="sos"), ir, axis=0)
-    ir[: int(.012 * SR)] *= np.linspace(0, 1, int(.012 * SR))[:, None]
-    return ir / np.sqrt((ir**2).sum(0))
+def room(sec, dark, seed=5):
+    t = T(sec)
+    ir = np.random.default_rng(seed).standard_normal((len(t), 2)) * np.exp(-6.5 * t / sec)[:, None]
+    ir = band(ir, None, dark, 1)
+    ir[:int(.014 * SR)] *= np.linspace(0, 1, int(.014 * SR))[:, None]
+    return ir / np.sqrt((ir ** 2).sum(0))
 
 
-def reverb(x, sec=2.6, wet=.3, bright=4200):
-    ir = impulse(sec, bright)
-    if x.ndim == 1:
-        x = np.stack([x, x], 1)
-    w = np.stack([fftconvolve(x[:, c], ir[:, c]) for c in (0, 1)], 1)
-    w[: len(x)] += x / wet * 1.0
-    return w * wet
+def reverb(x, sec=2.8, wet=.3, dark=3800):
+    x = np.stack([x, x], 1) if x.ndim == 1 else x
+    ir = room(sec, dark)
+    w = np.stack([fftconvolve(x[:, c], ir[:, c]) for c in (0, 1)], 1) * wet
+    w[:len(x)] += x
+    return w
 
 
-def loop_wrap(x, n):
-    """Fold everything after sample n back onto the start, so tails cross the loop point."""
-    out = x[:n].copy()
-    rest = x[n:]
-    while len(rest):
-        m = min(len(rest), n)
-        out[:m] += rest[:m]
-        rest = rest[n:]
-    return out
-
-
-def write(name, x, peak=.85):
-    OUT.mkdir(parents=True, exist_ok=True)
-    x = np.asarray(x, float)
-    x = x / (np.abs(x).max() + 1e-9) * peak
-    data = (x * 32767).astype("<i2")
-    with wave.open(str(OUT / f"{name}.wav"), "wb") as w:
-        w.setnchannels(1 if x.ndim == 1 else 2)
-        w.setsampwidth(2)
-        w.setframerate(SR)
-        w.writeframes(data.tobytes())
-
-
-# --- instruments: fn(midi, seconds) -> mono samples ----------------------------
-
-
-def partials(f, sec, spec, attack=.002):
-    t = t_(sec)
-    y = sum(a * np.sin(TAU * f * k * t + i) * np.exp(-t * d) for i, (k, a, d) in enumerate(spec) if f * k < 16000)
-    return y * env(len(t), attack, .03)
-
+# ---- Instruments ----
 
 @lru_cache(None)
-def musicbox(m, sec=0):
-    f = hz(m)
-    y = partials(f, 2.6, [(1, 1, 2.2), (2.0, .22, 3.5), (3.01, .30, 5), (5.42, .16, 9), (8.9, .06, 16)])
-    n = int(.012 * SR)
-    y[:n] += band(noise(.012, m), 3000) * .10 * np.linspace(1, 0, n)
-    return y * .5
+def wave(kind, top):
+    p = np.arange(4096) / 4096 * TAU
+    y = np.zeros(4096)
+    for k in range(1, max(top, 1) + 1):
+        a = {"saw": 1 / k, "reed": (1 if k % 2 else .55) / k ** .75, "soft": 1 / k ** 1.8}[kind]
+        y += a * np.sin(p * k + k * k * .3)
+    return y / np.abs(y).max()
 
 
-@lru_cache(None)
-def celesta(m, sec=0):
-    return partials(hz(m), 2.2, [(1, 1, 2.8), (4, .25, 6), (2, .10, 4), (10.1, .03, 14)], .004) * .5
+def osc(f, kind="saw", bright=9000):
+    f = np.asarray(f, float)
+    ph = np.cumsum(f / SR) * 4096
+    w = wave(kind, int(min(bright, 15000) / f.mean()))
+    i = ph.astype(int)
+    fr = ph - i
+    return w[i % 4096] * (1 - fr) + w[(i + 1) % 4096] * fr
 
 
-@lru_cache(None)
-def harp(m, sec=0):
-    f = hz(m)
-    d = 1.1 + f / 500
-    y = partials(f, 3.0, [(k * (1 + .00012 * k * k), 1 / k**1.45, d * (1 + .38 * k)) for k in range(1, 12)], .003)
-    return y * .55
-
-
-@lru_cache(None)
-def bell(m, sec=0):
-    s = (72 - m) / 24 + 1
-    return partials(hz(m), 6.0, [(.5, .45, .55 / s), (1, 1, .8 / s), (1.19, .5, 1.1 / s), (1.5, .28, 1.4 / s), (2, .7, 1.5 / s),
-                                 (2.51, .22, 2.6 / s), (2.66, .18, 2.9 / s), (3.01, .22, 3.4 / s), (4.16, .14, 5 / s), (5.4, .08, 8 / s), (6.8, .05, 11)], .002) * .4
-
-
-def _ensemble(m, sec, harmonics, a, r, voices=5, det=.0035, vib=.0025, seed=0):
-    f = hz(m)
-    n = int((sec + r) * SR)
-    t = np.arange(n) / SR
-    rng = np.random.default_rng(int(m * 10) + seed)
-    y = np.zeros(n)
-    for _ in range(voices):
-        ph = TAU * f * (1 + rng.uniform(-det, det)) * t + vib * f / 5.2 * np.sin(TAU * rng.uniform(4.6, 5.7) * t + rng.random() * 6) * np.minimum(1, t * 1.5)
-        o = rng.random() * 6
-        for k, amp in harmonics:
-            if f * k < 12000:
-                y += amp * np.sin(ph * k + o * k)
-    return y / voices * env(n, a, r)
-
-
-@lru_cache(None)
-def strings(m, sec):
-    f = hz(m)
-    H = [(k, (1 / k) / (1 + (f * k / 2100) ** 2)) for k in range(1, 15)]
-    return _ensemble(m, sec, H, min(.35, sec * .4), .5) * .42
-
-
-@lru_cache(None)
-def lowstr(m, sec):
-    f = hz(m)
-    H = [(k, (1 / k) / (1 + (f * k / 900) ** 2)) for k in range(1, 18)]
-    return _ensemble(m, sec, H, min(.08, sec * .3), .22, 4, .003) * .5
-
-
-@lru_cache(None)
-def choir(m, sec):
-    f = hz(m)
-    form = lambda x: .05 + np.exp(-((x - 620) / 160) ** 2) + .55 * np.exp(-((x - 1080) / 190) ** 2) + .16 * np.exp(-((x - 2650) / 330) ** 2)
-    H = [(k, form(f * k) / k**.35) for k in range(1, 18)]
-    return _ensemble(m, sec, H, min(.45, sec * .4), .7, 6, .005, .004, 3) * .42
-
-
-@lru_cache(None)
-def flute(m, sec):
-    H = [(1, 1), (2, .22), (3, .10), (4, .03)]
-    y = _ensemble(m, sec, H, .07, .14, 1, .0, .004, 9) * .42
-    br = band(noise(len(y) / SR + .01, int(m)), hz(m) * .9, min(hz(m) * 2.4, 15000))[: len(y)]
-    return y + br * env(len(y), .05, .14) * .035
-
-
-@lru_cache(None)
-def drum(m=0, sec=0):
-    t = t_(1.4)
-    y = np.sin(TAU * (46 * t + 34 * (1 - np.exp(-t * 26)) / 26)) * np.exp(-t * 4.2)
-    return y + band(noise(1.4, 3), hi=420) * np.exp(-t * 26) * .7
-
-
-@lru_cache(None)
-def jingle(m=0, sec=0):
-    rng = np.random.default_rng(m)
-    t = t_(.42)
+def bowed(m, s, voices=5, a=.18, r=.35, bright=3400, vib=.0045, seed=0, trem=0, grit=.02):
+    """A section of strings."""
+    t = T(s + r)
+    rng = np.random.default_rng(seed + int(m * 7))
     y = np.zeros(len(t))
-    for _ in range(12):
-        f, d = rng.uniform(5200, 11500), int(rng.uniform(0, .028) * SR)
-        g = np.sin(TAU * f * t + rng.random() * 6) * np.exp(-t * rng.uniform(13, 26))
-        y[d:] += g[: len(t) - d] * rng.uniform(.3, 1)
-    return y * .05
+    for v in range(voices):
+        d = rng.normal(0, .0032)
+        y += osc(hz(m) * (1 + d + vib * np.sin(TAU * (5 + rng.normal(0, .4)) * t + rng.uniform(0, 6)) * np.minimum(t / .5, 1)), "saw", bright)
+    y = band(y / voices, 60, bright)
+    y = y + .7 * band(y, 380, 640) + .5 * band(y, 1100, 1700)
+    y += grit * band(rng.standard_normal(len(t)), 1800, 6000)
+    if trem:
+        y *= .55 + .45 * np.abs(np.sin(np.pi * trem * t + .3 * np.sin(t * 7)))
+    return y * env(len(t), a, r) * .5
 
 
-class Mix:
-    def __init__(self, bpm, beats, tail=6.0):
-        self.spb = 60 / bpm
-        self.n = int(beats * self.spb * SR)
-        self.buf = np.zeros((self.n + int(tail * SR), 2))
-
-    def add(self, inst, beat, m, dur=1.0, gain=1.0, pan=0.0):
-        y = inst(m, round(dur * self.spb, 3))
-        i = int(beat * self.spb * SR)
-        y = y[: max(0, len(self.buf) - i)]
-        a = (pan + 1) * np.pi / 4
-        self.buf[i : i + len(y), 0] += y * gain * np.cos(a)
-        self.buf[i : i + len(y), 1] += y * gain * np.sin(a)
-
-    def loop(self, sec=3.0, wet=.3, bright=4500):
-        return loop_wrap(reverb(self.buf, sec, wet, bright), self.n)
+def spic(m, s=.16, bright=4200, seed=0):
+    y = bowed(m, s, 4, .006, .10, bright, 0, seed, 0, .10)
+    return y * np.exp(-T(len(y) / SR + .001)[:len(y)] * 9) * 1.7
 
 
-# --- the carol -------------------------------------------------------------------
-
-D, E, Fs, G, A, B, Cs2, D2 = 62, 64, 66, 67, 69, 71, 73, 74
-MOTIF = [(Fs, 1), (A, 1), (B, 1), (A, 2), (Fs, 1), (D, 3)]
-CAROL = MOTIF + [
-    (E, 1), (Fs, 1), (G, 1), (A, 2), (Fs, 1), (E, 3),
-    (Fs, 1), (A, 1), (B, 1), (D2, 2), (B, 1), (A, 2), (Fs, 1), (G, 1), (Fs, 1), (E, 1), (D, 3), (None, 3),
-    (B, 2), (Cs2, 1), (D2, 2), (A, 1), (B, 1), (A, 1), (G, 1), (Fs, 3),
-    (G, 2), (A, 1), (B, 2), (G, 1), (A, 3), (A, 1), (G, 1), (E, 1),
-    (Fs, 1), (A, 1), (B, 1), (A, 2), (Fs, 1), (E, 1.5), (Fs, .5), (E, 1), (D, 3),
-]
-CH = {"D": (38, 62, 66, 69), "Bm": (35, 62, 66, 71), "G": (43, 62, 67, 71), "Em": (40, 64, 67, 71), "A": (33, 61, 64, 69), "A7": (33, 61, 67, 69), "D/F": (42, 62, 66, 69), "Fm": (42, 61, 66, 69)}
-BARS = "D D Bm Em D A D G D Em D D G D G D/F Em G A A7 D Bm A D".split()
-BEATS = len(BARS) * 3
+def pluck(m, s=2.6, bright=.5, seed=0):
+    f = hz(m)
+    n = int(SR / f - .5)
+    x = np.zeros(int(s * SR))
+    x[:n] = band(np.random.default_rng(seed + int(m)).uniform(-1, 1, n + 60), None, 2000 + 9000 * bright)[60:60 + n]
+    a = np.zeros(n + 2)
+    a[0], a[n], a[n + 1] = 1, -.4985 * (.9995 if f < 300 else .998), -.4985 * (.9995 if f < 300 else .998)
+    return lfilter([1], a, x) * env(len(x), 0, .1) * .7
 
 
-def tune(mix, inst, gain, start=0, shift=0, legato=1.0, pan=0.0, notes=CAROL):
-    b = start
-    for m, d in notes:
-        if m:
-            mix.add(inst, b, m + shift, d * legato, gain, pan)
-        b += d
-    return b
+def choir(m, s, vowel="a", voices=7, a=.7, r=1.1, seed=0):
+    F = {"a": [(680, 90, 1), (1080, 110, .6), (2600, 200, .25)], "o": [(420, 80, 1), (780, 100, .45), (2500, 200, .12)], "u": [(320, 70, 1), (680, 90, .25), (2300, 200, .06)]}[vowel]
+    t = T(s + r)
+    rng = np.random.default_rng(seed + int(m * 3))
+    y = np.zeros(len(t))
+    for v in range(voices):
+        y += osc(hz(m) * (1 + rng.normal(0, .005) + .007 * np.sin(TAU * rng.uniform(4.4, 5.9) * t + rng.uniform(0, 6))), "saw", 6000)
+    y = y / voices + .05 * rng.standard_normal(len(t))
+    y = sum(band(y, f - b, f + b) * g for f, b, g in F) * 3.2 + .10 * band(y, None, 300)
+    return y * env(len(t), a, r) * .6
 
 
-def title():
-    x = Mix(80, BEATS)
-    tune(x, musicbox, .75, shift=12, pan=.12)
-    for i, c in enumerate(BARS):
-        r, *v = CH[c]
-        x.add(harp, i * 3, r + 12, 3, .5, -.2)
-        for k, m in enumerate((v[0], v[1], v[2], v[1])):
-            x.add(harp, i * 3 + .75 * k + .0, m, 1, .20, -.3 + .2 * k)
-        for m in v:
-            x.add(strings, i * 3, m - 12, 3, .13, (m % 5 - 2) * .2)
-        if i >= 12:
-            x.add(choir, i * 3, v[1], 3, .11)
-    return "music_title", x.loop(3.6, .34)
+def brass(m, s, a=.05, r=.25, force=1.0, seed=0):
+    t = T(s + r)
+    rng = np.random.default_rng(seed + int(m))
+    y = sum(osc(hz(m) * (1 + rng.normal(0, .0025) + .002 * np.sin(TAU * 4.7 * t)), "reed", 5200) for _ in range(3)) / 3
+    e = env(len(t), a, r)
+    lo, hi = band(y, None, 420), band(y, 420, 3600)
+    return (lo + hi * force * e ** 2 * (.55 + .45 * np.exp(-t * 2.2))) * e * .8
 
 
-def village_dark():
-    x = Mix(66, 72)
-    prog = ["Bm", "G", "Em", "Fm", "Bm", "G", "Em", "A"] * 3
-    for i, c in enumerate(prog):
-        r, *v = CH[c]
-        x.add(harp, i * 3, r + 12, 3, .42, -.2)
-        for k, m in enumerate((v[1], v[2], v[0] + 12)):
-            x.add(harp, i * 3 + .5 + k * .75, m, 1, .16, .3 - k * .2)
-        for m in v:
-            x.add(strings, i * 3, m - 12, 3, .13, (m % 5 - 2) * .22)
-    # Broken pieces of the carol, as if half remembered
-    for start, sl in ((3, slice(0, 3)), (15, slice(3, 6)), (27, slice(0, 6)), (45, slice(6, 11)), (60, slice(0, 4))):
-        tune(x, celesta, .30, start, 12, notes=CAROL[sl], pan=.25)
-    return "music_village", x.loop(4.2, .42, 3200)
+def drum(f=52, s=1.2, snap=.4, seed=0):
+    t = T(s)
+    y = np.sin(TAU * np.cumsum(f * (1 + 1.6 * np.exp(-t * 34))) / SR) * np.exp(-t * 4.2 / s * 1.3)
+    y += .35 * np.sin(TAU * f * 1.62 * t) * np.exp(-t * 11)
+    n = noise(s, seed + 3)
+    y += snap * band(n, 180, 1900) * np.exp(-t * 42) + .10 * band(n, 40, 260) * np.exp(-t * 9)
+    return np.tanh(y * 1.5) * .8
 
 
-def village_light():
-    x = Mix(104, BEATS)
-    tune(x, flute, .40, shift=12, legato=.95, pan=.1)
-    tune(x, celesta, .22, shift=24, pan=-.2)
-    for i, c in enumerate(BARS):
-        r, *v = CH[c]
-        x.add(harp, i * 3, r + 12, 1, .6, -.1)
-        x.add(lowstr, i * 3, r + 12, .8, .30)
-        for b in (1, 2):
-            for m in v:
-                x.add(harp, i * 3 + b, m, 1, .17, (m % 5 - 2) * .25)
-        for m in v:
-            x.add(strings, i * 3, m, 3, .085, (m % 5 - 2) * .25)
-        for k in range(6):
-            x.add(jingle, i * 3 + k * .5, k + i % 3, 0, .55 if k % 2 == 0 else .28, .35)
-    return "music_village_light", x.loop(2.6, .28)
+def stick(f=900, s=.12, seed=0):
+    t = T(s)
+    return (np.sin(TAU * f * t) * np.exp(-t * 70) + .6 * band(noise(s, seed), 1200, 7000) * np.exp(-t * 95)) * .5
 
 
-def forest():
-    x = Mix(58, 60)
-    prog = ["Bm", "Em", "G", "Fm", "Bm", "D", "Em", "Fm", "G", "Bm"] * 2
-    for i, c in enumerate(prog):
-        r, *v = CH[c]
-        for m in v:
-            x.add(choir, i * 3, m - (12 if i % 2 else 0), 3, .10, (m % 5 - 2) * .3)
-        x.add(lowstr, i * 3, r + 12, 3, .16)
-        for k in range(4):
-            x.add(celesta, i * 3 + k * .75, v[(k * 2 + i) % 3] + 12, 1, .17 - .03 * k, (-1) ** k * .45)
-    tune(x, flute, .17, 12, 0, notes=MOTIF, pan=-.4)
-    tune(x, flute, .17, 39, 0, notes=CAROL[6:11], pan=.4)
-    return "music_forest", x.loop(4.6, .45, 3000)
-
-
-def lake():
-    x = Mix(54, 54)
-    prog = ["G", "D", "Em", "Bm", "G", "A", "D", "Bm", "Em"] * 2
-    for i, c in enumerate(prog):
-        r, *v = CH[c]
-        for m in v:
-            x.add(strings, i * 3, m, 3, .085, (m % 5 - 2) * .35)
-            x.add(choir, i * 3, m + 12, 3, .035, (m % 5 - 2) * -.35)
-        x.add(harp, i * 3, r + 12, 3, .30)
-    rng = np.random.default_rng(4)
-    for i in range(40):
-        c = CH[prog[int(i * 54 / 40 // 3)]]
-        x.add(musicbox, i * 54 / 40 + rng.uniform(-.2, .2), c[1 + rng.integers(3)] + 24, 1, rng.uniform(.03, .10), rng.uniform(-.8, .8))
-    return "music_lake", x.loop(5.0, .5, 5200)
-
-
-def mountain():
-    x = Mix(132, 96)
-    prog = ["Bm", "Bm", "G", "G", "Em", "Em", "Fm", "Fm"] * 4
-    for i, c in enumerate(prog):
-        r, *v = CH[c]
-        up = i // 8
-        for k, m in enumerate((0, 12, 7, 12, 0, 12)):
-            x.add(lowstr, i * 3 + k * .5, r + 12 + m, .42, .40 if k in (0, 3) else .22, -.25)
-        x.add(drum, i * 3, 0, 0, .75)
-        if up:
-            x.add(drum, i * 3 + 1.5, 0, 0, .35)
-        if i % 2 == 1:
-            x.add(drum, i * 3 + 2.5, 0, 0, .5)
-        for m in v:
-            x.add(strings, i * 3, m, 3, .10 + .02 * up, (m % 5 - 2) * .25)
-            if up > 1:
-                x.add(choir, i * 3, m, 3, .11, (m % 5 - 2) * -.25)
-    b = 48
-    for m, d in CAROL[:11]:  # the carol in minor, struggling against the storm
-        mm = {Fs: Fs, A: A, B: B, D: 59, E: E, G: G}[m]
-        x.add(strings, b, mm + 12, d * 2, .22, .2)
-        b += d * 2
-        if b > 90:
-            break
-    return "music_mountain", x.loop(2.8, .28, 3400)
-
-
-def hush_theme():
-    x = Mix(50, 40)
-    for i, c in enumerate(["Bm", "Em", "Bm", "Fm", "G", "Em", "Fm", "Bm", "Em", "Fm"]):
-        r, *v = CH[c]
-        x.add(lowstr, i * 4, r, 4, .5)
-        x.add(lowstr, i * 4, r + 7, 4, .22)
-        for m in v:
-            x.add(choir, i * 4, m - 12, 4, .16, (m % 5 - 2) * .4)
-    tune(x, musicbox, .16, 6, 12, notes=[(m, d * 1.5) for m, d in MOTIF], pan=.3)
-    return "music_hush", x.loop(5.5, .55, 2200)
-
-
-def finale():
-    x = Mix(88, BEATS * 2)
-    for rep in (0, 1):
-        o = rep * BEATS
-        tune(x, musicbox if rep == 0 else strings, .55 if rep == 0 else .34, o, 12, pan=.1)
-        tune(x, choir, .22 if rep == 0 else .36, o, 0, pan=-.1)
-        if rep:
-            tune(x, flute, .28, o, 24, pan=.35)
-            tune(x, celesta, .26, o, 24, pan=-.35)
-        for i, c in enumerate(BARS):
-            r, *v = CH[c]
-            b = o + i * 3
-            x.add(lowstr, b, r + 12, 3, .34)
-            for k in range(6):
-                x.add(harp, b + k * .5, (v * 2)[k] + (12 if k > 2 else 0), 1, .19, -.5 + k * .2)
-            for m in v:
-                x.add(strings, b, m, 3, .10 + .05 * rep, (m % 5 - 2) * .3)
-                if rep:
-                    x.add(choir, b, m, 3, .10, (m % 5 - 2) * -.3)
-            if rep:
-                x.add(drum, b, 0, 0, .45)
-                if i % 4 == 0:
-                    x.add(bell, b, v[0], 3, .40, .2)
-                for k in range(6):
-                    x.add(jingle, b + k * .5, k, 0, .45 if k % 2 == 0 else .22, .4)
-    return "music_finale", x.loop(3.6, .32)
-
-
-# --- sound effects -------------------------------------------------------------------
-
-
-def layer(*ys):
-    """Sum mono arrays of different lengths."""
-    out = np.zeros(max(map(len, ys)))
-    for y in ys:
-        out[: len(y)] += y
-    return out
-
-
-def grains(sec, count, seed, lo, hi, d=.006, shape=lambda t: np.exp(-t * 14)):
+def cowbell(f, s=.8, seed=0):
+    t = T(s)
     rng = np.random.default_rng(seed)
-    y = np.zeros(int(sec * SR) + 4000)
-    for _ in range(count):
-        i = int(rng.beta(1.2, 2.6) * sec * SR)
-        n = int(rng.uniform(.3, 1.4) * d * SR) + 20
-        y[i : i + n] += rng.standard_normal(n) * np.hanning(n) * rng.uniform(.2, 1)
-    y = band(y, lo, hi)
-    return y * shape(np.arange(len(y)) / SR)
+    y = sum(a * np.sin(TAU * f * k * t + rng.uniform(0, 6)) * np.exp(-t * d) for k, a, d in ((1, 1, 7), (1.51, .8, 9), (2.32, .5, 12), (3.17, .4, 16), (4.6, .25, 22)))
+    return y * env(len(t), .001, .05) * .35
 
 
-def steps():
-    out = []
-    for i in range(5):
-        heel = grains(.22, 130, 10 + i, 900, 7500)
-        body = grains(.16, 50, 30 + i, 180, 900, .012) * .6
-        toe = np.pad(grains(.16, 70, 50 + i, 1500, 9000) * .5, (int(.07 * SR), 0))
-        out.append((f"step_snow_{i}", layer(heel, body, toe), .5))
-        t = t_(.16)
-        w = np.sin(TAU * (150 + 14 * i) * t) * np.exp(-t * 42) + .5 * np.sin(TAU * (390 + 30 * i) * t) * np.exp(-t * 70) + band(noise(.16, 70 + i), 300, 2600) * np.exp(-t * 80) * .4
-        out.append((f"step_wood_{i}", w, .45))
-        c = band(noise(.14, 90 + i), 2200, 9000) * np.exp(-t_(.14) * 55) + .35 * np.sin(TAU * (1700 + 160 * i) * t_(.14)) * np.exp(-t_(.14) * 60)
-        out.append((f"step_ice_{i}", c, .38))
-    return out
-
-
-def wind(name, sec, lo, hi, seed, gust, whistle):
-    n = int(sec * SR)
+def chainhit(s=.5, seed=0, dens=14):
     rng = np.random.default_rng(seed)
-
-    def slow(k):  # periodic control curve, so the loop is seamless
-        t = np.arange(n) / n * TAU
-        y = sum(np.sin(t * h + rng.random() * 6) / h**.5 for h in range(1, k))
-        return (y - y.min()) / np.ptp(y)
-
-    def per(lo, hi):  # periodic band noise
-        f = np.fft.rfft(rng.standard_normal(n))
-        fr = np.fft.rfftfreq(n, 1 / SR)
-        return np.fft.irfft(f * np.exp(-(np.log((fr + 1) / np.sqrt(lo * hi)) / np.log(hi / lo) * 2) ** 2), n)
-
-    ch = []
-    g = slow(gust)
-    for _ in range(2):
-        y = per(lo, hi) * (.35 + .65 * g) + per(lo * 3, hi * 2.2) * g**2 * .5
-        for f in (560, 830):
-            y = y + per(f * .985, f * 1.015) * slow(gust + 3) ** 3 * whistle
-        ch.append(y)
-    return (name, np.stack(ch, 1), .6)
+    y = np.zeros(int(s * SR))
+    for _ in range(dens):
+        p = cowbell(rng.uniform(1500, 4200), .16, int(rng.integers(1e6))) * rng.uniform(.3, 1)
+        i = int(rng.uniform(0, s - .18) * SR)
+        y[i:i + len(p)] += p[:len(y) - i]
+    return y * .8
 
 
-def fire():
-    n = 8 * SR
+def bell(m, s=7.0, seed=0):
+    """A church bell: hum, prime, minor third, fifth, nominal."""
+    t, f = T(s), hz(m)
+    y = sum(a * np.sin(TAU * f * k * (1 + b) * t + q) * np.exp(-t * d) for k, a, d, b, q in ((.5, .7, .45, 0, 0), (1, .8, .7, .001, 1), (1.19, .75, .9, 0, 2), (1.5, .3, 1.2, 0, 1), (2, 1, 1.1, .0015, 0), (2.003, .5, 1.3, 0, 2), (2.52, .3, 2, 0, 1), (3.01, .35, 2.4, 0, 0), (4.1, .25, 3.6, 0, 2), (5.4, .16, 5, 0, 0), (6.8, .10, 8, 0, 1)))
+    y[:int(.03 * SR)] += band(noise(.03, seed), 800, 7000) * .5 * np.linspace(1, 0, int(.03 * SR))
+    return y * env(len(t), .002, 1.0) * .28
+
+
+def scrape(s, f=700, seed=0):
+    """Bowed metal: slow, unstable, wrong."""
+    t = T(s)
+    rng = np.random.default_rng(seed)
+    y = np.zeros(len(t))
+    for k in range(6):
+        fr = f * (1 + k * .377) * (1 + .02 * np.sin(TAU * rng.uniform(.1, .5) * t + rng.uniform(0, 6)))
+        y += np.sin(TAU * np.cumsum(fr) / SR) * np.clip(np.sin(TAU * rng.uniform(.06, .2) * t + rng.uniform(0, 6)), 0, 1) / (k + 1.5)
+    return y * env(len(t), s * .35, s * .4) * .35
+
+
+def drone(m, s, seed=0, dark=420):
+    t = T(s)
+    rng = np.random.default_rng(seed)
+    y = sum(osc(hz(m) * (1 + rng.normal(0, .002) + .0015 * np.sin(TAU * rng.uniform(.05, .2) * t + rng.uniform(0, 6))), "saw", 2600) for _ in range(4)) / 4
+    y += .5 * np.sin(TAU * hz(m - 12) * t)
+    sw = .75 + .25 * np.sin(TAU * t / 11.3 + seed)
+    return (band(y, None, dark) + .12 * band(y, dark, 1500) * sw) * sw * .8
+
+
+# ---- The page a track is written on ----
+
+class Score:
+    def __init__(self, bpm, bars, beats=4, tail=5.0):
+        self.b = 60 / bpm
+        self.beats = beats
+        self.n = int(round(bars * beats * self.b * SR))
+        self.dry = np.zeros((self.n + int(tail * SR), 2))
+        self.wet = np.zeros_like(self.dry)
+
+    def put(self, beat, y, vol=.5, pan=0.0, send=.35):
+        i = int(beat * self.b * SR) % self.n
+        y = y[:len(self.dry) - i]
+        g = np.array([np.cos((pan + 1) * np.pi / 4), np.sin((pan + 1) * np.pi / 4)]) * vol * 1.3
+        self.dry[i:i + len(y)] += y[:, None] * g
+        self.wet[i:i + len(y)] += y[:, None] * g * send
+
+    def line(self, notes, start, f, vol=.5, pan=0.0, shift=0, step=1.0, send=.4, legato=1.0):
+        for m, d in notes:
+            self.put(start, f(m + shift, d * step * self.b * legato), vol, pan, send)
+            start += d * step
+
+    def done(self, name, sec=3.2, dark=3600, loud=.115, squash=1.5, loop=True):
+        x = self.dry + reverb(self.wet, sec, 1.0, dark)[:len(self.dry)] - self.wet
+        if loop:
+            y = x[:self.n].copy()
+            rest = x[self.n:]
+            y[:len(rest)] += rest[:self.n]
+        else:
+            y = x
+        y = band(y, 28)
+        y *= loud / np.sqrt((y ** 2).mean())
+        y = np.tanh(y * squash) / squash
+        save(name, y * min(1, .94 / np.abs(y).max()))
+
+
+def save(name, y, quality=.45):
+    sys.path[:0] = [str(ROOT / ".tools" / "enc")]
+    import soundfile as sf
+    out = ROOT / "game" / "assets" / "audio"
+    out.mkdir(parents=True, exist_ok=True)
+    y = np.asarray(y, "f4")
+    with sf.SoundFile(str(out / f"{name}.ogg"), "w", SR, 1 if y.ndim == 1 else 2, format="OGG", subtype="VORBIS", compression_level=1 - quality) as f:
+        for i in range(0, len(y), 65536):
+            f.write(y[i:i + 65536])
+
+
+def chords(s, prog, f, vol, span=4, shift=0, spread=.7, send=.5):
+    for i, c in enumerate(prog):
+        for j, m in enumerate(c):
+            s.put(i * span, f(m + shift, span * s.b), vol, (j / max(len(c) - 1, 1) * 2 - 1) * spread, send)
+
+
+Dm, Bb, Gm, A, C_, F_ = (50, 57, 62, 65), (46, 53, 58, 65), (43, 55, 58, 62), (45, 57, 61, 64), (48, 55, 60, 64), (41, 53, 57, 60)
+Eb = (39, 51, 55, 58)
+
+
+# ---- Music ----
+
+def m_title():
+    s = Score(56, 24, 3)
+    chords(s, [Dm, Dm, Bb, Bb, Gm, Gm, A, A] * 1 + [Dm, F_, Bb, C_, Gm, A, Dm, Dm] + [Bb, Bb, Gm, Gm, Eb, A, Dm, Dm], lambda m, d: bowed(m, d, 6, .9, 1.4, 1800), .22, 3)
+    s.line(THEME, 24, lambda m, d: bowed(m, d, 1, .16, .4, 3600, .008, 5), .42, -.15)
+    s.line(THEME, 48, lambda m, d: choir(m, d, "u", 6, .25, .6), .42, .2, 0)
+    s.line(THEME, 0, lambda m, d: pluck(m, 3.4, .35), .30, .3, 0, 1, .6)
+    for b in (0, 21, 24, 45, 48, 69):
+        s.put(b, bell(38 + (b % 2) * 3), .30, -.4, .7)
+    s.put(0, drone(38, 77), .22)
+    s.done("title", 4.4, 3000, .10)
+
+
+def m_hearth():
+    s = Score(66, 16, 3)
+    chords(s, [Dm, Bb, Gm, A, Dm, F_, Gm, Dm] * 2, lambda m, d: bowed(m, d, 4, .7, 1.0, 1500), .15, 3)
+    s.line(MAJOR, 0, lambda m, d: pluck(m + 12, 3, .5), .34, .25, 0, 1, .5)
+    s.line(THEME, 24, lambda m, d: bowed(m, d, 1, .14, .4, 3000, .008, 9), .32, -.2)
+    for i in range(16):
+        c = [Dm, Bb, Gm, A, Dm, F_, Gm, Dm][i % 8]
+        for j in range(3):
+            s.put(i * 3 + j, pluck(c[j + 1], 2.4, .25, j), .20, -.3 + j * .3)
+    s.done("hearth", 2.8, 3400, .085)
+
+
+def m_grief():
+    s = Score(48, 16, 3)
+    chords(s, [Dm, Dm, Bb, Bb, Gm, Gm, A, A, Dm, F_, Bb, Gm, Eb, A, Dm, Dm], lambda m, d: bowed(m, d, 5, 1.0, 1.6, 1300), .24, 3)
+    s.line(THEME, 0, lambda m, d: bowed(m - 5 + 5, d, 1, .2, .5, 2800, .010, 2), .46, -.1, 0, 1, .6)
+    s.line(THEME, 24, lambda m, d: bowed(m - 12, d, 2, .25, .6, 2200, .008, 3), .42, .25, 0, 1, .6)
+    s.done("grief", 4.0, 2800, .09)
+
+
+def m_wander():
+    s = Score(60, 24)
+    s.put(0, drone(38, 97, 1), .26)
+    s.put(0, drone(45, 97, 2, 300), .13, .3)
     rng = np.random.default_rng(8)
-    y = band(rng.standard_normal(n), 60, 420) * .22
-    for _ in range(150):
-        i = rng.integers(0, n - 3000)
-        k = rng.integers(60, 700)
-        y[i : i + k] += rng.standard_normal(k) * np.exp(-np.arange(k) / k * 6) * rng.uniform(.1, 1.3)
-    f = int(.2 * SR)
-    y[:f] = y[:f] * np.linspace(0, 1, f) + y[-f:] * np.linspace(1, 0, f)
-    return ("loop_fire", y[:-f], .5)
+    for i in range(12):
+        s.put(i * 8 + rng.uniform(0, 3), scrape(7, rng.choice([420, 610, 880]), i), .09, rng.uniform(-.9, .9), 1.0)
+        s.put(i * 8 + rng.uniform(3, 6), pluck(rng.choice([62, 65, 69, 70, 74]), 4, .3, i), .22, rng.uniform(-.7, .7), .9)
+    chords(s, [Dm, Bb, Gm, Dm, Eb, A], lambda m, d: bowed(m, d, 5, 4, 5, 1100), .12, 16)
+    s.line(THEME[:9], 32, lambda m, d: bowed(m, d, 1, .3, .6, 2600, .009, 4), .24, -.3, 0, 1.5, .9)
+    s.line(THEME[9:], 68, lambda m, d: choir(m, d, "u", 5, .4, .8), .26, .3, 0, 1.5, .9)
+    for b in (30, 62, 94):
+        s.put(b, drum(44, 2.0, .15), .30, 0, .9)
+    s.done("wander", 5.0, 2600, .075)
 
 
-def gliss(notes, inst, gap, gain=1.0, tail=2.2):
-    y = np.zeros(int((gap * len(notes) + 3.4 + tail) * SR))
-    for i, m in enumerate(notes):
-        v = inst(m, .4)
-        k = int(i * gap * SR)
-        v = v[: len(y) - k]
-        y[k : k + len(v)] += v * gain
-    return reverb(y, tail, .35, 6000)
+def m_dread():
+    s = Score(50, 16)
+    s.put(0, drone(37, 81, 3, 260), .36)
+    s.put(0, drone(38, 81, 4, 260), .26, .3)
+    for i in range(16):
+        s.put(i * 4, drum(38, 1.6, .05, i), .42, 0, .6)
+        s.put(i * 4 + .55, drum(36, 1.4, .03, i), .26, 0, .6)
+        s.put(i * 4 + 1.3, scrape(5.5, [520, 740, 465, 910][i % 4], i), .15, (-1) ** i * .7, 1.0)
+    for i in range(4):
+        for j, m in enumerate((62, 63, 68)):
+            s.put(i * 16 + 6, bowed(m + (i % 2) * 1, 8, 5, 3.5, 3.0, 2300, .003, j, 11), .10, j * .6 - .6, .8)
+    s.done("dread", 4.6, 2300, .085)
 
 
-def sfx():
-    out = steps()
-    out += [wind("loop_wind", 16, 130, 620, 1, 6, .5), wind("loop_blizzard", 14, 190, 1500, 2, 11, .75), fire()]
-    # Lantern and lamps
-    t = t_(1.0)
-    whoosh = band(noise(1.0, 5), 250, 2400) * np.minimum(1, t * 22) * np.exp(-t * 6)
-    chime = gliss([D + 12, A + 12, D + 24], celesta, .07)
-    y = chime * .9
-    y[: len(whoosh)] += whoosh[:, None] * .55
-    out.append(("lamp_light", y, .7))
-    t = t_(1.5)
-    burst = band(noise(1.5, 6), 160, 3800) * np.minimum(1, t * 40) * np.exp(-t * 4.2) + np.sin(TAU * (90 * t + 160 * (1 - np.exp(-t * 5)) / 5)) * np.exp(-t * 4) * 1.2
-    out.append(("flare", reverb(burst, 1.6, .3), .75))
-    # The four chapel bells, tuned to the motif
-    for i, m in enumerate((D, Fs, A, B)):
-        out.append((f"bell_{i}", reverb(bell(m), 3.0, .26), .75))
-    y = np.zeros(int(9.5 * SR))
-    b = 0
-    for m, d in MOTIF:
-        v = musicbox(m + 12)
-        i = int(b * .62 * SR)
-        y[i : i + len(v)] += v[: len(y) - i]
-        b += d
-    out.append(("musicbox_motif", reverb(y, 1.8, .22), .7))
-    out.append(("pickup_star", gliss([A + 12, B + 12, D + 24, Fs + 24], musicbox, .075), .6))
-    y = np.zeros(int(1.1 * SR))
-    for i, g in ((0, 1), (.09, .7), (.2, .9), (.31, .5), (.45, .35)):
-        v = jingle(int(i * 100))
-        k = int(i * SR)
-        y[k : k + len(v)] += v * g
-    out.append(("jingle", reverb(y, 1.4, .2, 9000), .6))
-    out.append(("chapter", gliss([D, A, D + 12, Fs + 12, A + 12, D + 24], harp, .13, tail=3), .6))
-    out.append(("quest", gliss([A + 12, D + 24], celesta, .11), .5))
-    # Hush creatures
-    n = int(6 * SR)
-    t = np.arange(n) / SR
-    breath = sum(band(noise(6, 20 + i), f, f * 1.25) * (0.5 + .5 * np.sin(TAU * (i + 1) * t / 6 + i)) ** 2 for i, f in enumerate((420, 700, 1150, 1900)))
-    f = int(.3 * SR)
-    breath[:f] = breath[:f] * np.linspace(0, 1, f) + breath[-f:] * np.linspace(1, 0, f)
-    out.append(("loop_wisp", breath[:-f], .5))
-    t = t_(1.3)
-    out.append(("wisp_fade", reverb(band(noise(1.3, 41), 900, 5200) * np.exp(-t * 4) * np.minimum(1, t * 30) + .3 * np.sin(TAU * (900 * t - 230 * t * t)) * np.exp(-t * 4), 2.2, .4), .5))
-    t = t_(3.6)
-    roar = band(noise(3.6, 42), 50, 330) * np.sin(np.pi * t / 3.6) ** .6 * 1.5 + sum(np.sin(TAU * f * t + 2.2 * np.sin(TAU * 1.7 * t)) for f in (55, 58.3, 82.6)) * np.sin(np.pi * t / 3.6) * .5
-    out.append(("hush_rise", reverb(roar, 3.5, .45, 1800), .8))
-    # Ice
-    def crack(seed, k, sec):
-        y = grains(sec, k, seed, 1200, 9500, .004, lambda t: np.exp(-t * 7))
-        t = np.arange(len(y)) / SR
-        return y + .5 * np.sin(TAU * (2400 * np.exp(-t * 9) + 260) * t) * np.exp(-t * 11)
-    out += [("ice_crack_0", reverb(crack(60, 26, .35), 2.4, .3), .55), ("ice_crack_1", reverb(crack(61, 34, .45), 2.4, .3), .55),
-            ("ice_break", reverb(layer(crack(62, 170, .9), np.pad(band(noise(.9, 63), 120, 900) * np.exp(-t_(.9) * 5), (6000, 0)) * .9), 1.8, .3), .8)]
-    # Interface
-    out.append(("ui_move", celesta(A + 12)[: SR // 3] * np.exp(-np.arange(SR // 3) / SR * 14), .25))
-    out.append(("ui_select", gliss([D + 12, A + 12], celesta, .06, tail=1.0), .4))
-    t = t_(.4)
-    out.append(("page", band(noise(.4, 77), 1500, 8000) * np.sin(np.pi * t / .4) ** 2 * (1 + .6 * np.sin(TAU * 23 * t)), .4))
-    # Speech: short vowels, pitched per character in the game
-    for i, (f1, f2) in enumerate(((700, 1150), (430, 1900), (480, 850), (330, 2250), (560, 1500))):
-        n = int(.105 * SR)
-        t = np.arange(n) / SR
-        f0 = 200 * (1 + .05 * np.sin(np.pi * t / .105))
-        ph = TAU * np.cumsum(f0) / SR
-        amp = lambda f: np.exp(-((f - f1) / 170) ** 2) + .6 * np.exp(-((f - f2) / 230) ** 2) + .02
-        y = sum(amp(200 * k) * np.sin(k * ph) for k in range(1, 22))
-        out.append((f"voice_{i}", y * env(n, .012, .05), .5))
-    t = t_(.8)
-    out.append(("snort", band(noise(.8, 80), 180, 1500) * (np.exp(-((t - .12) / .06) ** 2) + .8 * np.exp(-((t - .42) / .11) ** 2)) * (1 + .7 * np.sin(TAU * 31 * t)), .5))
-    # The tree and beacon waking up
-    y = gliss([D - 12, A - 12, D, Fs, A, D2, Fs + 12, A + 12, D + 24, Fs + 24, A + 24], celesta, .11, tail=4)
-    for m in (D - 12, A - 12, D, Fs, A, D2):
-        v = choir(m, 4.0)
-        y[: len(v)] += (v * .5)[: len(y), None]
-    out.append(("great_light", y, .85))
-    return out
+def fight(name, bpm, root, prog, bars=16, heavy=1.0, choir_=False, bells=True, theme=0.0, seed=0, five=False):
+    beats = 5 if five else 4
+    s = Score(bpm, bars, beats, 4)
+    rng = np.random.default_rng(seed)
+    acc = [0, 3, 6, 8] if five else [0, 3, 6]
+    for b in range(bars):
+        c = prog[b % len(prog)]
+        big = b % 8 >= 4
+        for k in range(beats * 2):
+            on = k in acc
+            m = c[0] - 12 + (12 if k in (3, 7) and b % 2 else 0) + (1 if k == beats * 2 - 1 and b % 4 == 3 else 0)
+            s.put(b * beats + k / 2, spic(m + 12, .13, 3800 if on else 2400, k), .46 if on else .27, -.35, .25)
+            s.put(b * beats + k / 2, spic(m, .14, 2200, k), .40 if on else .24, .3, .2)
+            if big or heavy > 1.1:
+                s.put(b * beats + k / 2, spic(c[2 + k % 2] + 12, .10, 5200, k + 9), .17 if on else .10, .5, .4)
+        for k, v in ((0, 1.0), (1.5, .55), (3, .8), (3.5, .45)) if not five else ((0, 1.0), (1.5, .6), (3, .9), (4, .6), (4.5, .5)):
+            s.put(b * beats + k, drum(50, 1.1, .5, b), .62 * v * heavy, 0, .30)
+        if big:
+            for k in range(beats * 4):
+                s.put(b * beats + k / 4, stick(700 + 200 * (k % 3), .1, k), (.24 if k % 4 == 2 else .10) * heavy, .45, .3)
+        if b % 4 == 0:
+            s.put(b * beats, drum(36, 2.6, .8, b + 40), .85 * heavy, 0, .7)
+            if bells:
+                s.put(b * beats, chainhit(.7, b, 18), .26, -.6, .6)
+        if bells and b % 2:
+            for k in range(3):
+                s.put(b * beats + 2 + k * .5, cowbell(rng.choice([410, 467, 523, 349]), .7, k), .14, rng.uniform(-.8, .8), .5)
+        if b % 4 in (0, 2):
+            for m in (c[0], c[0] + 7, c[0] + 12):
+                s.put(b * beats, brass(m, 1.6 * s.b * (1 if b % 4 == 0 else .6), .03, .4, 1.1 * heavy, m), .26 * heavy, .2, .4)
+        if big:
+            for j, m in enumerate(c[1:]):
+                s.put(b * beats, bowed(m + 12, beats * s.b, 5, .05, .3, 4200, .005, j, 0 if heavy < 1.1 else 13), .13, j * .5 - .5, .45)
+            if choir_:
+                for j, m in enumerate(c[1:]):
+                    s.put(b * beats, choir(m, beats * s.b * .92, "a" if b % 2 else "o", 7, .06, .4, j), .27, .5 - j * .5, .6)
+    if theme:
+        start = 8 * beats
+        s.line(THEME, start, lambda m, d: brass(m - 12, d, .05, .2, 1.2), theme, -.1, 0, 32 / 24 if not five else 40 / 24, .5)
+        s.line(THEME, start, lambda m, d: bowed(m, d, 5, .05, .2, 4600), theme * .8, .2, 0, 32 / 24 if not five else 40 / 24, .5)
+    s.done(name, 2.4, 4200, .15, 1.9)
 
 
-TRACKS = [title, village_dark, village_light, forest, lake, mountain, hush_theme, finale]
+def m_battle(): fight("battle", 118, 38, [Dm, Dm, Bb, A], 16, 1.0)
+def m_boss(): fight("boss", 126, 38, [Dm, Eb, Dm, A, Bb, Gm, Eb, A], 16, 1.2, True, True, .22, 1)
+def m_siege(): fight("siege", 132, 38, [Dm, Dm, C_, Bb, Gm, Gm, A, A], 24, 1.2, True, True, .22, 2)
+def m_duel(): fight("duel", 142, 38, [Dm, C_, Bb, A], 16, .85, False, False, .20, 3)
+def m_krampus(): fight("krampus", 112, 38, [Dm, Eb, Dm, Eb, Gm, Eb, A, A], 24, 1.35, True, True, .30, 4, True)
+def m_final(): fight("final", 136, 38, [Dm, Bb, F_, C_, Gm, Dm, Eb, A], 24, 1.3, True, False, .34, 5)
+def m_chase(): fight("chase", 160, 38, [Dm, Dm, Eb, Eb, Dm, Dm, Bb, A], 24, 1.15, False, True, 0, 6)
 
 
-def _track(i):
-    name, x = TRACKS[i]()
-    write(name, x)
-    return f"{name} {len(x) / SR:.1f}s"
+def m_mine():
+    s = Score(58, 16)
+    s.put(0, drone(33, 68, 5, 220), .42)
+    for i in range(16):
+        s.put(i * 4, stick(420, .2, i), .24, .5, 1.0)
+        s.put(i * 4 + 2, stick(360, .2, i + 7), .17, -.5, 1.0)
+        if i % 2:
+            s.put(i * 4 + 1, scrape(6, [300, 380, 510][i % 3], i + 20), .13, (-1) ** (i // 2) * .8, 1.0)
+    for i, c in enumerate([(45, 52, 57), (46, 53, 57), (45, 52, 58), (43, 50, 55)]):
+        for j, m in enumerate(c):
+            s.put(i * 16, bowed(m, 14, 5, 5, 5, 800), .15, j * .6 - .6, .8)
+    s.done("mine", 4.8, 2000, .075)
+
+
+def m_lake():
+    s = Score(54, 16, 3)
+    chords(s, [Dm, Eb, Dm, Bb, Gm, Eb, A, Dm], lambda m, d: choir(m + 12, d, "u", 6, 2.0, 2.4), .15, 6)
+    s.put(0, drone(38, 54, 6, 260), .24)
+    rng = np.random.default_rng(3)
+    for i in range(20):
+        s.put(rng.uniform(0, 48), pluck(rng.choice([74, 77, 81, 82, 86, 75]), 4, .8, i), .15, rng.uniform(-.9, .9), 1.0)
+    for i in range(6):
+        s.put(i * 8, scrape(7, 1100 + i * 130, i + 50), .07, (-1) ** i * .8, 1.0)
+    s.done("lake", 5.4, 4600, .07)
+
+
+def m_ice():
+    s = Score(52, 16)
+    s.put(0, drone(36, 75, 7, 240), .30)
+    chords(s, [(60, 63, 67), (59, 62, 67), (60, 63, 68), (58, 62, 65)], lambda m, d: choir(m, d, "o", 6, 5, 6), .20, 16)
+    s.line(MAJOR[:9], 16, lambda m, d: pluck(m + 10, 3.5, .7), .22, .4, 0, 1.5, 1.0)
+    for i in range(8):
+        s.put(i * 8 + 3, scrape(7, 900 + (i * 211) % 700, i + 70), .08, (-1) ** i * .8, 1.0)
+        s.put(i * 8, drum(36, 2.2, .04, i), .26, 0, .9)
+    s.done("ice", 5.4, 4000, .075)
+
+
+def m_climb():
+    s = Score(76, 16)
+    s.put(0, drone(38, 52, 8, 320), .26)
+    for b in range(16):
+        c = [Dm, Dm, Bb, Bb, Gm, Gm, A, A][b % 8]
+        for k in (0, 1.5, 3):
+            s.put(b * 4 + k, drum(44, 1.5, .25, b), .40, 0, .5)
+        for k in range(8):
+            s.put(b * 4 + k / 2, spic(c[0], .16, 1900, k), .24, -.3, .4)
+    chords(s, [Dm, Bb, Gm, A], lambda m, d: brass(m, d, 2.0, 2.0, .5), .14, 8)
+    chords(s, [Dm, Bb, Gm, A], lambda m, d: bowed(m + 12, d, 6, 2.5, 2.0, 2600), .13, 8, 0)
+    s.line(THEME, 32, lambda m, d: choir(m, d, "o", 7, .2, .6), .34, 0, 0, 32 / 24, .7)
+    s.done("climb", 3.8, 3200, .10)
+
+
+def m_memory():
+    s = Score(52, 8, 3)
+    s.put(0, drone(43, 28, 9, 300), .22)
+    s.line(MAJOR, 0, lambda m, d: pluck(m + 12, 3.6, .5), .30, .1, 0, 1, 1.0)
+    chords(s, [Dm, Eb, Gm, Eb], lambda m, d: choir(m + 12, d, "u", 6, 2, 3), .16, 6)
+    s.done("memory", 6.0, 2400, .075)
+
+
+def m_saint():
+    s = Score(58, 16, 3)
+    G = [(50, 57, 62, 66), (43, 55, 59, 62), (45, 57, 61, 64), (50, 57, 62, 66), (47, 54, 59, 62), (43, 55, 59, 62), (45, 57, 60, 64), (51, 58, 63, 67)]
+    chords(s, G, lambda m, d: choir(m, d, "a", 9, .9, 1.6), .26, 6)
+    chords(s, G, lambda m, d: osc(np.full(int((d + .4) * SR), hz(m)), "reed", 3000) * env(int((d + .4) * SR), .1, .4) * .4, .12, 6)
+    s.line(MAJOR, 24, lambda m, d: bowed(m + 12, d, 5, .3, .5, 3800), .22, 0, 0, 1, .7)
+    for i in range(8):
+        s.put(i * 6, bell(50, 6, i), .20, (-1) ** i * .5, .8)
+    s.put(36, scrape(9, 480, 99), .12, 0, 1.0)
+    s.done("saint", 5.4, 4600, .095)
+
+
+def m_hope():
+    s = Score(60, 16, 3)
+    P = [(50, 57, 62, 66), (43, 55, 59, 62), (45, 57, 61, 64), (50, 57, 62, 66), (47, 54, 59, 62), (43, 55, 59, 62), (45, 57, 61, 64), (50, 57, 62, 66)]
+    chords(s, P * 2, lambda m, d: bowed(m, d, 6, .8, 1.3, 2000), .20, 3)
+    s.line(MAJOR, 0, lambda m, d: pluck(m + 12, 3.4, .5), .32, .25, 0, 1, .6)
+    s.line(MAJOR, 24, lambda m, d: bowed(m, d, 2, .14, .4, 3400, .008), .40, -.15, 0, 1, .5)
+    s.line(MAJOR, 24, lambda m, d: choir(m, d, "u", 6, .3, .6), .22, .2, 0, 1, .7)
+    s.done("hope", 4.0, 3600, .09)
+
+
+# ---- Effects ----
+
+def fx(name, y, wet=0.0, sec=1.2, peak=.8, dark=4500):
+    y = reverb(y, sec, wet, dark) if wet else y
+    save(name, y / (np.abs(y).max() + 1e-9) * peak)
+
+
+def mix(n, *parts):
+    y = np.zeros(int(n * SR))
+    for at, p, v in parts:
+        i = int(at * SR)
+        p = p[:len(y) - i]
+        y[i:i + len(p)] += p * v
+    return y
+
+
+def growl(s, f, seed=0, rough=26, form=(420, 900)):
+    t = T(s)
+    r = np.random.default_rng(seed)
+    wob = np.cumsum(r.standard_normal(len(t))) / SR ** .5
+    fr = f * (1 + .18 * np.sin(np.pi * t / s) + .06 * wob / (np.abs(wob).max() + 1e-9))
+    y = osc(fr, "saw", 7000) * (.6 + .4 * np.sign(np.sin(TAU * np.cumsum(rough * (1 + .2 * np.sin(t * 5))) / SR)))
+    y = np.tanh(y * 3 + .5 * r.standard_normal(len(t)))
+    return (band(y, form[0] * .6, form[0] * 1.5) + .6 * band(y, form[1] * .7, form[1] * 1.6) + .4 * band(y, None, 220)) * env(len(t), .06, s * .45)
+
+
+def whoosh(s, lo, hi, seed=0):
+    n, t = noise(s, seed), T(s)
+    k = np.sin(np.pi * np.clip(t / s, 0, 1)) ** 2
+    return (band(n, lo, lo * 2.2) * (1 - k) + band(n, hi * .5, hi) * k) * k
+
+
+def crunch(s, seed, lo=700, hi=5200, grains=60, body=160):
+    r = np.random.default_rng(seed)
+    y = np.zeros(int(s * SR))
+    for _ in range(grains):
+        L = r.uniform(.003, .014)
+        i = int(r.beta(1.4, 2.4) * (s - .02) * SR)
+        g = r.standard_normal(int(L * SR)) * np.hanning(int(L * SR)) * r.uniform(.2, 1)
+        y[i:i + len(g)] += g
+    y = band(y, lo, hi)
+    th = np.sin(TAU * body * np.exp(-T(s) * 9) * T(s)) * np.exp(-T(s) * 30)
+    return y / np.abs(y).max() + .5 * th
+
+
+def clang(f, s, seed=0, soft=9):
+    t, r = T(s), np.random.default_rng(seed)
+    y = sum(r.uniform(.3, 1) * np.sin(TAU * f * k * t + r.uniform(0, 6)) * np.exp(-t * soft * (1 + i * .35)) for i, k in enumerate((1, 1.47, 2.09, 2.56, 3.39, 4.08, 5.21, 6.7)))
+    y[:int(.01 * SR)] += r.standard_normal(int(.01 * SR)) * np.linspace(2, 0, int(.01 * SR))
+    return y * env(len(t), .0006, .05)
+
+
+def effects():
+    t = T
+    for i in range(4):
+        fx(f"step_snow_{i}", crunch(.30, i, 900, 4800, 70, 90), peak=.55)
+        fx(f"step_stone_{i}", mix(.25, (0, stick(230 + 30 * i, .2, i), 1), (.012, crunch(.12, i + 9, 1500, 7000, 14, 200), .35)), .25, .8, .5)
+        fx(f"step_ice_{i}", mix(.4, (0, crunch(.2, i + 5, 2200, 9000, 26, 260), .8), (.01, clang(1900 + i * 260, .3, i, 24), .12)), .2, 1.2, .5)
+    fx("swing", whoosh(.30, 420, 3400, 1), peak=.6)
+    fx("swing_big", mix(.6, (0, whoosh(.5, 170, 1700, 2), 1), (.05, whoosh(.4, 90, 420, 3), .9)), .1, .8, .75)
+    fx("hit_axe", mix(.6, (0, crunch(.22, 11, 260, 2600, 90, 110), 1), (0, drum(70, .4, 1.2), .9), (.015, band(noise(.25, 4), 200, 900) * np.exp(-t(.25) * 24), 1.0)), .08, .6, .95)
+    fx("hit_flesh", mix(.5, (0, drum(84, .3, 1.0, 2), 1), (.01, crunch(.18, 12, 300, 1900, 50, 120), .7)), .06, .6, .9)
+    fx("hit_stone", mix(1.0, (0, clang(1250, .8, 3, 11), .5), (0, crunch(.3, 13, 1200, 8000, 60, 200), .9)), .25, 1.2, .8)
+    fx("parry", mix(1.6, (0, clang(1720, 1.5, 5, 4.2), .8), (0, clang(2510, 1.2, 6, 6), .5), (0, noise(.02, 5) * np.linspace(1, 0, int(.02 * SR)), .8)), .3, 1.6, .9, 9000)
+    fx("block", mix(.7, (0, drum(130, .3, 1.6, 4), .9), (0, clang(640, .5, 8, 14), .6)), .12, .8, .85)
+    fx("break", mix(1.8, (0, clang(480, 1.4, 9, 4), .8), (0, drum(46, 1.2, 1.0), 1), (.05, crunch(.5, 21, 800, 6000, 90, 90), .5)), .35, 1.8, .95)
+    fx("execute", mix(1.6, (0, drum(40, 1.3, 1.5), 1), (0, crunch(.45, 31, 200, 2400, 160, 90), 1), (.03, clang(900, .8, 4, 8), .3), (.12, band(noise(.6, 8), 150, 700) * np.exp(-t(.6) * 8), .6)), .2, 1.4, 1)
+    fx("roll", mix(.6, (0, whoosh(.4, 200, 1200, 7), .8), (.1, crunch(.35, 15, 600, 3000, 60, 70), .7)), peak=.55)
+    fx("slam", mix(2.4, (0, drum(33, 2.0, 1.4), 1.2), (0, crunch(.9, 41, 150, 2200, 220, 50), .9), (0, band(noise(2.2, 9), 30, 140) * np.exp(-t(2.2) * 2.6), 1.2)), .3, 2.0, 1, 2600)
+    fx("rock", mix(1.4, (0, crunch(.8, 43, 220, 3600, 240, 70), 1), (0, drum(48, .8, 1.0), .8)), .25, 1.4, .9)
+    fx("ice_break", mix(1.6, (0, crunch(.6, 44, 1800, 11000, 180, 200), 1), (0, clang(2300, 1.2, 14, 6), .35), (.02, clang(3100, .9, 15, 8), .25), (0, drum(60, .6, .6), .5)), .35, 1.8, .9, 9000)
+    fx("frost", mix(2.2, (0, whoosh(.5, 700, 6000, 6), .6), (.1, crunch(.9, 45, 2500, 12000, 260, 200), .8), (.1, clang(2750, 1.8, 16, 3), .4), (.08, drum(44, 1.0, .5), .8)), .4, 2.2, .9, 9000)
+    fx("splash", mix(1.2, (0, band(noise(1.0, 14), 250, 2800) * np.exp(-t(1.0) * 6), 1), (0, drum(62, .5, .3), .8)), .15, .9, .8)
+    fx("chain", chainhit(1.0, 5, 46), .2, 1.0, .8)
+    fx("fuse", band(noise(1.2, 15), 3200, 9000) * (.4 + .6 * np.random.default_rng(2).random(int(1.2 * SR) // 300 + 1).repeat(300)[:int(1.2 * SR)]) * env(int(1.2 * SR), .1, .1), peak=.4)
+    fx("shot", mix(3.0, (0, noise(.4, 16) * np.exp(-t(.4) * 24), 1.2), (0, drum(42, .8, 2.0), 1.2), (.05, band(noise(2.6, 17), 80, 900) * np.exp(-t(2.6) * 2.4), .7)), .45, 2.8, 1, 2400)
+    fx("tell", mix(.9, (0, clang(330, .8, 18, 6), .6), (0, scrape(.8, 1300, 3), 1.4)), .3, 1.4, .75)
+    fx("heal", mix(1.6, (0, whoosh(.7, 300, 1600, 18), .35), (.15, bell(74, 1.4), .8), (.3, bell(81, 1.2), .5)), .4, 1.8, .6)
+    fx("ignite", mix(1.8, (0, whoosh(.7, 140, 2600, 19), 1.2), (.15, band(noise(1.5, 20), 90, 1500) * np.exp(-t(1.5) * 3), .7), (.2, crunch(1.2, 46, 1500, 8000, 40, 80), .4)), .15, 1.0, .85)
+    s_ = 2.2
+    fx("hour", mix(4.0, (0, bell(33, 4.0), 1.6), (0, drum(30, 2.4, .2), 1.1), (0, scrape(3.4, 240, 6), 1.0), (.9, drum(34, 1.0, .1), .7), (1.7, drum(34, 1.0, .1), .6)), .5, 3.0, .95, 2200)
+    fx("vanish", mix(1.6, (0, whoosh(1.0, 260, 3400, 21)[::-1], 1), (.1, scrape(1.2, 1500, 8), .8)), .45, 2.0, .7)
+    fx("holy", mix(3.2, (0, bell(62, 3.0), 1), (0, bell(69, 2.6), .7), (0, choir(74, 1.4, "a", 7, .05, 1.2), .7), (0, drum(44, 1.0, .8), .9)), .5, 3.0, .95, 7000)
+    fx("choir", mix(3.6, *[(0, choir(m, 1.8, "a", 7, .5, 1.2, m), .5) for m in (57, 58, 64)]), .5, 3.0, .7)
+    fx("roar", mix(3.2, (0, growl(2.6, 58, 1, 24, (360, 820)), 1), (.05, growl(2.4, 87, 2, 31, (520, 1200)), .6), (0, band(noise(2.4, 22), 300, 2400) * env(int(2.4 * SR), .1, 1.6), .16)), .4, 2.6, 1, 2800)
+    fx("goat", mix(2.4, (0, growl(1.6, 210, 5, 15, (900, 1800)) * (.6 + .4 * np.sign(np.sin(TAU * 11 * t(1.6)))), 1)), .6, 3.0, .8, 3000)
+    for i in range(3):
+        fx(f"percht_{i}", mix(1.4, (0, growl(.9 + .15 * i, 96 + 22 * i, 30 + i, 28, (480, 1150)), 1), (.1, chainhit(.6, i, 10), .4)), .2, 1.2, .8)
+    fx("percht_die", mix(1.6, (0, growl(1.2, 120, 41, 20, (520, 1100)) * np.exp(-t(1.2) * 1.4), 1), (.5, chainhit(.8, 9, 14), .5)), .25, 1.4, .8)
+    fx("grunt", growl(.45, 128, 51, 60, (620, 1200)), .12, .8, .7)
+    fx("scream", mix(2.4, (0, growl(1.7, 520, 61, 9, (1100, 2600)), 1)), .6, 2.8, .7, 4200)
+    fx("death", mix(4.5, (0, bell(26, 4.5), 1.6), (0, drum(28, 2.6, .3), 1.2), (.2, scrape(3.6, 330, 12), .9)), .5, 3.4, .9, 2000)
+    fx("last_breath", mix(2.2, (0, drum(40, .8, .2), 1), (.35, drum(38, .8, .2), .8), (0, scrape(2.0, 620, 13), .8)), .4, 2.2, .85)
+    fx("heart", mix(3.4, *[(b * 1.05 + o, drum(41, .7, .06), v) for b in range(3) for o, v in ((0, 1), (.26, .7))]), .15, 1.2, .9, 1200)
+    fx("toll", mix(8, (0, bell(45, 8.0), 1), (0, bell(57, 5.0), .3)), .4, 4.5, .85, 3800)
+    fx("bells_far", mix(4, *[(i * .23 + (i % 3) * .05, cowbell(330 + (i * 97) % 260, .9, i), .7) for i in range(14)]), .9, 3.4, .6, 2000)
+    fx("title_hit", mix(7, (0, bell(38, 6.5), 1.2), (0, drum(30, 2.6, .6), 1.3), (.02, brass(38, 2.6, .04, 1.8, 1.1), .8), (.02, brass(45, 2.6, .04, 1.8, 1.0), .5), (0, choir(50, 3.0, "o", 8, .3, 2.0), .6)), .45, 4.4, .95, 2800)
+    fx("victory", mix(4.5, *[(i * .20, pluck(m, 3, .5), .8) for i, m in enumerate((62, 69, 74, 77))], (0, drum(44, 1.2, .5), .6), (.6, bell(50, 3.6), .7)), .45, 2.8, .75)
+    fx("level", mix(3, *[(i * .11, pluck(m, 2.4, .6), .8) for i, m in enumerate((62, 65, 69, 74))]), .45, 2.4, .65)
+    fx("name", mix(3.4, *[(i * .42, pluck(m, 2.6, .7), .8) for i, m in enumerate((74, 81, 82, 81))], (0, choir(62, 1.8, "u", 6, .6, 1.2), .5)), .6, 3.2, .7)
+    fx("forge", mix(2.6, *[(k, clang(1420 + 90 * i, 1.0, 70 + i, 7), 1) for i, k in enumerate((0, .55, 1.1))], (1.45, band(noise(1.0, 23), 2500, 9000) * np.exp(-t(1.0) * 4), .5)), .25, 1.4, .85)
+    fx("chest", mix(1.6, (0, growl(.7, 70, 71, 12, (380, 900)), .25), (.1, stick(180, .2), 1), (.7, chainhit(.6, 21, 14), .7)), .25, 1.2, .7)
+    fx("avalanche", mix(5.0, (0, band(noise(5, 24), 25, 260) * env(int(5 * SR), 1.0, 2.2), 1.6), (0, band(noise(5, 25), 300, 2600) * env(int(5 * SR), 1.8, 2.2), .22), *[(.3 + i * .5, crunch(.8, 80 + i, 150, 1500, 120, 40), .5) for i in range(8)]), .2, 2.0, 1, 2200)
+    fx("ui_move", stick(620, .08, 3), peak=.28)
+    fx("ui_select", mix(.5, (0, stick(300, .12, 4), 1), (.01, drum(90, .25, .3), .5)), .2, .8, .5)
+    fx("deny", mix(.5, (0, drum(110, .2, .3), 1), (.1, drum(92, .25, .3), 1)), .1, .6, .55)
+
+    def loop(name, y, n, peak):
+        x = int(2 * SR)
+        k = np.linspace(0, 1, x)[:, None] ** .5
+        z = y[:n].copy()
+        z[:x] = z[:x] * k + y[n:n + x] * np.linspace(1, 0, x)[:, None] ** .5
+        save(name, z / np.abs(z).max() * peak)
+
+    n = 24 * SR
+    tt = T(26)
+    st = lambda lo, hi, a: np.stack([band(noise(26, a), lo, hi), band(noise(26, a + 1), lo, hi)], 1)
+    sw = lambda f, p: (.6 + .4 * np.sin(TAU * f * tt + p) * np.sin(TAU * f * .37 * tt + 1))[:, None]
+    loop("loop_wind", st(90, 420, 90) * sw(.11, 0) + .35 * st(500, 1100, 92) * sw(.17, 2) ** 2, n, .6)
+    loop("loop_blizzard", st(120, 900, 94) * sw(.21, 0) + .6 * st(900, 2600, 96) * sw(.31, 2) ** 2, n, .7)
+    drip = np.zeros((26 * SR, 2))
+    r = np.random.default_rng(6)
+    for _ in range(26):
+        i = int(r.uniform(0, 24.5) * SR)
+        d = np.sin(TAU * np.cumsum(r.uniform(900, 2100) * (1 + .5 * np.exp(-T(.25) * 60))) / SR) * np.exp(-T(.25) * 30) * r.uniform(.1, .5)
+        drip[i:i + len(d)] += d[:, None] * np.array([r.uniform(.3, 1), r.uniform(.3, 1)])
+    loop("loop_cave", st(40, 160, 98) * .5 + reverb(drip, 3, .8, 5000)[:26 * SR], n, .6)
+
+
+JOBS = {**{k[2:]: v for k, v in list(globals().items()) if k.startswith("m_")}, "effects": effects}
+
+
+def run(name):
+    JOBS[name]()
+    return name
 
 
 if __name__ == "__main__":
+    want = sys.argv[1:] or list(JOBS)
     with ProcessPoolExecutor(5) as ex:
-        jobs = [ex.submit(_track, i) for i in range(len(TRACKS))]
-        for n, x, p in sfx():
-            write(n, x, p)
-        for j in jobs:
-            print("music", j.result())
+        for n in ex.map(run, want):
+            print("AUDIO", n, flush=True)

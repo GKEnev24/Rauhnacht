@@ -1,0 +1,376 @@
+class_name Tests
+## Development only: starts at any mission and plays it unattended. main.tscn -- --sandbox --mission=3 --step=0 --bot [--fast] [--only] [--shots=dir/]
+
+static func prepare(a: Dictionary) -> void:
+	var m := int(a.mission)
+	var s := Game.state
+	s.mission = m
+	s.step = int(a.get("step", "0"))
+	s.axe = clampi([1, 1, 2, 2, 3, 3, 3, 3, 4, 4, 5][m], 1, 5)
+	s.shrines = [1] if m >= 2 else []
+	if m >= 5:
+		s.shrines = [1, 2, 4]
+	s.level = 1 + m
+	s.skills = ["r1", "b1", "r2", "b2", "w1", "r3", "b3", "r4", "w2", "b4", "r5", "w3"].slice(0, m)
+	s.abilities = Rules.ABILITY_ORDER.slice(0, 0 if m < 3 else (1 if m == 3 else (2 if m < 6 else (3 if m < 8 else 4))))
+	var start: Array = [[41, 586], [40, 588], [12, 312], [-420, 70], [-466, -222], [150, 52], [340, 14], [0, 300], [30, -552], [12, 262], [0, 312]][m]
+	s.pos = [start[0], 0.0, start[1]]
+	if a.has("at"):
+		s.pos = [float(a.at.get_slice(",", 0)), 0.0, float(a.at.get_slice(",", 1))]
+	if a.has("names"):
+		s.names = range(12)
+	if a.has("ending"):
+		Game.autoplay = int(a.ending)
+
+
+class Runner extends Node:
+	var main: Main
+	var args: Dictionary
+	var bot := Bot.new()
+	var _t := 0.0
+	var _clock := 0.0
+	var _n := 0
+	var _last := ""
+	var _start := 0
+	var _frames := 0
+	var _slow := 0.0
+	var _astar := AStar3D.new()
+	var _stuck := 0.0
+	var _pos := Vector3.ZERO
+	var _path: PackedVector3Array = []
+	var _for := Vector3.INF
+	var _deaths := 0
+
+	func _ready() -> void:
+		process_mode = Node.PROCESS_MODE_ALWAYS
+		bot.p = main.player
+		add_child(bot)
+		_start = Game.state.mission
+		if Game.autoplay < 0:
+			Game.autoplay = 0
+		var n := 0
+		for p: Array in main.valley.land.paths:
+			var prev := -1
+			for q: Array in p:
+				var at := main.story.g(q[0], q[1])
+				var id := n
+				var near := _astar.get_closest_point(at) if n > 0 else -1
+				if near >= 0 and _astar.get_point_position(near).distance_to(at) < 3.0:
+					id = near
+				else:
+					_astar.add_point(n, at)
+					n += 1
+				if prev >= 0 and prev != id:
+					_astar.connect_points(prev, id)
+				prev = id
+		for q: Vector3 in [Vector3(40, 15.5, 600.5), Vector3(40, 15.5, 598), Vector3(40, 15, 594.5)]:
+			_astar.add_point(n, q)
+			if n > 0:
+				_astar.connect_points(n - 1, n) if q.z < 600 else null
+			n += 1
+		for line: Array in [["mine", [0, -2], [0, -14], [5, -26], [5, -38], [5, -46], [-1, -55], [-4, -62], [-14, -74], [-14, -90], [-14, -100]], ["lair", [0, -4], [0, -16], [6, -30], [0, -42], [0, -64], [0, -82], [0, -96]]]:
+			for i in range(1, line.size()):
+				var o: Vector3 = Director.ROOMS[line[0]]
+				_astar.add_point(n, o + Vector3(line[i][0], 0, line[i][1]))
+				if i > 1:
+					_astar.connect_points(n - 1, n)
+				n += 1
+		var ids := _astar.get_point_ids()
+		for i in ids:
+			for j in ids:
+				if j > i and _astar.get_point_position(i).distance_to(_astar.get_point_position(j)) < 22.0 and not _astar.are_points_connected(i, j):
+					_astar.connect_points(i, j)
+
+	func log_(s: String) -> void:
+		print("[%5.0fs] m%d.%d %s" % [_clock, Game.state.mission, Game.state.step, s])
+
+	func shoot(tag: String) -> void:
+		if args.has("shots"):
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_jpg("%s%d_%03d_%s.jpg" % [args.shots, _start, _n, tag], 0.82)
+			_n += 1
+
+	func _process(dt: float) -> void:
+		_t += dt
+		_clock = Time.get_ticks_msec() / 1000.0
+		if main.menu.open == "journal":
+			if Game.state.ore >= Rules.AXES[mini(Game.state.axe, 4)].ore and Game.state.axe < 5:
+				main.menu.place = "smith"
+				main.menu._forge(Rules.AXES[Game.state.axe].ore)
+			main.menu.close()
+		if Game.state.points > 0:
+			for id: String in ["r1", "b1", "r2", "w1", "b2", "r3", "b3", "w2", "r4", "b4", "w3", "r5", "b5", "w4", "r6", "b6", "w5", "w6"]:
+				if not Game.has(id):
+					Game.state.points -= 1
+					Game.state.skills.append(id)
+					main.player.refresh()
+					break
+		if main.menu.open == "credits":
+			log_("END %s after %.1f minutes, deaths %d, level %d, axe %d" % [Game.state.ending, _clock / 60.0, _deaths, Game.state.level, Game.state.axe])
+			get_tree().quit()
+		_frames += 1
+		_slow = maxf(_slow, dt) if _frames > 200 else 0.0
+		var now := "%d.%d %s" % [Game.state.mission, Game.state.step, main.hud._objective.get_child(-1).text if main.hud._objective.get_child_count() else ""]
+		if now != _last:
+			_last = now
+			log_("%s | hp %.0f fl %d axe %d lv %d ore %d" % [now, main.player.hp, main.player.flasks, Game.state.axe, Game.state.level, Game.state.ore])
+		if args.has("only") and Game.state.mission > _start:
+			log_("DONE deaths %d fps %d" % [_deaths, Engine.get_frames_per_second()])
+			get_tree().quit()
+		if _t > float(args.get("every", "6")):
+			_t = 0.0
+			shoot("a")
+		if _clock > float(args.get("limit", "900")):
+			log_("FPS mean %.0f, slowest frame %.0f ms" % [_frames / maxf(_clock - 4.0, 1.0), _slow * 1000.0])
+			log_("TIMEOUT at %s goal %s state %s foes %s" % [main.player.global_position, main.hud.goal, main.player.state, main.story.alive_foes().map(func(f: Foe) -> String: return "%s %s %s %.0f" % [f.kind, f.global_position, f.state, f.hp])])
+			get_tree().quit()
+
+	func _physics_process(dt: float) -> void:
+		var p := main.player
+		if get_tree().paused or main.hud.in_cinema():
+			return
+		if not p.alive():
+			_deaths += 1
+			log_("DIED in front of %s" % [main.story.alive_foes().map(func(f: Foe) -> String: return "%s %.0f/%.0f" % [f.kind, f.hp, f.max_hp])])
+			p.hp = p.max_hp
+			p.enter("move")
+			p.rest()
+			return
+		if not main.story._spot.is_empty() and main.story._spot.at is Vector3 == false or main.hud.goal != Vector3.INF and not main.story._spot.is_empty():
+			var at: Vector3 = main.story._spot.at.global_position if main.story._spot.at is Node3D else main.story._spot.at
+			if at.distance_to(main.hud.goal) < 3.0:
+				main.story.use_spot()
+				return
+		var enemies := get_tree().get_nodes_in_group("fighters").any(func(f: Fighter) -> bool: return f.team == 1 and f.alive() and (f as Foe).awake and p.global_position.distance_to(f.global_position) < 26.0)
+		if enemies and not main.story.chasing or main.hud.goal == Vector3.INF:
+			return
+		bot.idle = true
+		var goal := main.hud.goal
+		var to := goal
+		if _for.distance_to(goal) <= 1.0 and _path.is_empty():
+			pass
+		elif p.global_position.distance_to(goal) > (30.0 if goal.y > -50.0 else 9.0) and not main.story.chasing:
+			if _for.distance_to(goal) > 1.0:
+				_for = goal
+				_path = _astar.get_point_path(_astar.get_closest_point(p.global_position), _astar.get_closest_point(goal))
+			while _path.size() > 0 and Vector2(_path[0].x - p.global_position.x, _path[0].z - p.global_position.z).length() < (4.0 if goal.y > -50.0 else 1.6):
+				_path.remove_at(0)
+			if _path.size() > 0:
+				to = _path[0]
+		var d := (to - p.global_position) * Vector3(1, 0, 1)
+		if p.global_position.distance_to(_pos) > 1.0:
+			_pos = p.global_position
+			_stuck = 0.0
+		_stuck += dt
+		p.yaw = lerp_angle(p.yaw, atan2(-d.x, -d.z), 0.2)
+		var side := 0.0
+		if _stuck > 1.0:
+			side = 1.0 if int(_stuck / 1.6) % 2 else -1.0
+		if _stuck > 8.0:
+			var hits := []
+			for i in p.get_slide_collision_count():
+				var c := p.get_slide_collision(i)
+				hits.append("%s n%s" % [(c.get_collider() as Node).get_parent().name, c.get_normal()])
+			log_("STUCK at %s toward %s (goal %s) state %s vel %s hits %s" % [p.global_position, to, goal, p.state, p.velocity, hits])
+			p.global_position = main.story.g(to.x, to.z) + Vector3.UP if to.y > -50.0 else to + Vector3.UP
+			_stuck = 0.0
+		if d.length() > 0.6:
+			p.bot = {"on": true, "move": Vector2(side, -1), "sprint": d.length() > 4.0 or main.story.chasing}
+
+
+## Opens every screen in turn, saves a picture of each and reports any text that overlaps, leaves the screen or is cut off.
+class Screens extends Node:
+	var main: Main
+	var args: Dictionary
+
+	func _ready() -> void:
+		process_mode = Node.PROCESS_MODE_ALWAYS
+		await get_tree().create_timer(3.0).timeout
+		var m := main.menu
+		if main.hud == null:
+			await look("title")
+			for s: Array in [["settings", m.settings], ["confirm", m._confirm], ["credits", m.credits.bind(false)]]:
+				s[1].call()
+				await look(s[0], 9.0 if s[0] == "credits" else 0.5)
+		else:
+			var h := main.hud
+			Game.state.abilities = Rules.ABILITY_ORDER.duplicate()
+			Game.state.ore = 30
+			h.objective("Find out what happened to the children of Kaltental before midnight", main.player.global_position + Vector3(0, 0, 40))
+			h.prompt("interact", "Rest at the bell of Gallows Wood")
+			h.tip("parry", "Parry just before a blow lands. A broken enemy can be executed with a light attack.", 60.0)
+			h.banner("The Kennels", "Percht camp", 60.0)
+			h.subtitle("Father Benedikt", "They drew lots in the famine winter, and I held the bowl, and every one of them looked at me and not at the paper. I have not slept a whole night since, Matthias.")
+			for i in 6:
+				h.gain("Level %d. One skill point" % i, Look.BRASS)
+			await look("hud", 1.5)
+			var f := Foe.new()
+			f.kind = "krampus"
+			h.boss = null
+			h._choice.visible = false
+			h.choose("Whose hand closes the bargain?", [["Take the horns", "Stay, and be what the valley fears."], ["Burn it all", "End it, whatever it costs."]])
+			await look("choice")
+			h._choice.visible = false
+			f.free()
+			m.pause()
+			await look("pause")
+			for i in 4:
+				Game.state.names = range(12)
+				Game.state.shrines = range(main.valley.land.shrines.size())
+				m.journal(i, "shrine")
+				await look("journal%d" % i, 1.2)
+			m.death()
+			await look("death", 1.8)
+		get_tree().quit()
+
+	func look(name_: String, wait := 0.6) -> void:
+		await get_tree().create_timer(wait).timeout
+		await RenderingServer.frame_post_draw
+		var size := get_viewport().get_visible_rect()
+		get_viewport().get_texture().get_image().save_jpg("%s_%s.jpg" % [args.ui, name_], 0.85)
+		var found: Array = []
+		for c: Control in get_tree().root.find_children("*", "Control", true, false):
+			if not c.is_visible_in_tree() or not (c is Label or c is Button) or c.text == "":
+				continue
+			var r := c.get_global_rect()
+			if c is Label:
+				var w := 0.0
+				for line in (c as Label).text.split("\n"):
+					w = maxf(w, (c as Label).get_theme_font("font").get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, (c as Label).get_theme_font_size("font_size")).x)
+				if (c as Label).autowrap_mode == TextServer.AUTOWRAP_OFF and w > r.size.x + 1.0:
+					print("UI %s CUT %s" % [name_, c.text.left(40)])
+				if (c as Label).get_visible_line_count() < (c as Label).get_line_count():
+					print("UI %s LINES LOST %s" % [name_, c.text.left(40)])
+			var p := c.get_parent()
+			var hidden_ := false
+			while p is Control:
+				if p is ScrollContainer or (p as Control).clip_contents:
+					hidden_ = true
+				p = p.get_parent()
+			if hidden_:
+				continue
+			if not size.grow(1).encloses(r):
+				print("UI %s OFF SCREEN %s %s" % [name_, c.text.left(40), r])
+			for q: Array in found:
+				if r.grow(-2).intersects(q[0]) and c.get_canvas_layer_node() == q[2]:
+					print("UI %s OVERLAP '%s' and '%s'" % [name_, c.text.left(30), q[1].left(30)])
+			found.append([r, c.text, c.get_canvas_layer_node()])
+		print("UI %s checked %d texts" % [name_, found.size()])
+
+
+## New game, death, retry, title, continue: the whole life of a save file, in a file of its own.
+class Flow extends Node:
+	static var stage := 0
+	static var want := {}
+	var main: Main
+
+	func _ready() -> void:
+		process_mode = Node.PROCESS_MODE_ALWAYS
+		var now := stage
+		stage += 1
+		await get_tree().create_timer(2.5).timeout
+		match now:
+			0:
+				print("FLOW fresh: has save %s" % Game.has_save())
+				main.menu.start.emit(true)
+			1:
+				print("FLOW new game: mission %d step %d, in play %s" % [Game.state.mission, Game.state.step, main.player != null])
+				main.story.uncine()
+				Game.state.mission = 2
+				Game.state.step = 1
+				Game.state.ore = 9
+				Game.state.skills = ["b1", "r1"]
+				Game.state.axe = 2
+				main.player.global_position = main.valley.terrain.ground(Vector3(12, 0, 312))
+				main.story.remember()
+				want = Game.state.duplicate(true)
+				Game.state.ore = 1
+				main.player.enter("move")
+				main.player.control = true
+				main.player._iframes = 0.0
+				main.player.take(null, 9999.0, {})
+				await get_tree().create_timer(4.0).timeout
+				print("FLOW death screen: %s" % main.menu.open)
+				main.menu.retry.emit()
+			2:
+				check("after retry")
+				print("FLOW alive %s at %s" % [main.player.alive(), main.player.global_position])
+				main.menu.pause()
+				await get_tree().create_timer(0.3).timeout
+				main.menu.to_title.emit()
+			3:
+				Game.state = {}
+				print("FLOW title: has save %s" % Game.has_save())
+				main.menu.start.emit(false)
+			4:
+				check("after continue")
+				print("FLOW alive %s at %s axe %d" % [main.player.alive(), main.player.global_position, Game.state.axe])
+				DirAccess.remove_absolute(ProjectSettings.globalize_path(Game.save_path))
+				get_tree().quit()
+
+	func check(what: String) -> void:
+		for k: String in ["mission", "step", "ore", "skills", "axe"]:
+			print("FLOW %s %s: %s" % [what, k, "ok" if str(Game.state[k]) == str(want[k]) else "WRONG %s wanted %s" % [Game.state[k], want[k]]])
+
+
+## The open valley: rests, travels, clears a camp, opens its chest, finds a name, mines silver, finishes a hunt.
+class Wild extends Node:
+	var main: Main
+	var bot := Bot.new()
+
+	func use(at: Vector3) -> void:
+		main.player.global_position = at + Vector3(1.0, 0.3, 0)
+		main.player.velocity = Vector3.ZERO
+		await get_tree().create_timer(1.0).timeout
+		if main.story._spot.is_empty():
+			print("WILD nothing to use at %s" % at)
+		else:
+			print("WILD use: " + main.story._spot.words)
+			main.story.use_spot()
+
+	func _ready() -> void:
+		process_mode = Node.PROCESS_MODE_ALWAYS
+		add_child(bot)
+		bot.p = main.player
+		await get_tree().create_timer(2.5).timeout
+		var land: Dictionary = main.valley.land
+		var g := main.valley.terrain
+		Game.set_flag("board")
+		main.story.busy = false
+		await use(Vector3(land.shrines[4][1], land.shrines[4][2], land.shrines[4][3]))
+		await get_tree().create_timer(2.0).timeout
+		print("WILD rested: menu %s, shrines %s" % [main.menu.open, Game.state.shrines])
+		main.menu.close()
+		main.wilds.arrive(1)
+		await get_tree().create_timer(2.5).timeout
+		print("WILD travelled to %s (bell at %s)" % [main.player.global_position, land.shrines[1]])
+		await use(g.ground(Vector3(Lore.NAMES[0][2], 0, Lore.NAMES[0][3])))
+		print("WILD names %s" % [Game.state.names])
+		var ore: int = Game.state.ore
+		for s: Dictionary in main.story.spots:
+			if s.words == "Break out the silver":
+				await use(s.at)
+				break
+		print("WILD silver %d to %d" % [ore, Game.state.ore])
+		var c: Array = land.camps[0]
+		main.player.hp = main.player.max_hp
+		main.player.global_position = g.ground(Vector3(c[1] + 14, 0, c[3])) + Vector3.UP * 0.3
+		for i in 25:
+			await get_tree().create_timer(1.0).timeout
+			if 0 in Game.state.camps:
+				break
+			if not main.player.alive():
+				main.player.hp = main.player.max_hp
+				main.player.enter("move")
+		print("WILD camp cleared %s" % [Game.state.camps])
+		await use(g.ground(Vector3(c[1] + 4, 0, c[3] + 3)))
+		print("WILD chests %s ore %d" % [Game.state.chests, Game.state.ore])
+		main.player.global_position = g.ground(Vector3(-128 + 9, 0, 512)) + Vector3.UP * 0.3
+		await get_tree().create_timer(2.0).timeout
+		var beast: Array = main.wilds._live.get("hunt0", [])
+		print("WILD hunt: %s" % [beast.map(func(f: Foe) -> String: return f.data.name)])
+		for f: Foe in beast:
+			f._die(null)
+		await get_tree().create_timer(1.5).timeout
+		print("WILD hunts done %s points %d" % [Game.state.hunts, Game.state.points])
+		get_tree().quit()

@@ -1,0 +1,780 @@
+class_name Director
+extends Node
+## The machinery the story is told with: lines, shots, objectives, fights, chases, places to use, interiors.
+
+const NAMES := {"matthias": "Matthias", "liesl": "Liesl", "benedikt": "Father Benedikt", "hanne": "Hanne", "korbinian": "Korbinian", "voss": "Burgomaster Voss", "reiss": "Captain Reiss", "ottilie": "Ottilie", "veit": "Old Veit", "perchta": "Frau Perchta", "krampus": "Krampus", "saint": "Nikolaus", "marta": "Marta", "man_1": "Jakob", "man_2": "Old Anton", "woman_1": "Greta", "child_1": "Emil", "child_2": "Anni", "percht": "Masked man", "stranger": "The stranger"}
+const VISEME := {"a": "viseme_aa", "e": "viseme_E", "i": "viseme_I", "o": "viseme_O", "u": "viseme_U", "p": "viseme_PP", "f": "viseme_FF", "s": "viseme_SS", "d": "viseme_DD"}
+const FACE := {
+	"anger": {"browDownLeft": 0.9, "browDownRight": 0.9, "noseSneerLeft": 0.4, "noseSneerRight": 0.4},
+	"fear": {"browInnerUp": 0.9, "eyeWideLeft": 0.7, "eyeWideRight": 0.7},
+	"grief": {"browInnerUp": 1.0, "mouthFrownLeft": 0.8, "mouthFrownRight": 0.8},
+	"warm": {"mouthSmileLeft": 0.5, "mouthSmileRight": 0.5, "browInnerUp": 0.2},
+	"": {},
+}
+const ROOMS := {"mine": Vector3(-1200, -300, 0), "lair": Vector3(0, -300, 0), "nave": Vector3(1200, -300, 0)}
+
+var main: Main
+var valley: Valley
+var air: Atmosphere
+var player: Player
+var hud: Hud
+var cast := {}
+var spots: Array = []
+var pack: Array = []
+var inside := ""
+var chasing := false
+## True while a mission holds the player in a fight or a scene, so the open world keeps quiet.
+var busy := false
+var fast := false
+var cam := Camera3D.new()
+var _voice := AudioStreamPlayer.new()
+var _index := {}
+var _talk := {}
+var _drift := Vector3.ZERO
+var _aim_from := Vector3.ZERO
+var _move := {}
+var _beat := 0
+var _prev := ""
+var _barks: Array = []
+var _barking := false
+var _ambush: Array = []
+var _skip := false
+var _rooms := {}
+var _fence_at := Vector3.INF
+var _fence_r := 20.0
+var _fence_mesh: MeshInstance3D
+var _holes: Array = []
+var _spot: Dictionary = {}
+var _safe := Vector3.ZERO
+var _attr := CameraAttributesPractical.new()
+
+
+func _ready() -> void:
+	add_to_group("director")
+	fast = OS.get_cmdline_user_args().has("--fast")
+	cam.far = 2600
+	cam.near = 0.05
+	cam.attributes = _attr
+	add_child(cam)
+	_voice.bus = "Voice"
+	add_child(_voice)
+	if FileAccess.file_exists("res://assets/voice/index.json"):
+		_index = JSON.parse_string(FileAccess.get_file_as_string("res://assets/voice/index.json"))
+
+
+func _unhandled_input(e: InputEvent) -> void:
+	if hud and hud.in_cinema() and e.is_action_pressed("skip"):
+		_skip = true
+	elif player and player.control and not hud.in_cinema():
+		if e.is_action_pressed("interact") and not _spot.is_empty():
+			use_spot()
+
+
+func use_spot() -> void:
+	if not _spot.is_empty() and player.alive() and player.state == "move":
+		var s := _spot
+		_spot = {}
+		hud.prompt("", "")
+		s.what.call()
+
+
+func _process(dt: float) -> void:
+	_lips(dt)
+	if cam.current:
+		if not _move.is_empty():
+			_move.t = minf(_move.t + dt / _move.secs, 1.0)
+			var k := smoothstep(0.0, 1.0, _move.t)
+			cam.global_position = (_move.a as Vector3).lerp(_move.b, k)
+			cam.look_at((_move.la as Vector3).lerp(_move.lb, k))
+		else:
+			cam.global_position += _drift * dt
+
+
+func _physics_process(dt: float) -> void:
+	if player == null:
+		return
+	var p := player.global_position
+	# Nobody falls out of the world
+	if player.is_on_floor():
+		_safe = p
+	elif p.y < _safe.y - 22.0:
+		player.global_position = _safe + Vector3.UP * 0.4
+		player.velocity = Vector3.ZERO
+	for a: Array in _ambush.duplicate():
+		if p.distance_to(a[0]) < a[1] and not hud.in_cinema():
+			_ambush.erase(a)
+			a[2].call()
+	_near_spot(p)
+	if _fence_at != Vector3.INF:
+		var d := (p - _fence_at) * Vector3(1, 0, 1)
+		if d.length() > _fence_r:
+			var q := _fence_at + d.normalized() * _fence_r
+			player.global_position = Vector3(q.x, p.y, q.z)
+		if _fence_mesh:
+			_fence_mesh.rotation.y += dt * 0.05
+	for h: Dictionary in _holes:
+		h.age = minf(h.age + dt * 3.0, 1.0)
+		h.life -= dt
+		if h.life < 0.6:
+			h.r = maxf(h.r - dt * 4.0, 0.0)
+		var d := Vector2(p.x - h.at.x, p.z - h.at.z)
+		if h.life > 0.6 and h.age >= 1.0 and d.length() < h.r - 0.35 and p.y < 1.0 and player.state != "roll" and player.alive():
+			player.take(null, 14.0, {"hard": true})
+			var out := Vector3(d.x, 0, d.y).normalized() if d.length() > 0.1 else player.forward()
+			player.push = out * 9.0
+			Fx.snow(player, p, 30, 1.2)
+			Sound.play_at("splash", player, 0.0)
+	_holes = _holes.filter(func(h: Dictionary) -> bool: return h.life > 0.0)
+	if inside == "" and valley:
+		var u := PackedVector4Array()
+		u.resize(12)
+		for i in mini(_holes.size(), 12):
+			u[i] = Vector4(_holes[i].at.x, _holes[i].at.z, _holes[i].r, _holes[i].age)
+		(valley.ice.material_override as ShaderMaterial).set_shader_parameter("cracks", u)
+
+
+## Opens a hole in the lake ice.
+func crack(at: Vector3, r := 2.2, life := 13.0) -> void:
+	if _holes.size() < 12:
+		_holes.append({"at": at, "r": r, "age": 0.0, "life": life})
+
+
+func _near_spot(p: Vector3) -> void:
+	var best := {}
+	var near := 1e9
+	spots = spots.filter(func(s: Dictionary) -> bool: return typeof(s.at) == TYPE_VECTOR3 or is_instance_valid(s.at))
+	if player.control and player.alive() and not hud.in_cinema() and not chasing and not player.fighting():
+		for s: Dictionary in spots:
+			var d := p.distance_to(s.at.global_position if s.at is Node3D else s.at)
+			if d < s.r and d < near and (not s.has("on") or s.on.call()):
+				best = s
+				near = d
+	if best != _spot:
+		_spot = best
+		hud.prompt("interact", best.get("words", ""))
+
+
+## A place or person that can be used. on decides whether it is available.
+func spot(at: Variant, words: String, what: Callable, r := 2.4, on := Callable()) -> Dictionary:
+	var s := {"at": at, "words": words, "what": what, "r": r}
+	if on.is_valid():
+		s["on"] = on
+	spots.append(s)
+	return s
+
+
+## Waits until the player uses something.
+func use(at: Variant, words: String, r := 2.4) -> void:
+	var done := [false]
+	var s := spot(at, words, func() -> void: done[0] = true, r)
+	hud.goal = at.global_position if at is Node3D else at
+	while not done[0]:
+		await get_tree().physics_frame
+	spots.erase(s)
+	hud.goal = Vector3.INF
+
+
+# ---- Progress ----
+
+func at(step: int) -> bool:
+	return Game.state.step == step
+
+
+func mark(step: int) -> void:
+	Game.state.step = step
+	remember()
+
+
+func remember() -> void:
+	# A dead man's progress does not count, even if a friend lands the last blow
+	if not player.alive():
+		return
+	var p := player.global_position
+	Game.state.pos = [p.x, p.y, p.z]
+	Game.state.inside = inside
+	Game.save()
+	hud.gain("Saved", Look.FAINT)
+
+
+# ---- Staging ----
+
+func wait(sec: float) -> void:
+	await get_tree().create_timer(0.05 if fast else sec, false).timeout
+
+
+func g(x: float, z: float) -> Vector3:
+	var y := valley.terrain.height(x, z)
+	var d := Vector2(x - 330, z - 20).length()
+	return Vector3(x, maxf(y, 0.03) if d < 190 else y, z)
+
+
+## A point on the floor of an interior, given where it lies in that room.
+func in_room(room: String, x: float, z: float, y := 3.0) -> Vector3:
+	var from: Vector3 = ROOMS[room] + Vector3(x, y, z)
+	var hit := main.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 30.0, 1))
+	return hit.position if not hit.is_empty() else from
+
+
+func actor(who: String, at_: Vector3, face := 0.0, anim := "idle", model := "") -> Actor:
+	if cast.has(who) and is_instance_valid(cast[who]) and cast[who] is Actor:
+		var a: Actor = cast[who]
+		a.global_position = at_
+		a.facing = face
+		a.rotation.y = face
+		a.rest = anim
+		a._goal = Vector3.INF
+		a.visible = true
+		a.watch = null
+		a.person.loop(anim, 0.0)
+		return a
+	cast[who] = Actor.make(main, who, at_, face, anim, model)
+	return cast[who]
+
+
+func here(who: String) -> bool:
+	return cast.has(who) and is_instance_valid(cast[who])
+
+
+func dismiss(who: String) -> void:
+	if cast.has(who):
+		if is_instance_valid(cast[who]):
+			cast[who].queue_free()
+		cast.erase(who)
+
+
+func stage(at_: Vector3, face := 0.0) -> void:
+	player.global_position = at_ + Vector3.UP * 0.05
+	_safe = at_
+	player.velocity = Vector3.ZERO
+	player.push = Vector3.ZERO
+	player.facing = face
+	player.yaw = face + PI
+	player.pitch = -0.12
+	player._cam_at = at_ + Vector3.UP * 1.5
+
+
+func face_to(who: String, p: Vector3) -> void:
+	if who == "matthias":
+		var d := p - player.global_position
+		player.facing = atan2(d.x, d.z)
+	elif cast.has(who):
+		cast[who].look(p)
+
+
+func cine(skippable := true) -> void:
+	player.control = false
+	player.lock = null
+	player.enter("scene")
+	player.person.player.speed_scale = 1.0
+	player.person.loop("idle", 0.3)
+	player.velocity = Vector3.ZERO
+	hud.cinema(true, skippable)
+	air.film = 1.0
+	hud.prompt("", "")
+	hud.tip("", "")
+	_beat = 0
+	_prev = ""
+
+
+func uncine() -> void:
+	air.film = 0.0
+	hud.cinema(false)
+	hud.subtitle("", "")
+	_move = {}
+	player.cam.make_current()
+	player.enter("move")
+	player.control = true
+	_attr.dof_blur_far_enabled = false
+
+
+## Cuts to a camera; with secs it glides from the first view to the second.
+func shot(from: Vector3, look: Vector3, fov := 40.0, secs := 0.0, to := Vector3.INF, look_to := Vector3.INF) -> void:
+	cam.make_current()
+	cam.fov = fov
+	_attr.dof_blur_far_enabled = false
+	cam.global_position = from
+	cam.look_at(look)
+	_drift = Vector3.ZERO
+	_move = {} if secs <= 0.0 else {"a": from, "b": from if to == Vector3.INF else to, "la": look, "lb": look if look_to == Vector3.INF else look_to, "secs": 0.05 if fast else secs, "t": 0.0}
+
+
+func _body(who: String) -> Person:
+	if who == "matthias":
+		return player.person
+	if cast.has(who) and is_instance_valid(cast[who]) and cast[who].visible:
+		return cast[who].person
+	return null
+
+
+func _head(who: String) -> Vector3:
+	var b := _body(who)
+	return b.bone_position("head") + Vector3.UP * 0.07 * b.skeleton.motion_scale * b.global_basis.get_scale().y if b else Vector3.INF
+
+
+## Films whoever is speaking: over the listener's side, close, with a wider view now and then.
+func _frame(who: String) -> void:
+	var a := _head(who)
+	if a == Vector3.INF:
+		return
+	var other := _prev if _prev != "" and _prev != who else ("matthias" if who != "matthias" else "")
+	var b := _head(other) if other != "" else Vector3.INF
+	var body := _body(who)
+	if b == Vector3.INF or b.distance_to(a) > 14.0:
+		b = a + body.global_basis.z.normalized() * 1.8
+	var d := (b - a) * Vector3(1, 0, 1)
+	if d.length() < 0.2:
+		d = body.global_basis.z
+	# A back of a head tells nothing: film from where the face is turned
+	if d.normalized().dot(body.global_basis.z.normalized()) < 0.1:
+		d = body.global_basis.z * 1.8
+		b = a + d
+	var low := 0.0
+	if here(who) and cast[who] is Actor and cast[who].rest == "broken":
+		low = 0.55
+	var side := 1.0 if who < other else -1.0
+	var n := d.normalized()
+	var perp := Vector3(n.z, 0, -n.x) * side
+	var pos: Vector3
+	var look: Vector3
+	var size := clampf(body.global_basis.get_scale().y * body.skeleton.motion_scale, 0.8, 1.4)
+	if _beat % 5 == 0 and d.length() < 5.0:
+		var mid := (a + b) * 0.5
+		pos = mid + perp * (maxf(d.length(), 1.5) * 1.15 + 1.2) + n * 0.5 + Vector3.UP * 0.06
+		look = mid + Vector3.DOWN * 0.18
+		cam.fov = 38
+	else:
+		pos = a + n.rotated(Vector3.UP, 0.42 * side) * 1.35 * size + Vector3.UP * 0.02
+		look = a + perp * -0.10 + Vector3.DOWN * 0.07
+		cam.fov = 33
+	pos.y -= low
+	_beat += 1
+	var q := PhysicsRayQueryParameters3D.create(a, pos, 1)
+	var hit := main.get_world_3d().direct_space_state.intersect_ray(q)
+	if not hit.is_empty():
+		pos = (hit.position as Vector3).lerp(a, 0.15)
+	if inside == "":
+		pos.y = maxf(pos.y, valley.terrain.height(pos.x, pos.z) + 0.35)
+	_move = {}
+	cam.make_current()
+	cam.global_position = pos
+	cam.look_at(look)
+	_drift = (look - pos).normalized() * 0.035
+	_attr.dof_blur_far_enabled = Game.settings.quality >= 2
+	_attr.dof_blur_far_distance = pos.distance_to(a) + 1.4
+	_attr.dof_blur_far_transition = 5.0
+	_attr.dof_blur_amount = 0.07
+
+
+func _id(who: String, text: String) -> String:
+	return who + "_" + (who + text).md5_text().left(10)
+
+
+func _voice_line(who: String, text: String, volume := 0.0) -> float:
+	var id := _id(who, text)
+	var secs := 0.9 + text.length() * 0.062
+	if _index.has(id):
+		secs = _index[id].len
+		_voice.stream = load("res://assets/voice/%s.ogg" % id)
+		_voice.volume_db = volume
+		_voice.play()
+	if fast:
+		secs = 0.03
+	_talk = {"who": who, "v": _index.get(id, {}).get("v", ""), "t": 0.0}
+	return secs
+
+
+func _lips(dt: float) -> void:
+	if _talk.is_empty():
+		return
+	var b := _body(_talk.who)
+	_talk.t += dt
+	if b == null:
+		return
+	var i := int(_talk.t * 20.0)
+	var now: Dictionary = _talk.get("w", {})
+	var ch := ""
+	if i < _talk.v.length():
+		ch = _talk.v[i]
+	for k: String in VISEME:
+		now[VISEME[k]] = lerpf(now.get(VISEME[k], 0.0), 0.95 if k == ch else 0.0, 1.0 - exp(-22.0 * dt))
+	_talk.w = now
+	b.say(now)
+
+
+func _hush() -> void:
+	if not _talk.is_empty():
+		var b := _body(_talk.who)
+		if b:
+			b.say({})
+	_talk = {}
+	_voice.stop()
+	hud.subtitle("", "")
+
+
+## One spoken line in a scene. Waits for it to end or be skipped.
+func say(who: String, text: String, mood := "", film := true) -> void:
+	_barks.clear()
+	_skip = false
+	var b := _body(who)
+	if b:
+		b.mood = FACE[mood]
+		if here(who) and cast[who] is Actor and cast[who].rest in ["idle", "stance", "talk"]:
+			cast[who].person.loop("talk", 0.35)
+	if film and hud.in_cinema():
+		_frame(who)
+	hud.subtitle(NAMES[who], text)
+	var left := _voice_line(who, text) + 0.28
+	while left > 0.0 and not _skip:
+		await get_tree().process_frame
+		left -= get_process_delta_time()
+	_hush()
+	if cast.has(who) and is_instance_valid(cast[who]) and cast[who] is Actor:
+		cast[who].person.loop(cast[who].rest, 0.35)
+	_prev = who
+
+
+## A line spoken over play. Several queue up.
+func bark(who: String, text: String) -> void:
+	_barks.append([who, text])
+	if _barking:
+		return
+	_barking = true
+	while not _barks.is_empty():
+		while hud.in_cinema():
+			await get_tree().process_frame
+			if _barks.is_empty():
+				break
+		if _barks.is_empty():
+			break
+		var l: Array = _barks.pop_front()
+		hud.subtitle(NAMES[l[0]], l[1])
+		await get_tree().create_timer(_voice_line(l[0], l[1]) + 0.35, false).timeout
+		if not hud.in_cinema():
+			_hush()
+	_barking = false
+
+
+func objective(text: String, at_ := Vector3.INF) -> void:
+	hud.objective(text, at_)
+
+
+## Sends the player somewhere and waits for them to get there.
+func go(text: String, to: Vector3, r := 6.0) -> void:
+	objective(text, to)
+	while Vector2(player.global_position.x - to.x, player.global_position.z - to.z).length() > r or absf(player.global_position.y - to.y) > 9.0:
+		await get_tree().physics_frame
+
+
+func goal_on_map() -> Vector3:
+	return hud.goal
+
+
+func ambush(at_: Vector3, r: float, what: Callable) -> void:
+	_ambush.append([at_, r, what])
+
+
+func fade_out(s := 0.8) -> void:
+	await hud.fade(1.0, 0.05 if fast else s)
+
+
+func fade_in(s := 0.8) -> void:
+	await hud.fade(0.0, 0.05 if fast else s)
+
+
+# ---- Fighting ----
+
+func adopt(f: Foe) -> void:
+	f.terrain = valley.terrain
+	if not pack.has(f):
+		pack.append(f)
+
+
+func foe(kind: String, at_: Vector3, awake := true) -> Foe:
+	var d := player.global_position - at_
+	var f := Foe.spawn(main, kind, at_ + Vector3.UP * 0.1, atan2(d.x, d.z))
+	adopt(f)
+	if _fence_at != Vector3.INF:
+		f.arena = _fence_at
+		f.arena_r = _fence_r
+	if awake:
+		f.wake()
+	return f
+
+
+func alive_foes() -> Array:
+	pack = pack.filter(func(f: Variant) -> bool: return is_instance_valid(f) and f.alive())
+	return pack
+
+
+## Spawns a group, waits until every one is dead.
+func fight(list: Array, awake := true) -> void:
+	for l: Array in list:
+		foe(l[0], l[1], awake)
+	await clear()
+
+
+func clear(down_to := 0) -> void:
+	while alive_foes().size() > down_to:
+		await get_tree().create_timer(0.2, false).timeout
+
+
+## Places on the ground around a point, for waves that come from the dark.
+func around(c: Vector3, kinds: Array, r := 13.0, from := 0.0, spread := TAU) -> Array:
+	var out := []
+	for i in kinds.size():
+		var a := from + (i + 0.5) / kinds.size() * spread - spread / 2.0
+		var p := c + Vector3(sin(a), 0, cos(a)) * r
+		if c.y > -50.0:
+			p = g(p.x, p.z)
+		out.append([kinds[i], p])
+	return out
+
+
+func boss(kind: String, at_: Vector3, song := "boss") -> Foe:
+	var f := foe(kind, at_)
+	hud.boss = f
+	Sound.music(song, 1.0)
+	return f
+
+
+## A ring of driving snow that holds a boss fight together.
+func fence(c: Vector3, r: float, color := Color(0.5, 0.6, 0.75, 0.16)) -> void:
+	unfence()
+	_fence_at = c
+	_fence_r = r
+	_fence_mesh = MeshInstance3D.new()
+	var m := CylinderMesh.new()
+	m.top_radius = r + 1.5
+	m.bottom_radius = r + 1.2
+	m.height = 7.0
+	m.cap_top = false
+	m.cap_bottom = false
+	m.radial_segments = 64
+	_fence_mesh.mesh = m
+	var sh := Shader.new()
+	sh.code = "shader_type spatial;\nrender_mode unshaded, blend_mix, cull_disabled, depth_draw_never, shadows_disabled;\nuniform vec4 tint;\nfloat h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5); }\nfloat n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }\nvoid fragment() { vec2 u = vec2(UV.x * 60.0 + TIME * 0.8, UV.y * 5.0 - TIME * 0.3); float k = n(u) * 0.6 + n(u * 2.7 + TIME) * 0.4; ALBEDO = tint.rgb; ALPHA = tint.a * smoothstep(0.25, 0.8, k) * smoothstep(0.0, 0.55, UV.y) * 2.0; }"
+	var s := ShaderMaterial.new()
+	s.shader = sh
+	s.set_shader_parameter("tint", color)
+	_fence_mesh.material_override = s
+	_fence_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	main.add_child(_fence_mesh)
+	_fence_mesh.global_position = c + Vector3.UP * 3.0
+
+
+func unfence() -> void:
+	_fence_at = Vector3.INF
+	if _fence_mesh:
+		_fence_mesh.queue_free()
+		_fence_mesh = null
+
+
+## Waits for a boss to fall, then clears its helpers.
+func beat(f: Foe) -> void:
+	while is_instance_valid(f) and f.alive() and f.state != "held":
+		await get_tree().create_timer(0.1, false).timeout
+	hud.boss = null
+	unfence()
+	for o: Foe in alive_foes():
+		if o != f:
+			o._die(null)
+	Sound.music("", 2.0)
+
+
+# ---- Being hunted ----
+
+## Runs the player along a road with something behind them. kind: "krampus" or "snow".
+func chase(points: Array, kind: String, head_start := 20.0) -> void:
+	chasing = true
+	player.run_only = true
+	player.lock = null
+	var line: Array[Vector3] = []
+	for p: Array in points:
+		line.append(g(p[0], p[1]))
+	var dist := [0.0]
+	for i in range(1, line.size()):
+		dist.append(dist[i - 1] + line[i].distance_to(line[i - 1]))
+	var total: float = dist[-1]
+	var on := func(s: float) -> Vector3:
+		s = clampf(s, 0.0, total)
+		for i in range(1, line.size()):
+			if s <= dist[i]:
+				var q: Vector3 = line[i - 1].lerp(line[i], (s - dist[i - 1]) / maxf(dist[i] - dist[i - 1], 0.01))
+				return g(q.x, q.z)
+		return line[-1]
+	var behind := -head_start
+	var beast: Actor = null
+	var wall: Node3D = null
+	if kind == "krampus":
+		beast = actor("krampus", on.call(0.0), 0.0, "sprint")
+		beast.person.scale = Vector3.ONE * 1.12
+		beast.set_physics_process(false)
+	else:
+		wall = _avalanche()
+	var along := 0.0
+	var next := 3.0
+	var grabs := 0
+	var said := 0.0
+	while along < total - 5.0 and player.alive():
+		await get_tree().physics_frame
+		var dt := get_physics_process_delta_time()
+		player.stamina = maxf(player.stamina, 40.0)
+		var p := player.global_position
+		var best := 1e9
+		for k in 41:
+			var s := clampf(along - 6.0 + k * 0.6, 0.0, total)
+			var q: Vector3 = on.call(s)
+			var d := Vector2(q.x - p.x, q.z - p.z).length()
+			if d < best:
+				best = d
+				along = maxf(along, s) if d < 12.0 else along
+		hud.goal = on.call(along + 26.0)
+		var gap := along - behind
+		var v := 9.4 if gap > 26.0 else (7.6 if gap > 13.0 else 6.8)
+		behind = minf(behind + v * dt, along - 0.5)
+		player.shake(clampf(0.42 - gap * 0.018, 0.0, 0.4))
+		var from: Vector3 = on.call(maxf(behind, 0.0))
+		if beast:
+			var d := (on.call(behind + 1.0) as Vector3) - from
+			beast.global_position = beast.global_position.lerp(from, 0.25)
+			if d.length() > 0.1:
+				beast.rotation.y = lerp_angle(beast.rotation.y, atan2(d.x, d.z), 0.15)
+			beast.person.loop("sprint", 0.2, 1.1)
+		else:
+			wall.global_position = from
+			var d := (on.call(behind + 3.0) as Vector3) - from
+			if d.length() > 0.1:
+				wall.rotation.y = atan2(d.x, d.z)
+		said -= dt
+		if said <= 0.0:
+			said = randf_range(4.0, 7.0)
+			Sound.play("roar" if beast else "avalanche", clampf(-gap * 0.5, -14.0, 0.0), randf_range(0.8, 1.0))
+		next -= dt
+		if next <= 0.0:
+			next = randf_range(1.5, 2.7)
+			_hazard(on.call(along + randf_range(10.0, 14.0)) + Vector3(randf_range(-2.5, 2.5), 0, randf_range(-2.5, 2.5)), kind)
+		if gap < 2.0 and behind > 0.0:
+			grabs += 1
+			player.take(null, 40.0 if beast else 60.0, {"hard": true})
+			behind -= 13.0
+			player.push = player.forward() * 6.0
+			if beast:
+				beast.person.play("claw", 0.05, 1.4)
+			Sound.play("hit_axe", 0.0)
+	while not player.alive():
+		await get_tree().create_timer(1.0).timeout
+	chasing = false
+	player.run_only = false
+	hud.goal = Vector3.INF
+	if wall:
+		wall.queue_free()
+	if beast:
+		beast.set_physics_process(true)
+		dismiss("krampus")
+
+
+func _hazard(at_: Vector3, kind: String) -> void:
+	var p := g(at_.x, at_.z)
+	Fx.warn(player, p, 1.9, 1.15, Color(1, 0.2, 0.08) if kind == "krampus" else Color(0.5, 0.75, 1.3))
+	await get_tree().create_timer(1.15, false).timeout
+	Fx.spikes(player, p, 1.3, 9, "rock" if kind == "krampus" else "ice_clear", 1.0)
+	Fx.snow(player, p, 40, 1.8)
+	Sound.play_at("rock", player, -2.0, randf_range(0.8, 1.1))
+	if player.alive() and player.global_position.distance_to(p) < 1.9:
+		player.take(null, 16.0, {"hard": true})
+
+
+func _avalanche() -> Node3D:
+	var n := Node3D.new()
+	main.add_child(n)
+	for i in 3:
+		var p := GPUParticles3D.new()
+		p.amount = 260
+		p.lifetime = 2.6
+		p.local_coords = false
+		p.visibility_aabb = AABB(Vector3(-60, -20, -60), Vector3(120, 60, 120))
+		var m := ParticleProcessMaterial.new()
+		m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+		m.emission_box_extents = Vector3(24, 2.0 + i * 3.0, 3)
+		m.direction = Vector3(0, 0.35, 1)
+		m.spread = 35.0
+		m.initial_velocity_min = 5.0
+		m.initial_velocity_max = 13.0
+		m.gravity = Vector3(0, -3, 0)
+		m.scale_min = 0.6
+		m.scale_max = 1.5
+		m.angle_max = 360.0
+		m.color_ramp = Mats.ramp([Color(0.36, 0.42, 0.52, 0.0), Color(0.36, 0.42, 0.52, 0.75), Color(0.30, 0.36, 0.46, 0.0)])
+		p.process_material = m
+		var q := QuadMesh.new()
+		q.size = Vector2.ONE * (4.0 + i * 2.5)
+		q.material = Mats.sprite(Color.WHITE)
+		p.draw_pass_1 = q
+		p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		p.position = Vector3(0, 1.5 + i * 3.0, -2.0 - i * 2.0)
+		n.add_child(p)
+	return n
+
+
+# ---- Interiors ----
+
+## Builds a room the first time it is needed, and takes the player there.
+func into(room: String, x: float, z: float, face := 0.0, y := 3.0) -> void:
+	if not _rooms.has(room):
+		_build(room)
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+	inside = room
+	stage(in_room(room, x, z, y), face)
+	air.set_mood({"mine": "cave", "lair": "ice_cave", "nave": "nave"}[room], 0.0)
+
+
+func out_to(p: Vector3, face := 0.0, mood := "night") -> void:
+	inside = ""
+	stage(p, face)
+	air.set_mood(mood, 0.0)
+
+
+func _build(room: String) -> void:
+	var o: Vector3 = ROOMS[room]
+	var b := Mats.building(room, 0.0)
+	b.position = o
+	main.add_child(b)
+	Mats.solid(b)
+	_rooms[room] = b
+	var fire := func(x: float, y: float, z: float, size := 0.4, e := 3.0, r := 13.0, sh := false) -> void:
+		Fire.make(main, o + Vector3(x, y, z), size, e, r, sh)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var put := func(name: String, x: float, z: float, rot := 0.0, s := 1.0, child := -1) -> void:
+		valley.place(name, in_room(room, x, z), rot, s, child, 0.0)
+	match room:
+		"mine":
+			for q: Array in [[-1.6, -7], [2.9, -17], [3.6, -27], [0, -40], [13, -40], [13, -52], [-4, -53], [5, -56], [27, -46], [-19, -43]]:
+				var p := in_room(room, q[0], q[1])
+				put.call("wooden_lantern_01", q[0], q[1])
+				Fire.make(main, p + Vector3.UP * 0.35, 0.16, 2.6, 11.0, q[1] < -36)
+			for q: Array in [[-28, -100], [0, -98], [-26, -118], [-2, -120], [-9, -95]]:
+				Fire.make(main, in_room(room, q[0], q[1], 0.0), 0.9, 4.0, 18.0, true, true)
+			for q: Array in [["wooden_barrels_01", 12, -48], ["wooden_crate_01", -3, -41], ["picke_dirty_01", 3, -54], ["wooden_crate_02", 14, -44], ["wooden_ladder", -5, -47]]:
+				put.call(q[0], q[1], q[2], randf() * TAU)
+		"lair":
+			for q: Array in [[-17, -50], [17, -50], [-19, -74], [19, -74]]:
+				Fire.make(main, in_room(room, q[0], q[1]), 0.9, 4.0, 19.0, true, true, Color("7fb4ff"))
+			for q: Array in [[-5, -101], [5, -101], [0, -110]]:
+				Fire.make(main, in_room(room, q[0], q[1]), 0.5, 3.5, 14.0, true)
+			for q: Array in [[0, -8], [1.4, -22], [2, -36]]:
+				Fire.make(main, in_room(room, q[0], q[1]) + Vector3.UP, 0.2, 2.0, 12.0, false, false, Color("7fb4ff"))
+			for q: Array in [["old_bed_frame", -5, -106], ["old_bed_frame", 5, -106], ["wicker_basket_01", 3, -104], ["wooden_stool_01", -2, -103], ["wooden_bowl_01", 1, -102]]:
+				put.call(q[0], q[1], q[2], randf_range(-0.4, 0.4))
+			var bell := Mats.building("shrine", 0.6)
+			bell.position = in_room(room, 0, -80)
+			main.add_child(bell)
+			Mats.solid(bell)
+		"nave":
+			for i in 5:
+				for q: float in [-6.5, 6.5]:
+					Fire.make(main, o + Vector3(q, 1.9, 20 - i * 10), 0.22, 2.4, 11.0, i % 2 == 0)
+					valley.place("brass_candleholders", in_room(room, q, 20 - i * 10), 0.0, 1.6, -1, 0.0)
+			for q: float in [-4.0, 4.0]:
+				Fire.make(main, in_room(room, q, -24), 0.8, 4.0, 18.0, true, true)

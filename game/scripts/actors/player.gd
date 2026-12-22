@@ -1,427 +1,680 @@
 class_name Player
-extends CharacterBody3D
-## Wren: movement, camera, the lantern and its flame.
+extends Fighter
+## Matthias: movement, camera, the axe, parries, abilities, flasks.
 
-signal flame_out
-signal flared
-signal fell_through_ice
+signal broke_enemy(f: Fighter)
+signal fell
 
-const WALK := 2.7
-const RUN := 5.6
-const PRINTS := 56
+const WALK := 2.0
+const JOG := 4.7
+const RUN := 7.2
 
-var world: World
-var figure: Figure
-var controls := false
-var has_lantern := false
-var flame := 1.0
-var cold := 0.0  # flame lost per second away from warmth
-var wisp_drain := 0.0
-var safe := true
-var target: Interactable
-var camera := Camera3D.new()
-var yaw := 0.0
-var pitch := -0.22
-var safe_position := Vector3.ZERO
-
-var _arm := SpringArm3D.new()
-var _pivot := Node3D.new()
-var _tree: AnimationTree
-var _lantern: Node3D
-var _light := OmniLight3D.new()
-var _fire: Node3D
-var _hand: BoneAttachment3D
-var _swing := Vector2.ZERO
-var _swing_v := Vector2.ZERO
-var _last_hand := Vector3.ZERO
-var _hold := 0.0
-var _stride := 0.0
-var _foot := 1.0
-var _flare := 0.0
-var _flare_ready := 0.0
-var _prints: Array[Decal] = []
-var _print_i := 0
-var _breath: GPUParticles3D
-var _breath_t := 2.0
-var _ice_t := 0.0
-var _pick_t := 0.0
-var _speed := 0.0
+var stamina := 100.0
+var wrath := 0.0
+var flasks := 3
+var lock: Fighter
+var cam := Camera3D.new()
+var yaw := PI
+var pitch := -0.16
+var control := true
+var unarmed := false
+var ember := 0.0
+var hour := 0.0
+var terrain: Terrain
+var mercy := true
+## Set by tests: a bot supplies these instead of the devices.
+var bot: Dictionary = {}
+var immortal := false
+var run_only := false
+var _combo := 0
+var _buffer := ""
+var _buffer_t := 0.0
+var _rest := 0.0
+var _parry_t := -1.0
+var _riposte := 0.0
+var _iframes := 0.0
+var _charge := 0.0
+var _dir := Vector3.ZERO
+var _victim: Fighter
+var _shake := 0.0
+var _cam_dist := 3.7
+var _cam_at := Vector3.ZERO
+var _drank := false
+var _sprint := false
+var _flame: Node3D
+var _chain: MeshInstance3D
+var _stop := 0.0
 
 
 func _ready() -> void:
+	team = 0
+	setup("matthias")
 	collision_layer = 2
-	collision_mask = 1
-	floor_max_angle = deg_to_rad(47)
-	floor_snap_length = 0.45
-	var cs := CollisionShape3D.new()
-	var cap := CapsuleShape3D.new()
-	cap.radius = 0.27
-	cap.height = 1.25
-	cs.shape = cap
-	cs.position.y = 0.625
-	add_child(cs)
-	figure = Figure.make("wren", self)
-	_build_animation()
-
-	_pivot.top_level = true
-	add_child(_pivot)
-	var ball := SphereShape3D.new()
-	ball.radius = 0.22
-	_arm.shape = ball
-	_arm.spring_length = 3.5
-	_arm.margin = 0.05
-	_arm.collision_mask = 1
-	_arm.add_excluded_object(get_rid())
-	_pivot.add_child(_arm)
-	camera.fov = 62.0
-	camera.near = 0.08
-	camera.far = 600.0
-	_arm.add_child(camera)
-	camera.make_current()
-
-	_hand = BoneAttachment3D.new()
-	figure.skeleton.add_child(_hand)
-	_hand.bone_name = "hand.R" if figure.skeleton.find_bone("hand.R") >= 0 else "hand_R"
-	_lantern = Assets.spawn("props/lantern")
-	_lantern.top_level = true
-	add_child(_lantern)
-	_fire = Assets.spawn("props/flame")
-	_fire.position = _lantern.find_child("flame", true, false).position
-	_lantern.add_child(_fire)
-	_light.light_color = Fire.WARM
-	_light.omni_attenuation = 0.55
-	_light.shadow_enabled = true
-	_light.shadow_bias = 0.05
-	_light.shadow_blur = 1.6
-	_light.light_size = 0.05
-	_light.light_volumetric_fog_energy = 1.2
-	_light.position = _fire.position
-	_lantern.add_child(_light)
-	for mi: MeshInstance3D in _lantern.find_children("*", "MeshInstance3D", true, false):
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	give_lantern(false)
-
-	var tex := GradientTexture2D.new()
-	var g := Gradient.new()
-	g.colors = PackedColorArray([Color(0.22, 0.29, 0.45, 0.62), Color(0.26, 0.34, 0.5, 0.5), Color(0.3, 0.4, 0.6, 0)])
-	g.offsets = PackedFloat32Array([0, 0.55, 1])
-	tex.gradient = g
-	tex.fill = GradientTexture2D.FILL_RADIAL
-	tex.fill_from = Vector2(0.5, 0.5)
-	tex.fill_to = Vector2(0.5, 0.02)
-	for i in PRINTS:
-		var d := Decal.new()
-		d.size = Vector3(0.15, 0.5, 0.30)
-		d.texture_albedo = tex
-		d.cull_mask = 1
-		d.top_level = true
-		d.visible = false
-		add_child(d)
-		_prints.append(d)
-
-	_breath = GPUParticles3D.new()
-	_breath.amount = 9
-	_breath.lifetime = 1.5
-	_breath.one_shot = true
-	_breath.explosiveness = 0.75
-	_breath.emitting = false
-	var m := ParticleProcessMaterial.new()
-	m.direction = Vector3(0, 0.15, 1)
-	m.spread = 13.0
-	m.initial_velocity_min = 0.25
-	m.initial_velocity_max = 0.55
-	m.gravity = Vector3(0, 0.12, 0)
-	m.scale_min = 0.6
-	m.scale_max = 1.4
-	m.color_ramp = Assets.fade(Color(0.85, 0.9, 1, 0.0), Color(0.85, 0.9, 1, 0.16), Color(0.85, 0.9, 1, 0.0))
-	_breath.process_material = m
-	var q := QuadMesh.new()
-	q.size = Vector2(0.17, 0.17)
-	q.material = Assets.sprite_material(Color.WHITE)
-	_breath.draw_pass_1 = q
-	_breath.position = Vector3(0, 1.0, 0.24)
-	figure.add_child(_breath)
+	collision_mask = 1 | 4
+	refresh()
+	hp = max_hp
+	stamina = max_stamina()
+	cam.fov = 62
+	cam.far = 2600
+	cam.near = 0.08
+	cam.top_level = true
+	add_child(cam)
+	cam.make_current()
+	_cam_at = global_position + Vector3.UP * 1.5
 
 
-func _build_animation() -> void:
-	var player := figure.anim
-	player.stop()
-	var root := AnimationNodeBlendTree.new()
-	var move := AnimationNodeBlendSpace1D.new()
-	move.min_space = 0.0
-	move.max_space = 2.0
-	move.sync = true
-	for i in 3:
-		var n := AnimationNodeAnimation.new()
-		n.animation = ["idle", "walk", "run"][i]
-		move.add_blend_point(n, float(i), -1, n.animation)
-	root.add_node("move", move)
-	var pace := AnimationNodeTimeScale.new()
-	root.add_node("pace", pace)
-	var hold_clip := AnimationNodeAnimation.new()
-	hold_clip.animation = "hold"
-	root.add_node("hold_clip", hold_clip)
-	var hold := AnimationNodeBlend2.new()
-	hold.filter_enabled = true
-	root.add_node("hold", hold)
-	var lift_clip := AnimationNodeAnimation.new()
-	lift_clip.animation = "lift"
-	root.add_node("lift_clip", lift_clip)
-	var lift := AnimationNodeOneShot.new()
-	lift.filter_enabled = true
-	lift.fadein_time = 0.15
-	lift.fadeout_time = 0.25
-	root.add_node("lift", lift)
-	var clip := player.get_animation("lift")
-	for i in clip.get_track_count():
-		var path := clip.track_get_path(i)
-		var bone := String(path.get_concatenated_subnames())
-		if bone.begins_with("upper_arm") or bone.begins_with("forearm") or bone.begins_with("hand"):
-			if bone.ends_with("R"):
-				hold.set_filter_path(path, true)
-				lift.set_filter_path(path, true)
-		elif bone in ["chest", "head"]:
-			lift.set_filter_path(path, true)
-	root.connect_node("pace", 0, "move")
-	root.connect_node("hold", 0, "pace")
-	root.connect_node("hold", 1, "hold_clip")
-	root.connect_node("lift", 0, "hold")
-	root.connect_node("lift", 1, "lift_clip")
-	root.connect_node("output", 0, "lift")
-	_tree = AnimationTree.new()
-	_tree.tree_root = root
-	player.get_parent().add_child(_tree)
-	_tree.anim_player = _tree.get_path_to(player)
-	_tree.active = true
-
-
-func give_lantern(on: bool) -> void:
-	has_lantern = on
-	_tree.active = true
-	_lantern.visible = on
-	_light.visible = on
-
-
-func place(at: Vector3, facing: float) -> void:
-	global_position = at + Vector3.UP * 0.05
-	velocity = Vector3.ZERO
-	figure.rotation.y = facing
-	yaw = facing + PI
-	pitch = -0.2
-	_pivot.global_position = global_position + Vector3.UP * 1.18
-	safe_position = at
-	_ice_t = 0.0
-
-
-func _unhandled_input(event: InputEvent) -> void:
-	if not controls:
-		return
-	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		_look(event.relative * 0.0024)
-	elif event.is_action_pressed("interact") and target:
-		get_viewport().set_input_as_handled()
-		var t := target
-		target = null
-		t.action.call(self)
-	elif event.is_action_pressed("flare"):
-		flare()
-
-
-func _look(d: Vector2) -> void:
-	var s: float = Game.settings.sensitivity
-	yaw = wrapf(yaw - d.x * s, -PI, PI)
-	pitch = clampf(pitch - d.y * s * (-1.0 if Game.settings.invert_y else 1.0), -1.15, 0.45)
-
-
-func flare() -> void:
-	if not has_lantern or _flare_ready > 0.0 or flame < 0.12:
-		return
-	_flare_ready = 1.3
-	flame -= 0.07
-	_flare = 1.0
-	_tree.set("parameters/lift/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
-	Sound.play("flare", -3.0)
-	flared.emit()
-
-
-## The lantern-arm swing on its own, used for ringing bells.
-func flare_pose() -> void:
-	_tree.set("parameters/lift/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
-
-
-func burst() -> void:
-	_flare = 1.6
-
-
-func sit() -> void:
-	_tree.active = false
-	figure.play("sit", 0.0)
-
-
-func lift_lantern() -> void:
-	var was := controls
-	controls = false
-	_tree.set("parameters/lift/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
-	await get_tree().create_timer(0.55).timeout
-	controls = was
-
-
-func _physics_process(delta: float) -> void:
-	var dir := Vector3.ZERO
-	var run := false
-	if controls:
-		var i := Input.get_vector("left", "right", "forward", "back")
-		dir = Basis(Vector3.UP, yaw) * Vector3(i.x, 0, i.y)
-		run = Input.is_action_pressed("run")
-		_look(Input.get_vector("look_left", "look_right", "look_up", "look_down") * delta * 2.6)
-	var want := dir * (RUN if run else WALK)
-	# The valley's edge: the storm turns Wren back.
-	var out := world.terrain.ground(position.x, position.z).a
-	if out > 0.34:
-		want += -Vector3(position.x, 0, position.z).normalized() * (out - 0.34) * 40.0
-	var ice := world.on_ice(global_position) and is_on_floor()
-	var grip := 3.2 if ice else 12.0
-	velocity.x = lerpf(velocity.x, want.x, 1.0 - exp(-grip * delta))
-	velocity.z = lerpf(velocity.z, want.z, 1.0 - exp(-grip * delta))
-	velocity.y = -0.5 if is_on_floor() else velocity.y - 14.0 * delta
-	move_and_slide()
-	_speed = Vector2(velocity.x, velocity.z).length()
-	if dir.length() > 0.1:
-		figure.rotation.y = lerp_angle(figure.rotation.y, atan2(dir.x, dir.z), 1.0 - exp(-11.0 * delta))
-	if is_on_floor() and _speed > 0.4:
-		_stride += _speed * delta
-		if _stride > (1.28 if _speed > 3.6 else 0.78):
-			_stride = 0.0
-			_step(ice)
-	if global_position.y < world.terrain.height(position.x, position.z) - 6.0:
-		place(safe_position, figure.rotation.y)
-	_check_ice(delta, ice)
-
-
-func _step(ice: bool) -> void:
-	_foot = -_foot
-	var surface := "ice" if ice else "snow"
-	if not ice and global_position.y > world.terrain.height(position.x, position.z) + 0.25:
-		surface = "wood"
-	Sound.play_at("step_%s_%d" % [surface, randi() % 5], self, -7.0 if _speed < 3.6 else -4.0, randf_range(0.92, 1.1), 18.0)
-	if surface == "snow":
-		var d := _prints[_print_i]
-		_print_i = (_print_i + 1) % PRINTS
-		var side := figure.global_basis.x * 0.075 * _foot
-		var at := global_position + side
-		var up := world.terrain.normal(at.x, at.z)
-		d.global_transform = Transform3D(Basis(Quaternion(Vector3.UP, up)) * Basis(Vector3.UP, figure.rotation.y), world.terrain.on_ground(at.x, at.z))
-		d.visible = true
-
-
-func _check_ice(delta: float, ice: bool) -> void:
-	if not ice or not controls or world.thin_ice_at(global_position) < 0:
-		_ice_t = maxf(_ice_t - delta * 0.7, 0.0)
-		return
-	var before := _ice_t
-	_ice_t += delta * (1.35 if _speed > 3.6 else 1.0)
-	for mark: float in [0.02, 0.55, 1.0]:
-		if before < mark and _ice_t >= mark:
-			Sound.play("ice_crack_%d" % (randi() % 2), -3.0, randf_range(0.85, 1.15))
-	if _ice_t > 1.45:
-		_ice_t = 0.0
-		Sound.play("ice_break")
-		fell_through_ice.emit()
-
-
-func ice_strain() -> float:
-	return clampf(_ice_t / 1.45, 0.0, 1.0)
-
-
-func _process(delta: float) -> void:
-	var k := 1.0 if _speed < 0.15 else 0.0
-	var blend := clampf(_speed / WALK, 0.0, 1.0) + clampf((_speed - WALK) / (RUN - WALK), 0.0, 1.0)
-	_tree.set("parameters/move/blend_position", blend)
-	_tree.set("parameters/pace/scale", 1.0 if k > 0.0 else clampf(_speed / lerpf(1.55, 4.1, clampf(blend - 1.0, 0.0, 1.0)), 0.7, 1.7))
-	_hold = move_toward(_hold, 1.0 if has_lantern else 0.0, delta * 3.0)
-	_tree.set("parameters/hold/blend_amount", _hold)
-
-	var focus := global_position + Vector3.UP * 1.18
-	_pivot.global_position = _pivot.global_position.lerp(focus, 1.0 - exp(-14.0 * delta))
-	_pivot.rotation = Vector3(pitch, yaw, 0)
-	_arm.position = Vector3(0.28, 0, 0)
-	camera.fov = lerpf(camera.fov, 62.0 + 5.0 * clampf((_speed - WALK) / 3.0, 0.0, 1.0), 1.0 - exp(-4.0 * delta))
-	camera.h_offset = ice_strain() * 0.02 * sin(Time.get_ticks_msec() * 0.05)
-
-	_update_lantern(delta)
-	_update_flame(delta)
-	_pick_t -= delta
-	if _pick_t <= 0.0:
-		_pick_t = 0.1
-		_pick()
-	_breath_t -= delta * (1.8 if _speed > 3.6 else 1.0)
-	if _breath_t < 0.0:
-		_breath_t = 3.1
-		_breath.restart()
-
-
-func _update_lantern(delta: float) -> void:
-	if not has_lantern:
-		RenderingServer.global_shader_parameter_set("lantern_range", 0.0)
-		return
-	var hand := _hand.global_position + _hand.global_basis.y * 0.045
-	# A damped pendulum driven by the hand's motion
-	var v := (hand - _last_hand) / maxf(delta, 0.001) if _last_hand != Vector3.ZERO else Vector3.ZERO
-	_last_hand = hand
-	if v.length() > 20.0:
-		v = Vector3.ZERO
-	var local := figure.global_basis.inverse() * v
-	_swing_v += (Vector2(-local.z, local.x).limit_length(6.0) * 1.7 - _swing * 42.0 - _swing_v * 3.6) * minf(delta, 0.03)
-	_swing = (_swing + _swing_v * minf(delta, 0.03)).limit_length(0.6)
-	_lantern.global_transform = Transform3D(Basis(Vector3.UP, figure.global_rotation.y) * Basis.from_euler(Vector3(-_swing.x, 0, _swing.y)), hand)
-	_flare = move_toward(_flare, 0.0, delta * 1.5)
-	_flare_ready -= delta
-	var t := Time.get_ticks_msec() * 0.001
-	var gutter := 1.0 if flame > 0.25 else 0.75 + 0.25 * sin(t * 31.0) * sin(t * 17.0)
-	var flick := (1.0 + 0.05 * sin(t * 12.0) * sin(t * 7.1)) * gutter
-	var level := 0.22 + 0.78 * sqrt(maxf(flame, 0.0))
-	_light.light_energy = (1.15 * level + _flare * 5.0) * flick
-	_light.omni_range = 4.0 + 7.5 * level + _flare * 7.0
-	_fire.scale = Vector3.ONE * (0.55 + 0.55 * level + _flare * 0.6)
-	RenderingServer.global_shader_parameter_set("lantern_pos", _light.global_position)
-	RenderingServer.global_shader_parameter_set("lantern_range", _light.omni_range)
-
-
-func _update_flame(delta: float) -> void:
-	safe = false
-	for f: Fire in get_tree().get_nodes_in_group("safe_light"):
-		if f.global_position.distance_to(global_position + Vector3.UP) < f.safe_radius:
-			safe = true
-			break
-	if not has_lantern or not controls:
-		wisp_drain = 0.0
-		return
-	if safe:
-		flame = minf(flame + delta * 0.38, 1.0)
-		if is_on_floor() and not world.on_ice(global_position):
-			safe_position = global_position
+## Re-reads health, flasks and the axe after an upgrade, a skill or a rest.
+func refresh() -> void:
+	max_hp = 125.0 if Game.has("r1") else 100.0
+	max_posture = 100.0
+	if not unarmed:
+		arm(Rules.AXES[Game.state.axe - 1].mesh, 0.2)
 	else:
-		flame -= (cold + wisp_drain) * delta
-	wisp_drain = 0.0
-	if flame <= 0.0:
-		flame = 0.0
-		flame_out.emit()
+		arm("")
 
 
-func _pick() -> void:
-	target = null
-	if not controls:
+func rest() -> void:
+	hp = max_hp
+	stamina = max_stamina()
+	flasks = Game.state.flasks + (1 if Game.has("r3") else 0)
+	mercy = true
+	burning = 0.0
+	posture = 0.0
+
+
+func max_stamina() -> float:
+	return 125.0 if Game.has("r2") else 100.0
+
+
+func power() -> float:
+	return Rules.AXES[Game.state.axe - 1].dmg * (1.4 if ember > 0.0 else 1.0)
+
+
+func gain_wrath(n: float) -> void:
+	wrath = minf(wrath + n * (1.4 if Game.has("w1") else 1.0), 100.0)
+
+
+func shake(n: float) -> void:
+	if Game.settings.shake:
+		_shake = maxf(_shake, n)
+
+
+## Freezes the action for a blink when a blow lands.
+func hitstop(sec: float) -> void:
+	if _stop <= 0.0:
+		_stop = sec
+		Engine.time_scale = 0.05
+		await get_tree().create_timer(sec, true, false, true).timeout
+		Engine.time_scale = 1.0
+		_stop = 0.0
+
+
+func _unhandled_input(e: InputEvent) -> void:
+	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		var k: float = 0.0022 * Game.settings.sensitivity
+		yaw -= e.relative.x * k
+		pitch = clampf(pitch - e.relative.y * k * (-1.0 if Game.settings.invert_y else 1.0), -1.15, 0.75)
+	if not control:
 		return
-	var best := 1e9
-	for i: Interactable in get_tree().get_nodes_in_group("interactable"):
-		if not i.enabled or not i.is_visible_in_tree():
+	for a: String in ["light", "heavy", "dodge", "parry", "heal", "ability_1", "ability_2", "ability_3", "ability_4"]:
+		if e.is_action_pressed(a):
+			press_key(a)
+	if e.is_action_pressed("lock"):
+		toggle_lock()
+
+
+func press_key(a: String) -> void:
+	_buffer = a
+	_buffer_t = 0.32
+
+
+func toggle_lock() -> void:
+	if lock:
+		lock = null
+		return
+	lock = pick_target(24.0, 1.1)
+
+
+func pick_target(reach: float, half_angle: float) -> Fighter:
+	var best: Fighter = null
+	var score := 1e9
+	var look := -cam.global_basis.z
+	for o: Node in get_tree().get_nodes_in_group("fighters"):
+		var f := o as Fighter
+		if f.team == team or not f.alive() or not f.visible:
 			continue
-		var d := i.global_position - (global_position + Vector3.UP * 0.6)
-		var flat := Vector2(d.x, d.z).length()
-		if flat > i.reach or absf(d.y) > 2.2:
+		var d := f.global_position - global_position
+		var a := absf(angle_difference(atan2(look.x, look.z), atan2(d.x, d.z)))
+		if d.length() < reach and a < half_angle:
+			var s := d.length() + a * 7.0
+			if s < score:
+				score = s
+				best = f
+	return best
+
+
+func held(a: String) -> bool:
+	return bot.get(a, false) if not bot.is_empty() else Input.is_action_pressed(a)
+
+
+func wish() -> Vector3:
+	var v: Vector2 = bot.get("move", Vector2.ZERO) if not bot.is_empty() else Input.get_vector("left", "right", "forward", "back")
+	var b := Basis(Vector3.UP, yaw)
+	return (b * Vector3(v.x, 0, v.y)).limit_length(1.0)
+
+
+func _physics_process(dt: float) -> void:
+	_buffer_t -= dt
+	if _buffer_t <= 0.0:
+		_buffer = ""
+	_iframes = maxf(_iframes - dt, 0.0)
+	_riposte = maxf(_riposte - dt, 0.0)
+	_rest += dt
+	if _rest > (0.75 if stamina > 0.0 else 1.3) and not state in ["attack", "roll"]:
+		stamina = minf(stamina + dt * 42.0, max_stamina())
+	_timers(dt)
+	if lock and (not is_instance_valid(lock) or not lock.alive() or flat_to(lock) > 30.0):
+		lock = pick_target(14.0, 2.2) if is_instance_valid(lock) and not lock.alive() else null
+	t += dt if not state in ["attack"] else 0.0
+	var want := Vector3.ZERO
+	var w := wish() if control else Vector3.ZERO
+	match state:
+		"move":
+			want = _move(w, dt)
+			_act(w)
+		"attack":
+			if t < _hit[0] and _aim():
+				turn_to(_aim().global_position, 9.0, dt)
+			elif t < _hit[0] and w.length() > 0.3:
+				facing = rotate_toward(facing, atan2(w.x, w.z), 6.0 * dt)
+			var over := strike_step(dt, _aim())
+			if t > _hit[1] + 0.10 and _buffer in ["light", "heavy", "dodge", "parry"] and (_buffer != "light" or t > _hit[1] + move.rec * 0.55):
+				_act(w)
+			elif over:
+				_combo = 0
+				_free()
+		"charge":
+			_charge += dt
+			if _aim():
+				turn_to(_aim().global_position, 7.0, dt)
+			if not held("heavy") or _charge > 1.6:
+				_release()
+		"roll":
+			var k := 1.0 - smoothstep(0.30, 0.72, t)
+			want = _dir * 8.6 * k * (1.0 if t > 0.04 else 0.6)
+			if t > 0.66:
+				_free()
+			elif t > 0.48 and _buffer != "":
+				_act(w)
+		"parry":
+			_parry_t -= dt
+			if t > 0.52:
+				_free()
+		"hit":
+			if t > 0.42:
+				_free()
+		"down":
+			if t > 0.85 and person.current != "getup":
+				person.play("getup", 0.15, 1.5)
+				_iframes = 1.1
+			if t > 1.75:
+				_free()
+		"drink":
+			want = w * 1.4
+			if t > 0.55 and not _drank:
+				_drank = true
+				hp = minf(hp + 48.0, max_hp)
+				Sound.play("heal", -4.0)
+				Fx.glow(self, center(), Color(1.0, 0.55, 0.3), 2.0, 0.6, 4.0)
+			if t > 0.95:
+				_free()
+		"cast":
+			if t > 0.75:
+				_free()
+		"execute":
+			if _victim and is_instance_valid(_victim):
+				turn_to(_victim.global_position, 14.0, dt)
+			if t > 1.35:
+				_free()
+	settle(dt, want)
+	footsteps(dt, Vector2(velocity.x, velocity.z).length() if state == "move" else 0.0, terrain)
+	_camera(dt)
+
+
+func _free() -> void:
+	enter("move")
+	person.player.speed_scale = 1.0
+
+
+func _aim() -> Fighter:
+	return lock if lock else pick_near(3.6)
+
+
+func pick_near(reach: float) -> Fighter:
+	var best: Fighter = null
+	var score := 1e9
+	var w := wish()
+	var f0 := atan2(w.x, w.z) if w.length() > 0.3 else facing
+	for o: Node in get_tree().get_nodes_in_group("fighters"):
+		var f := o as Fighter
+		if f.team == team or not f.alive():
 			continue
-		var facing := figure.global_basis.z.dot(d.normalized())
-		var score := flat - facing * 0.6
-		if score < best:
-			best = score
-			target = i
+		var d := f.global_position - global_position
+		var a := absf(angle_difference(f0, atan2(d.x, d.z)))
+		if d.length() < reach + f.radius and a < 1.5 and d.length() + a * 2.0 < score:
+			score = d.length() + a * 2.0
+			best = f
+	return best
+
+
+func _move(w: Vector3, dt: float) -> Vector3:
+	_sprint = held("sprint") and w.length() > 0.5 and stamina > 0.0 and state == "move"
+	var speed := RUN if _sprint else JOG
+	if w.length() < 0.55:
+		speed = WALK / 0.55
+	if _sprint and _fighting():
+		stamina -= dt * 13.0
+		_rest = 0.0
+	var v := w * speed
+	if lock and not _sprint:
+		turn_to(lock.global_position, 11.0, dt)
+		var local := Basis(Vector3.UP, facing).inverse() * w
+		if w.length() < 0.1:
+			person.loop("stance")
+		else:
+			var g := "walk" if w.length() < 0.55 else "jog"
+			var d := ("f" if local.z > 0 else "b") if absf(local.z) > absf(local.x) else ("l" if local.x > 0 else "r")
+			person.loop("%s_%s" % [g, d], 0.22, 1.05)
+			v *= 0.86
+	else:
+		if w.length() > 0.1:
+			facing = rotate_toward(facing, atan2(w.x, w.z), 11.0 * dt)
+			person.loop("sprint" if _sprint else ("walk_f" if w.length() < 0.55 else "jog_f"), 0.2, 1.05)
+		else:
+			person.loop("stance" if _fighting() and not unarmed else "idle", 0.25)
+	return v
+
+
+func _fighting() -> bool:
+	for o: Node in get_tree().get_nodes_in_group("fighters"):
+		if o is Foe and o.team != team and o.alive() and o.awake and flat_to(o) < 26.0:
+			return true
+	return false
+
+
+func fighting() -> bool:
+	return _fighting()
+
+
+func _spend(n: float) -> bool:
+	if stamina <= 0.0:
+		return false
+	stamina = maxf(stamina - n, 0.0)
+	_rest = 0.0
+	return true
+
+
+func _act(w: Vector3) -> void:
+	if not control or _buffer == "":
+		return
+	var a := _buffer
+	_buffer = ""
+	if run_only and a != "dodge":
+		return
+	if unarmed and a in ["light", "heavy", "parry"] or unarmed and a.begins_with("ability"):
+		return
+	match a:
+		"light":
+			if _riposte > 0.0 and _spend(Rules.RIPOSTE.cost):
+				_riposte = 0.0
+				strike(Rules.RIPOSTE)
+				return
+			var v := broken_near()
+			if v:
+				_execute(v)
+				return
+			if _sprint and state == "move" and _spend(Rules.DASH.cost):
+				strike(Rules.DASH)
+				return
+			if _spend(Rules.LIGHTS[_combo].cost):
+				if state == "move":
+					_combo = 0
+				strike(Rules.LIGHTS[_combo])
+				_combo = (_combo + 1) % 4
+		"heavy":
+			var v := broken_near()
+			if v:
+				_execute(v)
+				return
+			if stamina > 0.0:
+				enter("charge")
+				_charge = 0.0
+				person.play("charge_hold", 0.12)
+		"dodge":
+			if _spend(22.0 * (0.67 if Game.has("r4") else 1.0)):
+				_dir = w.normalized() if w.length() > 0.2 else -forward()
+				enter("roll")
+				_iframes = 0.42
+				facing = atan2(_dir.x, _dir.z)
+				person.play("roll", 0.06, 2.0)
+				Sound.play_at("roll", self, -8.0)
+				if global_position.y > -50.0:
+					Fx.snow(self, global_position, 12, 0.7)
+		"parry":
+			if _spend(8.0):
+				enter("parry")
+				_parry_t = 0.24 * (1.5 if Game.has("b3") else 1.0)
+				person.play("parry", 0.04, 1.0)
+				Sound.play_at("swing", self, -12.0, 1.5)
+		"heal":
+			if flasks > 0 and hp < max_hp:
+				flasks -= 1
+				_drank = false
+				enter("drink")
+				person.play("drink", 0.12, 1.35)
+		_:
+			_ability(int(a.right(1)) - 1)
+
+
+func broken_near() -> Fighter:
+	for o: Node in get_tree().get_nodes_in_group("fighters"):
+		var f := o as Fighter
+		if f.team != team and f.state == "broken" and f.alive() and flat_to(f) < 3.0 + f.radius:
+			return f
+	return null
+
+
+func _release() -> void:
+	var m := Rules.HEAVY.duplicate()
+	var full := _charge > 0.7
+	if full:
+		m.dmg = 3.6
+		m.post = 52
+		m.knock = true
+		m.full = true
+		m.wind = 1.1
+	if Game.has("b2"):
+		m.reach += 0.7
+		m.pierce = true
+	if not _spend(m.cost * (1.3 if full else 1.0)):
+		_free()
+		return
+	_combo = 0
+	strike(m)
+
+
+func _execute(v: Fighter) -> void:
+	_victim = v
+	enter("execute")
+	_iframes = 1.6
+	var d := (global_position - v.global_position) * Vector3(1, 0, 1)
+	d = d.normalized() if d.length() > 0.1 else -forward()
+	global_position = v.global_position + d * (1.05 + v.radius) + Vector3.UP * 0.05
+	facing = atan2(-d.x, -d.z)
+	person.play("execute", 0.08, 1.0)
+	(v as Foe).held_for_execution(self)
+	await get_tree().create_timer(0.52, false).timeout
+	if not is_instance_valid(v) or state != "execute":
+		return
+	Sound.play_at("execute", v, 2.0)
+	Fx.blood(self, v.center(), forward(), 2.2)
+	shake(0.5)
+	hitstop(0.12)
+	gain_wrath(18.0)
+	if Game.has("b4"):
+		hp = minf(hp + 25.0, max_hp)
+	(v as Foe).executed(self)
+
+
+func on_swing() -> void:
+	super()
+	if move.get("full", false):
+		shake(0.25)
+		if Game.state.axe >= 3:
+			_frost_line()
+	if move.anim == "light_4" and Game.state.axe >= 5:
+		Fx.ring(self, global_position, 3.6, Color(0.4, 0.7, 1.4))
+		for f in _around(3.4):
+			if not _struck.has(f):
+				_struck[f] = true
+				land(f)
+	if move.anim == "dash_attack" and Game.state.axe >= 4:
+		get_tree().create_timer(0.16, false).timeout.connect(func() -> void: _struck.clear())
+
+
+func _around(r: float) -> Array:
+	return get_tree().get_nodes_in_group("fighters").filter(func(f: Fighter) -> bool: return f.team != team and f.alive() and flat_to(f) < r + f.radius and absf(f.global_position.y - global_position.y) < 3.0)
+
+
+func _frost_line() -> void:
+	var at := global_position
+	var d := forward()
+	for i in range(1, 6):
+		await get_tree().create_timer(0.06, false).timeout
+		var p := at + d * (1.4 + i * 1.35)
+		if terrain and p.y > -50.0:
+			p = terrain.ground(p)
+		Fx.spikes(self, p, 0.55, 4, "ice_clear", 0.6)
+		for o: Node in get_tree().get_nodes_in_group("fighters"):
+			var f := o as Foe
+			if f and f.team != team and f.alive() and not _struck.has(f) and f.global_position.distance_to(p) < 1.6:
+				_struck[f] = true
+				f.take(self, power() * 1.6, 25.0, {})
+
+
+func land(f: Fighter) -> void:
+	var dmg: float = power() * move.dmg
+	var post: float = move.post * (1.0 + 0.15 * (Game.state.axe - 1))
+	if move.anim.begins_with("light") and Game.has("b1"):
+		dmg *= 1.15
+	if move.anim == "light_4" and Game.has("b5"):
+		post *= 2.0
+	if move.get("heavy", false) and Game.has("b6") and f.hp < f.max_hp * 0.2 and not (f as Foe).data.get("boss", false):
+		dmg = 9999.0
+	var ok: bool = (f as Foe).take(self, dmg, post, move)
+	if ok:
+		gain_wrath(3.0 + move.dmg * 1.6)
+		if ember > 0.0:
+			f.burning = 2.6
+		if hour > 0.0 and Game.has("w5"):
+			hp = minf(hp + 4.0, max_hp)
+		shake(0.10 + move.dmg * 0.07)
+		hitstop(0.035 + move.dmg * 0.018)
+
+
+## An enemy's blow arrives. Returns what became of it.
+func take(from: Fighter, dmg: float, m: Dictionary) -> String:
+	if not alive() or state == "execute" or not control and not run_only:
+		return "miss"
+	if _iframes > 0.0:
+		if state == "roll":
+			gain_wrath(2.0)
+		return "dodged"
+	if state == "parry" and _parry_t > 0.0 and not m.get("hard", false) and from:
+		var d := from.global_position - global_position
+		if absf(angle_difference(facing, atan2(d.x, d.z))) < 1.75:
+			facing = atan2(d.x, d.z)
+			_riposte = 1.3
+			_iframes = 0.35
+			stamina = minf(stamina + 18.0, max_stamina())
+			gain_wrath(9.0)
+			Sound.play_at("parry", self, 3.0, randf_range(0.95, 1.05))
+			Fx.sparks(self, center() + forward() * 0.7)
+			shake(0.22)
+			hitstop(0.09)
+			t = 0.30
+			if from is Foe:
+				(from as Foe).parried(self)
+			return "parried"
+	dmg *= Rules.hurt()
+	if immortal:
+		dmg = minf(dmg, maxf(hp - 1.0, 0.0))
+	if dmg >= hp and Game.has("r6") and mercy:
+		mercy = false
+		dmg = maxf(hp - 1.0, 0.0)
+		_iframes = 1.5
+		Sound.play("last_breath", 0.0)
+	hurt(dmg)
+	var away := (global_position - from.global_position).normalized() if from else -forward()
+	Fx.blood(self, center(), away, 0.8)
+	Sound.play_at("hit_flesh", self, -2.0, randf_range(0.9, 1.05))
+	shake(0.3 + dmg * 0.012)
+	push = away * (9.0 if m.get("knock", false) else 4.0)
+	_combo = 0
+	_riposte = 0.0
+	if hp <= 0.0:
+		enter("dead")
+		lock = null
+		person.player.speed_scale = 1.0
+		person.play("death_1", 0.1)
+		Sound.play("death", 0.0)
+		died.emit(self)
+	elif m.get("knock", false):
+		enter("down")
+		person.player.speed_scale = 1.0
+		person.play("knockdown", 0.06)
+		_iframes = 0.9
+	else:
+		if state != "drink" or dmg > 14.0:
+			enter("hit")
+			person.player.speed_scale = 1.0
+			person.play(["hit_f", "hit_l", "hit_r"][randi() % 3], 0.05)
+			_iframes = 0.35
+	return "hit"
+
+
+func burn(_amount: float) -> void:
+	pass
+
+
+# ---- Abilities ----
+
+func _ability(i: int) -> void:
+	var id: String = Rules.ABILITY_ORDER[i]
+	if not id in Game.state.abilities:
+		return
+	var c := Rules.cost(id)
+	if wrath < c:
+		Sound.play("deny", -8.0)
+		return
+	match id:
+		"chain":
+			var f := lock if lock else pick_target(20.0, 0.8)
+			var reach := 19.0 if Game.has("w2") else 13.0
+			if f == null or flat_to(f) > reach:
+				Sound.play("deny", -8.0)
+				return
+			wrath -= c
+			turn_to(f.global_position, 100.0, 1.0)
+			enter("cast")
+			person.play("hook", 0.08, 1.2)
+			Sound.play_at("chain", self, 0.0)
+			_throw_chain(f)
+			await get_tree().create_timer(0.22, false).timeout
+			if is_instance_valid(f) and f.alive():
+				(f as Foe).dragged(self)
+				if Game.has("w2"):
+					(f as Foe).take(self, power(), 20.0, {})
+		"ember":
+			wrath -= c
+			enter("cast")
+			person.play("cast", 0.1, 2.0, 0.5)
+			ember = 18.0 if Game.has("w3") else 12.0
+			Sound.play_at("ignite", self, 0.0)
+			Fx.glow(self, center(), Color(1, 0.5, 0.15), 6.0, 0.8)
+		"frost":
+			wrath -= c
+			enter("cast")
+			person.play("slam", 0.08, 2.6, 0.35)
+			await get_tree().create_timer(0.26, false).timeout
+			var r := 8.5 if Game.has("w4") else 6.0
+			Sound.play_at("frost", self, 3.0)
+			Fx.ring(self, global_position, r * 1.15, Color(0.5, 0.9, 1.8), 0.5)
+			Fx.spikes(self, global_position, r, 34, "ice_clear", 2.0)
+			Fx.glow(self, center(), Color(0.4, 0.75, 1), 7.0, 0.7, 14.0)
+			shake(0.6)
+			for f: Foe in _around(r):
+				f.take(self, power() * 2.2, 45.0, {})
+				f.frozen = (4.0 if Game.has("w4") else 2.4) * (0.45 if f.data.get("boss", false) else 1.0)
+		"hour":
+			wrath -= c
+			hour = 9.0 if Game.has("w5") else 6.0
+			Fighter.tempo = 0.32
+			Sound.play("hour", 2.0)
+			Fx.ring(self, global_position, 16.0, Color(1.2, 0.2, 0.15), 0.9)
+
+
+func _throw_chain(f: Fighter) -> void:
+	if _chain == null:
+		_chain = MeshInstance3D.new()
+		var c := CylinderMesh.new()
+		c.top_radius = 0.022
+		c.bottom_radius = 0.022
+		c.height = 1.0
+		_chain.mesh = c
+		_chain.top_level = true
+		_chain.material_override = Mats.surface("iron")
+		add_child(_chain)
+	_chain.visible = true
+	var k := 0.0
+	while k < 0.6 and is_instance_valid(f):
+		k += get_physics_process_delta_time()
+		var a := person.bone_position("hand_l")
+		var b := a.lerp(f.center(), minf(k / 0.18, 1.0))
+		var d := b - a
+		if d.length() > 0.1:
+			_chain.global_transform = Transform3D(Basis(Quaternion(Vector3.UP, d.normalized())).scaled_local(Vector3(1, d.length(), 1)), (a + b) / 2.0)
+		await get_tree().physics_frame
+	_chain.visible = false
+
+
+func _timers(dt: float) -> void:
+	if ember > 0.0:
+		ember -= dt
+		if _flame == null and weapon:
+			_flame = Fire.make(weapon, Vector3(0, 0.16, 0), 0.34, 2.2, 6.0)
+			trail.color = Color(1.0, 0.45, 0.12)
+	elif _flame:
+		_flame.queue_free()
+		_flame = null
+		trail.color = Color(0.55, 0.62, 0.75)
+	if hour > 0.0:
+		hour -= dt
+		if hour <= 0.0:
+			Fighter.tempo = 1.0
+
+
+func _exit_tree() -> void:
+	Fighter.tempo = 1.0
+	Engine.time_scale = 1.0
+
+
+# ---- Camera ----
+
+func _camera(dt: float) -> void:
+	var stick := Input.get_vector("look_left", "look_right", "look_up", "look_down")
+	if stick.length() > 0.12 and control:
+		yaw -= stick.x * 2.9 * dt * Game.settings.sensitivity
+		pitch = clampf(pitch - stick.y * 2.0 * dt * (-1.0 if Game.settings.invert_y else 1.0), -1.15, 0.75)
+	var close := 0.0
+	if lock:
+		var d := lock.global_position + Vector3.UP * 1.1 * lock.size - (global_position + Vector3.UP * 1.6)
+		yaw = lerp_angle(yaw, atan2(-d.x, -d.z), 1.0 - exp(-7.0 * dt))
+		pitch = lerpf(pitch, clampf(atan2(d.y, Vector2(d.x, d.z).length()) - 0.17, -0.6, 0.35), 1.0 - exp(-5.0 * dt))
+		close = lock.size - 1.0
+	_cam_at = _cam_at.lerp(global_position + Vector3.UP * 1.52, 1.0 - exp(-15.0 * dt))
+	var b := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch)
+	var want := (3.9 if _fighting() else 3.3) + close * 5.0
+	if state == "execute":
+		want = 2.7
+	var shoulder := _cam_at + b.x * (0.72 if lock else 0.5)
+	var space := get_world_3d().direct_space_state
+	var q := PhysicsRayQueryParameters3D.create(_cam_at, shoulder + b.z * (want + 0.3), 1)
+	var hit := space.intersect_ray(q)
+	var room := want if hit.is_empty() else maxf(_cam_at.distance_to(hit.position) - 0.35, 0.5)
+	_cam_dist = lerpf(_cam_dist, minf(want, room), 1.0 - exp(-(22.0 if room < _cam_dist else 4.0) * dt))
+	_shake = maxf(_shake - dt * 1.7, 0.0)
+	var s := _shake * _shake * 0.55
+	var tm := Time.get_ticks_msec() * 0.001
+	cam.global_transform = Transform3D(b * Basis(Vector3.FORWARD, sin(tm * 41.0) * s * 0.12), shoulder + b.z * _cam_dist + b.x * sin(tm * 53.0) * s + b.y * cos(tm * 47.0) * s)
+	cam.fov = lerpf(cam.fov, 50.0 if state == "execute" else (69.0 if _sprint else 62.0), 1.0 - exp(-5.0 * dt))

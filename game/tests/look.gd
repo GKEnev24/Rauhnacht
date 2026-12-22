@@ -1,35 +1,80 @@
 extends Node3D
-## Development aid: renders the world from given viewpoints.
-## godot --path game res://tests/look.tscn -- --sandbox mood lit out.png x,y,z tx,ty,tz [fov] ...
-
-
+## Development only. look.tscn -- people=a,b anim=stance out=file.png [face]
 func _ready() -> void:
-	var a := Array(OS.get_cmdline_user_args())
-	a.erase("--sandbox")
-	var w := World.new()
-	add_child(w)
-	await w.build()
+	var a := {}
+	for s in OS.get_cmdline_user_args():
+		a[s.get_slice("=", 0)] = s.get_slice("=", 1)
+	var e := Environment.new()
+	e.background_mode = Environment.BG_COLOR
+	e.background_color = Color(0.05, 0.06, 0.09)
+	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	e.ambient_light_color = Color(0.45, 0.55, 0.8)
+	e.ambient_light_energy = 0.35
+	e.tonemap_mode = Environment.TONE_MAPPER_AGX
+	e.ssao_enabled = true
+	e.glow_enabled = true
+	var we := WorldEnvironment.new()
+	we.environment = e
+	add_child(we)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-35, 35, 0)
+	sun.light_color = Color(1, 0.85, 0.68)
+	sun.light_energy = 1.7
+	sun.shadow_enabled = true
+	add_child(sun)
+	var rim := DirectionalLight3D.new()
+	rim.rotation_degrees = Vector3(-20, 200, 0)
+	rim.light_color = Color(0.55, 0.7, 1)
+	rim.light_energy = 1.6
+	add_child(rim)
+	var fl := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(60, 60)
+	fl.mesh = pm
+	add_child(fl)
+	var names: PackedStringArray = a.people.split(",")
+	var gap := 1.5
+	var close: bool = a.has("face")
 	var cam := Camera3D.new()
 	add_child(cam)
-	cam.make_current()
-	while a.size() >= 5:
-		w.atmosphere.current = ""
-		w.atmosphere.set_mood(a[0], 0.0)
-		var lit: bool = a[1] != "0"
-		w.light_village(lit, false)
-		w.light_tree(a[1] == "2", 0.0)
-		w.light_beacon(a[1] == "2", false)
-		w.show_feast(a[1] == "2")
-		for l: Lamp in w.lamps.values():
-			l.set_lit(lit, false)
-		var p := Array(a[3].split(",")).map(func(s: String) -> float: return float(s))
-		var q := Array(a[4].split(",")).map(func(s: String) -> float: return float(s))
-		cam.position = Vector3(p[0], p[1] + w.terrain.height(p[0], p[2]), p[2])
-		cam.look_at(Vector3(q[0], q[1] + w.terrain.height(q[0], q[2]), q[2]))
-		cam.fov = 60
-		for i in 50:
+	var i := 0
+	var heads: Array[Person] = []
+	for n in names:
+		var p := Person.create(n)
+		add_child(p)
+		p.position.x = (i - (names.size() - 1) / 2.0) * gap
+		if a.has("hold"):
+			p.hold(Mats.weapon(a.hold.split(",")[i]), "r", 0.2, p.skeleton.motion_scale)
+		p.play(a.get("anim", "idle"), 0.0)
+		p.player.seek(float(a.get("t", "0.4")), true)
+		heads.append(p)
+		i += 1
+	for k in 30:
+		await get_tree().process_frame
+	if close:
+		var strip: Image
+		for k in heads.size():
+			var h := heads[k].bone_position("head")
+			cam.position = h + (Vector3(0.45, 0.08, 1.35) if not a.has("zoom") else Vector3(0.1, 0.02, 0.6))
+			cam.fov = 28
+			cam.look_at(h + Vector3(0, 0.05, 0.05))
+			for q in 6:
+				await get_tree().process_frame
+			await RenderingServer.frame_post_draw
+			var im := get_viewport().get_texture().get_image()
+			var s := im.get_height()
+			im = im.get_region(Rect2i((im.get_width() - s) / 2, 0, s, s))
+			im.resize(460, 460)
+			if strip == null:
+				strip = Image.create(460 * mini(4, heads.size()), 460 * ceili(heads.size() / 4.0), false, im.get_format())
+			strip.blit_rect(im, Rect2i(0, 0, 460, 460), Vector2i(k % 4 * 460, k / 4 * 460))
+		strip.save_jpg(a.out, 0.88)
+	else:
+		cam.position = Vector3(0.5, 1.5, 2.2 + names.size() * 1.05)
+		cam.fov = 42
+		cam.look_at(Vector3(0, 1.15, 0))
+		for q in 8:
 			await get_tree().process_frame
-		get_viewport().get_texture().get_image().save_jpg(a[2], 0.9)
-		print("SHOT ", a[2], " fps ", Engine.get_frames_per_second(), " prims ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME), " draws ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
-		a = a.slice(5)
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_jpg(a.out, 0.88)
 	get_tree().quit()

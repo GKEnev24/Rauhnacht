@@ -1,0 +1,750 @@
+"""Builds every character from MakeHuman (MPFB) bodies and clothes, plus fur, horns, carved masks and bells made here.
+
+blender -b -P tools/blender/people.py -- [names]      writes game/assets/people/<name>.gltf
+"""
+import math
+import os
+import sys
+from pathlib import Path
+
+import bmesh
+import bpy
+import numpy as np
+from mathutils import Matrix, Vector
+from mathutils.kdtree import KDTree
+
+sys.path.insert(0, str(Path(__file__).parent))
+import skel
+
+bpy.ops.wm.read_homefile(use_empty=True)
+bpy.ops.preferences.addon_enable(module="bl_ext.user_default.mpfb")
+from bl_ext.user_default.mpfb.services.exportservice import ExportService
+from bl_ext.user_default.mpfb.services.faceservice import FaceService
+from bl_ext.user_default.mpfb.services.humanservice import HumanService
+from bl_ext.user_default.mpfb.services.targetservice import TargetService
+
+DATA = Path(os.environ["BLENDER_USER_RESOURCES"]) / "extensions/.user/user_default/mpfb/data"
+OUT = skel.GAME / "assets" / "people"
+TMP = skel.TOOLS / "tmp" / "tex"
+OUT.mkdir(parents=True, exist_ok=True)
+TMP.mkdir(parents=True, exist_ok=True)
+
+KEEP_FACE = ["viseme_aa", "viseme_E", "viseme_I", "viseme_O", "viseme_U", "viseme_PP", "viseme_FF", "viseme_SS", "viseme_DD", "eyeBlinkLeft", "eyeBlinkRight",
+             "browDownLeft", "browDownRight", "browInnerUp", "jawOpen", "mouthSmileLeft", "mouthSmileRight", "mouthFrownLeft", "mouthFrownRight", "eyeWideLeft", "eyeWideRight", "noseSneerLeft", "noseSneerRight"]
+GRIM = {"mouth-angles-down": .5, "forehead-temple-decr": .3}
+HAG = {"nose-hump-incr": .9, "nose-scale-vert-incr": .8, "nose-point-down": .8, "chin-prominent-incr": .9, "chin-prognathism-incr": .6, "l-cheek-inner-decr": .9, "r-cheek-inner-decr": .9, "head-age-incr": 1}
+SNEER = {"nose-hump-incr": .9, "noseSneerLeft": .8, "noseSneerRight": .8, "browDownLeft": .5, "browDownRight": .5, "l-cheek-bones-incr": 1, "r-cheek-bones-incr": 1, "l-cheek-inner-decr": 1, "r-cheek-inner-decr": 1, "chin-prominent-incr": .8, "chin-height-incr": .6,
+         "nose-point-down": .6, "head-age-incr": 1, "eyeWideLeft": 1, "eyeWideRight": 1, "jawOpen": .12, "mouthUpperUpLeft": .35, "mouthUpperUpRight": .35, "head-scale-vert-incr": .5}
+DEVIL = dict(tongue=.16, tusks=False)
+GRIN = dict(long=1, grin=.058, gape=.015, curl=9.0, nose=.07)
+BOAR = dict(tusks=True, gape=.024, nose=.034, size=1.08)
+HOWL = dict(long=1, grin=.034, gape=.034, curl=-4.0, nose=.045)
+GOAT = dict(snout=1, size=1.25)
+
+MAN = dict(gender=1, age=.6, muscle=.6, weight=.5, height=.55, proportions=.55)
+WOMAN = dict(gender=0, age=.6, muscle=.45, weight=.5, height=.5, proportions=.55, cupsize=.45)
+HIDE = dict(gender=1, age=.5, muscle=.8, weight=.6, height=.65, proportions=.5)
+# clothes: name, tint (r, g, b), keep (how much of the original colour survives)
+CAST = {
+    "matthias": dict(body={**MAN, "age": .66, "muscle": .74}, face={**GRIM, "nose-hump-incr": .5, "chin-width-incr": .4, "l-eye-bag-incr": .8, "r-eye-bag-incr": .8, "l-cheek-inner-decr": .5, "r-cheek-inner-decr": .5, "head-age-incr": .5}, skin="middleage_caucasian_male",
+                     hair=("short04", (.16, .11, .08)), brow=("eyebrow006", (.12, .08, .06)), beard=[("scruffy_beard1", (.17, .115, .08))], eyes="grey",
+                     wear=[("viking_tunic", (.62, .56, .5), .75), ("viking_pants", (.55, .5, .46), .6), ("viking_boots", (.5, .42, .36), .7)], mantle=((.13, .10, .08), 900, .14)),
+    "liesl": dict(body=dict(gender=0, age=.17, muscle=.4, weight=.45, height=.5, proportions=.6), skin="young_caucasian_female", hair=("long01", (.24, .16, .09)), brow=("eyebrow001", (.4, .28, .18)), eyes="grey",
+                  wear=[("medieval_dress", (.62, .60, .55), .15), ("medieval_boots", (.4, .3, .24), .6)]),
+    "benedikt": dict(body={**MAN, "age": .97, "muscle": .4, "height": .6}, face={"mouth-angles-up": .4, "nose-hump-incr": .4, "l-eye-bag-incr": .8, "r-eye-bag-incr": .8}, skin="old_caucasian_male", hair=("short04", (.62, .61, .58)), brow=("eyebrow006", (.6, .6, .57)),
+                     beard=[("beard_sigmund_wip", (.62, .61, .58))], eyes="lightblue", wear=[("monk_robe", (.62, .55, .48), .8), ("monk_robe_hood_off", (.62, .55, .48), .8), ("medieval_boots", (.35, .28, .24), .6)]),
+    "hanne": dict(body={**WOMAN, "age": .72}, face={**GRIM, "nose-hump-incr": .3}, skin="middleage_caucasian_female", hair=("braid_bun", (.34, .22, .14)), brow=("eyebrow003", (.25, .16, .1)), eyes="green",
+                  wear=[("knitted_sweater_01", (.20, .21, .17), .3), ("long_full_skirt", (.17, .16, .15), .05), ("medieval_boots", (.4, .3, .24), .6)]),
+    "korbinian": dict(body={**MAN, "age": .7, "muscle": .95, "weight": .72, "height": .75}, face={"nose-scale-horiz-incr": .8, "chin-width-incr": .8, **GRIM}, skin="middleage_caucasian_male", hair=("short01", (.17, .09, .05)), brow=("eyebrow006", (.3, .15, .08)),
+                      beard=[("beard_viking", (.24, .12, .065)), ("moustache_viking", (.24, .12, .065))], eyes="brown", wear=[("viking_tunic", (.42, .33, .27), .5), ("wool_pants", (.32, .28, .25), .5), ("viking_boots", (.4, .34, .3), .7), ("gloves_long", (.34, .22, .15), .4)]),
+    "voss": dict(body={**MAN, "age": .82, "muscle": .35, "weight": .85, "height": .45}, face={"nose-point-down": .5, "head-fat-incr": .8}, skin="old_caucasian_male", hair=("short04", (.45, .43, .4)), brow=("eyebrow002", (.35, .33, .3)), beard=[("grinsegold_moustache", (.45, .43, .4))], eyes="brownlight",
+                 wear=[("kimono", (.24, .07, .08), .08), ("wool_pants", (.15, .14, .14), .5), ("riding_boots", (.2, .18, .17), .7)], mantle=((.32, .24, .16), 700, .07)),
+    "reiss": dict(body={**MAN, "age": .58, "muscle": .75, "height": .72}, face={"nose-hump-incr": .9, "chin-prominent-incr": .5, "l-cheek-inner-decr": .8, "r-cheek-inner-decr": .8, "l-cheek-bones-incr": .6, "r-cheek-bones-incr": .6}, skin="middleage_caucasian_male", hair=("short02", (.05, .045, .04)), brow=("eyebrow007", (.05, .04, .04)),
+                  beard=[("grinsegold_moustache", (.05, .045, .04))], eyes="ice", wear=[("viking_tunic", (.30, .27, .29), .35), ("male_trousers_2", (.18, .17, .18), .6), ("riding_boots", (.2, .18, .17), .8), ("gloves_medium", (.14, .12, .11), .5), ("cl_don_quixote_hat", (.05, .045, .045), .05)], mantle=((.05, .045, .05), 700, .1)),
+    "ottilie": dict(body={**WOMAN, "age": .55, "weight": .68}, face={"mouth-angles-up": .5, "head-fat-incr": .4}, skin="young_caucasian_female", hair=("wig_bun_blonde_braids", (.36, .19, .10)), brow=("eyebrow004", (.35, .15, .08)), eyes="bluegreen",
+                    wear=[("knitted_sweater_02", (.40, .17, .12), .3), ("long_full_skirt", (.26, .13, .10), .1), ("medieval_boots", (.35, .27, .2), .6)]),
+    "veit": dict(body={**MAN, "age": 1.0, "muscle": .25, "weight": .3, "height": .42}, face={**GRIM, "nose-point-down": .8, "l-cheek-inner-decr": 1, "r-cheek-inner-decr": 1, "chin-prognathism-incr": .6}, skin="old_caucasian_male", brow=("eyebrow006", (.7, .7, .68)), beard=[("scruffy_beard1", (.62, .6, .56))], eyes="grey",
+                 wear=[("knitted_sweater_01", (.30, .27, .24), .3), ("wool_pants", (.24, .22, .2), .5), ("medieval_boots", (.3, .24, .2), .6), ("slouchy_beanie1", (.26, .22, .2), .5)]),
+    "man_1": dict(body={**MAN, "age": .5}, face={"nose-hump-incr": .5}, skin="young_caucasian_male", hair=("short01", (.3, .2, .1)), brow=("eyebrow002", (.28, .19, .1)), beard=[("full_beard", (.3, .2, .1))], wear=[("fisherman_sweater", (.34, .30, .25), .1), ("wool_pants", (.28, .25, .22), .5), ("viking_boots", (.4, .34, .3), .7), ("male_flat_cap1", (.3, .27, .24), .4)]),
+    "man_2": dict(body={**MAN, "age": .85, "weight": .7, "height": .4}, face={"head-fat-incr": .5}, skin="old_caucasian_male", hair=("short03", (.55, .53, .5)), brow=("eyebrow006", (.5, .48, .45)), beard=[("moustache_viking", (.55, .53, .5))], wear=[("monk_robe", (.40, .42, .40), .5), ("viking_boots", (.4, .34, .3), .7), ("sherpa_hat", (.4, .34, .3), .5)]),
+    "woman_1": dict(body={**WOMAN, "age": .5}, skin="young_caucasian_female", hair=("wig_bun_blonde_braids", (.22, .14, .08)), brow=("eyebrow003", (.3, .2, .1)), wear=[("knitted_sweater_02", (.22, .24, .28), .3), ("long_full_skirt", (.13, .12, .12), .05), ("charity_veil1", (.42, .38, .34), .25), ("medieval_boots", (.35, .27, .2), .6)]),
+    "marta": dict(body={**WOMAN, "age": .62, "muscle": .8}, face={**GRIM, "l-eye-bag-incr": 1, "r-eye-bag-incr": 1, "l-cheek-inner-decr": .5, "r-cheek-inner-decr": .5}, skin="middleage_caucasian_female", hair=("long01", (.30, .17, .09)), brow=("eyebrow003", (.25, .15, .1)), eyes="brown",
+                  wear=[("viking_tunic", (.22, .19, .17), .5), ("viking_pants", (.2, .18, .16), .5), ("viking_boots", (.3, .25, .2), .6)], mantle=((.10, .075, .055), 1300, .2)),
+    "child_1": dict(body=dict(gender=1, age=.20, muscle=.4, weight=.4, height=.5, proportions=.6), skin="young_caucasian_male", hair=("short03", (.16, .10, .06)), brow=("eyebrow002", (.25, .16, .1)), eyes="brown", wear=[("monk_robe", (.36, .32, .27), .6), ("medieval_boots", (.35, .27, .2), .6)]),
+    "child_2": dict(body=dict(gender=0, age=.15, muscle=.4, weight=.5, height=.45, proportions=.6), skin="young_caucasian_female", hair=("braid01", (.42, .28, .15)), brow=("eyebrow001", (.45, .3, .2)), eyes="green", wear=[("medieval_dress", (.32, .36, .30), .5), ("medieval_boots", (.35, .27, .2), .6)]),
+    # The Perchten: villagers under fur and carved wood
+    "percht_runner": dict(body={**HIDE, "weight": .45, "muscle": .65}, percht=True, mask=GRIN, paint=(.22, .10, .06), horns=("faun_horns", 1.25), fur=((.13, .10, .08), 2300, .15), bells=1),
+    "percht_reaver": dict(body=HIDE, percht=True, mask=DEVIL, paint=(.07, .055, .05), horns=("minotaur_horns", 1.0), fur=((.055, .047, .045), 2700, .19), bells=3),
+    "percht_shield": dict(body={**HIDE, "weight": .7}, percht=True, mask=BOAR, paint=(.32, .05, .035), horns=("gazelle_horns_1", 1.0), fur=((.24, .19, .14), 2600, .17), bells=2),
+    "percht_ringer": dict(body={**HIDE, "height": .85, "weight": .35}, percht=True, mask=HOWL, paint=(.62, .58, .50), horns=("deer_antlers_1", 1.15), fur=((.30, .28, .26), 1700, .2), bells=5, wear=[("monk_robe", (.25, .23, .23), .5)]),
+    "percht_brute": dict(body={**HIDE, "muscle": 1.0, "weight": .95, "height": .95}, percht=True, mask={**BOAR, "tongue": .2, "gape": .03}, paint=(.12, .02, .015), horns=("longhorn_steer_horns_1", 1.0), fur=((.075, .05, .04), 3300, .24), bells=4),
+    "percht_marksman": dict(body={**HIDE, "weight": .4, "muscle": .6}, percht=True, mask=HOWL, paint=(.16, .18, .15), horns=("faun_horns", .9), fur=((.17, .15, .12), 1500, .13), bells=1, wear=[("viking_tunic", (.35, .33, .3), .4), ("viking_pants", (.35, .3, .27), .5)]),
+    # Bosses
+    "krampus": dict(body=dict(gender=1, age=.72, muscle=1.0, weight=.62, height=1.0, proportions=.4), face=SNEER, skin="zombie_skin", skin_tint=(.23, .17, .16), eyes="brownlight", glow=True,
+                    beard=[("beard_viking", (.04, .035, .035))], horns=("gazelle_horns_2", 1.3), horn_tint=(.10, .085, .075), fur=((.045, .036, .036), 3600, .30), fur_parts=("thigh", "calf", "pelvis", "spine_01", "clavicle", "upperarm", "neck"), hooves=True, bells=0, chain=True, hair=("long01", (.035, .03, .03)), claws=True),
+    "matthias_horned": dict(body={**MAN, "age": .74, "muscle": .8}, face={**GRIM, "nose-hump-incr": .5, "chin-width-incr": .4, "l-eye-bag-incr": 1, "r-eye-bag-incr": 1, "l-cheek-inner-decr": .7, "r-cheek-inner-decr": .7, "head-age-incr": .6}, skin="middleage_caucasian_male", skin_tint=(.75, .72, .72),
+                            hair=("short04", (.10, .08, .07)), brow=("eyebrow006", (.12, .08, .06)), beard=[("full_beard", (.12, .09, .07))], eyes="grey", glow=True, horns=("gazelle_horns_2", 1.1), horn_tint=(.10, .085, .075),
+                            wear=[("viking_tunic", (.35, .31, .28), .6), ("viking_pants", (.3, .27, .25), .6), ("viking_boots", (.35, .3, .26), .7)], mantle=((.045, .036, .036), 1700, .28)),
+    "habergeiss": dict(body={**HIDE, "height": 1.0, "weight": .2, "muscle": .45}, percht=True, mask=GOAT, paint=(.55, .50, .42), horns=("gazelle_horns_1", 2.1), fur=((.42, .39, .35), 3400, .34), bells=2, claws=True),
+    "overman": dict(body=dict(gender=0, age=.6, muscle=1.0, weight=.8, height=1.0, proportions=.4, cupsize=.3), percht=True, mask=BOAR, paint=(.20, .20, .21), metal=True, horns=("minotaur_horns", 1.45), fur=((.10, .075, .055), 3000, .22), bells=3, chain=True),
+    "perchta": dict(body={**WOMAN, "age": .5, "height": 1.0, "weight": .3}, face={"l-cheek-bones-incr": .8, "r-cheek-bones-incr": .8}, skin="young_caucasian_female", skin_tint=(.80, .84, .92), eyes="ice", glow=True, hair=("long01", (.55, .57, .6)), brow=("eyebrow003", (.7, .72, .75)), horns=("deer_antlers_1", 1.35), horn_tint=(.75, .74, .7),
+                    wear=[("f_dress_09", (.70, .74, .80), .15), ("winter_coat", (.80, .84, .90), .3)], mantle=((.55, .57, .62), 1200, .17), claws=True),
+    "perchta_crone": dict(body={**WOMAN, "age": .95, "height": 1.0, "weight": .15}, face={**HAG, "mouth-angles-down": .8}, skin="female_zombie_skin", skin_tint=(1.5, 1.45, 1.5), eyes="ice", glow=True, hair=("long01", (.26, .26, .27)), horns=("deer_antlers_1", 1.6), horn_tint=(.12, .1, .1),
+                          wear=[("f_dress_09", (.20, .20, .23), .25), ("winter_coat", (.22, .22, .25), .3)], mantle=((.09, .085, .09), 1400, .24), claws=True),
+    "saint": dict(body={**MAN, "age": .97, "muscle": .7, "height": 1.0, "weight": .45}, face={"nose-hump-incr": .6, "l-cheek-inner-decr": .7, "r-cheek-inner-decr": .7}, skin="old_caucasian_male", skin_tint=(.92, .92, .95), eyes="ice", glow=True, hair=("long01", (.62, .62, .6)), brow=("eyebrow006", (.9, .9, .88)),
+                  beard=[("beard_viking", (.64, .63, .6)), ("moustache_viking", (.64, .63, .6))], wear=[("wizard_robe", (.42, .035, .045), .03), ("winter_coat", (.62, .10, .10), .08), ("riding_boots", (.3, .2, .16), .6)], mitre=True, mantle=((.60, .59, .56), 1500, .12)),
+}
+
+
+def find(kind, name, ext):
+    roots = (DATA / kind, DATA / "clothes") if kind == "hair" else (DATA / kind,)
+    for pattern in (f"{name}.{ext}", f"*{name}.{ext}"):
+        for root in roots:
+            hits = sorted(root.glob(f"*/{pattern}"))
+            if hits:
+                return hits[0]
+    raise FileNotFoundError(f"{kind}/{name}")
+
+
+def pixels(img):
+    a = np.empty(img.size[0] * img.size[1] * 4, "f4")
+    img.pixels.foreach_get(a)
+    return a.reshape(img.size[1], img.size[0], 4)
+
+
+def picture(name, a, alpha=False):
+    name = f"{WHO[0]}_{name}".replace(f"{WHO[0]}_{WHO[0]}_", f"{WHO[0]}_")
+    h, w = a.shape[:2]
+    im = bpy.data.images.new(name, w, h, alpha=alpha)
+    im.pixels.foreach_set(a.astype("f4").ravel())
+    im.file_format = "PNG" if alpha else "JPEG"
+    im.filepath_raw = str(TMP / (name + (".png" if alpha else ".jpg")))
+    im.save()
+    im.pack()
+    return im
+
+
+def fit(a, limit):
+    while max(a.shape[:2]) > limit:
+        h, w = a.shape[0] // 2 * 2, a.shape[1] // 2 * 2
+        a = a[:h, :w].reshape(h // 2, 2, w // 2, 2, -1).mean((1, 3))
+    return a
+
+
+def material(name, base=None, normal=None, rough=.8, metal=0.0, color=(1, 1, 1), alpha=False, vcol=False):
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    t, b = m.node_tree, m.node_tree.nodes["Principled BSDF"]
+    b.inputs["Roughness"].default_value, b.inputs["Metallic"].default_value = rough, metal
+    b.inputs["Base Color"].default_value = (*color, 1)
+    if base:
+        n = t.nodes.new("ShaderNodeTexImage")
+        n.image = base
+        t.links.new(n.outputs[0], b.inputs["Base Color"])
+        if alpha:
+            t.links.new(n.outputs[1], b.inputs["Alpha"])
+    if normal:
+        n, k = t.nodes.new("ShaderNodeTexImage"), t.nodes.new("ShaderNodeNormalMap")
+        n.image = normal
+        normal.colorspace_settings.name = "Non-Color"
+        t.links.new(n.outputs[0], k.inputs[1])
+        t.links.new(k.outputs[0], b.inputs["Normal"])
+    if vcol:
+        n = t.nodes.new("ShaderNodeVertexColor")
+        n.layer_name = "Col"
+        t.links.new(n.outputs[0], b.inputs["Base Color"])
+    return m
+
+
+def restyle(o, name, tint, keep, limit=1024, alpha=False, rough=.85):
+    """Swap an asset's material for a simple one with a graded copy of its texture."""
+    src, nrm = None, None
+    for m in o.data.materials:
+        for n in m.node_tree.nodes if m and m.use_nodes else []:
+            if n.type == "TEX_IMAGE" and n.image and n.image.size[0]:
+                k = (n.label + n.name + n.image.name).lower()
+                if any(w in k for w in ("normal", "nrm", "_nor", "norm")):
+                    nrm = nrm or n.image
+                elif any(w in k for w in ("bump", "spec", "rough", "transp", "displ", "_ao", "metal")):
+                    continue
+                else:
+                    src = src or n.image
+    base = None
+    if src:
+        a = fit(pixels(src), limit)
+        g = a[..., :3] @ np.array([.3, .59, .11])
+        solid = a[..., 3] > .5
+        g = g / max(float(np.percentile(g[solid], 80) * .72 if name.startswith('hair') else np.median(g[solid])) if solid.any() else 1, .02)
+        graded = np.clip(g, 0, 1.9)[..., None] ** (1.0 if name.startswith('hair') else .9) * np.array(tint)
+        a[..., :3] = np.clip(graded * (1 - keep) + a[..., :3] * np.array(tint) * keep * 1.35, 0, 1)
+        base = picture(f"{name}_c", a, alpha)
+    nim = picture(f"{name}_n", fit(pixels(nrm), limit)) if nrm else None
+    m = material(name, base, nim, rough, color=tint, alpha=alpha)
+    o.data.materials.clear()
+    o.data.materials.append(m)
+    for p in o.data.polygons:
+        p.material_index = 0
+
+
+def new_mesh(name, verts, faces, rig, mats, uv=None, smooth=True):
+    me = bpy.data.meshes.new(name)
+    me.from_pydata([tuple(v) for v in verts], [], faces)
+    o = bpy.data.objects.new(name, me)
+    bpy.context.scene.collection.objects.link(o)
+    for m in mats:
+        me.materials.append(m)
+    if uv is not None:
+        l = me.uv_layers.new(name="UVMap")
+        l.data.foreach_set("uv", np.array([uv[i] for f in faces for i in f], "f4").ravel())
+    if smooth:
+        me.polygons.foreach_set("use_smooth", [True] * len(faces))
+    o.parent = rig
+    o.modifiers.new("Armature", "ARMATURE").object = rig
+    return o
+
+
+def rigid(o, bone):
+    g = o.vertex_groups.new(name=bone)
+    g.add(range(len(o.data.vertices)), 1, "REPLACE")
+
+
+def weights(o):
+    names = [g.name for g in o.vertex_groups]
+    return [[(names[g.group], g.weight) for g in v.groups if names[g.group] in BONES] for v in o.data.vertices]
+
+
+def fur_picture(rng):
+    """A sheet of eight tapering hair locks with alpha."""
+    W, H = 1024, 512
+    a = np.zeros((H, W, 4), "f4")
+    shade = np.zeros((H, W), "f4")
+    y = np.arange(H)
+    for lock in range(8):
+        cx = (lock + .5) * W / 8
+        for k in range(95):
+            top = rng.uniform(.55, 1.0) * H
+            x0 = cx + rng.normal(0, 24)
+            x1 = cx + rng.normal(0, 10) + rng.uniform(-16, 16)
+            t = np.clip(y / top, 0, 1)
+            x = x0 + (x1 - x0) * t ** 1.4 + np.sin(t * rng.uniform(3, 7) + k) * 2.2 * t
+            v = rng.uniform(.45, 1.0)
+            w = 1.7 * (1 - t) + .35
+            for d in range(-3, 4):
+                xi = np.round(x + d).astype(int)
+                ok = (y < top) & (np.abs(d) <= w) & (xi > lock * W // 8 + 1) & (xi < (lock + 1) * W // 8 - 2)
+                shade[y[ok], xi[ok]] = np.maximum(shade[y[ok], xi[ok]], v * (1 - .22 * abs(d)))
+                a[y[ok], xi[ok], 3] = 1
+    a[..., :3] = np.where(a[..., 3:] > 0, shade[..., None], .55)
+    return picture("fur_locks", a, True)
+
+
+def fur(name, body, rig, tint, count, length, parts, W, rng, lift=.012, above=None, comb=(0, 0, 0)):
+    """Hair cards rooted on the body, combed down and out."""
+    me = body.data
+    me.calc_loop_triangles()
+    co = np.array([v.co for v in me.vertices])
+    tris = np.array([t.vertices for t in me.loop_triangles])
+    dom = [max(w, key=lambda q: q[1])[0] if w else "" for w in W]
+    ok = np.array([any(dom[i].startswith(p) for p in parts) for i in tris[:, 0]])
+    if above is not None:
+        ok &= co[tris[:, 0], 2] > above
+    tris = tris[ok]
+    if not len(tris):
+        return None
+    A, B, C = co[tris[:, 0]], co[tris[:, 1]], co[tris[:, 2]]
+    N = np.cross(B - A, C - A)
+    area = np.linalg.norm(N, axis=1)
+    N = N / np.maximum(area, 1e-9)[:, None]
+    pick = rng.choice(len(tris), count, p=area / area.sum())
+    verts, faces, uv, cols, wt = [], [], [], [], []
+    for t in pick:
+        r1, r2 = math.sqrt(rng.random()), rng.random()
+        p = A[t] * (1 - r1) + B[t] * r1 * (1 - r2) + C[t] * r1 * r2
+        n = N[t]
+        d = np.array([0, 0, -1.0]) + np.array(comb) + n * rng.uniform(.25, .6) + rng.normal(0, .16, 3)
+        d -= n * min(0, d @ n)
+        d = skel.unit(d)
+        side = skel.unit(np.cross(d, n) + rng.normal(0, .25, 3))
+        L = length * rng.uniform(.65, 1.2)
+        w = L * rng.uniform(.18, .28)
+        lock = rng.integers(8)
+        shade = rng.uniform(.65, 1.25)
+        base = len(verts)
+        for k in range(4):
+            s = k / 3
+            q = p + n * (lift + .02 * math.sin(s * 2.4)) + d * L * s + np.array([0, 0, -1]) * L * .25 * s * s
+            ww = w * (.45, 1.0, .9, .6)[k]
+            verts += [q - side * ww, q + side * ww]
+            uv += [((lock + .04) / 8, s * .98 + .01), ((lock + .96) / 8, s * .98 + .01)]
+            c = shade * (.35 + .75 * s)
+            cols += [(c, c, c, 1)] * 2
+            wt += [W[tris[t][0]]] * 2
+        faces += [(base + 2 * k, base + 2 * k + 1, base + 2 * k + 3, base + 2 * k + 2) for k in range(3)]
+    o = new_mesh(name, verts, faces, rig, [], uv)
+    img = bpy.data.images.get(f"{WHO[0]}_fur_locks") or fur_picture(rng)
+    a = pixels(img).copy()
+    a[..., :3] = np.clip(a[..., :3] * np.array(tint) * 1.5, 0, 1)
+    o.data.materials.append(material(name, picture(name + "_c", a, True), rough=.75, alpha=True))
+    at = o.data.color_attributes.new("Col", "BYTE_COLOR", "POINT")
+    at.data.foreach_set("color", np.array(cols, "f4").ravel())
+    groups = {}
+    for i, ws in enumerate(wt):
+        for b, w in ws:
+            groups.setdefault(b, []).append((i, w))
+    for b, l in groups.items():
+        g = o.vertex_groups.new(name=b)
+        for i, w in l:
+            g.add([i], w, "REPLACE")
+    # Normals follow the body, so the coat lights as one soft volume instead of flat strips
+    nn = [tuple(skel.unit(np.array(verts[i]) - (co[tris[t][0]] - N[t] * .25))) for i, t in enumerate(np.repeat(pick, 8))]
+    o.data.normals_split_custom_set_from_vertices(nn)
+    return o
+
+
+def carve(name, rig, b, kind, paint, metal):
+    """A Percht mask: relief carved on a curved shell. kind picks the features."""
+    rng = np.random.default_rng(sum(map(ord, name)))
+    head = rig.data.bones["head"].head_local
+    co = np.array([v.co for v in b.data.vertices])
+    face = co[(co[:, 2] > head.z) & (np.abs(co[:, 0]) < .012)]
+    tip = face[np.argmin(face[:, 1])]
+    size = kind.get("size", 1.0) * (head.z / 1.55) ** .5
+    n, m = 121, 165
+    U, V = np.meshgrid(np.linspace(-1, 1, n), np.linspace(-1, 1, m))
+    long, snout = kind.get("long", 0), kind.get("snout", 0)
+    zt, zb = .128, -.165 - .05 * long - .05 * snout
+    Z = np.where(V > 0, V * zt, -V * zb)
+    taper = 1 - .30 * np.clip(-V, 0, 1) ** 1.6 - .16 * np.clip(V, 0, 1) ** 3 - .30 * snout * np.clip(-V, 0, 1)
+    A = U * 1.45
+    X = .112 * np.sin(A) * taper
+    Y = -.105 * np.cos(A) * (1 - .55 * np.abs(V) ** 2.6)
+    up = np.clip(V, 0, 1)
+    Z = Z - .060 * (X / .11) ** 2 * up ** 2
+    Y = Y + .055 * up ** 3
+    g = lambda x, z, sx, sz, a=0: np.exp(-(((X - x) * math.cos(a) + (Z - z) * math.sin(a)) / sx) ** 2 - ((-(X - x) * math.sin(a) + (Z - z) * math.cos(a)) / sz) ** 2)
+    H = np.zeros_like(X)
+    ax = np.abs(X)
+    ez, ex = .040, .040
+    # brow: two heavy ridges falling to a knot between the eyes
+    H += .034 * np.exp(-((Z - (.066 + .42 * ax - 2.6 * ax ** 2)) / .0135) ** 2) * np.exp(-(ax / .078) ** 4)
+    H += .014 * g(0, .066, .013, .022)
+    for k in range(4):
+        H += .0055 * np.sin((Z - .09 + .5 * ax * (1 - ax * 6)) * 330 + k * 0) * np.exp(-((Z - .098) / .017) ** 2) * np.exp(-(ax / .06) ** 4) / 4 * 3.2
+    for q in (-1, 1):
+        H -= .040 * g(q * ex, ez, .021, .0125, q * .35)
+        H += .024 * g(q * .066, -.004, .024, .015, q * .5)
+        H -= .020 * g(q * .058, -.058, .018, .030, -q * .3)
+        for t in np.linspace(0, 1, 12):
+            H += .0052 * g(q * (.022 + .036 * t + .010 * math.sin(t * 3)), -.012 - .062 * t, .0065, .0085)
+        H += .010 * g(q * .017, -.013, .0085, .008)
+        H -= .010 * g(q * .010, -.022, .005, .004)
+    if not snout:
+        t = np.clip((ez + .012 - Z) / .058, 0, 1)
+        nose = (.010 + kind.get("nose", .052) * t ** 1.25) * (Z > -.018 - .012 * long) * (Z < ez + .03)
+        H += nose * np.exp(-(X / (.0085 + .010 * t)) ** 2)
+        H += .012 * g(0, .024, .009, .010)
+    else:
+        w = np.clip((ez + .02 - Z) / .16, 0, 1)
+        H += .155 * snout * np.sin(np.clip(w, 0, 1) * math.pi * .62) * np.exp(-(X / (.050 - .010 * w)) ** 4)
+        for q in (-1, 1):
+            H -= .03 * g(q * .014, -.105, .008, .016, q * .3)
+    mz, rx, ry = (-.074 - .012 * long, kind.get("grin", .046), kind.get("gape", .019))
+    if snout:
+        mz, rx, ry = -.165, .034, .014
+    bend = kind.get("curl", 5.0) * ax ** 2
+    D = np.sqrt((X / rx) ** 2 + ((Z - mz - bend) / ry) ** 2)
+    H += .015 * np.exp(-((D - 1.28) / .22) ** 2)
+    H -= .052 * np.clip((1.05 - D) / .3, 0, 1)
+    H += (.036 + .02 * long) * g(0, -.137 - .035 * long - .03 * snout, .022, .024)
+    # knife work: flat facets and a few deep cuts
+    pts = rng.uniform((-.12, -.24), (.12, .18), (520, 2))
+    tilt = rng.normal(0, .11, (520, 2))
+    d2 = (X[..., None] - pts[:, 0]) ** 2 + (Z[..., None] - pts[:, 1]) ** 2
+    c = d2.argmin(-1)
+    H += (X - pts[c, 0]) * tilt[c, 0] + (Z - pts[c, 1]) * tilt[c, 1]
+    nx, nz = np.sin(A) * .55, V * .25
+    ny = -np.sqrt(np.clip(1 - nx ** 2 - nz ** 2, .1, 1))
+    P = np.stack([X + H * nx * .5, Y + H * ny, Z + H * nz * .3], -1)
+
+    def blur(a, k):
+        for _ in range(k):
+            q = np.pad(a, 1, mode="edge")
+            a = (q[:-2, 1:-1] + q[2:, 1:-1] + q[1:-1, :-2] + q[1:-1, 2:] + 4 * a) / 8
+        return a
+    hollow = np.clip((blur(H, 40) - H) * 95, -1, 1)
+    base = np.array(paint) * (1 + .35 * blur(rng.normal(0, 1, H.shape), 6) * 2.2)[..., None]
+    wood = np.array([.42, .28, .16]) if not metal else np.array([.55, .53, .5])
+    worn = np.clip(-hollow * 1.5 - .25, 0, 1) * np.clip(.55 + blur(rng.normal(0, 1, H.shape), 5) * 4, 0, 1)
+    C = base * (1 - worn[..., None]) + wood * worn[..., None]
+    lip = np.exp(-((D - 1.25) / .24) ** 2)[..., None] * (0 if metal or snout else .85)
+    C = C * (1 - lip) + np.array([.26, .015, .012]) * lip
+    dark = np.clip(np.maximum(np.clip(hollow, 0, 1) * 1.15, np.clip((1.12 - D) / .15, 0, 1)), 0, .97)[..., None]
+    C = np.clip(C * (1 - dark) + np.array([.010, .008, .007]) * dark, 0, 1)
+    off = np.array([0, tip[1] + (.040 if not snout else .03), tip[2] + .004])
+    # the shell must clear the face under it
+    verts = (P.reshape(-1, 3) * size) + off
+    faces = [(j * n + i, j * n + i + 1, (j + 1) * n + i + 1, (j + 1) * n + i) for j in range(m - 1) for i in range(n - 1)]
+    uv = [(v[0] * 4.2 + .5, v[2] * 4.2) for v in P.reshape(-1, 3)]
+    src = skel.TOOLS / "src" / "materials" / ("Metal032" if metal else "Wood049")
+    col = bpy.data.images.load(str(next(src.glob("*_Color.jpg"))))
+    a = fit(pixels(col), 512)[..., :3]
+    a = np.dstack([np.clip(a / a.mean((0, 1)) * .72, 0, 1), np.ones(a.shape[:2])])
+    nim = picture("mask_n", fit(pixels(bpy.data.images.load(str(next(src.glob("*_NormalGL.jpg"))))), 512))
+    o = new_mesh(name, verts, faces, rig, [material("maskmetal" if metal else "mask", picture("mask_c", a), nim, .42 if metal else .6, .9 if metal else 0)], uv)
+    at = o.data.color_attributes.new("Col", "FLOAT_COLOR", "POINT")
+    at.data.foreach_set("color", np.dstack([np.clip(C * 1.4, 0, 1), np.ones(H.shape)]).astype("f4").ravel())
+    dec = o.modifiers.new("d", "DECIMATE")
+    dec.ratio = .5
+    with bpy.context.temp_override(object=o, active_object=o):
+        bpy.ops.object.modifier_move_to_index(modifier="d", index=0)
+        bpy.ops.object.modifier_apply(modifier="d")
+    rigid(o, "head")
+    at = lambda x, z: P[np.unravel_index(np.argmin((X - x) ** 2 + (Z - z) ** 2), X.shape)]
+    # Teeth and tusks around the mouth
+    TV, TF = [], []
+
+    def cone(p, d, L, r):
+        i = len(TV)
+        d = Vector(d).normalized()
+        q = d.to_track_quat("Z", "Y").to_matrix()
+        for f, w in ((0, 1), (.55, .72)):
+            for k in range(7):
+                a = k / 7 * math.tau
+                TV.append(Vector(p) + d * L * f + q @ Vector((math.cos(a) * r * w, math.sin(a) * r * w, 0)))
+        TV.append(Vector(p) + d * L + Vector((0, -L * .18, 0)))
+        for k in range(7):
+            TF.extend([(i + k, i + (k + 1) % 7, i + 7 + (k + 1) % 7, i + 7 + k), (i + 7 + k, i + 7 + (k + 1) % 7, i + 14)])
+    for up in (1, -1):
+        for x in np.linspace(-rx * .82, rx * .82, 9):
+            big = abs(abs(x) - rx * .62) < rx * .12
+            ed = ry * math.sqrt(max(0, 1 - (x / rx) ** 2)) * 1.05
+            p = at(x, mz + kind.get("curl", 5.0) * x * x + up * (ed + .004)) + np.array([0, .010, 0])
+            cone(p, (x * 1.2, -.25, -up), (.030 if big else .013) * rng.uniform(.8, 1.2), .0052 if big else .0042)
+    if kind.get("tusks"):
+        for q in (-1, 1):
+            cone(at(q * rx * .9, mz - ry * .6) + np.array([0, .006, 0]), (q * .55, -.7, 1.1), .075, .0085)
+    TV = [Vector(v) * size + Vector(off) for v in TV]
+    rigid(new_mesh(name + "_teeth", TV, TF, rig, [material("bone", color=(.60, .50, .33), rough=.38)]), "head")
+    if kind.get("tongue"):
+        L, k = kind["tongue"], 14
+        TV, TF = [], []
+        p = at(0, mz)
+        for i in range(k + 1):
+            t = i / k
+            y = p[1] - .012 - .050 * math.sin(min(1, t * 1.7) * 1.5)
+            z = p[2] - .006 - L * max(0, t - .12) ** 1.15
+            w = .017 * (1 - .75 * t ** 2.5)
+            TV += [(-w, y + .006, z), (-w * .5, y - .002, z), (0, y + .002, z), (w * .5, y - .002, z), (w, y + .006, z)]
+        TF = [(i * 5 + j, i * 5 + j + 1, i * 5 + j + 6, i * 5 + j + 5) for i in range(k) for j in range(4)]
+        rigid(new_mesh(name + "_tongue", [Vector(v) * size + Vector(off) for v in TV], TF, rig, [material("cloth_tongue", color=(.30, .02, .02), rough=.4)]), "head")
+    for q in (-1, 1):
+        e = at(q * ex, ez) * size + off
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=12, ring_count=8, radius=.0085 * size, location=(e[0], e[1] - .004, e[2]))
+        o = bpy.context.object
+        bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+        o.data.materials.append(bpy.data.materials.get("ember") or material("ember", color=(1, .35, .06)))
+        o.parent = rig
+        o.modifiers.new("Armature", "ARMATURE").object = rig
+        rigid(o, "head")
+
+
+def drop(b):
+    rig = b.parent
+    for o in ([*rig.children_recursive] if rig else [b]):
+        bpy.data.objects.remove(o, do_unlink=True)
+    if rig:
+        bpy.data.objects.remove(rig, do_unlink=True)
+
+
+def make_body(name, macro, face, skin):
+    m = TargetService.get_default_macro_info_dict()
+    m.update(macro)
+    m["race"] = {"asian": 0, "caucasian": 1, "african": 0}
+    b = HumanService.create_human(macro_detail_dict=m)
+    b.name = name
+    for t, w in (face or {}).items():
+        p = TargetService.target_full_path(t)
+        if not p:
+            p = next((str(q) for q in DATA.glob(f"targets/*/{t}.target")), None)
+        if not p:
+            print("no target", t)
+            continue
+        TargetService.load_target(b, p, weight=w, name=t)
+    HumanService.add_builtin_rig(b, "game_engine")
+    TargetService.bake_targets(b)  # the chosen shape becomes the base shape
+    if skin:
+        HumanService.set_character_skin(str(find("skins", skin, "mhmat")), b, skin_type="MAKESKIN")
+    return b
+
+
+def lathe(prof, seg):
+    V = [(r * math.cos(a), r * math.sin(a), z) for r, z in prof for a in (k / seg * math.tau for k in range(seg))]
+    F = [(i * seg + k, i * seg + (k + 1) % seg, (i + 1) * seg + (k + 1) % seg, (i + 1) * seg + k) for i in range(len(prof) - 1) for k in range(seg)]
+    return V, F
+
+
+BONES = {}
+WHO = [""]
+
+
+def build(name):
+    c = CAST[name]
+    WHO[0] = name
+    bpy.ops.wm.read_homefile(use_empty=True)
+    rng = np.random.default_rng(abs(hash(name)) % 2 ** 32 if False else sum(map(ord, name)))
+    percht = c.get("percht")
+    b = make_body(name, c["body"], c.get("face"), c.get("skin", "middleage_caucasian_male"))
+    rig = b.parent
+    BONES.clear()
+    BONES.update({x.name: 1 for x in rig.data.bones})
+    if not percht:
+        FaceService.load_targets(b, load_microsoft_visemes=False, load_meta_visemes=True, load_arkit_faceunits=True)
+        for k in list(b.data.shape_keys.key_blocks)[1:]:
+            if TargetService.decode_shapekey_name(k.name) not in KEEP_FACE and k.name not in KEEP_FACE:
+                b.shape_key_remove(k)
+    add = lambda kind, n, t: HumanService.add_mhclo_asset(str(find(kind, n, "mhclo")), b, asset_type=t, subdiv_levels=0, material_type="MAKESKIN")
+    if not percht:
+        o = add("eyes", "low-poly", "Eyes")
+        im = bpy.data.images.load(str(DATA / "eyes/materials" / f"{c.get('eyes', 'brown')}_eye.png"))
+        o.data.materials.clear()
+        o.data.materials.append(material("eye_glow" if c.get("glow") else "eye", picture(name + "_eye", fit(pixels(im), 512)), rough=.12))
+        restyle(add("teeth", "teeth_base", "Teeth"), "teeth", (.75, .70, .62), .6, 512, rough=.35)
+        restyle(add("eyelashes", "eyelashes01", "Eyelashes"), "hair_lash", (.06, .05, .04), 0, 256, True)
+        if c.get("brow"):
+            restyle(add("eyebrows", c["brow"][0], "Eyebrows"), "hair_brow", c["brow"][1], 0, 512, True)
+    for n, t in c.get("beard", []):
+        restyle(add("clothes", n, "Clothes"), f"hair_{n}", t, .05, 1024, True)
+    if c.get("hair") and not percht:
+        restyle(add("hair", c["hair"][0], "Hair"), "hair", c["hair"][1], .05, 1024, True)
+    if c.get("horns"):
+        n, s = c["horns"]
+        o = add("clothes", n, "Clothes")
+        restyle(o, "horn", c.get("horn_tint", (.20, .155, .115)), .1, 1024, rough=.55)
+        if o.data.shape_keys:
+            o.shape_key_clear()
+        # Horns grow from their roots
+        for side in (-1, 1):
+            vs = [v for v in o.data.vertices if v.co.x * side > 0]
+            if not vs:
+                continue
+            hc = Vector((0, rig.data.bones["head"].head_local.y, rig.data.bones["head"].head_local.z + .08))
+            root = min(vs, key=lambda v: (v.co - hc).length).co.copy()
+            for v in vs:
+                v.co = root + (v.co - root) * s
+    for i, (n, t, k) in enumerate(c.get("wear", [])):
+        o = add("clothes", n, "Clothes")
+        sheer = n in ("lace_up_blouse", "charity_veil1", "winter_coat", "long_full_skirt")
+        restyle(o, f"cloth_{n}", t, k, 1024, sheer)
+    if FaceService and not percht:
+        FaceService.interpolate_targets(b)
+    ExportService.bake_modifiers_remove_helpers(b, bake_masks=True, remove_helpers=True)
+    for o in rig.children:
+        if o is not b and o.type == "MESH":
+            for m in list(o.modifiers):
+                if m.type in ("MASK", "SUBSURF"):
+                    o.modifiers.remove(m)
+    # Skin: one material, one texture
+    tint = c.get("skin_tint", (1, 1, 1))
+    if percht:
+        b.data.materials.clear()
+        b.data.materials.append(material("cloth_hide", color=tuple(v * .5 for v in c["fur"][0]), rough=.95))
+        for p in b.data.polygons:
+            p.material_index = 0
+    else:
+        img = next((n.image for m in b.data.materials if m for n in m.node_tree.nodes if n.type == "TEX_IMAGE" and n.image and "normal" not in (n.label + n.name).lower()), None)
+        nim = next((n.image for m in b.data.materials if m for n in m.node_tree.nodes if n.type == "TEX_IMAGE" and n.image and "normal" in (n.label + n.name).lower()), None)
+        a = fit(pixels(img), 2048)
+        a[..., :3] = np.clip(a[..., :3] * np.array(tint), 0, 1)
+        m = material("skin", picture(f"{name}_skin", a), picture(f"{name}_skin_n", fit(pixels(nim), 2048)) if nim else None, .5)
+        b.data.materials.clear()
+        b.data.materials.append(m)
+        for p in b.data.polygons:
+            p.material_index = 0
+    W = weights(b)
+    if c.get("hooves") or percht:
+        hoof(name, rig, b, W, split=bool(c.get("hooves")))
+        W = weights(b)
+    if c.get("fur"):
+        t, n, L = c["fur"]
+        fur("fur_coat", b, rig, t, n, L, c.get("fur_parts", ("pelvis", "spine", "clavicle", "upperarm", "lowerarm", "thigh", "calf", "neck") if not c.get("wear") else ("spine_03", "clavicle", "upperarm", "neck")), W, rng)
+    if c.get("mantle"):
+        t, n, L = c["mantle"]
+        whole = make_body(name + "_w", c["body"], None, None)
+        ExportService.bake_modifiers_remove_helpers(whole, bake_masks=True, remove_helpers=True)
+        fur("fur_mantle", whole, rig, t, n, L, ("clavicle", "neck", "spine_03", "upperarm"), weights(whole), rng, .045, rig.data.bones["upperarm_l"].head_local.z - .035)
+        drop(whole)
+    if c.get("mask"):
+        carve(name + "_mask", rig, b, c["mask"], c["paint"], c.get("metal"))
+        # A shaggy hood behind the mask
+        whole = make_body(name + "_w", c["body"], None, None)
+        ExportService.bake_modifiers_remove_helpers(whole, bake_masks=True, remove_helpers=True)
+        co = np.array([v.co for v in whole.data.vertices])
+        hy = rig.data.bones["head"].head_local.y
+        ww = [w if co[i][1] > hy - .045 else [("Root", 1)] for i, w in enumerate(weights(whole))]
+        fur("fur_hood", whole, rig, c["fur"][0], 520, .16, ("head", "neck"), ww, rng, .018, comb=(0, 1.1, .2))
+        drop(whole)
+    if c.get("bells"):
+        bells(rig, c["bells"], b)
+    if c.get("chain"):
+        chain(rig)
+    if c.get("mitre"):
+        mitre(rig, b)
+    if c.get("claws"):
+        claws(rig, b)
+    finish(name, rig)
+
+
+def hoof(name, rig, b, W, split):
+    """Take the bare feet off and put hooves (or bound hide boots) in their place."""
+    gone = [i for i, w in enumerate(W) if w and max(w, key=lambda q: q[1])[0].startswith(("foot", "ball"))]
+    zs = {s: rig.data.bones[f"foot_{s}"].head_local.copy() for s in "lr"}
+    bpy.context.view_layer.objects.active = b
+    bm = bmesh.new()
+    bm.from_mesh(b.data)
+    bm.verts.ensure_lookup_table()
+    bmesh.ops.delete(bm, geom=[bm.verts[i] for i in gone], context="VERTS")
+    bm.to_mesh(b.data)
+    bm.free()
+    mat = material("horn_hoof", color=(.035, .03, .028), rough=.45) if split else material("cloth_boot", color=(.06, .045, .035), rough=.9)
+    for s, sx in (("l", 1), ("r", -1)):
+        a = zs[s]
+        L = .13 if split else .2
+        prof = [(.050, a.z + .03), (.056, a.z - .02), (.066 if split else .055, .03), (.072 if split else .058, .0)]
+        V, F = lathe(prof, 14)
+        V = [(a.x + x * (1.0 if split else .85), a.y - L * .28 + y * (1.25 if split else 2.1) - (.035 if z < .05 else 0), z) for x, y, z in V]
+        if split:
+            V = [(x + (.012 * (1 if x > a.x else -1) if y < a.y - .06 and z < .05 else 0), y, z) for x, y, z in V]
+        i = len(V)
+        V.append((a.x, a.y - L * .28, 0))
+        F += [(3 * 14 + k, i, 3 * 14 + (k + 1) % 14) for k in range(14)]
+        rigid(new_mesh(f"hoof_{s}", V, F, rig, [mat]), f"foot_{s}")
+
+
+def bells(rig, n, b):
+    p = rig.data.bones["pelvis"].head_local
+    co = [v.co for v in b.data.vertices if abs(v.co.z - p.z) < .05]
+    reach = p.z * .19
+    co = [v for v in co if abs(v.x) < reach]
+    back, wide = (max(v.y for v in co), max(v.x for v in co)) if co else (p.y + p.z * .13, p.z * .17)
+    mat = material("brass", color=(.42, .27, .10), rough=.35, metal=1)
+    strap = material("cloth_strap", color=(.05, .035, .025), rough=.8)
+    V, F = lathe([(1, .025), (1.03, .0), (1, -.025)], 28)
+    rigid(new_mesh("belt", [(x * (wide + .035), y * (back - p.y + .05) + p.y, z * 1.6 + p.z + .03) for x, y, z in V], F, rig, [strap]), "pelvis")
+    for i in range(n):
+        a = (i - (n - 1) / 2) * .55
+        r = .062 if n < 4 else .05
+        prof = [(.12, 1.0), (.45, .96), (.72, .7), (.80, .35), (1.0, .02), (1.04, .0), (.9, .03), (.7, .3)]
+        V, F = lathe(prof, 16)
+        x0, y0 = math.sin(a) * (wide + .07), p.y + math.cos(a) * (back - p.y + .085)
+        rigid(new_mesh(f"bell_{i}", [(x0 + x * r, y0 + y * r, p.z - .13 + z * r * 1.9) for x, y, z in V], F, rig, [mat]), "pelvis")
+
+
+def chain(rig):
+    """Broken chain across the chest and hanging from the wrist."""
+    mat = material("iron", color=(.17, .15, .14), rough=.5, metal=1)
+    B = rig.data.bones
+
+    def links(pts, bone, r=.021):
+        for i, (p, q) in enumerate(zip(pts, pts[1:])):
+            p, q = Vector(p), Vector(q)
+            bpy.ops.mesh.primitive_torus_add(major_segments=10, minor_segments=5, major_radius=r, minor_radius=r * .26)
+            o = bpy.context.object
+            d = (q - p).normalized()
+            m = d.to_track_quat("X", "Z").to_matrix().to_4x4() @ Matrix.Rotation(math.pi / 2 * (i % 2), 4, "X") @ Matrix.Diagonal((1.45, 1, 1, 1))
+            m.translation = (p + q) / 2
+            o.data.transform(m)
+            o.data.materials.append(mat)
+            o.data.polygons.foreach_set("use_smooth", [True] * len(o.data.polygons))
+            o.parent = rig
+            o.modifiers.new("Armature", "ARMATURE").object = rig
+            rigid(o, bone)
+
+    s, p = B["spine_03"].head_local, B["pelvis"].head_local
+    n = 26
+    links([(math.sin(t) * .245, s.y + .0 - math.cos(t) * .215, s.z + .10 + math.sin(t) * .17) for t in (i / n * math.tau for i in range(n + 1))], "spine_02", .024)
+    h = B["lowerarm_l"].tail_local if False else B["hand_l"].head_local
+    links([(h.x + math.cos(t) * .052, h.y + math.sin(t) * .052, h.z + .02) for t in (i / 8 * math.tau for i in range(9))], "lowerarm_l", .02)
+    links([(h.x, h.y - .02, h.z - .03 - i * .047) for i in range(9)], "lowerarm_l", .02)
+
+
+def mitre(rig, b):
+    h = rig.data.bones["head"].head_local
+    top = max(v.co.z for v in b.data.vertices)
+    V, F, n = [], [], 24
+    for z, r in ((0, 1.0), (.09, 1.05), (.17, .98), (.27, .60), (.34, .10)):
+        for k in range(n):
+            a = k / n * math.tau
+            x, y = math.cos(a), math.sin(a)
+            V.append((x * .094 * r, h.y - .012 + y * .112 * (1 - z * 1.5), top - .062 + z))
+    F = [(i * n + k, i * n + (k + 1) % n, (i + 1) * n + (k + 1) % n, (i + 1) * n + k) for i in range(4) for k in range(n)]
+    rigid(new_mesh("mitre", V, F, rig, [material("cloth_mitre", color=(.42, .035, .045), rough=.7)]), "head")
+    gold = material("brass_gold", color=(.80, .52, .18), rough=.35, metal=.65)
+    V, F = lathe([(1.03, 0), (1.08, .02), (1.03, .04)], n)
+    rigid(new_mesh("band", [(x * .096, h.y - .012 + y * .114, top - .062 + z) for x, y, z in V], F, rig, [gold]), "head")
+    for w, hh, dz in ((.012, .20, .17), (.07, .016, .19)):
+        bpy.ops.mesh.primitive_cube_add(size=1)
+        o = bpy.context.object
+        o.data.transform(Matrix.Translation((0, h.y - .126 + .16 * .16, top - .062 + dz)) @ Matrix.Rotation(-.16, 4, "X") @ Matrix.Diagonal((w, .008, hh, 1)))
+        o.data.materials.append(gold)
+        o.parent = rig
+        o.modifiers.new("Armature", "ARMATURE").object = rig
+        rigid(o, "head")
+
+
+def claws(rig, b):
+    mat = material("horn_claw", color=(.045, .035, .03), rough=.35)
+    for s in "lr":
+        for f in ("thumb", "index", "middle", "ring", "pinky"):
+            bone = rig.data.bones[f"{f}_03_{s}"]
+            a, t = bone.head_local, bone.tail_local
+            d = (t - a).normalized()
+            q = d.to_track_quat("Z", "Y").to_matrix()
+            V = [a + d * .012 + q @ Vector((math.cos(k / 6 * math.tau) * .0085, math.sin(k / 6 * math.tau) * .0085, 0)) for k in range(6)] + [a + d * .078 + Vector((0, 0, -.018))]
+            rigid(new_mesh(f"claw_{f}_{s}", V, [(k, (k + 1) % 6, 6) for k in range(6)], rig, [mat]), bone.name)
+
+
+def finish(name, rig):
+    skel.canonical(rig)
+    rig.name = "rig"
+    # Meshes that share a material can be one surface
+    by = {}
+    for o in list(rig.children):
+        if o.type != "MESH":
+            continue
+        for g in list(o.vertex_groups):
+            if g.name not in BONES:
+                o.vertex_groups.remove(g)
+        key = "+".join(m.name.split(".")[0] for m in o.data.materials if m)
+        by.setdefault((bool(o.data.shape_keys), key), []).append(o)
+    for (keys, _), l in by.items():
+        if keys or len(l) < 2:
+            continue
+        for o in l[1:]:
+            o.data.materials[0] = l[0].data.materials[0]
+        with bpy.context.temp_override(active_object=l[0], object=l[0], selected_objects=l, selected_editable_objects=l):
+            bpy.ops.object.join()
+    tris = 0
+    for o in rig.children:
+        if o.type == "MESH":
+            for m in list(o.modifiers):
+                if m.type != "ARMATURE":
+                    o.modifiers.remove(m)
+            if o.data.shape_keys:
+                for k in o.data.shape_keys.key_blocks[1:]:
+                    k.value = 0
+                    k.name = TargetService.decode_shapekey_name(k.name)
+            tris += sum(len(p.vertices) - 2 for p in o.data.polygons)
+    for o in list(bpy.data.objects):
+        if o is not rig and o.parent is not rig:
+            bpy.data.objects.remove(o, do_unlink=True)
+    f = OUT / f"{name}.gltf"
+    bpy.ops.export_scene.gltf(filepath=str(f), export_animations=False, export_yup=True, export_tangents=False, export_morph_normal=False, export_def_bones=False, export_format="GLTF_SEPARATE", export_texture_dir="tex", export_image_format="AUTO", export_vertex_color="ACTIVE", export_all_vertex_colors=False)
+    print(f"PERSON {name}: {tris} tris, {f.stat().st_size / 1e6:.1f} MB, hips {rig.data.bones['pelvis'].head_local.z:.3f}, height {max((v.co.z for o in rig.children if o.type == 'MESH' for v in o.data.vertices)):.2f}, {len(rig.children)} meshes")
+    if "blend" in sys.argv:
+        bpy.ops.wm.save_as_mainfile(filepath=str(skel.TOOLS / "tmp" / f"{name}.blend"))
+
+
+if __name__ == "__main__":
+    want = [a for a in sys.argv[sys.argv.index("--") + 1:] if a in CAST] if "--" in sys.argv else []
+    for n in want or CAST:
+        build(n)

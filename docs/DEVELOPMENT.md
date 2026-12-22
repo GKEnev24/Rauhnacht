@@ -7,48 +7,52 @@
 Open `game/` in Godot 4.8, or:
 
     godot --path game
-    godot --path game --headless --export-release Windows ../build/ALightForHollowpine.exe
+    godot --path game --headless --export-release Windows ../build/Rauhnacht.exe
 
 Create `build/` before exporting. The export templates for 4.8 must be installed.
 
-## Rebuild the assets
-
-The generated files are committed, so this is only needed after changing a script. Needs Python 3 with numpy, scipy and Pillow, and Blender 4.5.
-
-    python tools/make_textures.py
-    python tools/build_world.py
-    python tools/make_audio.py
-    python tools/make_icon.py
-    blender -b --factory-startup -P tools/blender/encode_audio.py
-    blender -b --factory-startup -P tools/blender/build_nature.py
-    blender -b --factory-startup -P tools/blender/build_village.py
-    blender -b --factory-startup -P tools/blender/build_props.py
-    blender -b --factory-startup -P tools/blender/build_characters.py
-
-Material names in the models (`knit_2f6157`: surface and colour) are turned into shared Godot materials by `scripts/core/assets.gd`. Objects ending in `-colonly` or `-convcolonly` become colliders, and empties mark places such as flames and doors.
-
 ## How the game is put together
 
-- `main.gd` builds the valley behind a loading bar and hands over to the menu and the story.
-- `story/story.gd` runs the plot. `Game.state.step` says where the player is, and `restore()` can rebuild the world for any step, which is how saves work. All the words are in `story/story.json`.
-- `world/` holds the terrain, weather, lamps and fires. `actors/` holds Wren, the villagers, the wisps and the Hush. `ui/` holds the menu and on-screen text.
+`main.gd` puts the valley, the player, the story and the screens together. A death, a retry or a return to the title rebuilds the scene from the saved state.
 
-## Story
-
-| Chapter | What happens |
+| Folder in `game/scripts` | What is there |
 |---|---|
-| Twelve Lamps | Wren finds Anselm's letter, takes the lantern and lights the village |
-| Tune and Hammer | Three bells bring back Juniper the reindeer; a music box waits across thin ice |
-| The Carol | The tune is played on the chapel bells and the storm on the pass lets go |
-| The Climb | From fire to fire through the blizzard, reading Anselm's pages |
-| The Twelfth Lamp | At the top stands the Hush: the silence left when nobody would say Grandmother Elin's name |
-| The Empty Chair | Christmas dinner, which differs with what Wren chose |
+| `core/` | `game.gd` (input, settings, saves), `rules.gd` (every number in the fighting: weapons, skills, enemies), `sound.gd` |
+| `actors/` | `fighter.gd` with `player.gd` and `foe.gd` on top, `person.gd` (a body, its face and what it holds), `actor.gd` (people in scenes), `fx.gd` |
+| `story/` | `director.gd` stages scenes: cameras, dialogue, lip movement, chases, interiors. `story.gd` is the plot, one function per mission |
+| `world/` | Terrain, trees, weather, fires, materials. `wilds.gd` runs everything between missions |
+| `ui/` | On-screen display and menus |
+| `dev/` | The automated player and the tests |
+
+A mission is a list of numbered steps. `Game.state.mission` and `Game.state.step` say where the player is, and any step can be started cold, which is how saves work.
+
+The mine, the ice cave and the abbey are far below the valley, at y = -300.
+
+## Rebuild the assets
+
+The generated files are committed, so this is only needed after changing a script. Needs Python 3 with numpy, scipy, Pillow and soundfile, and Blender 4.5 with the MPFB2 extension and its asset packs.
+
+    python tools/fetch_assets.py            Poly Haven and ambientCG sources
+    python tools/make_materials.py
+    python tools/make_land.py               the valley, roads, camps and map
+    python tools/make_audio.py              music and sound effects
+    python tools/make_voices.py ...         every spoken line; see the top of the file
+    blender -b -P tools/blender/people.py -- [names]
+    blender -b -P tools/blender/props.py
+    blender -b -P tools/blender/trees.py
+    blender -b -P tools/blender/buildings.py
+    blender -b -P tools/blender/weapons.py
+
+A line of dialogue is found by a hash of the speaker and the words. After changing one in `story.gd`, run `make_voices.py` again, or it will be silent.
 
 ## Tests
 
-A bot plays the whole game through real input, physics and dialogue. It exits with 0 when it reaches the credits.
+`--sandbox` keeps a run away from the player's own save and settings.
 
-    godot --path game res://tests/playthrough.tscn -- --sandbox speed=8 stars
-    godot --path game res://tests/playthrough.tscn -- --sandbox speed=4 from=8 ending=banish
+    godot --path game -- --sandbox --bot --mission=0                 plays from there to the end
+    godot --path game -- --sandbox --bot --only --fast --mission=5   one mission, scenes shortened
+    godot --path game -- --sandbox --flow                            new game, death, retry, title, continue
+    godot --path game -- --sandbox --mission=6 --wild                shrines, camps, hunts, names, silver
+    godot --path game -- --sandbox --mission=6 --ui=shots/a          every screen, with a check for overlapping text
 
-`--sandbox` keeps it away from your own save. `tests/save.tscn` covers saving, damaged saves, continuing and pausing; it needs `APPDATA` set to a folder whose name contains `throwaway`. `tests/look.tscn` renders chosen viewpoints.
+`tests/` has viewers for one fight, one character or one place.

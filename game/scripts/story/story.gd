@@ -1,886 +1,1587 @@
 class_name Story
-extends Node3D
-## Runs the plot. Game.state.step is the single source of truth for progress; restore() can rebuild
-## the world for any step, which is how both new games and saved games start.
+extends Director
+## Rauhnacht, mission by mission. Every step begins by setting its own scene, so a saved game can resume at any of them.
 
-signal finished
-
-enum Step { NONE, LETTER, HOME, VILLAGE, MARTA, QUESTS, BELLS, CLIMB, ANSELM, BEACON, FEAST, DONE }
-
-const VILLAGE_LAMPS := ["south", "baker", "toys", "smith", "square"]
-const TUNE := [1, 2, 3, 2, 1, 0]
-const TUNE_BEATS := [0.0, 1.0, 2.0, 3.0, 5.0, 6.0]
-const BELL_NAMES := ["Ring the lowest bell", "Ring the second bell", "Ring the third bell", "Ring the highest bell"]
-
-var world: World
-var player: Player
-var hud: Hud
-var text: Dictionary
-var people := {}
-var juniper: Figure
-var hush: Hush
-var cam := Camera3D.new()
-
-var _wisps := {}
-var _uses := {}
-var _ring := 0
-var _ringing := false
-var _misses := 0
-var _bell_glow: Array[OmniLight3D] = []
-var _cam_tween: Tween
-var _busy := false
-var _region := ""
-var _chat := {}
+const TITLES := ["Christmas Eve", "The Empty Bed", "The Bell Road", "Silver", "Do Not Run", "The Drowned Church", "The Ledger", "The White Wall", "The Horned Father", "Midwinter", "The Saint"]
+const PART := ["Prologue", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"]
 
 
-func setup(w: World, p: Player, h: Hud) -> void:
-	world = w
-	player = p
-	hud = h
-	text = JSON.parse_string(FileAccess.get_file_as_string("res://scripts/story/story.json"))
-	cam.fov = 45.0
-	cam.far = 700.0
-	add_child(cam)
-	for n: String in ["marta", "osric", "bram", "pip", "ines", "tomas", "anselm"]:
-		_person(n)
-	juniper = Figure.make("juniper", self)
-	hush = Hush.make(self)
-	hud.speaking.connect(_on_speaking)
-	player.flame_out.connect(_on_flame_out)
-	player.fell_through_ice.connect(_on_ice)
-	_interactions()
-	for group: String in world.layout.wisps:
-		_wisps[group] = []
-		for s: Array in world.layout.wisps[group]:
-			_wisps[group].append(Wisp.make(self, world.terrain.on_ground(s[0], s[1]), player))
-	set_process(false)
+func run() -> void:
+	while Game.state.mission < TITLES.size():
+		var m: int = Game.state.mission
+		if Game.state.step == 0:
+			if m > 0:
+				hud.banner(TITLES[m], PART[m], 4.0)
+				Sound.play("title_hit", -3.0)
+				Game.add_xp(60)
+			mark(0)
+		await call("_m%d" % m)
+		busy = false
+		Game.state.mission = m + 1
+		Game.state.step = 0
 
 
-func _person(n: String) -> void:
-	var f := Figure.make(n, self)
-	f.face_target = player
-	people[n] = f
-	var body := StaticBody3D.new()
-	var cs := CollisionShape3D.new()
-	var cap := CapsuleShape3D.new()
-	cap.radius = 0.3
-	cap.height = 1.6
-	cs.shape = cap
-	cs.position.y = 0.8
-	body.add_child(cs)
-	f.add_child(body)
-	_uses[n] = Interactable.make(f, "Talk to " + n.capitalize(), 2.3, _talk.bind(n), Vector3(0, 0.6, 0))
+func weather() -> String:
+	return ["dusk", "night", "forest", "forest", "dread", "lake", "night", "blizzard", "dread", "dread", "dread"][mini(Game.state.mission, 10)]
 
 
-func _interactions() -> void:
-	_uses.letter = Interactable.make(world.letter, "Read the letter", 2.2, _read_letter)
-	for l: Lamp in world.lamps.values():
-		l.kindled.connect(_on_lamp)
-	for i in world.braziers.size():
-		world.braziers[i].kindled.connect(_on_brazier.bind(i))
-	for i in world.paper_stars.size():
-		Interactable.make(world.paper_stars[i], "Unfold the paper star", 1.7, _take_star.bind(i))
-	for i in world.sleigh_bells.size():
-		Interactable.make(world.sleigh_bells[i], "Pick up the harness bell", 1.8, _take_bell.bind(i))
-	_uses.juniper = Interactable.make(juniper, "Approach the reindeer", 3.0, _meet_juniper, Vector3(0, 0.8, 0))
-	_uses.music_box = Interactable.make(world.music_box, "Wind the music box", 2.0, _take_music_box)
-	for i in 4:
-		var b := world.bells[i]
-		_uses["bell_%d" % i] = Interactable.make(b, BELL_NAMES[i], 1.35, _ring_bell.bind(i), Vector3(0, -2.1, 0.9))
-		var o := OmniLight3D.new()
-		o.light_color = Color("ffcf7a")
-		o.omni_range = 3.4
-		o.light_energy = 0.0
-		o.position = Vector3(0, -0.5, 1.1)
-		b.add_child(o)
-		_bell_glow.append(o)
-	_uses.listen = Interactable.make(world.bells[1].get_parent(), "Listen to the music box", 1.7, _listen, Vector3(0, 0.6, 3.6))
-	_uses.table = Interactable.make(world.feast, "Sit down to supper", 3.4, _supper, Vector3(-0.5, 0.6, 1.2))
+func _outside(song := "wander") -> void:
+	if inside == "":
+		air.set_mood(weather(), 8.0)
+	Sound.music(song)
 
 
-# --- starting, saving, restoring -----------------------------------------------------------------
+# ---- The people of Kaltental ----
 
-
-func start_new() -> void:
-	Game.new_game()
-	restore()
-	hud.black()
-	await hud.narrate(text.prologue)
-	Game.state.step = Step.LETTER
-	_place_at_start()
-	hud.letterbox(true)
-	var c := world.spot("cottage")
-	hud.fade_in(2.5)
-	await shot(c + Vector3(17, 9, 14), c + Vector3(0, 2.5, 0), c + Vector3(9.5, 3.2, 6.5), c + Vector3(1.5, 1.5, -1.0), 7.5)
-	hud.chapter("Chapter one", "Twelve Lamps")
-	await release()
-	_go(Step.LETTER)
-
-
-func resume() -> void:
-	restore()
-	if Game.state.step == Step.FEAST:
-		_begin_feast()
+func people() -> void:
+	if cast.has("korbinian"):
 		return
-	var p: Variant = Game.state.pos
-	if p != null:
-		var at := Vector3(p[0], p[1], p[2])
-		player.place(at, 0.0)
-		player.yaw = atan2(at.x, at.z) if at.length() > 4.0 else 0.0
-	else:
-		_place_at_start()
-	hud.fade_in(1.6)
-	await release()
-	_go(Game.state.step)
+	var m: int = Game.state.mission
+	var list := [["ottilie", 22.4, 293.2, -1.28, "idle", "Talk to Ottilie"], ["hanne", 3.4, 309.0, -2.3, "arms_folded", "Talk to Hanne"], ["veit", -9.0, 266.5, 0.3, "lean", "Talk to Old Veit"], ["korbinian", 25.0, 321.6, -1.6, "arms_folded", "Talk to Korbinian"]]
+	if m < 7:
+		list.append(["voss", -26.6, 303.6, 1.6, "idle", "Talk to Voss"])
+	for p: Array in list:
+		var a := actor(p[0], g(p[1], p[2]), p[3], p[4])
+		spot(a, p[5], func() -> void: _talk_to(p[0]), 2.3, func() -> bool: return is_instance_valid(a) and a.visible and not busy)
+	actor("man_1", g(-3.6, 309.6), 2.3, "idle")
+	actor("man_2", g(-3.4, 302.6), 0.8, "sit")
+	actor("woman_1", g(3.6, 302.8), -0.8, "idle")
+	actor("child_2", g(4.6, 303.6), -0.9, "idle")
 
 
-func _place_at_start() -> void:
-	var s := world.spot("start")
-	var to := world.spot("lantern") - s
-	player.place(s, atan2(to.x, to.z))
+func _hide_people(on: bool) -> void:
+	for who: String in ["ottilie", "hanne", "veit", "korbinian", "voss", "man_1", "man_2", "woman_1", "child_2"]:
+		if cast.has(who) and is_instance_valid(cast[who]):
+			cast[who].visible = not on
 
 
-## Put the whole valley into the state described by Game.state.
-func restore() -> void:
-	var st: Dictionary = Game.state
-	var step: int = st.step
-	player.controls = false
-	player.flame = 1.0
-	player.give_lantern(step > Step.LETTER)
-	world.hung_lantern.visible = step <= Step.LETTER
-	for id: String in world.lamps:
-		world.lamps[id].set_lit(st.lamps.has(id), false)
-	for b in world.braziers:
-		b.set_lit(st.lamps.has(b.id), false)
-	for i in world.paper_stars.size():
-		world.paper_stars[i].visible = not st.stars.has(i)
-	for i in world.sleigh_bells.size():
-		world.sleigh_bells[i].visible = not st.bells.has(i)
-	world.light_village(step >= Step.MARTA, false)
-	world.light_tree(step >= Step.FEAST)
-	world.light_beacon(step >= Step.FEAST, false)
-	world.open_gate(step >= Step.CLIMB, false)
-	world.show_feast(step >= Step.FEAST)
-	world.empty_candle.douse()
-	world.music_box.visible = not Game.flag("music")
-	hush._set_dissolve(1.0)
-	Assets.set_param(hush, "warm", 0.0)
-	for n: String in people:
-		var f: Figure = people[n]
-		f.position = world.spot(n)
-		f.home_yaw = world.spot_yaw(n)
-		f.rotation.y = f.home_yaw
-		f.visible = step >= Step.MARTA
-		f.face_target = player
-		f.play("shiver" if n == "anselm" else "idle")
-	people.bram.visible = true
-	people.anselm.visible = step >= Step.CLIMB
-	_place_juniper()
-	_refresh()
-
-
-func _place_juniper() -> void:
-	var s := world.spot("osric") + Vector3(-2.6, 0, -0.6) if Game.flag("hammer") else world.spot("juniper")
-	juniper.position = world.terrain.on_ground(s.x, s.z)
-	juniper.rotation.y = 0.9 if Game.flag("hammer") else world.spot_yaw("juniper")
-	juniper.play("graze" if not Game.flag("hammer") else "idle")
-
-
-func _go(step: int) -> void:
-	Game.state.step = step
-	player.controls = true
-	hud.show_objective(true)
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-	set_process(true)
-	_refresh()
-	_save()
-
-
-func _save() -> void:
-	var p := player.safe_position
-	Game.state.pos = [p.x, p.y, p.z]
-	Game.save()
-
-
-## Which things can be used, and what the objective says, follow from the state alone.
-func _refresh() -> void:
-	var step: int = Game.state.step
-	_uses.letter.enabled = step == Step.LETTER
-	for n: String in people:
-		_uses[n].enabled = people[n].visible and step < Step.FEAST
-	_uses.juniper.enabled = step == Step.QUESTS and not Game.flag("hammer")
-	_uses.music_box.enabled = step == Step.QUESTS and not Game.flag("music") and Game.flag("met_bram")
-	for i in 4:
-		_uses["bell_%d" % i].enabled = step == Step.BELLS and not _ringing
-	_uses.listen.enabled = step == Step.BELLS and not _ringing
-	_uses.table.enabled = step == Step.FEAST
-	for l: Lamp in world.lamps.values():
-		l.use.enabled = not l.lit and step >= Step.HOME
-	for b in world.braziers:
-		b.use.enabled = not b.lit and step >= Step.CLIMB
-	for i in world.sleigh_bells.size():
-		(world.sleigh_bells[i].get_child(-1) as Interactable).enabled = step == Step.QUESTS and Game.flag("met_osric")
-	match step:
-		Step.LETTER: hud.objective("The cottage", "Read the letter by the lantern")
-		Step.HOME: hud.objective("Twelve lamps", "Light the lamp at the garden path")
-		Step.VILLAGE: hud.objective("Twelve lamps", "Light the lamps around the square   %d / 5" % _village_count())
-		Step.MARTA: hud.objective("Twelve lamps", "Talk to Marta the baker")
-		Step.QUESTS: hud.objective("Tune and hammer", _quest_text())
-		Step.BELLS: hud.objective("The Carol", "Ring the Carol on the chapel bells")
-		Step.CLIMB: hud.objective("The climb", "Follow the mountain road to the Star Tower")
-		Step.ANSELM: hud.objective("The climb", "Find Grandpa at the foot of the tower")
-		Step.BEACON: hud.objective("The twelfth lamp", "Carry the lantern to the top of the tower")
-		Step.FEAST: hud.objective("Christmas Eve", "Join everyone at the table")
-		_: hud.objective("", "")
-
-
-func _village_count() -> int:
-	return VILLAGE_LAMPS.filter(func(l: String) -> bool: return Game.state.lamps.has(l)).size()
-
-
-func _quest_text() -> String:
-	var out := PackedStringArray()
-	if not Game.flag("hammer"):
-		if not Game.flag("met_osric"):
-			out.append("Ask Osric about the hammer, by the toy shop")
-		elif Game.state.bells.size() < 3:
-			out.append("Follow the jingling in the forest   %d / 3" % Game.state.bells.size())
-		else:
-			out.append("Find Juniper in the forest clearing")
-	if not Game.flag("music"):
-		out.append("Ask Bram about the tune, at the lake" if not Game.flag("met_bram") else "Cross the ice to the island")
-	return "\n".join(out)
-
-
-## Where the marker points.
-func _goal() -> Variant:
-	var up := Vector3.UP * 2.0
-	match int(Game.state.step):
-		Step.LETTER: return world.letter.global_position + Vector3.UP
-		Step.HOME: return world.lamps.home.position + Vector3.UP * 3.4
-		Step.VILLAGE:
-			return _nearest(VILLAGE_LAMPS.filter(func(l: String) -> bool: return not world.lamps[l].lit).map(func(l: String) -> Vector3: return world.lamps[l].position + Vector3.UP * 3.4))
-		Step.MARTA: return people.marta.position + up
-		Step.QUESTS:
-			var g := []
-			if not Game.flag("hammer"):
-				if not Game.flag("met_osric"):
-					g.append(people.osric.position + up)
-				elif Game.state.bells.size() >= 3:
-					g.append(juniper.position + up)
+func _talk_to(who: String) -> void:
+	var a: Actor = cast[who]
+	var back := a.facing
+	cine()
+	face_to("matthias", a.global_position)
+	a.look(player.global_position)
+	var m: int = Game.state.mission
+	match who:
+		"korbinian":
+			if m <= 3:
+				await say("korbinian", "Give it here. A dull axe is just a heavy apology.")
+			elif m <= 6:
+				await say("korbinian", "I keep the forge hot. If I stop, I hear her hammering beside me.", "grief")
+			else:
+				await say("korbinian", "Bring me every scrap of silver this mountain owes us.", "anger")
+		"hanne":
+			if m <= 2:
+				await say("hanne", "Drink it in small sips. It is mostly spirits, and the rest is worse.")
+			elif m <= 5:
+				await say("hanne", "You are favouring the left leg. Do not tell me it is nothing. I have buried nothing.")
+			else:
+				await say("hanne", "My Elsbeth would be eight this winter. I count it every morning. I cannot stop counting.", "grief")
+			if Game.state.flasks < 5:
+				var need := 4 if Game.state.flasks == 3 else 8
+				if Game.state.ore >= need:
+					await say("hanne", "Silver keeps the draught from freezing. Leave me some, and you carry one more.")
+					Game.state.ore -= need
+					Game.state.flasks += 1
+					player.rest()
+					hud.gain("One more flask to carry", Look.BRASS)
+					Sound.play("level", -4.0)
 				else:
-					# The jingling is the real guide; the marker only shows the way into the trees.
-					if player.position.x > -60.0:
-						g.append(world.terrain.on_ground(-70, -4) + up)
-			if not Game.flag("music"):
-				g.append((world.music_box.position if Game.flag("met_bram") else people.bram.position) + up)
-			return _nearest(g)
-		Step.BELLS: return world.bells[1].global_position + Vector3.UP * 0.9
-		Step.CLIMB, Step.ANSELM: return people.anselm.position + up
-		Step.BEACON: return world.beacon.global_position + Vector3.UP
-		Step.FEAST: return world.feast.position + up
-	return null
-
-
-func _nearest(points: Array) -> Variant:
-	var best: Variant = null
-	var bd := 1e9
-	for p: Vector3 in points:
-		var d := p.distance_to(player.position)
-		if d < bd:
-			bd = d
-			best = p
-	return best
-
-
-# --- every frame: place-dependent mood, music, danger ------------------------------------------------
-
-
-func _process(_delta: float) -> void:
-	var step: int = Game.state.step
-	var p := player.position
-	var region := world.region(p)
-	var mood := {"village": "storm" if step < Step.MARTA else "village", "forest": "forest", "lake": "lake", "mountain": "summit" if p.y > 44.0 else "blizzard"}[region] as String
-	var track := {"village": "music_village" if step < Step.MARTA else "music_village_light", "forest": "music_forest", "lake": "music_lake", "mountain": "music_mountain" if p.y < 44.0 else "music_hush"}[region] as String
-	player.cold = {"village": 0.006, "forest": 0.007, "lake": 0.007, "mountain": 0.024 if p.y < 44.0 else 0.010}[region]
-	if step == Step.FEAST:
-		mood = "feast"
-		track = "music_title"
-		player.cold = 0.0
-	if step == Step.LETTER:
-		track = "music_title"
-	if not _busy:
-		world.atmosphere.set_mood(mood, 5.0)
-		Sound.music(track, 3.5, -8.0 if track == "music_village_light" else -5.0)
-	if region != _region:
-		_region = region
-	_set_wisps("village", step == Step.VILLAGE)
-	_set_wisps("forest", step >= Step.QUESTS and step < Step.FEAST and not Game.flag("hammer"))
-	_set_wisps("mountain", step == Step.CLIMB)
-	hud.marker = _goal()
-	if _busy or not player.controls:
-		return
-	if step == Step.VILLAGE and not Game.flag("saw_wisp") and _wisps.village.any(func(w: Wisp) -> bool: return w.visible and w.global_position.distance_to(p) < 8.0):
-		Game.set_flag("saw_wisp")
-		await scene(text.first_wisp)
-		hud.toast("Press  %s  to flare the lantern and scatter the wisps" % hud.key("flare"), 7.0)
-	elif step == Step.CLIMB and p.distance_to(people.anselm.position) < 16.0:
-		_go(Step.ANSELM)
-	elif step == Step.BEACON and p.y > world.tower.position.y + 8.6:
-		_confront()
-
-
-func _set_wisps(group: String, on: bool) -> void:
-	for w: Wisp in _wisps[group]:
-		w.active = on
-
-
-# --- staging -------------------------------------------------------------------------------------------
-
-
-func _on_speaking(who: String) -> void:
-	player.figure.talking = who == "Wren"
-	for n: String in people:
-		people[n].talk(n == who.to_lower())
-
-
-func _begin() -> void:
-	_busy = true
-	player.controls = false
-	player.velocity = Vector3.ZERO
-	hud.show_objective(false)
-
-
-func _end() -> void:
-	_busy = false
-	hud.show_objective(true)
-	player.camera.make_current()
-	player.controls = true
-
-
-## A stretch of dialogue. With a partner, the camera cuts to a two-shot of the pair.
-func scene(lines: Array, partner: Node3D = null) -> void:
-	_begin()
-	if partner:
-		_two_shot(partner)
-	await hud.say(lines)
-	if partner:
-		hud.letterbox(false)
-	_end()
-
-
-func _two_shot(partner: Node3D) -> void:
-	var a := player.global_position
-	var b := partner.global_position
-	var flat := (b - a) * Vector3(1, 0, 1)
-	if flat.length() < 1.15:
-		a = b - (flat.normalized() if flat.length() > 0.05 else Vector3.BACK) * 1.25
-		player.global_position = Vector3(a.x, player.global_position.y, a.z)
-	player.figure.rotation.y = atan2(flat.x, flat.z)
-	partner.rotation.y = atan2(-flat.x, -flat.z)
-	var mid := (a + b) / 2.0 + Vector3.UP * 1.18
-	var across := flat.normalized().cross(Vector3.UP)
-	var space := get_world_3d().direct_space_state
-	var best := mid
-	var score := -1.0
-	for side: float in [1.0, -1.0]:
-		for back: float in [0.35, -0.35, 0.8]:
-			var dir := (across * side - flat.normalized() * back + Vector3.UP * 0.10).normalized()
-			var q := PhysicsRayQueryParameters3D.create(mid, mid + dir * 4.4, 1)
-			var hit := space.intersect_ray(q)
-			var d := 4.4 if hit.is_empty() else mid.distance_to(hit.position) - 0.3
-			if d > score + 0.2:
-				score = d
-				best = mid + dir * minf(d, 4.1)
-	hud.letterbox(true)
-	_frame(best, mid + Vector3.DOWN * 0.16, 41.0)
-
-
-## Hold a fixed frame, cancelling any move still in progress.
-func _frame(from: Vector3, at: Vector3, fov := 42.0) -> void:
-	if _cam_tween:
-		_cam_tween.kill()
-	cam.fov = fov
-	_set_cam(from, at)
-	cam.make_current()
-
-
-func _set_cam(from: Vector3, at: Vector3) -> void:
-	cam.look_at_from_position(from, at, Vector3.UP)
-
-
-## Cut to a camera move and wait for it to finish.
-func shot(from: Vector3, look: Vector3, to: Vector3, look_to: Vector3, seconds: float, fov := 45.0) -> void:
-	if _cam_tween:
-		_cam_tween.kill()
-	cam.fov = fov
-	_set_cam(from, look)
-	cam.make_current()
-	_cam_tween = create_tween()
-	_cam_tween.tween_method(func(t: float) -> void: _set_cam(from.lerp(to, t), look.lerp(look_to, t)), 0.0, 1.0, seconds).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	await _cam_tween.finished
-
-
-func release() -> void:
-	if _cam_tween:
-		_cam_tween.kill()
-	hud.letterbox(false)
-	player.camera.make_current()
-
-
-# --- chapter one -------------------------------------------------------------------------------------------
-
-
-func _read_letter(_p: Player) -> void:
-	_begin()
-	await hud.page(text.letter)
-	await hud.say(text.after_letter)
-	world.hung_lantern.visible = false
-	world.letter.visible = false
-	Sound.play("lamp_light", -4.0)
-	player.give_lantern(true)
-	player.flame = 1.0
-	_end()
-	_go(Step.HOME)
-	hud.toast("The lantern burns down in the cold. Stand near a lit lamp to feed it.", 6.0)
-
-
-func _on_lamp(l: Lamp) -> void:
-	Game.state.lamps.append(l.id)
-	_save()
-	match l.id:
-		"home":
-			await get_tree().create_timer(1.0).timeout
-			await scene(text.home_lit)
-			_go(Step.VILLAGE)
-		"forest_1", "forest_2", "lake", "mount_1", "mount_2":
-			hud.toast("%s of the twelve lamps are lit" % ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven"][Game.state.lamps.filter(func(x: String) -> bool: return world.lamps.has(x)).size()])
-		_:
-			_refresh()
-	if Game.state.step == Step.VILLAGE and _village_count() == 5:
-		_village_awake()
-
-
-func _village_awake() -> void:
-	_begin()
-	await get_tree().create_timer(1.2).timeout
-	hud.letterbox(true)
-	Game.state.step = Step.MARTA
-	world.light_village(true)
-	world.atmosphere.set_mood("village", 5.0)
-	Sound.music("music_village_light", 3.0, -8.0)
-	for n: String in ["marta", "osric", "pip", "ines", "tomas"]:
-		people[n].visible = true
-	await shot(Vector3(-4, 4.6, 27), Vector3(-6, 3.6, 0), Vector3(1, 3.4, 24), Vector3(5, 3.6, 0), 7.0, 55.0)
-	await hud.say(text.village_lit)
-	release()
-	_end()
-	_go(Step.MARTA)
-
-
-# --- people --------------------------------------------------------------------------------------------------
-
-
-func _talk(_p: Player, n: String) -> void:
-	var step: int = Game.state.step
-	var who: Figure = people[n]
-	match n:
-		"marta":
-			if step == Step.MARTA:
-				await scene(text.marta_intro, who)
-				_go(Step.QUESTS)
-				hud.chapter("Chapter two", "Tune and Hammer")
+					hud.gain("Hanne needs %d silver ore for another flask" % need, Look.DIM)
+		"ottilie":
+			if m < 2:
+				await say("ottilie", "Everyone is drinking and nobody is singing. That is how you know.")
+			elif not Game.flag("board"):
+				await say("ottilie", "Four of them have names now. The ones that have been out there longest.")
+				await say("ottilie", "I chalked them on the board. Somebody ought to rub them off.")
+				Game.set_flag("board")
+				hud.banner("Hunts", "Marked on your compass", 3.0)
+			elif m <= 6:
+				await say("ottilie", "I leave a lamp in the window for each one that is gone. I am running out of windows.", "grief")
 			else:
-				await scene(text.marta_wait if step == Step.QUESTS else (text.marta_ready if step == Step.BELLS else text.marta_climb), who)
-		"osric":
-			if step < Step.QUESTS:
-				await scene([["Osric", "Light! In my own window! Go and see Marta, child, she's been asking for you."]], who)
-			elif not Game.flag("met_osric"):
-				await scene(text.osric_intro, who)
-				Game.set_flag("met_osric")
-			elif not Game.flag("hammer"):
-				await scene(text.osric_wait, who)
-			elif not Game.flag("osric_done"):
-				Game.set_flag("osric_done")
-				await scene(text.osric_done, who)
+				await say("ottilie", "Come back and be rude about my soup. That is an order.")
+		"veit":
+			if m <= 3:
+				await say("veit", "Eight bells in this valley. My grandfather said they were not hung to call folk in. They were hung to keep something from walking out.")
+			elif m <= 6:
+				await say("veit", "I dig small graves with nothing to put in them. If you find what they left behind, bring me the names.")
 			else:
-				await scene(text.osric_after, who)
-		"bram":
-			if step < Step.QUESTS:
-				await scene([["Bram", "Dark night to be out, small one. Get some lamps lit before you come wandering down to my lake."]], who)
-			elif not Game.flag("met_bram"):
-				await scene(text.bram_intro, who)
-				Game.set_flag("met_bram")
-			elif not Game.flag("music"):
-				await scene(text.bram_wait, who)
-			elif not Game.flag("bram_done"):
-				Game.set_flag("bram_done")
-				await scene(text.bram_done, who)
-			else:
-				await scene(text.bram_after, who)
-		"anselm":
-			if step == Step.ANSELM:
-				await _reunion()
-			else:
-				await scene(text.anselm_wait, who)
-		_:
-			var i: int = _chat.get(n, 0)
-			_chat[n] = i + 1
-			await scene(text[n][i % text[n].size()], who)
-	if Game.state.step < Step.FEAST:
-		_refresh()
-		_save()
+				await say("veit", "Seventy winters, and the same priest at every burial. You would think I would have noticed his hands never aged.", "fear")
+		"voss":
+			await say("voss", "I am doing everything that can be done, Rauch. Everything that has always been done.", "fear")
+	a.look(a.global_position + Vector3(sin(back), 0, cos(back)))
+	uncine()
+	if who == "korbinian" and m >= 1:
+		main.menu.journal(1, "smith")
 
 
-# --- chapter two: the forest ------------------------------------------------------------------------------------
+# ---- Prologue: Christmas Eve ----
+
+func _m0() -> void:
+	Game.set_flag("no_rest")
+	var yard := g(40, 584)
+	if at(0):
+		busy = true
+		air.set_mood("dusk", 0.0)
+		Sound.music("hearth", 1.0)
+		stage(g(41.6, 586.5), 0.9)
+		cine()
+		player.person.loop("chop", 0.0)
+		var l := actor("liesl", g(37.4, 591.5), 2.4, "idle")
+		shot(g(120, 430) + Vector3.UP * 46, g(40, 590) + Vector3.UP * 4, 42, 15.0, g(66, 548) + Vector3.UP * 17, g(40, 590) + Vector3.UP * 3)
+		fade_in(2.5)
+		await say("matthias", "The war took thirty years. It gave me back an axe, a bad leg, and holes where the winters should be.", "", false)
+		await say("matthias", "I asked it for one thing. That when I came home, she would still know me.", "", false)
+		shot(g(45.5, 582.0) + Vector3.UP * 1.3, g(40.5, 588) + Vector3.UP * 1.0, 38, 7.0, g(44.6, 582.6) + Vector3.UP * 1.35)
+		await wait(1.6)
+		l.walk(g(40.2, 588.4), 1.0)
+		await say("liesl", "Papa. You have been hitting the same log since it got dark.", "", false)
+		player.person.loop("idle", 0.4)
+		face_to("matthias", l.global_position)
+		await say("matthias", "It keeps getting up again.", "warm")
+		await say("liesl", "Frau Hanne says if you are bad, Krampus puts you in his basket and eats you at the top of the mountain.")
+		await say("matthias", "Frau Hanne should be careful. She steals cooking apples.", "warm")
+		await say("liesl", "Were you bad? In the war?")
+		await say("matthias", "Go in and bar the shutters, Liesl. I will bring the wood.", "grief")
+		await say("liesl", "You always say wood when it is something else.")
+		l.walk(g(40, 597), 1.2)
+		shot(g(43.8, 583.4) + Vector3.UP * 1.6, g(40.4, 592) + Vector3.UP * 1.0, 40, 4.0)
+		await wait(2.4)
+		Sound.play("toll", -9.0, 0.7)
+		face_to("matthias", g(20, 520))
+		shot(player.global_position + Vector3(-1.1, 1.6, -1.6), _head("matthias"), 32, 4.0, player.global_position + Vector3(-0.8, 1.62, -1.2))
+		await wait(1.8)
+		await say("matthias", "Bells. There is no one up there to ring them.", "fear", false)
+		uncine()
+		mark(1)
+	if at(1):
+		busy = true
+		air.set_mood("night", 10.0)
+		Sound.music("dread")
+		actor("liesl", g(40, 598.5), PI, "crouch")
+		player.immortal = true
+		objective("Something is coming up the road", g(24, 560))
+		hud.tip("move", "Walk. Move the mouse to look, and hold %s to run" % Look.key("sprint"), 8.0)
+		await go("Something is coming up the road", g(34, 566), 9.0)
+		var a := foe("runner", g(24, 545))
+		hud.tip("light", "Strike. Four quick blows make a chain", 9.0)
+		player.lock = a
+		await clear()
+		bark("matthias", "A man. A man in a goat's skin.")
+		await wait(1.6)
+		hud.tip("dodge", "Dodge through a blow. Press %s to lock on" % Look.key("lock"), 9.0)
+		await fight([["runner", g(26, 548)], ["runner", g(46, 556)]])
+		hud.tip("parry", "Parry just before a blow lands, then strike back at once", 10.0)
+		await wait(1.0)
+		await fight([["reaver", g(28, 552)]])
+		hud.tip("heavy", "Hold for a charged blow. A broken enemy can be executed with %s" % Look.key("light"), 9.0)
+		await fight([["reaver", g(52, 560)], ["runner", g(22, 562)]])
+		mark(2)
+	if at(2):
+		busy = true
+		player.immortal = true
+		player.rest()
+		air.set_mood("dread", 4.0)
+		Sound.music("", 0.6)
+		await wait(1.0)
+		cine()
+		stage(g(38, 578), PI)
+		Sound.play("roar", 0.0, 0.7)
+		shot(g(39.3, 579.6) + Vector3.UP * 1.75, g(34, 560) + Vector3.UP * 2.4, 40, 6.0, g(38.9, 579.0) + Vector3.UP * 1.72)
+		var k := actor("krampus", g(27, 550), 0.6, "boss_idle")
+		k.person.scale = Vector3.ONE * 1.12
+		k.walk(g(33.5, 566), 1.7)
+		await wait(4.0)
+		shot(k.global_position + Vector3(1.6, 0.6, 2.6), _head("krampus"), 38, 3.0, k.global_position + Vector3(1.4, 0.9, 2.2))
+		await wait(1.8)
+		await say("krampus", "Step aside, father. I have come for the child.", "", false)
+		await say("matthias", "Then you have come a long way to die.", "anger")
+		var where := k.global_position
+		dismiss("krampus")
+		uncine()
+		fence(g(38, 572), 19.0, Color(0.55, 0.2, 0.15, 0.2))
+		var f := boss("krampus", where)
+		objective("Stand between him and the door")
+		var t := 0.0
+		while t < 42.0 and player.hp > 2.0:
+			await get_tree().physics_frame
+			t += get_physics_process_delta_time() * (20.0 if fast else 1.0)
+		hud.boss = null
+		unfence()
+		Sound.music("", 0.5)
+		where = f.global_position
+		pack.erase(f)
+		f.queue_free()
+		cine()
+		stage(g(39, 580), PI)
+		player.enter("scene")
+		player.person.play("knockdown", 0.05)
+		hud._hurt = 1.0
+		Sound.play("slam", 0.0)
+		k = actor("krampus", g(38.6, 583.6), 0.0, "boss_idle")
+		k.person.scale = Vector3.ONE * 1.12
+		shot(g(40.6, 578.4) + Vector3.UP * 0.35, g(39.0, 588) + Vector3.UP * 1.3, 48, 9.0, g(40.5, 578.8) + Vector3.UP * 0.4)
+		await wait(1.6)
+		var l := actor("liesl", g(39.8, 594.5), PI, "idle")
+		l.walk(g(39.4, 585.2), 1.2)
+		await say("matthias", "Liesl. Run.", "fear", false)
+		await wait(2.4)
+		shot(g(41.6, 585.6) + Vector3.UP * 0.9, g(38.9, 584.6) + Vector3.UP * 1.1, 40, 5.0)
+		await say("liesl", "Do not hurt him any more. I am ready.", "grief", false)
+		await wait(0.7)
+		k.walk(g(27, 552), 1.6)
+		l.walk(g(28.0, 553.2), 1.6)
+		shot(g(40.2, 580.6) + Vector3.UP * 0.3, g(33, 568) + Vector3.UP * 1.2, 42, 7.0, g(40.2, 580.6) + Vector3.UP * 0.35)
+		await say("matthias", "She took his hand. I saw it. I told myself I had not.", "", false)
+		await wait(1.0)
+		await fade_out(1.6)
+		dismiss("krampus")
+		dismiss("liesl")
+		player.immortal = false
+		hud.objective("")
+		await hud_title()
 
 
-func _take_bell(_p: Player, i: int) -> void:
-	world.sleigh_bells[i].visible = false
-	Game.state.bells.append(i)
-	Sound.play("jingle", 2.0)
-	await scene(text["bell_%d" % Game.state.bells.size()])
-	_refresh()
-	_save()
+## The name of the game, after the prologue.
+func hud_title() -> void:
+	Sound.play("title_hit", 2.0)
+	var l := Look.label("Rauhnacht", 190, Look.BONE, "black")
+	hud.add_child(Look.fill(l))
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.modulate.a = 0.0
+	var t := l.create_tween()
+	t.tween_property(l, "modulate:a", 1.0, 1.4)
+	t.tween_interval(2.2)
+	t.tween_property(l, "modulate:a", 0.0, 1.2)
+	await wait(5.0)
+	l.queue_free()
 
 
-func _meet_juniper(_p: Player) -> void:
-	if Game.state.bells.size() < 3:
-		juniper.play("idle")
-		await scene(text.juniper_scared)
-		return
-	_begin()
-	hud.letterbox(true)
-	juniper.play("walk")
-	Sound.play("jingle", 2.0)
-	var to := player.position + (juniper.position - player.position).normalized() * 1.75
-	juniper.rotation.y = atan2(player.position.x - juniper.position.x, player.position.z - juniper.position.z)
-	_two_shot(juniper)
-	var t := create_tween()
-	t.tween_property(juniper, "position", world.terrain.on_ground(to.x, to.z), 1.8)
-	t.tween_callback(juniper.play.bind("idle"))
-	t.tween_callback(Sound.play.bind("snort"))
-	await hud.say(text.juniper)
-	Game.set_flag("hammer")
-	# She trots off home along the path.
-	juniper.play("run")
-	Sound.play("jingle", 0.0)
-	var away := world.terrain.on_ground(juniper.position.x + 14.0, juniper.position.z + 2.0)
-	juniper.rotation.y = atan2(away.x - juniper.position.x, away.z - juniper.position.z)
-	await create_tween().tween_property(juniper, "position", away, 2.4).finished
-	_place_juniper()
-	release()
-	_end()
-	await _maybe_ready()
+# ---- I: The Empty Bed ----
+
+func _m1() -> void:
+	Game.set_flag("no_rest")
+	if at(0):
+		busy = true
+		player.immortal = false
+		player.rest()
+		air.set_mood("night", 0.0)
+		Sound.music("grief", 1.0)
+		stage(g(40, 588), 0.0)
+		player.person.play("broken", 0.0)
+		uncine()
+		await fade_in(2.0)
+		var bed := valley.site("farm") + Vector3(-2.4, 0.5, 12.0)
+		bed = Vector3(37.4, 15.55, 602.0)
+		var rod := Mats.weapon("birch_rod")
+		main.add_child(rod)
+		rod.global_position = bed + Vector3(0.2, 0.75, 0)
+		rod.rotation = Vector3(PI / 2, 0.4, 0)
+		var frame := valley.place("old_bed_frame", bed - Vector3.UP * 0.02, PI, 1.0, -1, 0.0)
+		Fire.make(main, Vector3(41.5, 16.4, 602.2), 0.12, 1.6, 7.0)
+		objective("Look for Liesl in the house", Vector3(40, 15.5, 598))
+		await go("Look for Liesl in the house", Vector3(40, 15.5, 600), 2.6)
+		await use(Vector3(38.6, 15.5, 600.6), "Look at the bed", 2.6)
+		cine()
+		shot(bed + Vector3(2.2, 1.7, -1.4), bed + Vector3(0, 0.6, 0), 40, 7.0, bed + Vector3(1.7, 1.4, -1.0))
+		await say("matthias", "The blanket is folded. She folded her blanket.", "", false)
+		await say("matthias", "A birch rod on the pillow. That is what he leaves the wicked ones.", "grief", false)
+		await say("matthias", "She is eight years old.", "anger", false)
+		uncine()
+		frame.set_meta("keep", true)
+		mark(1)
+	if at(1):
+		busy = false
+		_outside("wander")
+		people()
+		_hide_people(false)
+		actor("benedikt", g(-1.0, 300.6), 0.3, "pray")
+		ambush(g(17, 508), 34, func() -> void:
+			bark("matthias", "More of them. Walking down to the village.")
+			for q: Array in [["runner", g(14, 490)], ["runner", g(22, 486)]]:
+				foe(q[0], q[1]))
+		ambush(g(-11, 432), 32, func() -> void:
+			for q: Array in [["reaver", g(-13, 412)], ["runner", g(-4, 408)]]:
+				foe(q[0], q[1]))
+		await go("Follow the road down to Kaltental", g(0, 322), 8.0)
+		await clear()
+		mark(2)
+	if at(2):
+		busy = true
+		people()
+		var b := actor("benedikt", g(-1.6, 303.0), 0.2, "idle")
+		cine()
+		stage(g(0.4, 312.6), PI)
+		cast.voss.global_position = g(-3.6, 306.4)
+		cast.voss.look(player.global_position)
+		cast.korbinian.global_position = g(3.2, 312.4)
+		cast.korbinian.look(player.global_position)
+		cast.hanne.look(player.global_position)
+		Sound.music("hearth")
+		shot(g(9, 322) + Vector3.UP * 3.0, g(0, 306) + Vector3.UP * 1.0, 45, 6.0, g(6.5, 319) + Vector3.UP * 2.3)
+		await wait(2.2)
+		await say("hanne", "Matthias. Your head is open. Sit before you fall in the fire.")
+		await say("matthias", "Liesl is gone. It came to the door. It had horns.")
+		await say("man_1", "Krampus. He came for the Stahl girl, and he came for my brother's boy.", "fear")
+		await say("voss", "Every Christmas since the famine, one child. We mourn, and we go on. That is what a village is.")
+		await say("matthias", "You go on.", "anger")
+		await say("korbinian", "My Marta went up after our girl last winter. She did not come down.", "grief")
+		await say("voss", "And neither will you. I forbid anyone to leave the light of this square.", "fear")
+		b.look(player.global_position)
+		await say("benedikt", "Let the man alone, Aldric. Grief has never asked a burgomaster's leave.", "warm")
+		await say("benedikt", "My son. There is a way, and I am too old to walk it.")
+		await say("benedikt", "Three great bells were hung to bind the beast's strength. In the clearing. In the drowned church. In the white fortress.")
+		await say("benedikt", "Hanne's people stopped ringing them when the war came. Ring them again, all three, and he can be killed like any goat.")
+		await say("matthias", "And Liesl?")
+		await say("benedikt", "He keeps them until Twelfth Night. She is alive. I would stake my soul on it.", "warm")
+		uncine()
+		mark(3)
+	if at(3):
+		busy = true
+		people()
+		_hide_people(true)
+		dismiss("benedikt")
+		Sound.play("scream", 0.0)
+		Sound.music("battle", 0.6)
+		bark("woman_1", "They are in the lanes! They are inside the walls!")
+		objective("Defend Kaltental")
+		var c := g(0, 306)
+		await fight(around(c, ["runner", "runner", "runner"], 24, 0.0, 2.2))
+		hud.tip("heal", "Drink a flask to heal. A bell shrine refills them", 8.0)
+		await fight(around(c, ["reaver", "runner", "reaver"], 24, PI, 2.4))
+		bark("korbinian", "That one has a shield! Charge your blow and split it!")
+		await fight(around(c, ["shield", "runner", "runner", "reaver"], 24, -PI / 2, 2.4))
+		Sound.music("wander", 3.0)
+		mark(4)
+	if at(4):
+		busy = true
+		people()
+		_hide_people(false)
+		cine()
+		stage(g(20.6, 320.6), 1.4)
+		await say("korbinian", "Thirty years I have made ploughs. Give me that axe for one minute.")
+		await say("korbinian", "There is silver in our mountain, and they do not like silver. Bring me ore, and I will teach this thing to bite.")
+		uncine()
+		Game.add_ore(5)
+		await use(cast.korbinian, "Have the axe reforged", 2.6)
+		main.menu.journal(1, "smith")
+		await main.menu.closed
+		Game.state.flags.erase("no_rest")
+		mark(5)
+	if at(5):
+		busy = false
+		people()
+		Game.state.flags.erase("no_rest")
+		var s: Array = valley.land.shrines[1]
+		if not 1 in Game.state.shrines:
+			objective("Rest at the Kaltental bell", Vector3(s[1], s[2], s[3]))
+			hud.tip("interact", "A bell restores you, saves the game and lets you travel", 9.0)
+			while not 1 in Game.state.shrines:
+				await get_tree().create_timer(0.3, false).timeout
+			await wait(1.6)
+		hud.tip("journal", "Spend skill points. The valley is open: camps, hunts, silver, lost names", 10.0)
 
 
-# --- chapter two: the lake -----------------------------------------------------------------------------------------
+# ---- II: The Bell Road ----
 
-
-func _take_music_box(_p: Player) -> void:
-	_begin()
-	hud.letterbox(true)
-	var m := world.music_box.global_position
-	await hud.say(text.music_box)
-	Sound.music("", 1.0)
-	Sound.play("musicbox_motif", 3.0)
-	world.atmosphere.set_mood("feast", 7.0)
-	await shot(m + Vector3(-1.6, 0.8, 1.8), m + Vector3(0, 0.1, 0), m + Vector3(-3.4, 1.7, 4.2), m + Vector3(0, 0.7, 0), 7.5, 40.0)
-	await hud.say(text.music_box_after)
-	Game.set_flag("music")
-	world.music_box.visible = false
-	release()
-	_end()
-	await _maybe_ready()
-
-
-func _maybe_ready() -> void:
-	if Game.flag("hammer") and Game.flag("music"):
-		await scene(text.have_both)
-		_go(Step.BELLS)
-	else:
-		_refresh()
-		_save()
-
-
-# --- chapter three: the bells ------------------------------------------------------------------------------------------
-
-
-func _listen(_p: Player) -> void:
-	_ringing = true
-	_ring = 0
-	_refresh()
-	if not Game.flag("listened"):
-		Game.set_flag("listened")
-		await scene(text.bells_listen)
-	Sound.play("musicbox_motif", 2.0)
-	var t := 0.0
-	for i in TUNE.size():
-		await get_tree().create_timer(TUNE_BEATS[i] * 0.62 - t).timeout
-		t = TUNE_BEATS[i] * 0.62
-		_flash(TUNE[i])
-	await get_tree().create_timer(1.6).timeout
-	_ringing = false
-	_refresh()
-
-
-func _flash(i: int, energy := 4.0) -> void:
-	var t := create_tween()
-	t.tween_property(_bell_glow[i], "light_energy", energy, 0.05)
-	t.tween_property(_bell_glow[i], "light_energy", 0.0, 0.75)
-
-
-func _ring_bell(_p: Player, i: int) -> void:
-	player.flare_pose()
-	Sound.play_at("bell_%d" % i, world.bells[i], 4.0, 1.0, 90.0)
-	_flash(i, 5.5)
-	var b := world.bells[i]
-	var t := create_tween()
-	for k in 7:
-		t.tween_property(b, "rotation:x", 0.42 * pow(0.68, k) * (1 if k % 2 == 0 else -1), 0.27).set_trans(Tween.TRANS_SINE)
-	t.tween_property(b, "rotation:x", 0.0, 0.3)
-	if i == TUNE[_ring]:
-		_ring += 1
-		if _ring == TUNE.size():
-			_ringing = true
-			_refresh()
-			_gate_opens()
-	else:
-		var started := _ring > 0
-		_ring = 1 if i == TUNE[0] else 0
-		if started:
-			_misses += 1
-			_ringing = true
-			_refresh()
-			await get_tree().create_timer(0.8).timeout
-			_ring = 0
-			await scene(text.bells_wrong)
-			_ringing = false
-			_refresh()
-			if _misses >= 2:
-				hud.toast("Stand back and listen to the music box again. Each bell lights up as its note plays.", 6.0)
-
-
-func _gate_opens() -> void:
-	_begin()
-	await get_tree().create_timer(1.6).timeout
-	hud.letterbox(true)
-	Sound.music("", 1.5)
-	Sound.play("hush_rise", -2.0)
-	var g := world.spot("gate")
-	get_tree().create_timer(2.6).timeout.connect(world.open_gate.bind(true))  # we see the storm first, then watch it go
-	await shot(g + Vector3(3, 4.5, 21), g + Vector3(0, 4, 0), g + Vector3(1, 3.5, 13), g + Vector3(-2, 6.5, -14), 7.0, 55.0)
-	await hud.say(text.bells_done)
-	_ringing = false
-	people.anselm.visible = true
-	release()
-	_end()
-	_go(Step.CLIMB)
-	hud.chapter("Chapter three", "The Climb")
-	hud.toast("The mountain wind eats the flame quickly. Move from fire to fire.", 6.5)
-
-
-func _on_brazier(l: Lamp, i: int) -> void:
-	Game.state.lamps.append(l.id)
-	await get_tree().create_timer(0.9).timeout
-	if Game.state.notes.has(i) or _busy:
-		_save()
-		return
-	Game.state.notes.append(i)
-	_begin()
-	if Game.state.notes.size() == 1:
-		await hud.say([["Wren", "There's a page here, tucked under the coals box. It's Grandpa's writing."]])
-	await hud.page(text.pages[i])
-	_end()
-	_save()
-
-
-# --- chapter four: the summit ----------------------------------------------------------------------------------------------
-
-
-func _reunion() -> void:
-	var a: Figure = people.anselm
-	a.play("idle", 0.8)
-	await scene(text.anselm, a)
-	hud.chapter("Chapter four", "The Twelfth Lamp")
-	_go(Step.BEACON)
-
-
-func _confront() -> void:
-	_begin()
-	_save()
-	await hud.fade_out(0.7)
-	hud.letterbox(true)
-	var o := world.tower.global_position
-	player.place(o + Vector3(-1.9, 9.2, 4.5), PI / 2)
-	hush.global_position = o + Vector3(2.4, 9.2, 4.1)
-	hush.rotation.y = -PI / 2 + 0.62
-	hush.scale = Vector3.ONE * 0.92
-	world.atmosphere.set_mood("hush", 1.0)
-	Sound.music("music_hush", 2.0, -3.0)
-	Sound.play("hush_rise")
-	hush.fade_to(0.08, 4.0)
-	hud.fade_in(1.2)
-	await shot(o + Vector3(-5.2, 10.9, 9.2), o + Vector3(-0.4, 10.3, 4.2), o + Vector3(-3.4, 10.7, 10.2), o + Vector3(0.3, 10.8, 4.0), 5.0, 42.0)
-	await hud.say(text.hush_1)
-	var pick := await hud.choose(text.hush_choice)
-	Game.state.ending = ["banish", "name"][pick]
-	if pick == 0:
-		await hud.say([text.hush_banish[0]])
-		player.flare_pose()
-		Sound.play("flare")
-		player.burst()
-		await get_tree().create_timer(0.35).timeout
-		Sound.play("wisp_fade", 3.0, 0.6)
-		await hush.fade_to(1.0, 1.6)
-		await hud.say([text.hush_banish[1]])
-	else:
-		await hud.say(text.hush_name_1)
-		if Game.state.stars.size() == 10:
-			await hud.say(text.hush_name_stars)
-		_frame(o + Vector3(-1.5, 10.5, 7.4), o + Vector3(1.7, 11.3, 4.1), 46.0)
-		await hud.say(text.hush_name_2)
+func _m2() -> void:
+	people()
+	var hanged := g(-258, 150)
+	var bell := g(-430, 60)
+	if at(0):
+		busy = false
+		_outside()
+		ambush(g(-108, 231), 30, func() -> void:
+			bark("matthias", "Small feet in the snow. Walking beside big ones. Not dragged.")
+			for q: Array in [["runner", g(-122, 218)], ["reaver", g(-126, 226)]]:
+				foe(q[0], q[1]))
+		ambush(g(-196, 186), 28, func() -> void:
+			foe("marksman", g(-222, 170))
+			foe("runner", g(-212, 182))
+			bark("matthias", "One of them has a gun. Get behind something."))
+		await go("Take the Bell Road into the forest", hanged, 22.0)
+		mark(1)
+	if at(1):
+		busy = true
+		air.set_mood("forest", 4.0)
+		Sound.music("dread")
+		bark("matthias", "Cages. Every one of them child sized. Every one of them open.")
+		objective("Search the hanged camp", hanged)
+		await fight([["runner", g(-268, 146)], ["runner", g(-266, 158)], ["reaver", g(-272, 150)]])
+		await fight([["ringer", g(-278, 150)], ["reaver", g(-272, 160)], ["runner", g(-270, 140)]])
+		await wait(1.0)
+		var d := actor("percht", g(-262, 152), 0.0, "broken", "percht_reaver")
+		d.person.play("broken", 0.0)
+		await use(d, "Stand over the last one", 3.2)
+		cine()
+		await say("percht", "My girl. She has a blue ribbon. Have you seen my girl?", "", false)
+		face_to("matthias", d.global_position)
+		await say("matthias", "What did you say?")
+		d.person.play("death_1", 0.2)
+		await wait(1.6)
+		await say("matthias", "They steal voices, too.", "fear")
+		uncine()
+		mark(2)
+	if at(2):
+		busy = false
+		ambush(g(-337, 118), 28, func() -> void:
+			for q: Array in [["shield", g(-352, 110)], ["runner", g(-346, 122)], ["runner", g(-354, 104)]]:
+				foe(q[0], q[1]))
+		_bell_at(bell)
+		await go("Find the first great bell", bell, 20.0)
+		await clear()
+		busy = true
+		mark(3)
+	if at(3):
+		busy = true
+		_bell_at(bell)
+		air.set_mood("forest", 2.0)
 		Sound.music("", 2.0)
-		Sound.play("great_light", -4.0)
-		hush.warm(3.0)
-		_frame(o + Vector3(-3.4, 10.7, 10.2), o + Vector3(0.3, 10.8, 4.0))
-		await hud.say([text.hush_name_3[0]])
-		var t := create_tween().set_parallel()
-		t.tween_property(hush, "global_position", player.global_position + Vector3(0.6, 0.7, 0.3), 2.2).set_trans(Tween.TRANS_SINE)
-		t.tween_property(hush, "scale", Vector3.ONE * 0.12, 2.2).set_trans(Tween.TRANS_SINE)
-		await t.finished
-		player.burst()
-		hush.fade_to(1.0, 0.4)
-		await hud.say([text.hush_name_3[1]])
-	await _beacon_lights()
+		await use(bell, "Ring the bell in the clearing", 4.0)
+		cine()
+		Sound.play("toll", 4.0, 0.75)
+		shot(bell + Vector3(4.5, 1.2, 5.5), bell + Vector3.UP * 2.6, 45, 4.0, bell + Vector3(6, 1.0, 7), bell + Vector3.UP * 3.0)
+		await wait(3.0)
+		Sound.play("goat", 2.0)
+		shot(bell + Vector3(2.2, 1.7, 3.6), g(-430, 32) + Vector3.UP * 5.0, 50, 3.0)
+		await say("matthias", "Something answered.", "fear", false)
+		var there := g(-430, 38)
+		var h := actor("habergeiss", there, 0.0, "lurk")
+		h.act("roar")
+		Sound.play("roar", 3.0, 1.25)
+		shot(there + Vector3(1.8, 0.5, 4.2), there + Vector3.UP * 1.9, 46, 2.6, there + Vector3(1.0, 0.8, 3.0))
+		hud.banner("The Habergeiss", "Goat of the Long Night", 2.6, Look.BLOOD)
+		await wait(2.7)
+		dismiss("habergeiss")
+		uncine()
+		stage(bell + Vector3(0, 0, 5.5), PI)
+		fence(bell, 21.0)
+		var f := boss("habergeiss", there)
+		player.lock = f
+		objective("Kill the Habergeiss")
+		await beat(f)
+		await wait(1.4)
+		cine()
+		face_to("matthias", f.global_position)
+		await say("matthias", "This chain was round its neck. Who chains a thing like that?", "", true)
+		uncine()
+		Game.learn("chain")
+		hud.tip("ability_1", "Krampus Chain: drag an enemy to your feet. Fighting well fills the blue bar", 10.0)
+		mark(4)
+	if at(4):
+		busy = true
+		air.set_mood("forest", 2.0)
+		_bell_at(bell)
+		await wait(2.0)
+		var b := actor("benedikt", g(-420, 70), -2.4, "idle")
+		await use(b, "Speak with Father Benedikt", 3.0)
+		cine()
+		face_to("matthias", b.global_position)
+		b.look(player.global_position)
+		await say("benedikt", "I heard it from the village. Two hundred years that bell has been silent.", "warm")
+		await say("matthias", "You walked here alone? Through that?")
+		await say("benedikt", "They do not trouble an old priest. There is so little left on me to eat.", "warm")
+		await say("matthias", "One of them spoke, Father. It asked for its daughter.")
+		await say("benedikt", "The Devil is a ventriloquist, my son. Do not answer him.")
+		await say("benedikt", "You will need silver before you face the drowned one. The old mine, north of here. The smith is waiting at its mouth.")
+		uncine()
+		mark(5)
 
 
-func _beacon_lights() -> void:
-	var o := world.tower.global_position
-	Sound.play("great_light")
-	world.light_beacon(true)
-	world.atmosphere.set_mood("feast", 5.0)
-	Sound.music("music_finale", 1.0, -2.0)
-	await shot(o + Vector3(-3.4, 10.7, 10.2), o + Vector3(0, 10.8, 1.0), o + Vector3(-9, 15, 24), o + Vector3(0, 15, 0), 6.0, 50.0)
-	if Game.state.ending == "banish":
-		await hud.say([text.hush_banish[2]])
-	# The light runs down the mountain and the great tree answers.
-	world.light_tree(true, 3.5)
-	await shot(Vector3(0, 9, 50), Vector3(0, 26, -60), Vector3(-1.5, 5.0, 29), Vector3(0, 9.5, -8), 9.0, 58.0)
-	await hud.fade_out(1.8)
-	_begin_feast()
+func _bell_at(p: Vector3) -> void:
+	if get_tree().get_first_node_in_group("great_bell"):
+		return
+	var m := Mats.building("shrine")
+	m.position = p
+	m.scale = Vector3.ONE * 1.35
+	m.add_to_group("great_bell")
+	main.add_child(m)
+	Mats.solid(m)
+	Fire.make(main, p + Vector3(2.8, 0, 2.8), 0.6, 4.0, 18.0, true, true)
+	Fire.make(main, p + Vector3(-2.8, 0, 2.8), 0.6, 4.0, 18.0, false, true)
 
 
-# --- epilogue: the empty chair ------------------------------------------------------------------------------------------------
+# ---- III: Silver ----
+
+func _smith(at_: Vector3) -> Foe:
+	dismiss("korbinian")
+	var f := Foe.spawn(main, "smith", at_ + Vector3.UP * 0.1, player.facing, 0)
+	f.terrain = valley.terrain
+	f.spare = true
+	cast["korbinian"] = f
+	return f
 
 
-func _begin_feast() -> void:
-	_busy = false
-	Game.state.step = Step.FEAST
-	for l: Lamp in world.lamps.values():
-		if not Game.state.lamps.has(l.id):
-			Game.state.lamps.append(l.id)
-	restore()
-	world.atmosphere.set_mood("feast", 0.0)
-	var t := world.feast.position
-	# North side faces the camera; the chair at +0.5 stays empty.
-	var seats := {"marta": Vector2(-2.5, -1), "osric": Vector2(-1.5, -1), "anselm": Vector2(-0.5, -1), "pip": Vector2(1.5, -1), "bram": Vector2(2.5, -1), "ines": Vector2(-2.5, 1), "tomas": Vector2(2.5, 1)}
-	for n: String in seats:
-		var s: Vector2 = seats[n]
-		var f: Figure = people[n]
-		f.position = t + Vector3(s.x, 0, s.y * 0.80)
-		f.home_yaw = 0.0 if s.y < 0 else PI
-		f.rotation.y = f.home_yaw
-		f.play("sit", 0.0)
-	juniper.position = world.terrain.on_ground(5.6, 8.4)
-	juniper.rotation.y = -1.1
-	player.place(world.terrain.on_ground(1.4, 25.0), PI)
-	hud.letterbox(false)
-	hud.fade_in(2.0)
-	hud.chapter("Epilogue", "The Empty Chair")
-	player.camera.make_current()
-	_go(Step.FEAST)
+func _m3() -> void:
+	people()
+	var mouth := g(-470, -226)
+	if at(0):
+		busy = false
+		_outside()
+		var k := actor("korbinian", g(-466, -228), 0.4, "arms_folded")
+		ambush(g(-382, -39), 30, func() -> void:
+			for q: Array in [["reaver", g(-368, -56)], ["runner", g(-362, -46)], ["ringer", g(-352, -66)]]:
+				foe(q[0], q[1]))
+		await go("Meet the smith at the old silver mine", mouth, 9.0)
+		await clear()
+		cine()
+		stage(g(-468.6, -224.4), PI)
+		k.look(player.global_position)
+		await say("korbinian", "I dug here as a boy. Marta kept the lamps. She said the dark was only shy.", "warm")
+		await say("matthias", "You should go home, Korbinian.")
+		await say("korbinian", "I have been home. It is very tidy.", "grief")
+		await say("korbinian", "We fill one cart with ore. If anything comes out of the walls, you cut it and I flatten it. Agreed?")
+		uncine()
+		mark(1)
+	if at(1):
+		await fade_out(0.6)
+		busy = true
+		await into("mine", 0, -4, PI)
+		Sound.music("mine")
+		_smith(in_room("mine", 0.4, -2.6))
+		remember()
+		fade_in(0.8)
+		bark("korbinian", "Mind the lamps. If the lamps go out, stand still and pray.")
+		foe("runner", in_room("mine", 4, -24), false)
+		foe("runner", in_room("mine", 5, -30), false)
+		await go("Go down to the silver", in_room("mine", 5, -34), 7.0)
+		await clear()
+		mark(2)
+	if at(2):
+		busy = true
+		if inside != "mine":
+			await into("mine", 5, -33, PI)
+		Sound.music("mine")
+		if not here("korbinian") or not cast.korbinian is Foe:
+			_smith(in_room("mine", 5, -31))
+		var hall := in_room("mine", 5, -46)
+		await go("Reach the silver hall", hall, 8.0)
+		bark("korbinian", "There it is. Look at it shine. Fill the cart, I will watch the holes.")
+		await use(in_room("mine", 9, -48), "Load the ore", 3.4)
+		player.enter("cast")
+		player.person.play("chop", 0.1, 1.1)
+		await wait(1.0)
+		Game.add_ore(8)
+		Sound.play("bells_far", 0.0)
+		bark("korbinian", "Bells. Bells, underground.")
+		await wait(2.0)
+		Sound.music("battle", 0.5)
+		objective("Hold the silver hall")
+		var holes := [in_room("mine", 27, -46), in_room("mine", -19, -42), in_room("mine", 5, -34)]
+		await fight([["runner", holes[0]], ["runner", holes[1]], ["reaver", holes[0]]])
+		bark("korbinian", "Is that all? My wife hits harder than that!")
+		await fight([["reaver", holes[1]], ["shield", holes[0]], ["runner", holes[2]], ["runner", holes[1]]])
+		bark("matthias", "The one with the staff. It is calling the dead back up!")
+		await fight([["ringer", holes[0]], ["reaver", holes[1]], ["runner", holes[1]], ["runner", holes[0]]])
+		await fight([["brute", holes[1]], ["runner", holes[0]], ["runner", holes[2]]])
+		await wait(0.8)
+		player.shake(1.0)
+		Sound.play("rock", 3.0, 0.6)
+		bark("korbinian", "The roof! Get down the shaft, go, I will find another way round!")
+		mark(3)
+	if at(3):
+		busy = true
+		if inside != "mine":
+			await into("mine", -2, -58, PI)
+		dismiss("korbinian")
+		Sound.music("dread")
+		await go("Go deeper", in_room("mine", -13, -92, -1.0), 7.0)
+		mark(4)
+	if at(4):
+		busy = true
+		if inside != "mine":
+			await into("mine", -13, -92, PI, -1.0)
+		Sound.music("", 1.0)
+		var c := in_room("mine", -14, -108, -1.0)
+		cine()
+		var o := actor("overman", c + Vector3(0, 0, -7), 0.0, "boss_idle")
+		o.person.hold(Mats.weapon("great_hammer"), "r", 0.0, o.person.skeleton.motion_scale)
+		shot(player.global_position + Vector3(0.7, 1.7, 1.2), c + Vector3(0, 1.8, -7), 44, 4.0, player.global_position + Vector3(0.5, 1.6, 0.2))
+		await say("matthias", "Somebody has been working down here. All these years, in the dark.", "", false)
+		o.act("roar")
+		Sound.play("roar", 3.0, 0.9)
+		shot(c + Vector3(1.6, 0.5, -3.0), c + Vector3(0, 1.9, -7), 44, 3.0, c + Vector3(1.2, 0.7, -4.0))
+		hud.banner("The Overman", "Who Keeps the Deep Shift", 2.6, Look.BLOOD)
+		await wait(2.8)
+		dismiss("overman")
+		uncine()
+		stage(c + Vector3(0, 0, 9), PI)
+		fence(c, 15.0, Color(0.3, 0.2, 0.12, 0.12))
+		var f := boss("overman", c + Vector3(0, 0, -7))
+		f.arena_r = 12.0
+		player.lock = f
+		objective("Kill the Overman")
+		await beat(f)
+		mark(5)
+	if at(5):
+		busy = true
+		var c := in_room("mine", -14, -108, -1.0) if inside == "mine" else Vector3.ZERO
+		if inside != "mine":
+			await into("mine", -13, -92, PI, -1.0)
+			c = in_room("mine", -14, -108, -1.0)
+		await wait(1.2)
+		await fade_out(0.8)
+		for o: Node in get_tree().get_nodes_in_group("fighters"):
+			if o is Foe:
+				o.queue_free()
+		cine()
+		stage(c + Vector3(1.5, 0, 0.6), -2.0)
+		var m := actor("marta", c, 0.0, "broken")
+		m.person.play("broken", 0.0)
+		var k := actor("korbinian", c + Vector3(3, 0, 9), PI, "idle")
+		Sound.music("grief", 1.0)
+		var mask := Mats.prop("kite_shield") if false else Node3D.new()
+		main.add_child(mask)
+		shot(c + Vector3(1.0, 1.4, 1.9), c + Vector3(0, 0.95, 0), 36, 7.0, c + Vector3(0.7, 1.25, 1.6))
+		await fade_in(1.2)
+		await say("matthias", "The mask comes away in my hands. There is a strap. There is a face.", "", false)
+		await say("marta", "Is it morning? I lost the lamps. I was only going to be a minute.", "", false)
+		k.walk(c + Vector3(1.6, 0, 1.9), 2.6)
+		await wait(1.6)
+		await say("korbinian", "Marta?", "fear")
+		await say("marta", "Korbi. You have let your beard go.", "warm")
+		await say("korbinian", "I looked for you. I looked every day.", "grief")
+		await say("marta", "You put on the mask to go and get your child. And then you cannot remember what you came for. Only that someone is in the way.", "grief")
+		await say("marta", "He is not eating them, Korbi. He is hiding th...", "fear")
+		m.person.play("death_1", 0.3)
+		await wait(2.4)
+		await say("korbinian", "No. No, no. Come on, now. Come on.", "grief")
+		await say("matthias", "The runners in my yard. The ones in the lanes. How many have I...", "fear")
+		await say("korbinian", "Get out. Go and get your girl. And when you find who strapped that thing on her, you leave him breathing until I get there.", "anger")
+		await fade_out(1.2)
+		uncine()
+		dismiss("marta")
+		dismiss("korbinian")
+		Game.learn("ember")
 
 
-func _supper(_p: Player) -> void:
-	_begin()
-	var name_end: bool = Game.state.ending == "name"
-	var t := world.feast.position
-	hud.letterbox(true)
-	await hud.fade_out(0.5)
-	player.give_lantern(false)
-	player.place(t + Vector3(-0.5, 0, 0.80), PI)
-	player.sit()
-	_frame(t + Vector3(2.9, 2.5, 4.6), t + Vector3(-0.2, 0.80, -0.4))
-	Sound.music("music_title", 2.0)
-	await hud.fade_in(0.8)
-	var lines: Array = text.feast_name if name_end else text.feast_banish
-	await hud.say(lines)
-	var c := world.empty_candle.global_position
-	_frame(c + Vector3(0.62, 0.40, 1.35), c + Vector3(0, 0.06, -0.2))
-	await get_tree().create_timer(0.8).timeout
-	Sound.play("lamp_light", 0.0)
-	world.empty_candle.ignite()
-	if name_end:
-		# For anyone watching closely, the chair is not quite empty.
-		hush.scale = Vector3.ONE * 0.36
-		hush.global_position = t + Vector3(0.5, 0.42, -0.80)
-		hush.rotation.y = 0.0
-		Assets.set_param(hush, "warm", 1.0)
-		hush.fade_to(0.52, 5.0)
-	await shot(c + Vector3(0.62, 0.40, 1.35), c + Vector3(0, 0.06, -0.2), c + Vector3(0.45, 0.62, 2.4), c + Vector3(0, 0.12, -0.5), 6.0, 42.0)
-	Sound.music("music_finale", 1.5, -2.0)
-	for n: String in ["pip", "ines", "tomas"]:
-		people[n].play("cheer", 0.5)
-	var ending: Array = text.end_name if name_end else text.end_banish
-	hud.narrate(ending, 6.5)
-	await shot(t + Vector3(-1.2, 2.1, 5.4), t + Vector3(0, 1.3, 0), t + Vector3(-3.5, 6.0, 19), Vector3(0, 6, 0), 12.0, 50.0)
-	await shot(Vector3(-24, 15, 34), Vector3(0, 6, -6), Vector3(14, 30, 62), Vector3(0, 16, -40), 14.0, 52.0)
-	await hud.fade_out(2.5)
-	Game.state.step = Step.DONE
-	Game.save()
-	var found: int = Game.state.stars.size()
-	await hud.narrate([
-		"A Light for Hollowpine",
-		"Paper stars found:  %d of 10%s" % [found, "" if found < 10 else "\nElin would be impossible to live with."],
-		"There is another way to end a silence." if not name_end else "For everyone whose chair is empty this year.",
-		"A game by GKEnev24\n\nMade with Claude, Godot Engine and Blender.\nEvery model, texture, sound and song was made for this story.",
-		"Merry Christmas."], 5.0)
-	finished.emit()
+# ---- IV: Do Not Run ----
+
+func _m4() -> void:
+	Game.set_flag("no_rest")
+	if at(0):
+		busy = true
+		player.rest()
+		out_to(g(-466, -222), 0.6, "dread")
+		Sound.music("", 0.5)
+		mark(1)
+	if at(1):
+		busy = true
+		air.set_mood("dread", 0.0)
+		player.unarmed = false
+		stage(g(-466, -222), 0.6)
+		cine()
+		shot(g(-462, -214) + Vector3.UP * 1.2, g(-466, -222) + Vector3.UP * 1.4, 40, 6.0, g(-463, -216) + Vector3.UP * 1.3)
+		fade_in(1.6)
+		await say("matthias", "Every mask I split tonight had a strap at the back. I never looked.", "grief", false)
+		Sound.play("chain", 2.0, 0.8)
+		await wait(0.8)
+		var k := actor("krampus", g(-474, -236), 0.4, "boss_idle")
+		k.person.scale = Vector3.ONE * 1.12
+		shot(g(-464.6, -219.6) + Vector3.UP * 1.8, k.global_position + Vector3.UP * 2.2, 42, 4.0)
+		await say("krampus", "You took the bell from the goat. Fool. You do not know what it was holding.", "", false)
+		face_to("matthias", k.global_position)
+		k.act("hook")
+		Sound.play("chain", 4.0)
+		await wait(0.4)
+		player.unarmed = true
+		player.refresh()
+		Fx.sparks(player, player.center())
+		await say("matthias", "The axe!", "fear")
+		await say("krampus", "I will give you one breath, father. Use it.", "", false)
+		uncine()
+		hud.banner("Run", "", 1.6, Look.BLOOD)
+		Sound.play("roar", 5.0, 0.7)
+		Sound.music("chase", 0.2)
+		objective("Run. Do not fight him")
+		stage(g(-428, -206), atan2(45, 35))
+		dismiss("krampus")
+		await chase([[-424, -204], [-379, -171], [-345, -135], [-331, -92], [-284, -146], [-237, -206], [-190, -253], [-123, -282], [-53, -288], [18, -296], [91, -298]], "krampus", 18.0)
+		mark(2)
+	if at(2):
+		busy = true
+		player.unarmed = true
+		player.refresh()
+		air.set_mood("blizzard", 3.0)
+		Sound.music("chase", 0.4)
+		stage(g(88, -268), 0.0)
+		hud.banner("Down to the lake", "", 1.4, Look.BLOOD)
+		await chase([[91, -280], [78, -210], [71, -118], [90, -70], [104, -30], [126, 66], [140, 58]], "krampus", 18.0)
+		mark(3)
+	if at(3):
+		busy = true
+		player.unarmed = true
+		player.refresh()
+		air.set_mood("lake", 3.0)
+		Sound.music("", 0.6)
+		cine()
+		var p := g(158, 48)
+		stage(p, -1.9)
+		player.person.play("broken", 0.0)
+		var k := actor("krampus", g(150, 45), 1.2, "boss_idle")
+		k.person.scale = Vector3.ONE * 1.12
+		k.walk(p + Vector3(-2.6, 0, -1.0), 1.4)
+		shot(p + Vector3(1.9, 0.6, 1.4), p + Vector3(-3.0, 1.7, -1), 46, 8.0, p + Vector3(1.5, 0.5, 1.0))
+		await wait(3.2)
+		await say("matthias", "Finish it. But let her go.", "grief")
+		await say("krampus", "He even prays like a man who has forgotten.")
+		await say("krampus", "I could have had you at the first tree. I was not chasing you, Rauch. I was driving you. Away from him.")
+		await say("matthias", "Away from whom?")
+		await say("krampus", "Go home. Bury the axe. Two bells still hold, and she will live.")
+		k.act("throw")
+		await wait(0.6)
+		player.unarmed = false
+		player.refresh()
+		Sound.play("hit_stone", 2.0)
+		k.walk(g(120, 20), 2.2)
+		shot(p + Vector3(-1.6, 1.4, 2.0), p + Vector3(-6, 1.0, -4), 42, 4.0)
+		await wait(2.6)
+		await say("matthias", "He gave it back. He had me on my knees, and he gave it back.", "", false)
+		uncine()
+		dismiss("krampus")
+		player.rest()
+		Game.state.flags.erase("no_rest")
+		Game.state.ore += 0
 
 
-# --- collecting and failing ---------------------------------------------------------------------------------------------------
+# ---- V: The Drowned Church ----
+
+func _m5() -> void:
+	Game.state.flags.erase("no_rest")
+	people()
+	var tower := Vector3(350, 0.03, 10)
+	var ring := Vector3(322, 0.03, 24)
+	if at(0):
+		busy = false
+		_outside("lake")
+		player.unarmed = false
+		player.refresh()
+		var b := actor("benedikt", g(131, 70), -0.6, "lantern")
+		objective("Speak with Father Benedikt at the lake", b.global_position)
+		await use(b, "Speak with Father Benedikt", 3.0)
+		cine()
+		face_to("matthias", b.global_position)
+		b.look(player.global_position)
+		await say("benedikt", "Look at you. Sit. No? No. You are not the sitting kind.", "warm")
+		await say("matthias", "They are people, Father. Under the masks. They are the parents.", "anger")
+		await say("benedikt", "Yes.", "grief")
+		await say("matthias", "You knew.", "anger")
+		await say("benedikt", "I hoped you would never have to. Would you have swung, if I had told you? And would you be alive to hate me for it?", "grief")
+		await say("matthias", "Krampus let me live. He told me to leave the bells alone.")
+		await say("benedikt", "Of course he did. What would you say, in his place, to the man with the rope?")
+		await say("benedikt", "Out on the ice, the steeple of the drowned church. Frau Perchta sits beneath it, counting. Be polite. It will not help, but be polite.")
+		uncine()
+		mark(1)
+	if at(1):
+		busy = false
+		_outside("lake")
+		ambush(g(200, 40), 26, func() -> void:
+			bark("matthias", "The ice is singing. Keep moving.")
+			for q: Array in [["runner", g(226, 34)], ["runner", g(224, 48)], ["marksman", g(246, 40)]]:
+				foe(q[0], q[1]))
+		ambush(g(266, 30), 24, func() -> void:
+			for q: Array in [["shield", g(290, 24)], ["reaver", g(292, 36)], ["marksman", g(306, 30)]]:
+				foe(q[0], q[1]))
+		await go("Cross the ice to the drowned church", ring, 13.0)
+		await clear()
+		mark(2)
+	if at(2):
+		busy = true
+		air.set_mood("lake", 2.0)
+		Sound.music("", 1.5)
+		var there := ring + Vector3(11, 0, -5)
+		cine()
+		stage(ring + Vector3(-7, 0, 3), 1.9)
+		var p := actor("perchta", there, -1.9, "boss_idle")
+		p.person.hold(Mats.weapon("scythe"), "r", 0.0, p.person.skeleton.motion_scale)
+		shot(there + Vector3(-5.5, 0.8, 5), there + Vector3.UP * 1.9, 44, 6.0, there + Vector3(-3.6, 1.0, 3.4))
+		await wait(1.6)
+		await say("perchta", "One hundred and four. One hundred and five. You are standing on somebody, hunter.")
+		await say("matthias", "I have come to ring your bell, gracious lady.")
+		await say("perchta", "Manners! He taught you to say that. He taught the others, too.", "warm")
+		await say("perchta", "Did he tell you what the bells keep in? No. He would have smiled, and touched your shoulder, and changed the subject.")
+		await say("matthias", "I want my daughter.", "anger")
+		await say("perchta", "You should have thought of her before you gave her away.", "anger")
+		hud.banner("Frau Perchta", "The Bright Face", 2.4, Look.FROST)
+		await wait(1.0)
+		dismiss("perchta")
+		uncine()
+		fence(ring, 24.0)
+		var f := boss("perchta", there)
+		f.spare = true
+		f.died.connect(func(_f: Fighter) -> void: pass)
+		player.lock = f
+		objective("Defeat Frau Perchta")
+		while f.hp > 1.0:
+			await get_tree().physics_frame
+		mark(3)
+		hud.boss = null
+		await wait(1.0)
+	if at(3):
+		busy = true
+		air.set_mood("blizzard", 2.0)
+		for o: Node in get_tree().get_nodes_in_group("fighters"):
+			if o is Foe:
+				o.queue_free()
+		pack.clear()
+		var there := ring + Vector3(6, 0, -3)
+		cine()
+		stage(ring + Vector3(-5, 0, 2), 1.9)
+		var p := actor("perchta_crone", there, -1.9, "lurk")
+		p.person.hold(Mats.weapon("scythe"), "r", 0.0, p.person.skeleton.motion_scale)
+		Sound.play("roar", 4.0, 1.5)
+		Fx.spikes(player, there, 4.0, 26)
+		shot(there + Vector3(-2.8, 0.4, 2.0), there + Vector3.UP * 1.6, 44, 4.0, there + Vector3(-2.0, 0.6, 1.4))
+		cast["perchta"] = p
+		await say("perchta", "That was the face I wear for guests.", "anger", false)
+		p.act("roar")
+		hud.banner("Frau Perchta", "The Belly-Slitter", 2.2, Look.BLOOD)
+		await wait(2.2)
+		cast.erase("perchta")
+		dismiss("perchta_crone")
+		player.rest()
+		uncine()
+		fence(ring, 24.0)
+		var f := boss("perchta_crone", there)
+		player.lock = f
+		objective("Finish it. Stay off the broken ice")
+		await beat(f)
+		mark(4)
+	if at(4):
+		busy = true
+		air.set_mood("lake", 4.0)
+		Sound.music("lake")
+		await wait(1.0)
+		await use(tower + Vector3(-3.6, 0, 3.0), "Ring the drowned bell", 4.4)
+		cine()
+		Sound.play("toll", 5.0, 0.62)
+		shot(tower + Vector3(-9, 1.0, 9), tower + Vector3.UP * 5.5, 46, 6.0, tower + Vector3(-11, 0.8, 11), tower + Vector3.UP * 6.5)
+		await wait(3.4)
+		await _memory()
+		uncine()
+		Game.learn("frost")
+		hud.tip("ability_3", "Frostbreak: freeze everything around you", 9.0)
+		mark(5)
 
 
-func _take_star(_p: Player, i: int) -> void:
-	world.paper_stars[i].visible = false
-	Game.state.stars.append(i)
-	Sound.play("pickup_star")
-	hud.toast("%s\n\nPaper star  %d / 10" % [text.stars[i], Game.state.stars.size()], 6.5)
-	_save()
-	if Game.state.stars.size() == 10:
-		await get_tree().create_timer(3.0).timeout
-		if player.controls and not _busy:
-			await scene(text.stars_all)
+## 1641: what the bell shakes loose.
+func _memory() -> void:
+	await fade_out(0.4)
+	Sound.music("memory", 0.5)
+	air.set_mood("blizzard", 0.0)
+	var p := g(300, 60)
+	stage(p, 0.4)
+	player.person.play("death_1", 0.0, 1.0, 2.2)
+	var s := actor("stranger", p + Vector3(0.8, 0, 2.2), PI + 0.3, "lean", "benedikt")
+	shot(p + Vector3(1.5, 0.4, -1.8), p + Vector3(0.7, 1.35, 2.2), 42, 14.0, p + Vector3(1.2, 0.35, -1.2))
+	hud.banner("The winter of 1641", "", 2.4, Look.FROST)
+	await fade_in(0.8)
+	await say("stranger", "You are nearly gone, soldier. What would you give, to be warm?", "", false)
+	await say("matthias", "Anything.", "", false)
+	await say("stranger", "I never ask for anything. Only for whatever first greets you at your own door.", "", false)
+	await say("matthias", "The dog. Take the dog.", "", false)
+	await say("stranger", "Then sign here, my son.", "", false)
+	await fade_out(0.5)
+	dismiss("stranger")
+	air.set_mood("lake", 0.0)
+	Sound.music("lake", 1.0)
+	stage(Vector3(345, 0.03, 15), -0.8)
+	await fade_in(0.6)
+	await say("matthias", "We had no dog in 1641. We ate the dog.", "fear")
 
 
-func _on_flame_out() -> void:
-	if not _busy:
-		_setback(text.flame_out)
+# ---- VI: The Ledger ----
+
+func _m6() -> void:
+	people()
+	var square := g(0, 306)
+	if at(0):
+		busy = false
+		_outside("wander")
+		ambush(g(49, 220), 30, func() -> void:
+			bark("matthias", "Smoke. That is not a hearth. That is Kaltental."))
+		await go("Go back to Kaltental", g(14, 274), 10.0)
+		mark(1)
+	if at(1):
+		busy = true
+		_hide_people(true)
+		air.set_mood("dread", 3.0)
+		_burn()
+		Sound.music("battle", 0.5)
+		bark("ottilie", "They have Anni! Voss's men have my Anni!")
+		objective("Stop Voss's hunters", square)
+		await fight([["guard", g(4, 284)], ["guard", g(-6, 286)]])
+		await fight([["guard", g(-14, 300)], ["guard", g(12, 304)], ["guard", g(0, 316)]])
+		bark("man_2", "They are your own neighbours, Matthias! They are paid to do it!")
+		await fight([["guard", g(-20, 306)], ["guard", g(16, 312)], ["marksman", g(4, 326)], ["guard", g(-6, 322)]])
+		mark(2)
+	if at(2):
+		busy = true
+		_hide_people(true)
+		air.set_mood("dread", 0.0)
+		_burn()
+		Sound.music("dread")
+		var v := actor("voss", g(-26.8, 303.6), 1.6, "idle")
+		var a := actor("child_2", g(-27.6, 304.9), 1.6, "idle")
+		await use(v, "Take the ledger from Voss", 3.2)
+		cine()
+		stage(g(-24.4, 303.4), -1.6)
+		await say("voss", "Put the axe down. Please. You will frighten the child.", "fear")
+		await say("matthias", "Where were you taking her?", "anger")
+		await say("voss", "Where one has gone every winter since the famine! We were eating bark, Rauch. We were eating worse. And then a man came, and there was bread.", "fear")
+		await say("voss", "One child a year. I only keep the book. I only write what I am told.", "grief")
+		a.walk(g(-20, 298), 2.4)
+		await say("matthias", "Krampus made this bargain with you?")
+		await say("voss", "Krampus? God, no. Krampus is the thief. He steals them before they can be paid. That is why the harvests fail!")
+		await say("matthias", "Then who holds the pen?", "anger")
+		await say("voss", "You have been running his errands all night. The pr...", "fear")
+		Sound.play("shot", 6.0)
+		v.person.play("death_1", 0.05)
+		v.person.current = "death_1"
+		v.rest = "death_1"
+		Fx.blood(player, v.global_position + Vector3.UP * 1.3, Vector3(-1, 0, 0), 1.6)
+		await wait(1.4)
+		mark(3)
+	if at(3):
+		busy = true
+		_hide_people(true)
+		air.set_mood("dread", 0.0)
+		_burn()
+		cine()
+		stage(g(-8, 304), 1.5)
+		var r := actor("reiss", g(6, 306), -1.6, "idle")
+		r.person.hold(Mats.weapon("pistol"), "l", 0.0, 1.0)
+		shot(g(2.6, 303.6) + Vector3.UP * 1.2, g(6, 306) + Vector3.UP * 1.55, 40, 6.0, g(3.2, 304.0) + Vector3.UP * 1.35)
+		await say("reiss", "He was going to talk until spring. I have done us both a kindness.", "warm")
+		await say("matthias", "Reiss. I know you. Magdeburg.")
+		await say("reiss", "You carried the ladders. I went up them. Twenty thousand people, and you wept over one goat.", "warm")
+		await say("matthias", "Who pays you?", "anger")
+		await say("reiss", "Someone who pays in years, Rauch. I am sixty-eight. Do I look it?")
+		await say("reiss", "Now. No bells, no goats, no saints. Two old soldiers and a fire. When did you last have an honest fight?", "warm")
+		hud.banner("Captain Dragan Reiss", "Breaker of Magdeburg", 2.4, Look.BLOOD)
+		await wait(1.0)
+		dismiss("reiss")
+		uncine()
+		fence(square, 19.0, Color(0.5, 0.22, 0.08, 0.16))
+		var f := boss("reiss", g(6, 306), "duel")
+		player.lock = f
+		objective("Kill Captain Reiss")
+		await beat(f)
+		mark(4)
+	if at(4):
+		busy = true
+		air.set_mood("dread", 0.0)
+		_burn()
+		await wait(1.0)
+		_hide_people(false)
+		dismiss("voss")
+		people()
+		cine()
+		stage(g(-18, 304), 1.4)
+		var b := actor("benedikt", g(-15.6, 304.6), -1.4, "idle")
+		var h := cast.hanne as Actor
+		h.global_position = g(-16.4, 302.2)
+		h.look(player.global_position)
+		Sound.music("grief", 1.0)
+		await say("hanne", "It is all here. Every winter. Lukas. Anna. Little Peter. My Elsbeth.", "grief")
+		await say("hanne", "And here, 1641, the first page of all. Liesl Rauch. She was not a year old.", "fear")
+		await say("matthias", "Who signed for her?", "anger")
+		await say("hanne", "It has been scraped out. Somebody did not want you to see it.")
+		await say("benedikt", "Poor Aldric. He was going to say the priest could not save him. And I could not.", "grief")
+		await say("matthias", "Maybe.")
+		await say("benedikt", "One bell, my son. In the white fortress, above the snow line. Ring it, and walk into his den, and this ends tonight.", "warm")
+		uncine()
+		dismiss("benedikt")
+		h.global_position = g(3.4, 309.0)
+		Game.add_ore(6)
+		mark(5)
 
 
-func _on_ice() -> void:
-	if not _busy:
-		_setback(text.ice_fall, world.spot("bram") + Vector3(1.2, 0, -1.4))
+func _burn() -> void:
+	if get_tree().get_first_node_in_group("burning"):
+		return
+	for q: Array in [[-24, 291, 3.2], [36, 306, 2.8], [14, 338, 3.4], [-20, 331, 2.6], [26, 276, 3.0]]:
+		var f := Fire.make(main, g(q[0], q[1]) + Vector3.UP * 0.2, q[2], 7.0, 26.0, false, true)
+		f.add_to_group("burning")
 
 
-## Failing costs a little time and nothing else.
-func _setback(lines: Array, at: Variant = null) -> void:
-	_begin()
-	await hud.fade_out(0.5)
-	await hud.narrate(lines, 3.4)
-	player.flame = 1.0
-	var p: Vector3 = at if at != null else player.safe_position
-	player.place(world.terrain.on_ground(p.x, p.z) if at != null else p, player.figure.rotation.y)
-	_end()
-	hud.fade_in(0.8)
+# ---- VII: The White Wall ----
+
+func _m7() -> void:
+	people()
+	if at(0):
+		busy = false
+		_outside("wander")
+		ambush(g(104, -30), 28, func() -> void:
+			for q: Array in [["reaver", g(98, -56)], ["shield", g(92, -60)], ["runner", g(104, -58)]]:
+				foe(q[0], q[1]))
+		ambush(g(78, -210), 30, func() -> void:
+			bark("matthias", "I know you are in there. I know you had names. Stay down. Please, stay down.")
+			for q: Array in [["ringer", g(94, -246)], ["reaver", g(88, -240)], ["reaver", g(100, -240)], ["marksman", g(104, -258)]]:
+				foe(q[0], q[1]))
+		await go("Climb to the white fortress", g(194, -364), 16.0)
+		mark(1)
+	if at(1):
+		busy = false
+		air.set_mood("blizzard", 5.0)
+		Sound.music("climb")
+		ambush(g(275, -417), 30, func() -> void:
+			for q: Array in [["brute", g(306, -426)], ["runner", g(300, -418)], ["runner", g(302, -434)]]:
+				foe(q[0], q[1]))
+		await go("Climb to the white fortress", g(366, -423), 14.0)
+		await clear()
+		mark(2)
+	if at(2):
+		busy = true
+		air.set_mood("blizzard", 2.0)
+		Sound.music("battle", 0.6)
+		var c := g(372, -424)
+		objective("Take the fortress", c)
+		bark("matthias", "The last bell. Then him.")
+		await fight(around(c, ["shield", "reaver", "marksman", "marksman"], 17, 1.4, 2.0))
+		await fight(around(c, ["brute", "ringer", "reaver", "runner"], 17, 1.4, 2.2))
+		await fight(around(c, ["brute", "shield", "runner", "runner", "reaver"], 17, 1.4, 2.6))
+		mark(3)
+	if at(3):
+		busy = true
+		air.set_mood("blizzard", 0.0)
+		var bell := g(376, -424)
+		_bell_at(bell)
+		await use(bell, "Ring the last bell", 4.2)
+		cine()
+		Sound.play("toll", 6.0, 0.55)
+		shot(bell + Vector3(-5, 1.0, 6), bell + Vector3.UP * 3.0, 46, 5.0, bell + Vector3(-7, 1.4, 8))
+		await wait(2.6)
+		Sound.play("avalanche", 3.0, 0.7)
+		player.shake(0.8)
+		face_to("matthias", g(440, -440))
+		await say("matthias", "That was not the bell.", "fear")
+		uncine()
+		mark(4)
+	if at(4):
+		busy = true
+		air.set_mood("blizzard", 0.0)
+		stage(g(362, -423), -PI / 2)
+		hud.banner("The mountain is coming down", "", 1.8, Look.FROST)
+		Sound.music("chase", 0.2)
+		objective("Outrun the avalanche")
+		await chase([[370, -423], [320, -424], [275, -417], [235, -392], [212, -376], [185, -407], [158, -438], [131, -465], [97, -492], [63, -514]], "snow", 20.0)
+		mark(5)
+	if at(5):
+		busy = true
+		cine()
+		Sound.music("", 0.4)
+		Sound.play("avalanche", 5.0, 0.8)
+		await hud.fade(1.0, 0.25)
+		await wait(2.0)
+		await say("matthias", "White, and then black. No up. No down. So this is what the others heard. Nothing.", "", false)
+		Sound.play("heart", 2.0)
+		await wait(1.6)
+		Sound.play("chain", 0.0, 0.8)
+		var p := g(30, -552)
+		stage(p, PI)
+		player.person.play("broken", 0.0)
+		air.set_mood("dread", 0.0)
+		var k := actor("krampus", g(27, -564), PI, "boss_idle")
+		k.person.scale = Vector3.ONE * 1.12
+		k.walk(g(23, -590), 1.5)
+		shot(p + Vector3(1.4, 0.5, 2.0), p + Vector3(-1.5, 1.3, -12), 44, 8.0)
+		hud.fade(0.0, 2.0)
+		await wait(2.4)
+		await say("matthias", "Something dug me out. There are claw marks in the ice beside my face.", "", false)
+		shot(p + Vector3(0.9, 0.9, -1.2), p + Vector3(0, 0.6, 0.2), 38, 5.0)
+		await say("matthias", "And this. A wooden horse. I carved it for her last winter.", "grief", false)
+		uncine()
+		dismiss("krampus")
+		player.rest()
+		Game.learn("hour")
+		hud.tip("ability_4", "Black Hour: your heart stopped once. Now it can stop the world", 10.0)
+		Game.add_ore(6)
+
+
+# ---- VIII: The Horned Father ----
+
+func _m8() -> void:
+	people()
+	if at(0):
+		busy = false
+		_outside("dread")
+		await go("Enter the den of Krampus", g(20, -586), 7.0)
+		mark(1)
+	if at(1):
+		busy = true
+		await fade_out(0.6)
+		await into("lair", 0, -5, PI)
+		Sound.music("ice")
+		remember()
+		fade_in(1.0)
+		bark("matthias", "Shoes. A row of little shoes. Drying by a fire.")
+		foe("runner", in_room("lair", 4, -26), false)
+		foe("reaver", in_room("lair", 5, -31), false)
+		await go("Go down into the ice", in_room("lair", 0, -44), 6.0)
+		await clear()
+		mark(2)
+	if at(2):
+		busy = true
+		if inside != "lair":
+			await into("lair", 0, -44, PI)
+		Sound.music("", 1.5)
+		var c := in_room("lair", 0, -62)
+		cine()
+		var k := actor("krampus", c + Vector3(0, 0, -9), 0.0, "boss_idle")
+		k.person.scale = Vector3.ONE * 1.12
+		k.person.hold(Mats.weapon("chain_flail"), "r", 0.0, k.person.skeleton.motion_scale)
+		stage(c + Vector3(0, 0, 8), PI)
+		Fx.glow(player, c + Vector3(2.4, 2.6, -6.4), Color(1.0, 0.62, 0.38), 7.0, 45.0, 8.0)
+		shot(c + Vector3(2.6, 0.6, -3.5), c + Vector3(0, 2.0, -9), 44, 7.0, c + Vector3(1.8, 0.9, -5.4))
+		await say("krampus", "Three bells. You rang all three.", "", false)
+		await say("matthias", "Where is she?", "anger")
+		await say("krampus", "Safe, until you. I have held this door for two hundred winters, and you have taken off every lock.")
+		await say("krampus", "He is already on the mountain. So I must kill you quickly, and then see to him. I am sorry, father.", "grief")
+		shot(c + Vector3(1.2, 0.5, -5.2), c + Vector3(0, 2.1, -9), 40, 3.0, c + Vector3(0.8, 0.6, -6.0))
+		k.act("roar")
+		Sound.play("roar", 5.0, 0.65)
+		hud.banner("Krampus", "The Horned Father", 2.8, Look.BLOOD)
+		await wait(2.4)
+		dismiss("krampus")
+		uncine()
+		fence(c, 20.0, Color(0.25, 0.4, 0.6, 0.12))
+		var f := boss("krampus", c + Vector3(0, 0, -9), "krampus")
+		f.arena_r = 18.0
+		f.spare = true
+		f.phase_changed.connect(func(n: int) -> void:
+			if n == 1:
+				bark("krampus", "You fight like a man who wants to lose.")
+			else:
+				bark("krampus", "Then look at me! Look at what a father becomes!"))
+		player.lock = f
+		objective("Kill Krampus")
+		while f.hp > 1.0:
+			await get_tree().physics_frame
+		hud.boss = null
+		unfence()
+		Sound.music("", 0.8)
+		await wait(1.0)
+		mark(3)
+	if at(3):
+		busy = true
+		if inside != "lair":
+			await into("lair", 0, -56, PI)
+		for o: Node in get_tree().get_nodes_in_group("fighters"):
+			if o is Foe:
+				o.queue_free()
+		pack.clear()
+		var c := in_room("lair", 0, -62)
+		cine()
+		stage(c + Vector3(0, 0, 1.6), PI)
+		player.person.loop("stance")
+		var k := actor("krampus", c + Vector3(0, 0, -1.4), 0.0, "broken")
+		k.person.scale = Vector3.ONE * 1.12
+		k.person.play("broken", 0.0)
+		var l := actor("liesl", c + Vector3(-3, 0, -12), 0.0, "idle")
+		Sound.music("grief", 1.0)
+		shot(c + Vector3(2.6, 1.2, 1.2), c + Vector3(0, 1.0, -0.6), 42, 5.0)
+		await say("matthias", "This is for every bed.", "anger")
+		l.walk(c + Vector3(-0.5, 0, 0.1), 4.6)
+		await say("liesl", "Papa, stop! Stop it! Stop!", "fear", false)
+		await wait(1.6)
+		l.look(player.global_position)
+		await say("liesl", "He is not eating us. He is hiding us!", "anger")
+		var e := actor("child_1", c + Vector3(-4.4, 0, -4.0), 0.5, "idle")
+		e.watch = player
+		await say("child_1", "He makes soup. It is not very good soup.")
+		await say("liesl", "My name was in a book. He showed me. He said the old man comes at Christmas for whoever is in the book, and he could get there first.")
+		await say("matthias", "What old man?", "fear")
+		await say("krampus", "The one who sent you.")
+		Sound.play("toll", 0.0, 0.5)
+		await wait(1.0)
+		var b := actor("benedikt", c + Vector3(1.0, 0, 9.0), PI, "idle")
+		b.walk(c + Vector3(1.6, 0, 4.4), 1.1)
+		shot(c + Vector3(-1.4, 1.5, -0.6), c + Vector3(1.2, 1.4, 8), 36, 5.0)
+		await say("benedikt", "Thank you, my son. You cannot imagine how long I have wanted to come in.", "warm", false)
+		face_to("matthias", b.global_position)
+		await say("matthias", "Father?", "fear")
+		await say("benedikt", "They used to leave out shoes for me. I filled them. Seven hundred years ago I was a bishop, and I raised three children from a barrel of brine.", "warm")
+		await say("benedikt", "Nobody asked what it cost. It costs children, Matthias. It has always cost children.")
+		await say("krampus", "He put the chain on me when I came for my own son. As he put masks on the rest.", "grief")
+		await say("matthias", "You wrote her name.", "anger")
+		await say("benedikt", "I? No. I only hold the book. You were dying in the snow, and I was kind to you.")
+		await say("benedikt", "Whatever first greets me at my own door. And there she was, in her mother's arms. That is your hand on the page.", "warm")
+		await say("matthias", "No.", "grief")
+		await say("liesl", "Papa? Is it true?", "fear")
+		await say("benedikt", "It is Christmas. I have come to collect.")
+		mark(4)
+	if at(4):
+		busy = true
+		if inside != "lair":
+			await into("lair", 0, -56, PI)
+		var c := in_room("lair", 0, -62)
+		cine()
+		stage(c + Vector3(0, 0, 1.6), 0.4)
+		dismiss("benedikt")
+		var s := actor("saint", c + Vector3(1.6, 0, 4.6), PI, "boss_idle")
+		s.person.scale = Vector3.ONE * 1.08
+		s.person.hold(Mats.weapon("crozier"), "r", 0.0, 1.0)
+		var k := actor("krampus", c + Vector3(0, 0, -1.4), 0.0, "broken")
+		k.person.scale = Vector3.ONE * 1.12
+		k.person.play("broken", 0.0)
+		var l := actor("liesl", c + Vector3(-0.7, 0, 0.3), 0.6, "idle")
+		Sound.play("holy", 4.0)
+		Fx.glow(player, c + Vector3(1.6, 2, 4.6), Color(1, 0.85, 0.5), 14.0, 1.6, 20.0)
+		Sound.music("saint", 0.5)
+		shot(c + Vector3(-0.2, 0.5, 1.4), c + Vector3(1.6, 1.8, 4.6), 44, 5.0, c + Vector3(0.1, 0.6, 1.9))
+		hud.banner("Nikolaus", "The Saint of Kaltental", 3.0, Color("f0d48a"))
+		await wait(3.0)
+		await say("saint", "Do not cry, little one. It is only years. You had not used them.", "warm", false)
+		player.enter("scene")
+		player.person.play("knockdown", 0.05)
+		Sound.play("slam", 2.0)
+		player.shake(0.9)
+		await wait(1.0)
+		k.act("charge")
+		k.walk(c + Vector3(1.2, 0, 3.2), 6.0)
+		await say("krampus", "Run, children! Down the back stair! Run!", "anger", false)
+		Sound.play("chain", 4.0)
+		await wait(0.7)
+		Fx.glow(player, k.global_position + Vector3.UP * 2, Color(1, 0.85, 0.5), 16.0, 0.8, 20.0)
+		Sound.play("holy", 5.0, 0.8)
+		k._goal = Vector3.INF
+		k.person.play("death_3", 0.1)
+		k._once = 0.0
+		k.rest = "death_3"
+		await wait(1.4)
+		l.walk(s.global_position + Vector3(-0.9, 0, 0.5), 1.4)
+		await say("saint", "Seven slipped past. No matter. Kaltental is full of them, and I have so many Christmases to make up.", "warm", false)
+		await say("matthias", "Liesl!", "fear", false)
+		await say("saint", "Midnight, at my abbey. You may come, and say goodbye. I am not cruel.", "warm", false)
+		await fade_out(1.0)
+		dismiss("saint")
+		dismiss("liesl")
+		dismiss("child_1")
+		stage(c + Vector3(0.6, 0, 1.6), 0.2)
+		k.global_position = c + Vector3(0.9, 0, 3.4)
+		Sound.music("grief", 1.0)
+		await fade_in(1.2)
+		await say("krampus", "I was a carter. My boy was called Jost. He liked the horses.", "grief")
+		await say("matthias", "I signed it. I signed her away.", "grief")
+		await say("krampus", "So did I. Why do you think I know the way to every window?")
+		await say("krampus", "The chain wants a neck. When he falls, it will choose one. Remember that. Before you choose.")
+		await wait(1.0)
+		await fade_out(1.4)
+		dismiss("krampus")
+		uncine()
+
+
+# ---- IX: Midwinter ----
+
+func _m9() -> void:
+	Game.set_flag("no_rest")
+	if at(0):
+		busy = true
+		player.rest()
+		out_to(g(12, 262), 0.0, "dread")
+		people()
+		_burn()
+		Sound.music("dread", 1.0)
+		mark(1)
+	if at(1):
+		busy = true
+		people()
+		_burn()
+		air.set_mood("dread", 0.0)
+		cine()
+		stage(g(1.5, 299.5), 0.0)
+		cast.korbinian.global_position = g(2.8, 302.4)
+		cast.hanne.global_position = g(-0.6, 303.0)
+		cast.ottilie.global_position = g(-2.6, 301.2)
+		for who: String in ["korbinian", "hanne", "ottilie"]:
+			cast[who].look(player.global_position)
+		shot(g(12, 288) + Vector3.UP * 4.0, g(0, 304) + Vector3.UP * 1.0, 46, 6.0, g(9, 291) + Vector3.UP * 3.0)
+		fade_in(1.6)
+		await wait(1.4)
+		await say("ottilie", "Every bell in the valley is ringing. Nobody is ringing them.", "fear")
+		await say("matthias", "It was Benedikt. It was always Benedikt. He is coming for all of them.")
+		await say("hanne", "He christened Elsbeth. He held my hand at the empty grave.", "anger")
+		await say("korbinian", "The masks are at the tree line. All of them. Forty, fifty.")
+		await say("matthias", "They are our people, Korbinian.", "grief")
+		await say("korbinian", "I know what they are. I know better than you. Break their legs if you can. But nobody gets to the children.", "anger")
+		await say("matthias", "Bar the church. Hold the square until I say.")
+		uncine()
+		mark(2)
+	if at(2):
+		busy = true
+		people()
+		_burn()
+		air.set_mood("dread", 0.0)
+		Sound.music("siege", 0.4)
+		_hide_people(true)
+		var k := _smith(g(4, 300))
+		var a1 := Foe.spawn(main, "guard", g(-5, 302) + Vector3.UP * 0.1, 0.0, 0)
+		a1.spare = true
+		a1.terrain = valley.terrain
+		var c := g(0, 306)
+		objective("Hold the square")
+		await fight(around(c, ["runner", "runner", "runner", "reaver", "runner"], 28, 0.0, 2.0))
+		bark("ottilie", "The south lane! More of them in the south lane!")
+		await fight(around(c, ["shield", "reaver", "ringer", "runner", "marksman"], 28, PI, 2.4))
+		player.flasks = mini(player.flasks + 2, 5)
+		hud.gain("Hanne throws you two flasks", Look.BRASS)
+		mark(3)
+		await fight(around(c, ["brute", "runner", "runner", "reaver", "reaver"], 28, -PI / 2, 2.4))
+		bark("korbinian", "I can do this all night! I would rather not!")
+		await fight(around(c, ["brute", "brute", "ringer", "runner", "runner"], 28, PI / 2, 2.4))
+		if is_instance_valid(k):
+			k.queue_free()
+		cast.erase("korbinian")
+		if is_instance_valid(a1):
+			a1.queue_free()
+		mark(4)
+	if at(3):
+		busy = true
+		people()
+		_burn()
+		_hide_people(true)
+		air.set_mood("dread", 0.0)
+		Sound.music("siege", 0.4)
+		objective("Hold the square")
+		player.rest()
+		var c := g(0, 306)
+		var k := _smith(g(4, 300))
+		await fight(around(c, ["brute", "runner", "runner", "reaver", "reaver"], 28, -PI / 2, 2.4))
+		await fight(around(c, ["brute", "brute", "ringer", "runner", "runner"], 28, PI / 2, 2.4))
+		if is_instance_valid(k):
+			k.queue_free()
+		cast.erase("korbinian")
+		mark(4)
+	if at(4):
+		busy = true
+		air.set_mood("dread", 0.0)
+		_burn()
+		people()
+		_hide_people(false)
+		Sound.music("", 1.0)
+		cine()
+		stage(g(0, 312), 0.0)
+		var ring := []
+		for i in 7:
+			var a := -1.1 + i * 0.36
+			var p := actor("percht_%d" % i, g(sin(a) * 13, 312 + cos(a) * 13), a + PI, "stance", ["percht_reaver", "percht_runner", "percht_shield", "percht_ringer"][i % 4])
+			ring.append(p)
+		shot(g(-3.4, 308.6) + Vector3.UP * 1.9, g(1, 322) + Vector3.UP * 1.2, 50, 6.0, g(-2.6, 309.4) + Vector3.UP * 1.8)
+		await say("matthias", "There are too many. I cannot lift my arm.", "", false)
+		await wait(0.6)
+		var e := actor("child_1", g(-9, 316), 1.2, "idle")
+		e.walk(g(-1.0, 316.6), 3.6)
+		await say("child_1", "Papa! Papa, it is me! It is Emil!", "", false)
+		face_to("matthias", e.global_position)
+		var f: Actor = ring[3]
+		e.look(f.global_position)
+		shot(g(2.4, 315.2) + Vector3.UP * 1.0, g(-0.8, 319.5) + Vector3.UP * 1.3, 42, 7.0)
+		await wait(1.6)
+		f.walk(g(-0.8, 318.8), 1.0)
+		await wait(2.4)
+		Sound.music("hope", 1.5)
+		f.rest = "broken"
+		f.act("kneel_work", 1.0)
+		cast["percht"] = f
+		await say("percht", "Emil. You have grown. When did you grow?", "", false)
+		await say("hanne", "The masks. They are taking off the masks.", "grief")
+		await say("korbinian", "Seven children came down the back stair, Matthias. He gave them the time to do it. The goat gave them the time.", "grief")
+		await say("matthias", "Liesl was not with them.")
+		await say("korbinian", "No.")
+		await say("korbinian", "Take this. Marta's ring is in the steel. Go and get your girl, and break his seven hundred years.", "anger")
+		uncine()
+		cast.erase("percht")
+		for p: Actor in ring:
+			cast.erase(p.name)
+		for i in 7:
+			dismiss("percht_%d" % i)
+		dismiss("child_1")
+		Game.add_ore(10)
+		Game.state.points += 2
+		hud.gain("Two skill points", Look.BRASS)
+		Game.state.flags.erase("no_rest")
+
+
+# ---- X: The Saint ----
+
+func _m10() -> void:
+	Game.state.flags.erase("no_rest")
+	people()
+	if at(0):
+		busy = false
+		_outside("dread")
+		hud.tip("journal", "This is the last road. Spend what you have", 9.0)
+		ambush(g(-182, 433), 30, func() -> void:
+			bark("matthias", "Out of the way. You have children to go home to.")
+			for q: Array in [["brute", g(-206, 434)], ["reaver", g(-202, 426)], ["reaver", g(-204, 442)]]:
+				foe(q[0], q[1]))
+		await go("Go to the abbey before midnight", g(-438, 462), 7.0)
+		mark(1)
+	if at(1):
+		busy = true
+		await fade_out(0.7)
+		await into("nave", 0, 25, PI)
+		Sound.music("", 1.0)
+		var c := in_room("nave", 0, -4)
+		var s := actor("saint", in_room("nave", 0, -17), 0.0, "boss_idle")
+		s.person.scale = Vector3.ONE * 1.08
+		s.person.hold(Mats.weapon("crozier"), "r", 0.0, 1.0)
+		var l := actor("liesl", in_room("nave", -1.6, -19), 0.2, "idle")
+		remember()
+		cine()
+		stage(in_room("nave", 0, 9), PI)
+		shot(c + Vector3(0, 6.5, 26), c + Vector3(0, 2.0, -14), 44, 9.0, c + Vector3(0, 3.0, 17))
+		fade_in(1.6)
+		await wait(1.6)
+		await say("saint", "You came. They so rarely come.", "warm", false)
+		await say("matthias", "Let her go, and take the years from me.", "anger", false)
+		await say("saint", "You have perhaps fifteen left, and they taste of gunpowder. She has seventy.", "warm")
+		await say("liesl", "Papa, he is cold. When he holds your hand it is like holding a well.", "fear")
+		await say("saint", "I have fed this valley for seven centuries. A hundred children, Matthias, against ten thousand suppers. Do the sum.")
+		await say("matthias", "I have met the sum. It wore a blue ribbon.", "anger")
+		await say("saint", "Then you may be the last to say no to me. There is always one. I remember all of them fondly.", "warm")
+		hud.banner("Nikolaus", "The Saint of Kaltental", 2.8, Color("f0d48a"))
+		await wait(1.0)
+		dismiss("saint")
+		l.global_position = in_room("nave", -9.5, -21)
+		l.rest = "crouch"
+		l.person.loop("crouch")
+		uncine()
+		fence(c, 22.0, Color(0.6, 0.45, 0.2, 0.06))
+		_fence_r = 11.0
+		var f := boss("saint", c + Vector3(0, 0, -8), "final")
+		f.arena = c
+		f.arena_r = 10.5
+		f.spare = true
+		f.phase_changed.connect(func(n: int) -> void:
+			if n == 1:
+				bark("saint", "Kneel, child. It is so much quicker when they kneel.")
+			else:
+				bark("saint", "I will not end in a barn, at the hands of a woodcutter!"))
+		player.lock = f
+		objective("Break the Saint")
+		while f.hp > 1.0:
+			await get_tree().physics_frame
+		hud.boss = null
+		unfence()
+		Sound.music("", 1.0)
+		await wait(1.2)
+		mark(2)
+	if at(2):
+		busy = true
+		if inside != "nave":
+			await into("nave", 0, 6, PI)
+		for o: Node in get_tree().get_nodes_in_group("fighters"):
+			if o is Foe:
+				o.queue_free()
+		pack.clear()
+		var c := in_room("nave", 0, -6)
+		cine()
+		stage(c + Vector3(0, 0, 2.2), PI)
+		var s := actor("saint", c, 0.0, "broken")
+		s.person.scale = Vector3.ONE * 1.08
+		s.person.play("broken", 0.0)
+		var l := actor("liesl", c + Vector3(-1.7, 0, 1.2), 1.2, "idle")
+		Sound.music("grief", 1.0)
+		await say("saint", "Look at my hands. They were never this old.", "fear")
+		await say("saint", "Strike me down, and every bargain falls due at once. Seven winters of bread. The mountain will want it back tonight.")
+		await say("saint", "Or take up the chain my goat left lying. Someone must stand between the valley and the snow. Someone always has.")
+		await say("liesl", "Papa? What happens to you, if you wear it?", "fear")
+		await say("matthias", "I would still be at your window, Liesl. Every Christmas.", "grief")
+		await say("liesl", "I do not want you at the window. I want you in the house.", "grief")
+		var pick: int = await hud.choose("What will you do?", [["Wear the horns", "The bargains hold. The valley lives. You do not come home."], ["Burn the book", "No child is ever owed again. The snow comes for Kaltental tonight."]])
+		Game.state.ending = "horns" if pick == 0 else "fire"
+		if pick == 0:
+			await _end_horns(c, s)
+		else:
+			await _end_fire(c, s)
+		await fade_out(2.0)
+		Game.state.ending = "horns" if pick == 0 else "fire"
+		Game.state.step = 0
+		Game.save()
+		if Game.autoplay >= 0:
+			print("ENDING ", Game.state.ending)
+			get_tree().quit()
+			await wait(100)
+		main.finish()
+		await get_tree().create_timer(1e9).timeout
+
+
+func _names_said() -> void:
+	if Game.state.names.size() >= 8:
+		await say("liesl", "Lukas. Anna. Peter. Resi. Tobias. Marie. I say them every night, so that somebody does.", "", false)
+
+
+func _end_horns(c: Vector3, s: Actor) -> void:
+	await say("matthias", "Close your eyes, little one.", "grief")
+	Sound.play("chain", 3.0, 0.7)
+	s.person.play("death_1", 0.2)
+	Fx.glow(player, c + Vector3.UP * 2, Color(1, 0.3, 0.1), 16.0, 1.5, 20.0)
+	await fade_out(1.2)
+	dismiss("saint")
+	dismiss("liesl")
+	inside = ""
+	air.set_mood("night", 0.0)
+	player.visible = false
+	stage(g(60, 560), 0.0)
+	var l := actor("liesl", g(40, 594.8), PI, "idle")
+	var h := actor("horned", g(26, 560), 0.6, "boss_idle", "matthias_horned")
+	Sound.music("hope", 2.0)
+	hud.banner("One year later", "", 3.0)
+	shot(g(47, 584) + Vector3.UP * 1.4, g(40, 595) + Vector3.UP * 1.0, 40, 9.0, g(45, 586) + Vector3.UP * 1.3)
+	await fade_in(2.0)
+	await wait(1.5)
+	await say("liesl", "Korbinian mended the roof. Anni can whistle now. We had bread all winter.", "", false)
+	await _names_said()
+	await say("liesl", "I left the shutter open. I know you said to bar it.", "", false)
+	shot(h.global_position + Vector3(1.6, 1.5, 2.6), h.global_position + Vector3.UP * 1.75, 38, 9.0, h.global_position + Vector3(1.1, 1.65, 1.9))
+	await wait(2.4)
+	await say("liesl", "Good night, Papa.", "warm", false)
+	await wait(1.2)
+	h.walk(g(6, 520), 1.2)
+	shot(g(40.8, 592) + Vector3.UP * 1.3, g(20, 548) + Vector3.UP * 1.2, 34, 9.0)
+	await say("matthias", "The wicked children, they say. He comes for the wicked children. Let them say it. It keeps the doors shut.", "", false)
+	await wait(2.0)
+
+
+func _end_fire(c: Vector3, s: Actor) -> void:
+	await say("matthias", "No more bargains. Not one more night.", "anger")
+	Fire.make(main, c + Vector3(0.9, 0, 0.9), 1.0, 7.0, 18.0, false, true)
+	Sound.play("ignite", 4.0)
+	await say("saint", "You are killing them all! For one child!", "fear")
+	await say("matthias", "Yes. That is what one child is worth. You should have written that in your book.", "anger")
+	s.person.play("death_1", 0.2)
+	Fx.glow(player, c + Vector3.UP * 2, Color(1, 0.8, 0.4), 18.0, 2.0, 24.0)
+	Sound.play("holy", 4.0, 0.6)
+	Sound.play("avalanche", 2.0, 0.6)
+	await wait(1.6)
+	await fade_out(1.2)
+	dismiss("saint")
+	inside = ""
+	air.set_mood("dawn", 0.0)
+	Sound.music("hope", 2.0)
+	stage(g(20, 512), PI * 0.98)
+	player.person.loop("walk_f")
+	var l := actor("liesl", g(18.9, 512), PI, "walk_f")
+	var n := 0
+	for who: String in ["korbinian", "hanne", "ottilie", "woman_1", "man_1", "child_2", "veit"]:
+		n += 1
+		actor(who, g(19 + (n % 3) * 1.6, 512 + n * 1.7), PI, "walk_f")
+		cast[who].walk(g(12 + (n % 3) * 1.4, 470 + n * 1.7), 1.2)
+	actor("matthias_", player.global_position, PI, "walk_f", "matthias")
+	player.visible = false
+	cast["matthias_"].walk(g(13, 468), 1.2)
+	l.walk(g(12, 468), 1.2)
+	hud.banner("Christmas morning", "", 3.0)
+	shot(g(13.5, 494) + Vector3.UP * 1.3, g(19.5, 512) + Vector3.UP * 1.2, 36, 11.0, g(11, 486) + Vector3.UP * 1.5, g(17, 503) + Vector3.UP * 1.2)
+	await fade_in(2.0)
+	await say("liesl", "Is it gone? The whole village?", "", false)
+	await say("matthias", "The houses are gone. The village is walking behind you.", "", false)
+	await _names_said()
+	await say("liesl", "Were you bad, Papa? In the war?", "", false)
+	await say("matthias", "Yes. And after it, once. I will tell you all of it. It is a long road.", "", false)
+	shot(g(26, 500) + Vector3.UP * 9, g(14, 480) + Vector3.UP * 1, 44, 12.0, g(40, 510) + Vector3.UP * 26, g(6, 440))
+	await say("matthias", "You will not find Kaltental on any map after 1648. But if you meet a stranger from the mountains, ask their name. They will tell you more than one.", "", false)
+	await wait(2.0)

@@ -34,7 +34,7 @@ void sky() {
 		float s = smoothstep(0.86, 1.0, r) * smoothstep(0.11 * r, 0.0, length(o)) * (0.65 + 0.35 * sin(TIME * (1.0 + r * 4.0) + r * 90.0));
 		col += mix(vec3(0.75, 0.85, 1.0), vec3(1.0, 0.86, 0.7), hash(id + 1.0)) * s * stars * 1.7 * smoothstep(0.04, 0.3, h) * (1.0 - c);
 		// Moon with halo
-		float disc = smoothstep(0.99972, 0.99980, md);
+		float disc = smoothstep(0.99988, 0.99993, md);
 		float mare = 0.78 + 0.22 * fbm(d.xy * 60.0);
 		col += vec3(0.95, 0.96, 1.0) * disc * mare * 1.7 * (1.0 - c * 0.7);
 		col += vec3(0.35, 0.48, 0.75) * (pow(max(md, 0.0), 220.0) * 0.45 + pow(max(md, 0.0), 14.0) * 0.10);
@@ -53,12 +53,6 @@ void sky() {
 			}
 			col += acc * 0.17 * aurora * smoothstep(0.03, 0.30, d.y) * (1.0 - c * 0.6);
 		}
-		// Distant ridges
-		float az = atan(d.z, d.x);
-		float ridge = 0.075 + 0.075 * fbm(vec2(az * 3.0 + 11.0, 0.5)) + 0.03 * noise2(vec2(az * 19.0, 2.0));
-		float ridge2 = 0.045 + 0.06 * fbm(vec2(az * 5.0 + 31.0, 4.5)) + 0.02 * noise2(vec2(az * 30.0, 8.0));
-		col = mix(col, horizon * 0.78 + vec3(0.02, 0.03, 0.045), smoothstep(ridge + 0.004, ridge - 0.004, d.y));
-		col = mix(col, horizon * 0.60 + vec3(0.01, 0.018, 0.03), smoothstep(ridge2 + 0.004, ridge2 - 0.004, d.y));
 		COLOR = col;
 	}
 }

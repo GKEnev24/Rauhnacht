@@ -1,47 +1,36 @@
 shader_type spatial;
-// The lake. Lantern light reveals where the ice is too thin to carry anyone.
+// The frozen lake: dark cracked ice, wind-blown snow, and the holes Perchta tears in it.
 #include "common.gdshaderinc"
-
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform vec3 thin[24]; // x, z, radius
-uniform int thin_count = 0;
+uniform sampler2D snow_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform vec4 cracks[12]; // x, z, radius, age
 varying vec3 wpos;
-
-void vertex() {
-	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-}
-
+void vertex() { wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment() {
-	vec4 a = texture(albedo_tex, wpos.xz * 0.085);
-	vec4 b = texture(albedo_tex, wpos.zx * 0.31 + 0.3);
-	vec3 col = a.rgb * 0.62 + b.rgb * 0.16;
-	float weak = 0.0, rim = 0.0;
-	float wob = (fbm(wpos.xz * 0.9) - 0.5) * 1.5;
-	for (int i = 0; i < thin_count; i++) {
-		float d = distance(wpos.xz, thin[i].xy) - thin[i].z + wob * 0.5;
-		weak = max(weak, smoothstep(0.35, -0.55, d));
-		rim = max(rim, smoothstep(0.35, 0.0, abs(d)));
+	vec2 w = wpos.xz;
+	vec3 view = (INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz;
+	// a second crack layer below the surface gives the ice depth
+	vec2 deep = w - view.xz / max(view.y, 0.15) * 0.35;
+	vec3 a = texture(albedo_tex, w * 0.075).rgb, b = texture(albedo_tex, deep * 0.12 + 0.4).rgb;
+	vec3 col = a * 0.42 + b * b * 0.30;
+	float dust = smoothstep(0.47, 0.66, fbm(w * 0.055) * 0.75 + fbm(w * 0.6) * 0.27);
+	float hole = 0.0, rim = 0.0;
+	for (int i = 0; i < 12; i++) {
+		if (cracks[i].z <= 0.0) continue;
+		float d = distance(w, cracks[i].xy) + (fbm(w * 1.3) - 0.5) * 2.0 - cracks[i].z;
+		hole = max(hole, smoothstep(0.1, -0.1, d) * cracks[i].w);
+		rim = max(rim, smoothstep(1.3, 0.0, abs(d)));
 	}
-	float near = smoothstep(0.0, 0.55, lantern_glow(wpos));
-	// Fracture lines
-	vec2 q = wpos.xz * 1.35 + vnoise(wpos.xz * 2.0) * 0.4;
-	vec2 cell = floor(q), f = fract(q);
-	float d1 = 9.0, d2 = 9.0;
-	for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
-		vec2 o = vec2(float(x), float(y));
-		float d = length(o + vec2(hash12(cell + o), hash12(cell + o + 17.0)) - f);
-		if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) { d2 = d; }
-	}
-	float crack = smoothstep(0.07, 0.015, d2 - d1);
-	col = mix(col, col * vec3(0.16, 0.24, 0.33), weak * (0.42 + 0.45 * near));
-	col += vec3(0.65, 0.85, 0.95) * crack * weak * (0.10 + 0.9 * near);
-	float dust = smoothstep(0.50, 0.72, fbm(wpos.xz * 0.16 + 4.0) + 0.12 * vnoise(wpos.xz * 3.0)) * (1.0 - weak);
-	col = mix(col, vec3(0.78, 0.85, 0.94), dust * 0.75);
+	col = mix(col, vec3(0.72, 0.78, 0.86), dust * 0.85);
+	col = mix(col, vec3(0.75, 0.86, 0.95), rim * 0.6);
+	col = mix(col, vec3(0.006, 0.012, 0.02), hole);
 	ALBEDO = col;
-	ROUGHNESS = mix(mix(0.12, 0.05, weak), 0.75, dust);
+	ROUGHNESS = mix(mix(0.13, 0.72, dust), 0.03, hole);
 	SPECULAR = 0.6;
-	NORMAL_MAP = texture(normal_tex, wpos.xz * 0.085).xyz;
-	NORMAL_MAP_DEPTH = 0.35;
-	EMISSION = vec3(0.30, 0.72, 0.95) * near * weak * (crack * 0.55 + rim * 0.10);
+	vec3 n = texture(normal_tex, w * 0.075).xyz * 2.0 - 1.0;
+	vec3 sn = texture(snow_n, w * 0.4).xyz * 2.0 - 1.0;
+	vec2 wave = vec2(sin(w.x * 3.0 + TIME * 1.4), cos(w.y * 3.4 + TIME)) * 0.04;
+	vec2 o = mix(mix(n.xy * 0.28, sn.xy * 0.5, dust), wave, hole);
+	NORMAL = normalize((VIEW_MATRIX * vec4(o.x, 1.0, o.y, 0.0)).xyz);
 }

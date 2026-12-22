@@ -1,0 +1,204 @@
+class_name Mats
+## Every material in the world, by name, and the loading of props and buildings.
+
+const TEX := "res://assets/materials/%s_%s.jpg"
+## name: texture set, metres covered by one tile, tint, extras
+const SURFACES := {
+	"stone": ["stone", 2.6, Color(0.80, 0.80, 0.84)], "plaster": ["plaster", 3.0, Color(0.74, 0.69, 0.60)], "siding": ["siding", 2.2, Color(0.62, 0.52, 0.45)], "plank": ["plank", 2.4, Color(0.75, 0.68, 0.62)],
+	"plank_old": ["plank_old", 2.4, Color(0.6, 0.56, 0.53)], "beam": ["plank_old", 1.5, Color(0.42, 0.34, 0.28)], "shake": ["shake", 2.6, Color(0.62, 0.56, 0.5)], "slate": ["slate", 2.0, Color(0.8, 0.82, 0.9)],
+	"snow": ["snow", 2.4, Color(1.35, 1.40, 1.48)], "iron": ["iron", 1.2, Color(0.85, 0.85, 0.88), 0.85], "rust": ["rust", 1.4, Color(0.62, 0.55, 0.5), 0.6], "steel": ["steel", 1.0, Color(0.9, 0.92, 0.96), 1.0],
+	"brass": ["steel", 1.0, Color(0.78, 0.50, 0.20), 1.0], "flag": ["flag", 3.0, Color(1.1, 1.05, 1.0)], "marble": ["marble", 3.0, Color(0.72, 0.70, 0.70)], "bark": ["bark", 1.6, Color(0.30, 0.25, 0.21)],
+	"rope": ["rope", 0.4, Color(0.7, 0.62, 0.5)], "cloth": ["cloth", 0.8, Color(0.6, 0.5, 0.42)], "hide": ["leather", 1.2, Color(2.6, 1.9, 1.4)], "leather": ["leather", 0.8, Color(1.6, 1.1, 0.8)], "charred": ["plank_old", 1.5, Color(0.09, 0.08, 0.08)],
+	"cutwood": ["beam", 0.6, Color(2.4, 2.3, 2.2)], "rock": ["rock", 3.0, Color.WHITE], "wax": ["plaster", 3.0, Color(0.95, 0.85, 0.65)], "paving": ["paving", 2.4, Color(0.7, 0.7, 0.75)],
+	"edge": ["steel", 0.3, Color(1.5, 1.55, 1.6), 1.0], "black_steel": ["iron", 0.5, Color(0.75, 0.75, 0.85), 0.95], "horn": ["bark", 0.5, Color(0.22, 0.18, 0.15)], "bone": ["plaster", 0.6, Color(0.72, 0.64, 0.48)],
+}
+const INDOOR := ["wax", "coals"]
+static var _cache := {}
+static var _scenes := {}
+
+
+static func tex(name: String, kind := "c") -> Texture2D:
+	return load(TEX % [name, kind])
+
+
+static func shader(name: String, params := {}) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/%s.gdshader" % name)
+	for k: String in params:
+		m.set_shader_parameter(k, params[k])
+	return m
+
+
+static func surface(name: String, snow := 0.0) -> Material:
+	var key := "%s%.1f" % [name, snow]
+	if _cache.has(key):
+		return _cache[key]
+	var m: Material
+	match name:
+		"glass_lit":
+			m = StandardMaterial3D.new()
+			m.albedo_color = Color(0.05, 0.03, 0.02)
+			m.emission_enabled = true
+			m.emission = Color(1.0, 0.50, 0.17)
+			m.emission_energy_multiplier = 2.4
+			m.roughness = 0.2
+		"glass", "void":
+			m = StandardMaterial3D.new()
+			m.albedo_color = Color(0.012, 0.014, 0.02)
+			m.roughness = 0.08 if name == "glass" else 1.0
+		"coals":
+			m = StandardMaterial3D.new()
+			m.albedo_color = Color(0.03, 0.02, 0.02)
+			m.emission_enabled = true
+			m.emission_texture = tex("rock_vein", "r")
+			m.emission = Color(1.0, 0.22, 0.03)
+			m.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
+			m.emission_energy_multiplier = 5.0
+		"rune", "rune_edge", "holy":
+			m = StandardMaterial3D.new()
+			m.albedo_color = Color(0.2, 0.25, 0.3)
+			m.metallic = 0.8
+			m.roughness = 0.25
+			m.emission_enabled = true
+			m.emission = {"rune": Color(0.35, 0.75, 1.0), "rune_edge": Color(0.25, 0.55, 1.0), "holy": Color(1.0, 0.85, 0.5)}[name]
+			m.emission_energy_multiplier = {"rune": 4.0, "rune_edge": 0.9, "holy": 6.0}[name]
+		"ice_clear":
+			m = StandardMaterial3D.new()
+			m.albedo_color = Color(0.62, 0.74, 0.85)
+			m.roughness = 0.08
+			m.metallic_specular = 0.9
+		"cave_mine":
+			m = shader("rock", {"albedo_tex": tex("rock_vein"), "normal_tex": tex("rock_vein", "n"), "orm_tex": tex("rock_vein", "r"), "floor_tex": tex("gravel"), "tint": Color(0.62, 0.55, 0.50), "floor_tint": Color(0.5, 0.45, 0.42), "rough": 0.85})
+		"cave_lair":
+			m = shader("rock", {"albedo_tex": tex("ice"), "normal_tex": tex("rock", "n"), "orm_tex": tex("ice", "r"), "floor_tex": tex("snow"), "tint": Color(0.95, 1.1, 1.25), "floor_tint": Color(1.0, 1.08, 1.2), "rough": 0.45, "scale": 0.13, "glow": Color(0.05, 0.22, 0.42)})
+		_:
+			var s: Array = SURFACES.get(name, SURFACES["rock"])
+			m = shader("surface", {"albedo_tex": tex(s[0]), "normal_tex": tex(s[0], "n"), "orm_tex": tex(s[0], "r"), "snow_n": tex("snow", "n"), "tint": s[2], "uv_scale": 1.0 / s[1], "metal": s[3] if s.size() > 3 else 0.0, "snow": snow if name != "snow" else 0.0})
+	_cache[key] = m
+	return m
+
+
+## Re-dresses an imported scan in the world's surface shader, keeping its own textures.
+static func scanned(src: Material, snow: float) -> Material:
+	if not src is BaseMaterial3D:
+		return src
+	var key := "%d_%.1f" % [src.get_instance_id(), snow]
+	if not _cache.has(key):
+		var b: BaseMaterial3D = src
+		if b.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED or b.albedo_texture == null:
+			_cache[key] = src
+		else:
+			_cache[key] = shader("surface", {"albedo_tex": b.albedo_texture, "normal_tex": b.normal_texture if b.normal_enabled else tex("plaster", "n"), "orm_tex": b.roughness_texture, "snow_n": tex("snow", "n"), "metal_map": b.metallic if b.metallic_texture else 0.0, "snow": snow, "rough": 1.0})
+	return _cache[key]
+
+
+static func dress(node: Node, snow: float) -> void:
+	for m: MeshInstance3D in node.find_children("*", "MeshInstance3D", true, false):
+		for i in m.mesh.get_surface_count():
+			var src := m.mesh.surface_get_material(i)
+			m.set_surface_override_material(i, scanned(src, snow))
+
+
+static func prop(name: String, snow := 0.0, child := -1) -> Node3D:
+	if not _scenes.has(name):
+		_scenes[name] = load("res://assets/props/%s.gltf" % name)
+	var n: Node3D = _scenes[name].instantiate()
+	if child >= 0:
+		var keep: Node3D = n.find_children("*", "MeshInstance3D", true, false)[child]
+		for c: Node in n.find_children("*", "MeshInstance3D", true, false):
+			if c != keep:
+				c.get_parent().remove_child(c)
+				c.free()
+		keep.position = Vector3.ZERO
+	dress(n, snow)
+	return n
+
+
+static func building_mesh(name: String) -> Mesh:
+	if not _scenes.has("_b"):
+		var s: Node = load("res://assets/buildings/buildings.glb").instantiate()
+		var d := {}
+		for m: MeshInstance3D in s.find_children("*", "MeshInstance3D", true, false):
+			d[String(m.name)] = m.mesh
+		_scenes["_b"] = d
+		s.free()
+	return _scenes["_b"][name]
+
+
+static func building(name: String, snow := 0.9) -> MeshInstance3D:
+	var m := MeshInstance3D.new()
+	m.name = name
+	m.mesh = building_mesh(name)
+	for i in m.mesh.get_surface_count():
+		m.set_surface_override_material(i, surface(m.mesh.surface_get_material(i).resource_name, snow))
+	return m
+
+
+static func weapon(name: String) -> MeshInstance3D:
+	if not _scenes.has("_w"):
+		var s: Node = load("res://assets/weapons/weapons.glb").instantiate()
+		var d := {}
+		for m: MeshInstance3D in s.find_children("*", "MeshInstance3D", true, false):
+			d[String(m.name)] = m.mesh
+		_scenes["_w"] = d
+		s.free()
+	var w := MeshInstance3D.new()
+	w.mesh = _scenes["_w"][name]
+	for i in w.mesh.get_surface_count():
+		w.set_surface_override_material(i, surface(w.mesh.surface_get_material(i).resource_name))
+	return w
+
+
+static func solid(m: MeshInstance3D, layer := 1) -> StaticBody3D:
+	var b := StaticBody3D.new()
+	var s := CollisionShape3D.new()
+	var key := "col_%d" % m.mesh.get_instance_id()
+	if not _cache.has(key):
+		_cache[key] = m.mesh.create_trimesh_shape()
+	s.shape = _cache[key]
+	b.collision_layer = layer
+	b.collision_mask = 0
+	b.add_child(s)
+	m.add_child(b)
+	return b
+
+
+static func sprite(color: Color, add := false, tex_: Texture2D = null) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD if add else BaseMaterial3D.BLEND_MODE_MIX
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	m.billboard_keep_scale = true
+	m.vertex_color_use_as_albedo = true
+	m.albedo_color = color
+	m.albedo_texture = tex_ if tex_ else soft_dot()
+	m.proximity_fade_enabled = true
+	m.proximity_fade_distance = 0.3
+	return m
+
+
+static func soft_dot() -> Texture2D:
+	if not _cache.has("dot"):
+		var g := Gradient.new()
+		g.set_color(0, Color.WHITE)
+		g.set_color(1, Color(1, 1, 1, 0))
+		var t := GradientTexture2D.new()
+		t.gradient = g
+		t.fill = GradientTexture2D.FILL_RADIAL
+		t.fill_from = Vector2(0.5, 0.5)
+		t.fill_to = Vector2(1.0, 0.5)
+		t.width = 64
+		t.height = 64
+		_cache["dot"] = t
+	return _cache["dot"]
+
+
+static func ramp(colors: Array) -> GradientTexture1D:
+	var g := Gradient.new()
+	g.offsets = PackedFloat32Array(range(colors.size()).map(func(i: int) -> float: return float(i) / (colors.size() - 1)))
+	g.colors = PackedColorArray(colors)
+	var t := GradientTexture1D.new()
+	t.gradient = g
+	t.use_hdr = true
+	return t

@@ -11,7 +11,7 @@ var _loops := {}
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	for b: String in ["Music", "Sfx", "World"]:
+	for b: String in ["Music", "Sfx", "World", "Voice"]:
 		AudioServer.add_bus()
 		var i := AudioServer.bus_count - 1
 		AudioServer.set_bus_name(i, b)
@@ -26,12 +26,15 @@ func _ready() -> void:
 
 
 func apply_volumes() -> void:
-	for pair: Array in [["Master", "master"], ["Music", "music"], ["Sfx", "sfx"]]:
+	for pair: Array in [["Master", "master"], ["Music", "music"], ["Sfx", "sfx"], ["Voice", "voice"]]:
 		AudioServer.set_bus_volume_db(AudioServer.get_bus_index(pair[0]), linear_to_db(maxf(Game.settings[pair[1]], 0.0001)))
 
 
 func stream(name: String, loop := false) -> AudioStream:
 	if not _cache.has(name):
+		if not ResourceLoader.exists(PATH % name):
+			push_warning("no sound: " + name)
+			return AudioStreamGenerator.new()
 		var s: AudioStreamOggVorbis = load(PATH % name)
 		s.loop = loop
 		_cache[name] = s

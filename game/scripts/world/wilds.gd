@@ -1,0 +1,278 @@
+class_name Wilds
+extends Node3D
+## The open valley between missions: bell shrines, camps, hunts, lost names, silver, chests, patrols and weather.
+
+const CAMPS := [["runner", "runner", "reaver"], ["runner", "runner", "runner", "reaver", "marksman"], ["reaver", "reaver", "shield", "ringer"], ["runner", "runner", "reaver", "ringer"], ["shield", "reaver", "marksman"], ["reaver", "shield", "marksman", "marksman"], ["runner", "runner", "reaver", "shield"], ["brute", "reaver", "ringer", "marksman"]]
+const HUNTS := [["hunt_1", -128.0, 512.0], ["hunt_2", 158.0, -98.0], ["hunt_3", 571.0, -170.0], ["hunt_4", -548.0, -78.0]]
+
+var story: Director
+var player: Player
+var valley: Valley
+var _live := {}
+var _t := 0.0
+var _patrol := 60.0
+var _storm := 260.0
+var _storming := false
+var _tokens := {}
+
+
+func _ready() -> void:
+	for i in Lore.NAMES.size():
+		if not i in Game.state.names:
+			_token(i)
+	for i in valley.land.camps.size():
+		var c: Array = valley.land.camps[i]
+		var at := valley.terrain.ground(Vector3(c[1] + 4.0, 0, c[3] + 3.0))
+		var chest := valley.place("treasure_chest", at, i * 1.3, 1.0, -1, 0.3)
+		if not i in Game.state.chests:
+			story.spot(at, "Open the chest", func() -> void: _chest(i, chest), 2.2, func() -> bool: return not i in Game.state.chests)
+	for i in valley.land.shrines.size():
+		var s: Array = valley.land.shrines[i]
+		var at := Vector3(s[1], s[2], s[3])
+		story.spot(at, "Rest at the bell", func() -> void: rest(i), 3.6, func() -> bool: return Game.state.mission >= 1 and not Game.flag("no_rest"))
+		if i in Game.state.shrines:
+			_light(i)
+	_seams()
+
+
+func _seams() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1648
+	var road := []
+	for p: Array in valley.land.paths:
+		for q: Array in p:
+			road.append(Vector2(q[0], q[1]))
+	var n := 100
+	for k in 26:
+		var r: Vector2 = road[rng.randi() % road.size()]
+		var a := rng.randf() * TAU
+		var at := valley.terrain.ground(Vector3(r.x + cos(a) * 13.0, 0, r.y + sin(a) * 13.0))
+		if Vector2(at.x, at.z - 300).length() < 95 or Vector2(at.x - 330, at.z - 20).length() < 185:
+			continue
+		var id := n + k
+		if id in Game.state.chests:
+			continue
+		var holder := Node3D.new()
+		add_child(holder)
+		holder.global_position = at
+		var rock := Mats.prop("boulder_01", 0.7)
+		rock.scale = Vector3.ONE * 0.55
+		holder.add_child(rock)
+		for i in 7:
+			var m := MeshInstance3D.new()
+			var c := CylinderMesh.new()
+			c.top_radius = 0.0
+			c.bottom_radius = 0.07
+			c.height = rng.randf_range(0.25, 0.55)
+			c.radial_segments = 5
+			m.mesh = c
+			m.material_override = Mats.surface("edge")
+			holder.add_child(m)
+			var b := rng.randf() * TAU
+			m.position = Vector3(cos(b) * 0.45, rng.randf_range(0.35, 0.75), sin(b) * 0.45)
+			m.rotation = Vector3(sin(b) * 0.9, 0, -cos(b) * 0.9)
+		var l := OmniLight3D.new()
+		l.light_color = Look.FROST
+		l.light_energy = 0.7
+		l.omni_range = 3.5
+		l.position.y = 1.0
+		l.distance_fade_enabled = true
+		l.distance_fade_begin = 50.0
+		holder.add_child(l)
+		story.spot(at, "Break out the silver", func() -> void:
+			Game.state.chests.append(id)
+			player.enter("cast")
+			player.person.play("chop", 0.1, 1.3)
+			Sound.play_at("hit_stone", player, 0.0)
+			Fx.sparks(player, at + Vector3.UP * 0.6)
+			Game.add_ore(2)
+			holder.queue_free(), 2.4, func() -> bool: return not id in Game.state.chests and not player.unarmed)
+
+
+func _token(i: int) -> void:
+	var n: Array = Lore.NAMES[i]
+	var at := valley.terrain.ground(Vector3(n[2], 0, n[3]))
+	at.y = maxf(at.y, 0.02)
+	var o := Node3D.new()
+	add_child(o)
+	o.global_position = at
+	var c := MeshInstance3D.new()
+	var m := CylinderMesh.new()
+	m.top_radius = 0.035
+	m.bottom_radius = 0.04
+	m.height = 0.16
+	c.mesh = m
+	c.material_override = Mats.surface("wax")
+	c.position.y = 0.08
+	o.add_child(c)
+	Fire.make(o, Vector3.UP * 0.16, 0.09, 0.9, 4.5, false, false, Color("9cc8ff"))
+	_tokens[i] = o
+	story.spot(at, "Take what was left behind", func() -> void:
+		Game.state.names.append(i)
+		player.enter("cast")
+		player.person.play("pickup", 0.15, 1.2)
+		Sound.play("name", -4.0)
+		story.hud.banner(n[0], "A lost name", 4.0, Look.FROST)
+		story.hud.gain(n[1], Look.BONE)
+		Game.add_xp(40)
+		_tokens[i].queue_free()
+		save(), 2.0, func() -> bool: return not i in Game.state.names)
+
+
+func _chest(i: int, chest: Node3D) -> void:
+	if not i in Game.state.camps:
+		story.hud.gain("The camp still has teeth.", Look.DIM)
+		return
+	Game.state.chests.append(i)
+	Sound.play_at("chest", player, 0.0)
+	Fx.glow(player, chest.global_position + Vector3.UP, Look.BRASS, 3.0, 1.2)
+	Game.add_ore(3)
+	Game.add_xp(30)
+	save()
+
+
+func save() -> void:
+	if story.inside == "" and not story.chasing:
+		story.remember()
+
+
+func _light(i: int) -> void:
+	var s: Array = valley.land.shrines[i]
+	Fire.make(self, Vector3(s[1], s[2] + 0.45, s[3]) + Vector3(0.9, 0, 0.9), 0.3, 2.4, 11.0)
+
+
+## The bell: rest, save, travel, spend. Ordinary enemies return.
+func rest(i: int) -> void:
+	var s: Array = valley.land.shrines[i]
+	if not i in Game.state.shrines:
+		Game.state.shrines.append(i)
+		_light(i)
+		story.hud.banner(s[0], "Bell rung", 3.0, Look.BRASS)
+		Game.add_xp(25)
+	Sound.play_at("toll", player, 3.0, 1.0, 120.0)
+	player.enter("cast")
+	player.person.play("kneel_work", 0.2, 1.4)
+	player.rest()
+	for f: Node in get_tree().get_nodes_in_group("fighters"):
+		if f is Foe and f.has_meta("wild") and not f.awake:
+			f.queue_free()
+	for k: String in _live.keys():
+		if k.begins_with("camp"):
+			_live.erase(k)
+	save()
+	await get_tree().create_timer(1.1, false).timeout
+	if player.alive():
+		story.main.menu.journal(2, "shrine")
+
+
+func arrive(i: int) -> void:
+	var s: Array = valley.land.shrines[i]
+	await story.fade_out(0.5)
+	var p := valley.terrain.ground(Vector3(s[1] + 2.6, 0, s[3] + 2.6))
+	story.stage(p, atan2(-1, -1))
+	Sound.play("toll", -6.0)
+	await get_tree().physics_frame
+	save()
+	await story.fade_in(0.7)
+
+
+func _spawn(key: String, kinds: Array, c: Vector3, r := 6.0) -> Array:
+	var out := []
+	for i in kinds.size():
+		var a := i * TAU / kinds.size() + 0.4
+		var f := Foe.spawn(story.main, kinds[i], valley.terrain.ground(c + Vector3(cos(a) * r, 0, sin(a) * r)) + Vector3.UP * 0.1, a)
+		f.terrain = valley.terrain
+		f.set_meta("wild", true)
+		out.append(f)
+	_live[key] = out
+	return out
+
+
+func _physics_process(dt: float) -> void:
+	_t += dt
+	if _t < 0.5:
+		return
+	var step := _t
+	_t = 0.0
+	if player == null or story.inside != "" or story.chasing or story.hud.in_cinema() or Game.state.mission < 1:
+		story.hud.marks = []
+		return
+	Game.state.time += step
+	var p := player.global_position
+	_marks(p)
+	for i in valley.land.camps.size():
+		var c: Array = valley.land.camps[i]
+		var at := Vector3(c[1], c[2], c[3])
+		var key := "camp%d" % i
+		var d := p.distance_to(at)
+		if d < 95.0 and not _live.has(key) and not i in Game.state.camps:
+			_spawn(key, CAMPS[i], at)
+			story.hud.banner(c[0], "Percht camp", 2.4, Color("d06a48"))
+		elif _live.has(key) and not i in Game.state.camps and _all_dead(_live[key]):
+			Game.state.camps.append(i)
+			story.hud.banner(c[0], "Camp cleared", 3.0, Look.BRASS)
+			Sound.play("victory", -4.0)
+			Game.add_xp(60)
+			Game.add_ore(2)
+			save()
+	if Game.flag("board"):
+		for i in HUNTS.size():
+			var h: Array = HUNTS[i]
+			var at := valley.terrain.ground(Vector3(h[1], 0, h[2]))
+			var key := "hunt%d" % i
+			if i in Game.state.hunts:
+				continue
+			if not _live.has(key) and p.distance_to(at) < 70.0:
+				_spawn(key, [h[0]], at, 0.0)
+			elif _live.has(key) and _all_dead(_live[key]):
+				Game.state.hunts.append(i)
+				story.hud.banner(Rules.foe(h[0]).name, "Hunt finished", 3.4, Look.BRASS)
+				Sound.play("victory", -2.0)
+				Game.state.points += 1
+				Game.add_ore(5)
+				save()
+	_roam(step, p)
+
+
+func _all_dead(list: Array) -> bool:
+	return list.all(func(f: Variant) -> bool: return not is_instance_valid(f) or not f.alive())
+
+
+func _marks(p: Vector3) -> void:
+	var m := []
+	for i in valley.land.shrines.size():
+		var s: Array = valley.land.shrines[i]
+		m.append(["shrine", Vector3(s[1], s[2], s[3]), 1e9 if i in Game.state.shrines else 170.0])
+	for i in valley.land.camps.size():
+		if not i in Game.state.camps:
+			var c: Array = valley.land.camps[i]
+			m.append(["camp", Vector3(c[1], c[2], c[3]), 150.0])
+	for i in Lore.NAMES.size():
+		if not i in Game.state.names:
+			m.append(["name", Vector3(Lore.NAMES[i][2], p.y, Lore.NAMES[i][3]), 70.0])
+	if Game.flag("board"):
+		for i in HUNTS.size():
+			if not i in Game.state.hunts:
+				m.append(["hunt", Vector3(HUNTS[i][1], p.y, HUNTS[i][2]), 1e9])
+	story.hud.marks = m
+
+
+func _roam(step: float, p: Vector3) -> void:
+	var town := Vector2(p.x, p.z - 300).length() < 110
+	if Game.state.mission >= 2 and not town and not story.busy and not player.fighting():
+		_patrol -= step
+		if _patrol <= 0.0:
+			_patrol = randf_range(70.0, 130.0)
+			var a := player.facing + randf_range(-0.7, 0.7)
+			var at := valley.terrain.ground(p + Vector3(sin(a), 0, cos(a)) * 46.0)
+			if at.y > 0.5 and absf(at.y - p.y) < 12.0:
+				var sets := [["runner", "runner"], ["reaver", "runner"], ["shield", "runner"], ["reaver", "reaver"], ["runner", "runner", "runner"]]
+				for f: Foe in _spawn("patrol", sets[randi() % sets.size()], at, 2.0):
+					f.patrol = PackedVector3Array([p, p - (at - p)])
+	_storm -= step
+	if _storm <= 0.0 and not story.busy:
+		_storming = not _storming
+		_storm = randf_range(60.0, 90.0) if _storming else randf_range(240.0, 420.0)
+		story.air.set_mood("blizzard" if _storming else story.weather(), 14.0)
+		if _storming:
+			story.hud.banner("The White Wind", "", 2.4, Look.FROST)

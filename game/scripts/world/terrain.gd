@@ -1,102 +1,124 @@
 class_name Terrain
-extends StaticBody3D
-## Loads the baked heightmap, builds chunked meshes and a matching collision shape.
+extends Node3D
+## The valley floor: height data, the rings of ground around the camera, collision, and tracks in the snow.
 
-const CHUNK := 40
+const N := 1537
+const HALF := 768.0
+const TRAIL := 768
+const TRAIL_M := 64.0
 
-var n: int
-var origin: Vector2
-var _h: PackedFloat32Array
-var _ground: Image
+var heights: PackedFloat32Array
+var material: ShaderMaterial
+var _rings: Array[MeshInstance3D] = []
+var _trail: Image
+var _trail_tex: ImageTexture
+var _dirty := false
+var _last_cell := Vector2i(99999, 0)
 
 
-func build(layout: Dictionary) -> void:
-	n = int(layout.n)
-	origin = Vector2(layout.x0, layout.z0)
-	_h = FileAccess.get_file_as_bytes("res://assets/world/height.bin").to_float32_array()
-	assert(_h.size() == (n + 1) * (n + 1))
-	var tex: Texture2D = load("res://assets/world/ground.png")
-	_ground = tex.get_image()
-	if _ground.is_compressed():
-		_ground.decompress()
-	var mat := Assets.shader("terrain", {
-		"ground": tex, "origin": origin, "size": float(n), "snow_n": Assets.texture("snow", "n"),
-		"packed_a": Assets.texture("packed", "a"), "packed_n": Assets.texture("packed", "n"),
-		"rock_a": Assets.texture("rock", "a"), "rock_n": Assets.texture("rock", "n")})
-	var normals := PackedVector3Array()
-	normals.resize(_h.size())
-	var w := n + 1
-	for z in w:
-		for x in w:
-			var i := z * w + x
-			var dx := _h[i + 1 if x < n else i] - _h[i - 1 if x > 0 else i]
-			var dz := _h[i + w if z < n else i] - _h[i - w if z > 0 else i]
-			normals[i] = Vector3(-dx, 2.0, -dz).normalized()
-	for cz in n / CHUNK:
-		for cx in n / CHUNK:
-			_chunk(cx * CHUNK, cz * CHUNK, normals, mat)
+func _ready() -> void:
+	heights = FileAccess.get_file_as_bytes("res://assets/land/height.bin").to_float32_array()
+	var img := Image.create_from_data(N, N, false, Image.FORMAT_RF, heights.to_byte_array())
+	_trail = Image.create(TRAIL, TRAIL, false, Image.FORMAT_R8)
+	_trail_tex = ImageTexture.create_from_image(_trail)
+	material = Mats.shader("terrain", {"height_tex": ImageTexture.create_from_image(img), "mask_tex": load("res://assets/land/mask.png"), "trail_tex": _trail_tex, "snow_c": Mats.tex("snow"), "snow_n": Mats.tex("snow", "n"),
+		"rock_c": Mats.tex("rock_vein"), "rock_n": Mats.tex("rock_vein", "n"), "dirt_c": Mats.tex("gravel"), "dirt_n": Mats.tex("gravel", "n"), "dirt_r": Mats.tex("gravel", "r")})
+	for level in 6:
+		var m := MeshInstance3D.new()
+		var cell := 0.5 * pow(2.0, level)
+		m.mesh = _ring(cell, level > 0)
+		var mat: ShaderMaterial = material.duplicate()
+		mat.set_shader_parameter("cell", cell)
+		mat.set_shader_parameter("trail_tex", _trail_tex)
+		m.material_override = mat
+		m.custom_aabb = AABB(Vector3(-64 * cell, -20, -64 * cell), Vector3(128 * cell, 500, 128 * cell))
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if level in [1, 2, 3] else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(m)
+		_rings.append(m)
 	var shape := HeightMapShape3D.new()
-	shape.map_width = w
-	shape.map_depth = w
-	shape.map_data = _h
-	var cs := CollisionShape3D.new()
-	cs.shape = shape
-	cs.position = Vector3(origin.x + n / 2.0, 0, origin.y + n / 2.0)
-	add_child(cs)
+	shape.map_width = N
+	shape.map_depth = N
+	shape.map_data = heights
+	var c := CollisionShape3D.new()
+	c.shape = shape
+	var b := StaticBody3D.new()
+	b.collision_mask = 0
+	b.add_child(c)
+	add_child(b)
 
 
-func _chunk(x0: int, z0: int, normals: PackedVector3Array, mat: Material) -> void:
-	var verts := PackedVector3Array()
-	var nrm := PackedVector3Array()
-	var uvs := PackedVector2Array()
-	var tan := PackedFloat32Array()
+func _ring(cell: float, hollow: bool) -> ArrayMesh:
+	var v := PackedVector3Array()
 	var idx := PackedInt32Array()
-	var w := n + 1
-	for z in range(z0, z0 + CHUNK + 1):
-		for x in range(x0, x0 + CHUNK + 1):
-			var i := z * w + x
-			verts.append(Vector3(origin.x + x, _h[i], origin.y + z))
-			nrm.append(normals[i])
-			uvs.append(Vector2(x, z))
-			tan.append_array([1.0, 0.0, 0.0, 1.0])
-	var c := CHUNK + 1
-	for z in CHUNK:
-		for x in CHUNK:
-			var a := z * c + x
-			# Alternate the diagonal to match the collision shape's triangles closely.
-			idx.append_array([a, a + 1, a + c, a + 1, a + c + 1, a + c])
-	var arr := []
-	arr.resize(Mesh.ARRAY_MAX)
-	arr[Mesh.ARRAY_VERTEX] = verts
-	arr[Mesh.ARRAY_NORMAL] = nrm
-	arr[Mesh.ARRAY_TANGENT] = tan
-	arr[Mesh.ARRAY_TEX_UV] = uvs
-	arr[Mesh.ARRAY_INDEX] = idx
+	for z in range(-64, 65):
+		for x in range(-64, 65):
+			v.append(Vector3(x * cell, 0, z * cell))
+	for z in range(-64, 64):
+		for x in range(-64, 64):
+			if hollow and x >= -30 and x < 30 and z >= -30 and z < 30:
+				continue
+			var i := (z + 64) * 129 + x + 64
+			idx.append_array([i, i + 1, i + 129, i + 1, i + 130, i + 129])
+	var a := []
+	a.resize(Mesh.ARRAY_MAX)
+	a[Mesh.ARRAY_VERTEX] = v
+	a[Mesh.ARRAY_INDEX] = idx
 	var m := ArrayMesh.new()
-	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-	m.surface_set_material(0, mat)
-	var mi := MeshInstance3D.new()
-	mi.mesh = m
-	add_child(mi)
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+	return m
 
 
 func height(x: float, z: float) -> float:
-	var fx := clampf(x - origin.x, 0.0, n - 0.001)
-	var fz := clampf(z - origin.y, 0.0, n - 0.001)
-	var i := int(fz) * (n + 1) + int(fx)
-	var u := fx - int(fx)
-	var v := fz - int(fz)
-	return lerpf(lerpf(_h[i], _h[i + 1], u), lerpf(_h[i + n + 1], _h[i + n + 2], u), v)
+	var fx := clampf(x + HALF, 0.0, N - 2.0)
+	var fz := clampf(z + HALF, 0.0, N - 2.0)
+	var ix := int(fx)
+	var iz := int(fz)
+	fx -= ix
+	fz -= iz
+	var i := iz * N + ix
+	return lerpf(lerpf(heights[i], heights[i + 1], fx), lerpf(heights[i + N], heights[i + N + 1], fx), fz)
 
 
-func on_ground(x: float, z: float) -> Vector3:
-	return Vector3(x, height(x, z), z)
+func ground(p: Vector3) -> Vector3:
+	return Vector3(p.x, height(p.x, p.z), p.z)
 
 
-func normal(x: float, z: float) -> Vector3:
-	return Vector3(height(x - 0.5, z) - height(x + 0.5, z), 1.0, height(x, z - 0.5) - height(x, z + 0.5)).normalized()
+func _process(_dt: float) -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	visible = cam.global_position.y > -100.0
+	for i in _rings.size():
+		var s := pow(2.0, i)
+		_rings[i].position = Vector3(snappedf(cam.global_position.x, s * 1.0), 0, snappedf(cam.global_position.z, s * 1.0))
+	# Wipe old tracks from the strip that wraps round ahead of the camera
+	var here := Vector2i(floori(cam.global_position.x), floori(cam.global_position.z))
+	if here != _last_cell:
+		var per := TRAIL / TRAIL_M
+		var far := int(TRAIL_M / 2)
+		for d: int in [here.x + far, here.x - far]:
+			_trail.fill_rect(Rect2i(int(posmod(d, int(TRAIL_M)) * per), 0, int(per), TRAIL), Color.BLACK)
+		for d: int in [here.y + far, here.y - far]:
+			_trail.fill_rect(Rect2i(0, int(posmod(d, int(TRAIL_M)) * per), TRAIL, int(per)), Color.BLACK)
+		_last_cell = here
+	if _dirty:
+		_trail_tex.update(_trail)
+		_dirty = false
 
 
-## r = path, a = how far outside the playable valley (1 = 50 m).
-func ground(x: float, z: float) -> Color:
-	return _ground.get_pixel(clampi(int(x - origin.x), 0, n), clampi(int(z - origin.y), 0, n))
+## Presses a mark into the snow. r is in metres; long stretches it along dir.
+func press(at: Vector3, r := 0.14, depth := 0.9, dir := Vector3.FORWARD, long := 1.9) -> void:
+	var per := TRAIL / TRAIL_M
+	var c := Vector2(at.x, at.z) * per
+	var d := Vector2(dir.x, dir.z).normalized()
+	var reach := int(r * long * per) + 2
+	for y in range(-reach, reach + 1):
+		for x in range(-reach, reach + 1):
+			var q := Vector2(x, y)
+			var l := Vector2(q.dot(d) / long, q.cross(d)).length() / (r * per)
+			var k := clampf(1.35 - l, 0.0, 1.0) * depth
+			if k > 0.0:
+				var px := posmod(int(c.x) + x, TRAIL)
+				var py := posmod(int(c.y) + y, TRAIL)
+				_trail.set_pixel(px, py, Color(maxf(_trail.get_pixel(px, py).r, k), 0, 0))
+	_dirty = true

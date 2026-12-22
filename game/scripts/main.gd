@@ -1,104 +1,212 @@
+class_name Main
 extends Node3D
-## Entry point: builds the valley behind a loading screen, then hands over to the menu and the story.
+## Puts the valley, the player, the story and the screens together. A death or a return to the title rebuilds the scene.
 
-var world := World.new()
-var player := Player.new()
-var hud := Hud.new()
+static var mode := "title"
+
+var valley := Valley.new()
+var air := Atmosphere.new()
+var hud: Hud
 var menu := Menu.new()
-var story := Story.new()
-var playing := false
-var _bar := ProgressBar.new()
+var player: Player
+var story: Story
+var wilds: Wilds
+var _spin := 0.0
+var _cam: Camera3D
 
 
 func _ready() -> void:
-	add_child(hud)
-	add_child(menu)
-	_loading()
-	await get_tree().process_frame
-	world.progress.connect(func(r: float) -> void: _bar.value = r)
-	add_child(world)
-	await world.build()
-	player.world = world
-	add_child(player)
-	add_child(story)
-	story.setup(world, player, hud)
-	hud.player = player
-	story.finished.connect(func() -> void: get_tree().reload_current_scene())
-	menu.new_game.connect(_play.bind(true))
-	menu.resume_save.connect(_play.bind(false))
-	menu.closed.connect(_resume)
-	_title()
-
-
-func _loading() -> void:
-	hud.black()
-	_bar.max_value = 1.0
-	_bar.show_percentage = false
-	_bar.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	_bar.custom_minimum_size = Vector2(360, 4)
-	_bar.position -= Vector2(180, 0)
-	var back := StyleBoxFlat.new()
-	back.bg_color = Color(1, 1, 1, 0.08)
-	var fill := StyleBoxFlat.new()
-	fill.bg_color = Look.GOLD
-	_bar.add_theme_stylebox_override("background", back)
-	_bar.add_theme_stylebox_override("fill", fill)
-	hud.add_child(_bar)
-
-
-## The title plays over the valley as it should be: every lamp lit.
-func _title() -> void:
-	Game.state = Game.NEW_GAME.duplicate(true)
-	Game.state.lamps = world.lamps.keys()
-	Game.state.step = Story.Step.FEAST
-	story.restore()
-	for f: Figure in story.people.values():
-		f.visible = false
-	world.show_feast(false)
-	story.hud.show_objective(false)
-	player.place(Vector3(0, 60, 100), 0.0)
-	player.set_physics_process(false)
-	player.visible = false
-	world.atmosphere.set_mood("feast", 0.0)
-	Sound.music("music_title", 2.0)
-	_bar.queue_free()
-	menu.open(true)
-	hud.fade_in(2.0)
-	while not playing:
-		await story.shot(Vector3(-3.0, 2.6, 25), Vector3(-7.5, 6.0, 0), Vector3(-1.0, 5.2, 32), Vector3(-8, 6.5, 0), 45.0, 52.0)
-		if playing:
-			break
-		await story.shot(Vector3(-1.0, 5.2, 32), Vector3(-8, 6.5, 0), Vector3(-3.0, 2.6, 25), Vector3(-7.5, 6.0, 0), 45.0, 52.0)
-
-
-func _play(fresh: bool) -> void:
-	if playing:
-		return
-	playing = true
-	menu.visible = false
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-	await hud.fade_out(1.0)
-	player.visible = true
-	player.set_physics_process(true)
-	if fresh or not Game.load_save():
-		story.start_new()
-	else:
-		story.resume()
-
-
-func _resume() -> void:
+	if OS.get_cmdline_user_args().has("--flow"):
+		var f := Tests.Flow.new()
+		f.main = self
+		add_child.call_deferred(f)
 	get_tree().paused = false
+	Engine.time_scale = 1.0
+	Fighter.tempo = 1.0
+	var args := {}
+	for s in OS.get_cmdline_user_args():
+		args[s.get_slice("=", 0).trim_prefix("--")] = s.get_slice("=", 1)
+	if args.has("mission") and mode == "title":
+		Game.new_game()
+		Tests.prepare(args)
+		mode = "play"
+	add_child(valley)
+	add_child(air)
+	add_child(menu)
+	menu.valley = valley
+	menu.start.connect(_start)
+	menu.retry.connect(_retry)
+	menu.to_title.connect(_title)
+	if mode == "title":
+		air.set_mood("title", 0.0)
+		_cam = Camera3D.new()
+		_cam.fov = 46
+		_cam.far = 2600
+		add_child(_cam)
+		_cam.make_current()
+		Sound.music("title", 2.0)
+		menu.title()
+		_stage_title()
+		_turn(0.0)
+		if args.has("ui"):
+			var u := Tests.Screens.new()
+			u.main = self
+			u.args = args
+			add_child(u)
+		return
+	player = Player.new()
+	player.terrain = valley.terrain
+	player.add_to_group("player")
+	add_child(player)
+	hud = Hud.new()
+	add_child(hud)
+	hud.watch(player)
+	hud._black.color.a = 1.0
+	menu.player = player
+	story = Story.new()
+	story.main = self
+	story.valley = valley
+	story.air = air
+	story.player = player
+	story.hud = hud
+	add_child(story)
+	menu.travel.connect(func(i: int) -> void: wilds.arrive(i))
+	player.died.connect(_died)
+	wilds = Wilds.new()
+	wilds.story = story
+	wilds.player = player
+	wilds.valley = valley
+	add_child(wilds)
+	player.rest()
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	await _place()
+	if args.has("ui"):
+		var u := Tests.Screens.new()
+		u.main = self
+		u.args = args
+		add_child(u)
+	if args.has("wild"):
+		var w := Tests.Wild.new()
+		w.main = self
+		add_child(w)
+	if args.has("bot"):
+		var b: Node = Tests.Runner.new()
+		b.main = self
+		b.args = args
+		add_child(b)
+	var opening: bool = Game.state.mission == 0 and Game.state.step == 0 or Game.state.mission == 1 and Game.state.step == 0
+	if not opening:
+		air.set_mood(story.weather() if story.inside == "" else air.current, 0.0)
+		hud.fade(0.0, 1.2)
+	if not args.has("ui"):
+		story.run()
 
 
-func _unhandled_input(event: InputEvent) -> void:
-	if playing and not menu.visible and not hud.busy and player.controls and event.is_action_pressed("pause"):
-		get_viewport().set_input_as_handled()
-		get_tree().paused = true
-		menu.open(false)
+## Puts the player where the save says.
+func _place() -> void:
+	var p: Variant = Game.state.pos
+	if p == null:
+		story.stage(story.g(41, 586), 0.0)
+		return
+	var at := Vector3(p[0], p[1], p[2])
+	if Game.state.inside != "":
+		await story.into(Game.state.inside, 0, 0, PI, 3.0)
+		story.stage(at + Vector3.UP * 0.2, PI)
+	else:
+		at.y = maxf(at.y, valley.terrain.height(at.x, at.z))
+		story.stage(at + Vector3.UP * 0.1, 0.0)
+
+
+## The story waits inside long scenes. It must be gone before the scene is rebuilt, or it would play on unseen and spoil the save.
+func _rebuild() -> void:
+	if story:
+		story.free()
+		wilds.free()
+		for f in get_tree().get_nodes_in_group("fighters"):
+			f.free()
+		player = null
+		story = null
+		hud.free()
+		hud = null
+	get_tree().paused = false
+	get_tree().reload_current_scene()
+
+
+func _start(fresh: bool) -> void:
+	if fresh:
+		Game.new_game()
+	elif not Game.load_save():
+		return
+	mode = "play"
+	_rebuild()
+
+
+func _retry() -> void:
+	Game.reload()
+	mode = "play"
+	_rebuild()
+
+
+func _title() -> void:
+	mode = "title"
+	_rebuild()
+
+
+func finish() -> void:
+	Sound.music("title", 2.0)
+	menu.credits(true)
+
+
+func _died(_f: Fighter) -> void:
+	Game.state.deaths += 1
+	if Game._kept:
+		Game._kept.deaths = Game.state.deaths
+	hud.boss = null
+	Sound.music("", 1.0)
+	await get_tree().create_timer(2.4, true, false, true).timeout
+	if Game.sandbox and OS.get_cmdline_user_args().has("--bot"):
+		return
+	menu.death()
+
+
+func _unhandled_input(e: InputEvent) -> void:
+	if mode == "title" or menu.open != "" or player == null or not player.alive():
+		return
+	if e.is_action_pressed("pause"):
+		menu.pause()
+	elif not hud.in_cinema() and not story.chasing and player.control:
+		if e.is_action_pressed("journal"):
+			menu.journal(0)
+		elif e.is_action_pressed("map"):
+			menu.journal(2)
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and playing and not Game.sandbox and player.controls and not menu.visible:
-		get_tree().paused = true
-		menu.open(false)
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and mode == "play" and not Game.sandbox and menu.open == "" and player and player.alive() and player.control:
+		menu.pause()
+
+
+## The title: the hunter stands before the burning square, and something with horns stands beyond the fire.
+func _stage_title() -> void:
+	var c := valley.terrain.ground(Vector3(2, 0, 303))
+	var man := Actor.make(self, "matthias", valley.terrain.ground(c + Vector3(1.6, 0, 9.5)), PI, "stance")
+	man.person.hold(Mats.weapon("axe_3"), "r")
+	var beast := Actor.make(self, "krampus", valley.terrain.ground(c + Vector3(3.6, 0, -9.0)), 0.0, "boss_idle")
+	beast.person.hold(Mats.weapon("chain_flail"), "r")
+	beast.watch = man
+
+
+func _turn(dt: float) -> void:
+	_spin += dt * 0.05
+	var c := valley.terrain.ground(Vector3(2, 0, 303))
+	_cam.global_position = c + Vector3(3.4 + sin(_spin) * 0.7, 1.35, 13.4 + cos(_spin * 0.8) * 0.4)
+	_cam.look_at(c + Vector3(-4.2, 2.6, -6.0))
+
+
+func _process(dt: float) -> void:
+	if _cam:
+		_turn(dt)
+	elif hud:
+		hud.visible = menu.open == ""

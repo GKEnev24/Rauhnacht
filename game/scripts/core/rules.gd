@@ -1,0 +1,127 @@
+class_name Rules
+## The numbers: attacks, enemies, skills, abilities and the axe.
+
+# Attack fields: anim, reach (m), arc (degrees), dmg, post (posture damage), wind (speed before the blow: lower is a longer warning), rec (seconds after it),
+# lunge (m), hard (cannot be parried), knock (throws the target down), ring (hits all round, at the ring radius), next (follow-up), hits (extra hit times).
+const LIGHTS := [
+	{"anim": "light_1", "reach": 2.1, "arc": 120, "dmg": 1.0, "post": 9, "wind": 0.85, "rec": 0.28, "lunge": 1.0, "cost": 11},
+	{"anim": "light_2", "reach": 2.1, "arc": 130, "dmg": 1.05, "post": 9, "wind": 0.9, "rec": 0.30, "lunge": 0.9, "cost": 11},
+	{"anim": "light_3", "reach": 2.2, "arc": 120, "dmg": 1.25, "post": 12, "wind": 1.7, "rec": 0.34, "lunge": 1.1, "cost": 13},
+	{"anim": "light_4", "reach": 2.4, "arc": 170, "dmg": 1.6, "post": 18, "wind": 0.8, "rec": 0.45, "lunge": 1.2, "cost": 15},
+]
+const HEAVY := {"anim": "heavy", "reach": 2.4, "arc": 110, "dmg": 2.3, "post": 30, "wind": 0.75, "rec": 0.5, "lunge": 1.3, "cost": 24, "heavy": true}
+const DASH := {"anim": "dash_attack", "reach": 2.5, "arc": 120, "dmg": 1.7, "post": 22, "wind": 1.1, "rec": 0.45, "lunge": 2.6, "cost": 18, "heavy": true}
+const RIPOSTE := {"anim": "riposte", "reach": 2.6, "arc": 120, "dmg": 3.4, "post": 34, "wind": 1.0, "rec": 0.4, "lunge": 1.0, "cost": 6, "heavy": true}
+
+const AXES := [
+	{"name": "Field Axe", "dmg": 14.0, "ore": 0, "mesh": "axe_1", "text": "It split wood for six years and men for four."},
+	{"name": "Veteran's Axe", "dmg": 18.0, "ore": 5, "mesh": "axe_2", "text": "Reforged edge. Every blow breaks guards faster."},
+	{"name": "Silver-Bitten", "dmg": 23.0, "ore": 10, "mesh": "axe_3", "text": "Mine silver in the steel. Charged blows send frost along the ground."},
+	{"name": "Mask-Breaker", "dmg": 29.0, "ore": 16, "mesh": "axe_4", "text": "Horn haft, bone bindings. A sprinting attack cuts twice."},
+	{"name": "Rauhnacht", "dmg": 36.0, "ore": 24, "mesh": "axe_5", "text": "It hums when the bells do. The last blow of a chain strikes everything around you."},
+]
+
+const ABILITY_ORDER := ["chain", "ember", "frost", "hour"]
+const ABILITIES := {
+	"chain": {"name": "Krampus Chain", "cost": 20.0, "text": "Drag an enemy to your feet."},
+	"ember": {"name": "Ember Edge", "cost": 35.0, "text": "The axe burns. More damage, and wounds that keep burning."},
+	"frost": {"name": "Frostbreak", "cost": 45.0, "text": "Strike the ground and freeze everything near you."},
+	"hour": {"name": "Black Hour", "cost": 90.0, "text": "The world slows. You do not."},
+}
+
+## branch, name, what it does. A skill needs the one before it in its branch.
+const SKILLS := {
+	"b1": ["Blade", "Keen Edge", "Light attacks deal 15% more damage."],
+	"b2": ["Blade", "Long Arm", "Heavy attacks reach further and cannot be stopped by shields."],
+	"b3": ["Blade", "Wide Eyes", "The parry window is half as long again."],
+	"b4": ["Blade", "Mercy Stroke", "Executions restore 25 health."],
+	"b5": ["Blade", "Splinter", "The last blow of a chain does double posture damage."],
+	"b6": ["Blade", "Headsman", "Heavy attacks kill weakened enemies outright."],
+	"w1": ["Winter", "Cold Anger", "You gain 40% more wrath."],
+	"w2": ["Winter", "Long Chain", "The chain reaches further and wounds."],
+	"w3": ["Winter", "White Fire", "Ember Edge lasts 6 seconds longer."],
+	"w4": ["Winter", "Deep Frost", "Frostbreak spreads further and holds longer."],
+	"w5": ["Winter", "Midnight", "Black Hour lasts 3 seconds longer, and your blows heal you."],
+	"w6": ["Winter", "The Twelfth Night", "Abilities cost a quarter less."],
+	"r1": ["Blood", "Thick Hide", "25 more health."],
+	"r2": ["Blood", "Deserter's Lungs", "25 more stamina."],
+	"r3": ["Blood", "Deep Flask", "Carry one more flask."],
+	"r4": ["Blood", "Light Feet", "Dodging costs a third less stamina."],
+	"r5": ["Blood", "Blood Price", "Each kill restores 7 health."],
+	"r6": ["Blood", "Not Yet", "Once per rest, a killing blow leaves you standing."],
+}
+
+const FOES := {
+	"runner": {"who": "percht_runner", "name": "Percht Runner", "hp": 48, "post": 34, "speed": 5.6, "weapon": "sickle", "xp": 14, "idle": "prowl", "size": 1.0, "rest": [0.5, 1.4],
+		"moves": [{"anim": "light_1", "reach": 2.0, "arc": 100, "dmg": 11, "wind": 0.42, "rec": 0.5, "lunge": 2.2, "next": 1, "w": 3}, {"anim": "light_2", "reach": 2.0, "arc": 100, "dmg": 11, "wind": 0.7, "rec": 0.7, "lunge": 1.2, "w": 0}, {"anim": "leap", "reach": 2.0, "arc": 100, "dmg": 18, "wind": 1.15, "rec": 0.8, "lunge": 5.5, "far": 6.5, "w": 2, "knock": true}]},
+	"reaver": {"who": "percht_reaver", "name": "Percht Reaver", "hp": 82, "post": 55, "speed": 3.9, "weapon": "cleaver", "xp": 22, "idle": "stance", "size": 1.04, "rest": [0.7, 1.9],
+		"moves": [{"anim": "light_1", "reach": 2.3, "arc": 110, "dmg": 15, "wind": 0.36, "rec": 0.5, "lunge": 1.6, "next": 1, "w": 3}, {"anim": "light_2", "reach": 2.3, "arc": 120, "dmg": 15, "wind": 0.6, "rec": 0.5, "lunge": 1.2, "next": 2, "w": 1}, {"anim": "heavy", "reach": 2.5, "arc": 90, "dmg": 24, "wind": 0.42, "rec": 0.9, "lunge": 1.8, "w": 2}]},
+	"shield": {"who": "percht_shield", "name": "Percht Shieldbearer", "hp": 95, "post": 85, "speed": 3.2, "weapon": "cleaver", "xp": 28, "idle": "shield", "size": 1.05, "rest": [0.9, 2.2], "shield": true,
+		"moves": [{"anim": "shield_dash", "reach": 1.9, "arc": 110, "dmg": 12, "wind": 0.10, "rec": 0.6, "lunge": 2.6, "far": 4.0, "w": 2, "next": 1}, {"anim": "heavy", "reach": 2.4, "arc": 90, "dmg": 22, "wind": 0.42, "rec": 1.0, "lunge": 1.4, "w": 3}]},
+	"ringer": {"who": "percht_ringer", "name": "Bellringer", "hp": 62, "post": 45, "speed": 3.0, "weapon": "bell_staff", "xp": 34, "idle": "boss_idle", "size": 1.0, "rest": [1.6, 3.0], "keep": 9.0,
+		"moves": [{"anim": "sweep", "reach": 3.0, "arc": 150, "dmg": 16, "wind": 0.9, "rec": 0.9, "lunge": 0.5, "w": 2}, {"anim": "bell", "special": "ring", "wind": 0.8, "rec": 0.6, "far": 40.0, "min": 5.0, "w": 6}]},
+	"brute": {"who": "percht_brute", "name": "Percht Brute", "hp": 230, "post": 130, "speed": 3.1, "weapon": "great_hammer", "xp": 70, "idle": "boss_idle", "size": 1.12, "rest": [0.9, 1.8], "armor": true,
+		"moves": [{"anim": "slam", "reach": 3.1, "arc": 80, "dmg": 34, "wind": 1.0, "rec": 1.1, "lunge": 1.4, "ring": 2.6, "hard": true, "knock": true, "w": 3}, {"anim": "sweep", "reach": 3.2, "arc": 170, "dmg": 26, "wind": 0.95, "rec": 0.7, "lunge": 1.2, "next": 2, "w": 3}, {"anim": "backhand", "reach": 3.2, "arc": 170, "dmg": 24, "wind": 0.9, "rec": 1.0, "lunge": 1.0, "w": 1}, {"anim": "leap", "reach": 2.6, "arc": 360, "dmg": 32, "wind": 0.95, "rec": 1.1, "lunge": 7.0, "far": 8.5, "ring": 3.0, "hard": true, "knock": true, "w": 2}]},
+	"marksman": {"who": "percht_marksman", "name": "Percht Marksman", "hp": 50, "post": 35, "speed": 3.6, "weapon": "musket", "xp": 26, "idle": "shoot_idle", "size": 1.0, "rest": [1.4, 2.6], "keep": 13.0,
+		"moves": [{"anim": "shoot", "special": "shot", "dmg": 22, "wind": 1.0, "rec": 1.8, "aim": 1.15, "far": 34.0, "min": 3.5, "w": 5}, {"anim": "backhand", "reach": 2.0, "arc": 110, "dmg": 9, "wind": 0.9, "rec": 0.8, "lunge": 0.8, "w": 1, "knock": false}]},
+	"guard": {"who": "man_1", "name": "Voss's Hunter", "hp": 70, "post": 50, "speed": 4.2, "weapon": "wooden_handle_saber", "xp": 24, "idle": "stance", "size": 1.0, "rest": [0.6, 1.6],
+		"moves": [{"anim": "light_1", "reach": 2.2, "arc": 100, "dmg": 14, "wind": 0.38, "rec": 0.5, "lunge": 1.5, "next": 1, "w": 3}, {"anim": "light_2", "reach": 2.2, "arc": 110, "dmg": 14, "wind": 0.6, "rec": 0.6, "lunge": 1.0, "w": 0}, {"anim": "thrust", "reach": 2.7, "arc": 50, "dmg": 20, "wind": 0.28, "rec": 0.8, "lunge": 2.4, "far": 3.6, "w": 2}]},
+	"smith": {"who": "korbinian", "name": "Korbinian", "hp": 900, "post": 300, "speed": 4.0, "weapon": "great_hammer", "xp": 0, "idle": "stance", "size": 1.0, "rest": [0.6, 1.4], "armor": true,
+		"moves": [{"anim": "slam", "reach": 2.8, "arc": 90, "dmg": 34, "wind": 1.2, "rec": 0.7, "lunge": 1.6, "w": 2}, {"anim": "sweep", "reach": 2.8, "arc": 170, "dmg": 26, "wind": 1.1, "rec": 0.6, "lunge": 1.0, "w": 3}]},
+	# Named hunts
+	"hunt_1": {"base": "brute", "name": "Old Schab, the Bell-Eater", "hp": 420, "xp": 160, "size": 1.25},
+	"hunt_2": {"base": "runner", "name": "The Seven-Toed Twin", "hp": 210, "post": 90, "xp": 150, "size": 1.12, "speed": 6.4, "rest": [0.2, 0.7]},
+	"hunt_3": {"base": "shield", "name": "The Tollkeeper", "hp": 340, "post": 190, "xp": 180, "size": 1.2, "speed": 3.9},
+	"hunt_4": {"base": "reaver", "name": "Mother Tallow", "hp": 380, "post": 160, "xp": 200, "size": 1.22, "speed": 4.7, "rest": [0.3, 1.0]},
+	# Bosses
+	"habergeiss": {"who": "habergeiss", "name": "The Habergeiss", "title": "Goat of the Long Night", "boss": true, "hp": 760, "post": 160, "speed": 4.6, "weapon": "", "xp": 220, "idle": "lurk", "size": 1.05, "rest": [0.5, 1.2], "armor": true,
+		"phases": [[0, 1, 2, 3], [0, 1, 2, 3, 4, 5]],
+		"moves": [{"anim": "claw", "reach": 2.9, "arc": 130, "dmg": 19, "wind": 0.9, "rec": 0.4, "lunge": 2.4, "next": 1, "w": 4}, {"anim": "backhand", "reach": 3.0, "arc": 170, "dmg": 20, "wind": 0.95, "rec": 0.7, "lunge": 1.4, "w": 2},
+			{"anim": "leap", "reach": 2.8, "arc": 360, "dmg": 28, "wind": 0.95, "rec": 0.8, "lunge": 9.0, "far": 11.0, "min": 3.5, "ring": 2.8, "hard": true, "knock": true, "w": 5}, {"anim": "grab", "reach": 2.4, "arc": 70, "dmg": 34, "wind": 0.7, "rec": 1.2, "lunge": 2.8, "hard": true, "knock": true, "w": 2},
+			{"anim": "roar", "special": "vanish", "wind": 1.0, "rec": 0.3, "far": 40.0, "w": 5}, {"anim": "claw", "reach": 2.9, "arc": 130, "dmg": 18, "wind": 1.3, "rec": 0.15, "lunge": 3.0, "next": 1, "w": 4}]},
+	"overman": {"who": "overman", "name": "The Overman", "title": "He Who Keeps the Deep Shift", "boss": true, "hp": 1150, "post": 210, "speed": 3.3, "weapon": "great_hammer", "xp": 300, "idle": "boss_idle", "size": 1.08, "rest": [0.5, 1.3], "armor": true,
+		"phases": [[0, 1, 2, 3], [0, 1, 2, 3, 4, 5]],
+		"moves": [{"anim": "sweep", "reach": 3.4, "arc": 180, "dmg": 26, "wind": 0.95, "rec": 0.35, "lunge": 1.8, "next": 1, "w": 4}, {"anim": "backhand", "reach": 3.4, "arc": 180, "dmg": 24, "wind": 0.95, "rec": 0.6, "lunge": 1.2, "w": 1},
+			{"anim": "slam", "reach": 3.4, "arc": 80, "dmg": 38, "wind": 0.9, "rec": 1.2, "lunge": 1.8, "ring": 3.2, "hard": true, "knock": true, "w": 4, "fx": "quake"}, {"anim": "leap", "reach": 3.0, "arc": 360, "dmg": 36, "wind": 0.85, "rec": 1.1, "lunge": 9.0, "far": 11.0, "min": 4.0, "ring": 3.6, "hard": true, "knock": true, "w": 3, "fx": "quake"},
+			{"anim": "stomp", "special": "rocks", "wind": 0.9, "rec": 0.8, "far": 40.0, "w": 4}, {"anim": "charge", "special": "charge", "dmg": 32, "wind": 1.0, "rec": 0.9, "far": 20.0, "min": 5.0, "hard": true, "knock": true, "w": 5}]},
+	"perchta": {"who": "perchta", "name": "Frau Perchta", "title": "The Bright Face", "boss": true, "hp": 1000, "post": 180, "speed": 4.4, "weapon": "scythe", "xp": 0, "idle": "boss_idle", "size": 1.0, "rest": [0.4, 1.1], "armor": true, "holds": true,
+		"phases": [[0, 1, 2, 3, 4]],
+		"moves": [{"anim": "sweep", "reach": 3.6, "arc": 190, "dmg": 24, "wind": 1.0, "rec": 0.3, "lunge": 1.8, "next": 1, "w": 4}, {"anim": "backhand", "reach": 3.6, "arc": 190, "dmg": 24, "wind": 1.0, "rec": 0.7, "lunge": 1.4, "w": 1}, {"anim": "thrust", "reach": 3.8, "arc": 45, "dmg": 26, "wind": 0.22, "rec": 0.8, "lunge": 3.6, "far": 5.5, "w": 3},
+			{"anim": "bless", "special": "shards", "dmg": 14, "wind": 1.9, "rec": 0.4, "far": 40.0, "min": 5.0, "w": 5}, {"anim": "slam", "special": "ice", "dmg": 28, "wind": 0.9, "rec": 0.8, "far": 30.0, "w": 4, "hard": true, "knock": true}]},
+	"perchta_crone": {"who": "perchta_crone", "name": "Frau Perchta", "title": "The Belly-Slitter", "boss": true, "hp": 1100, "post": 190, "speed": 5.6, "weapon": "scythe", "xp": 380, "idle": "lurk", "size": 1.05, "rest": [0.2, 0.7], "armor": true,
+		"phases": [[0, 1, 2, 3, 4, 5]],
+		"moves": [{"anim": "claw", "reach": 3.3, "arc": 150, "dmg": 22, "wind": 1.15, "rec": 0.2, "lunge": 3.0, "next": 1, "w": 4}, {"anim": "sweep", "reach": 3.6, "arc": 190, "dmg": 25, "wind": 1.2, "rec": 0.25, "lunge": 2.0, "next": 2, "w": 2}, {"anim": "backhand", "reach": 3.6, "arc": 190, "dmg": 27, "wind": 1.0, "rec": 0.8, "lunge": 1.6, "w": 1},
+			{"anim": "leap", "reach": 3.0, "arc": 360, "dmg": 32, "wind": 1.05, "rec": 0.7, "lunge": 10.0, "far": 12.0, "min": 4.0, "ring": 3.2, "hard": true, "knock": true, "w": 4, "fx": "ice"}, {"anim": "roar", "special": "vanish", "wind": 1.3, "rec": 0.2, "far": 40.0, "w": 3}, {"anim": "slam", "special": "ice", "dmg": 28, "wind": 1.1, "rec": 0.6, "far": 30.0, "w": 4, "hard": true, "knock": true}]},
+	"reiss": {"who": "reiss", "name": "Captain Dragan Reiss", "title": "Breaker of Magdeburg", "boss": true, "hp": 1400, "post": 185, "speed": 5.2, "weapon": "wooden_handle_saber", "xp": 380, "idle": "stance", "size": 1.0, "rest": [0.25, 0.9], "parries": 0.22,
+		"phases": [[0, 1, 2, 3, 4], [0, 1, 2, 3, 4, 5]],
+		"moves": [{"anim": "light_1", "reach": 2.5, "arc": 110, "dmg": 17, "wind": 0.42, "rec": 0.12, "lunge": 1.9, "next": 1, "w": 4}, {"anim": "light_2", "reach": 2.5, "arc": 120, "dmg": 17, "wind": 0.65, "rec": 0.12, "lunge": 1.4, "next": 2, "w": 1}, {"anim": "light_3", "reach": 2.6, "arc": 120, "dmg": 24, "wind": 1.0, "rec": 0.8, "lunge": 1.8, "w": 1},
+			{"anim": "thrust", "reach": 3.1, "arc": 40, "dmg": 28, "wind": 0.2, "rec": 0.7, "lunge": 4.2, "far": 6.0, "hard": true, "w": 3}, {"anim": "hook", "special": "shot", "dmg": 30, "wind": 0.35, "rec": 0.8, "aim": 0.6, "far": 30.0, "min": 4.0, "w": 3}, {"anim": "dash_attack", "reach": 2.7, "arc": 140, "dmg": 26, "wind": 0.6, "rec": 0.3, "lunge": 5.0, "far": 7.0, "next": 0, "w": 4}]},
+	"krampus": {"who": "krampus", "name": "Krampus", "title": "The Horned Father", "boss": true, "hp": 2400, "post": 240, "speed": 4.4, "weapon": "chain_flail", "xp": 500, "idle": "boss_idle", "size": 1.12, "rest": [0.35, 1.0], "armor": true, "holds": true,
+		"phases": [[0, 1, 2, 3], [0, 1, 2, 3, 4, 5], [0, 1, 2, 3, 4, 5, 6, 7]],
+		"moves": [{"anim": "sweep", "reach": 4.2, "arc": 190, "dmg": 23, "wind": 0.95, "rec": 0.3, "lunge": 1.8, "next": 1, "w": 4}, {"anim": "backhand", "reach": 4.2, "arc": 190, "dmg": 23, "wind": 0.95, "rec": 0.3, "lunge": 1.4, "next": 2, "w": 1}, {"anim": "slam", "reach": 3.8, "arc": 80, "dmg": 33, "wind": 0.95, "rec": 1.0, "lunge": 1.8, "ring": 3.4, "hard": true, "knock": true, "w": 3, "fx": "quake"},
+			{"anim": "hook", "special": "chain", "dmg": 10, "wind": 0.28, "rec": 0.35, "far": 16.0, "min": 5.0, "next": 2, "w": 5}, {"anim": "leap", "reach": 3.2, "arc": 360, "dmg": 31, "wind": 0.95, "rec": 0.8, "lunge": 11.0, "far": 13.0, "min": 4.0, "ring": 3.8, "hard": true, "knock": true, "w": 4, "fx": "quake"},
+			{"anim": "charge", "special": "charge", "dmg": 29, "wind": 1.0, "rec": 0.8, "far": 22.0, "min": 5.0, "hard": true, "knock": true, "w": 4}, {"anim": "stomp", "special": "ice", "dmg": 24, "wind": 0.85, "rec": 0.6, "far": 30.0, "w": 4, "hard": true, "knock": true}, {"anim": "claw", "reach": 3.2, "arc": 150, "dmg": 21, "wind": 1.2, "rec": 0.15, "lunge": 3.0, "next": 0, "w": 5}]},
+	"saint": {"who": "saint", "name": "Nikolaus", "title": "The Saint of Kaltental", "boss": true, "hp": 3000, "post": 260, "speed": 4.2, "weapon": "crozier", "xp": 0, "idle": "boss_idle", "size": 1.08, "rest": [0.35, 1.0], "armor": true, "holds": true,
+		"phases": [[0, 1, 2, 3], [0, 1, 2, 3, 4, 5], [0, 1, 2, 3, 4, 5, 6]],
+		"moves": [{"anim": "sweep", "reach": 3.9, "arc": 190, "dmg": 23, "wind": 0.95, "rec": 0.25, "lunge": 1.8, "next": 1, "w": 4}, {"anim": "backhand", "reach": 3.9, "arc": 190, "dmg": 23, "wind": 1.0, "rec": 0.6, "lunge": 1.4, "w": 1}, {"anim": "thrust", "reach": 4.3, "arc": 45, "dmg": 26, "wind": 0.2, "rec": 0.6, "lunge": 4.0, "far": 6.0, "w": 3},
+			{"anim": "bless", "special": "light", "dmg": 21, "wind": 1.7, "rec": 0.5, "far": 40.0, "hard": true, "w": 5}, {"anim": "slam", "reach": 3.8, "arc": 360, "dmg": 31, "wind": 1.0, "rec": 0.9, "lunge": 1.4, "ring": 5.0, "hard": true, "knock": true, "w": 3, "fx": "holy"},
+			{"anim": "roar", "special": "vanish", "wind": 1.6, "rec": 0.1, "far": 40.0, "w": 3}, {"anim": "bless", "special": "years", "dmg": 9, "wind": 1.5, "rec": 0.6, "far": 40.0, "hard": true, "w": 4}]},
+}
+
+
+static func foe(kind: String) -> Dictionary:
+	var d: Dictionary = FOES[kind]
+	if d.has("base"):
+		var out: Dictionary = FOES[d.base].duplicate()
+		out.merge(d, true)
+		return out
+	return d
+
+
+static func cost(ability: String) -> float:
+	return ABILITIES[ability].cost * (0.75 if Game.has("w6") else 1.0)
+
+
+## Easy, Hard, Merciless: how hard enemies hit.
+static func hurt() -> float:
+	return [0.6, 1.0, 1.4][Game.settings.difficulty]
