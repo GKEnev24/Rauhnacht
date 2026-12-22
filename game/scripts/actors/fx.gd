@@ -94,21 +94,38 @@ static func sparks(parent: Node3D, at: Vector3, color := Color(5, 3, 1.2)) -> vo
 	glow(parent, at, Color(color.r, color.g, color.b) / 5.0, 1.8, 0.16, 5.0)
 
 
+## Thrown snow: heavy clods that fall fast, and a thin torn haze that hangs a moment.
 static func snow(parent: Node3D, at: Vector3, n := 24, force := 1.0) -> void:
-	_burst(parent.get_tree().current_scene, at, "snow%d%.1f" % [n, force], n * 2, 1.0, func(m: ParticleProcessMaterial, q: QuadMesh) -> void:
+	var root := parent.get_tree().current_scene
+	_burst(root, at, "clod%.1f" % force, n * 2, 0.9, func(m: ParticleProcessMaterial, q: QuadMesh) -> void:
 		m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
-		m.emission_sphere_radius = 0.3 * force
+		m.emission_sphere_radius = 0.25 * force
 		m.direction = Vector3.UP
-		m.spread = 75.0
-		m.initial_velocity_min = 0.8 * force
-		m.initial_velocity_max = 3.6 * force
-		m.gravity = Vector3(0, -5, 0)
-		m.scale_min = 0.2
+		m.spread = 60.0
+		m.initial_velocity_min = 1.0 * force
+		m.initial_velocity_max = 4.2 * force
+		m.gravity = Vector3(0, -9.8, 0)
+		m.scale_min = 0.3
+		m.scale_max = 1.6
+		m.color_ramp = Mats.ramp([Color(0.42, 0.46, 0.54, 0.8), Color(0.42, 0.46, 0.54, 0.7), Color(0.42, 0.46, 0.54, 0.0)])
+		q.size = Vector2(0.035, 0.035)
+		q.material = Mats.sprite(Color.WHITE))
+	_burst(root, at, "haze%.1f" % force, maxi(int(n * 0.35), 4), 1.3, func(m: ParticleProcessMaterial, q: QuadMesh) -> void:
+		m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+		m.emission_sphere_radius = 0.4 * force
+		m.direction = Vector3.UP
+		m.spread = 85.0
+		m.initial_velocity_min = 0.3 * force
+		m.initial_velocity_max = 1.4 * force
+		m.damping_min = 1.0
+		m.damping_max = 2.0
+		m.gravity = Vector3(0, -0.6, 0)
+		m.scale_min = 0.6
 		m.scale_max = 1.5
 		m.angle_max = 360.0
-		m.color_ramp = Mats.ramp([Color(0.45, 0.50, 0.60, 0.0), Color(0.45, 0.50, 0.60, 0.20), Color(0.45, 0.50, 0.60, 0.0)])
-		q.size = Vector2(0.30, 0.30) * sqrt(force)
-		q.material = Mats.sprite(Color.WHITE))
+		m.color_ramp = Mats.ramp([Color(0.40, 0.44, 0.52, 0.0), Color(0.40, 0.44, 0.52, 0.16), Color(0.40, 0.44, 0.52, 0.0)])
+		q.size = Vector2(0.9, 0.9) * sqrt(force)
+		q.material = Mats.sprite(Color.WHITE, false, Mats.wisp()))
 
 
 static func glow(parent: Node3D, at: Vector3, color: Color, energy: float, life: float, reach := 8.0) -> void:

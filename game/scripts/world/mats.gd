@@ -64,9 +64,10 @@ static func surface(name: String, snow := 0.0) -> Material:
 			m.emission_energy_multiplier = {"rune": 4.0, "rune_edge": 0.9, "holy": 6.0}[name]
 		"ice_clear":
 			m = StandardMaterial3D.new()
-			m.albedo_color = Color(0.62, 0.74, 0.85)
-			m.roughness = 0.08
-			m.metallic_specular = 0.9
+			m.albedo_color = Color(0.80, 0.86, 0.92, 0.5)
+			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS
+			m.roughness = 0.12
+			m.metallic_specular = 0.7
 		"cave_mine":
 			m = shader("rock", {"albedo_tex": tex("rock_vein"), "normal_tex": tex("rock_vein", "n"), "orm_tex": tex("rock_vein", "r"), "floor_tex": tex("mud"), "tint": Color(0.62, 0.55, 0.50), "floor_tint": Color(0.5, 0.45, 0.42), "rough": 0.85})
 		"cave_burrow":
@@ -234,3 +235,19 @@ static func ramp(colors: Array) -> GradientTexture1D:
 	t.gradient = g
 	t.use_hdr = true
 	return t
+
+
+## A torn, cloudy puff: noise eaten away towards the rim.
+static func wisp() -> Texture2D:
+	if not _cache.has("wisp"):
+		var noise := FastNoiseLite.new()
+		noise.frequency = 0.035
+		noise.fractal_octaves = 4
+		var img := Image.create(128, 128, true, Image.FORMAT_RGBA8)
+		for y in 128:
+			for x in 128:
+				var r := Vector2(x - 63.5, y - 63.5).length() / 63.5
+				img.set_pixel(x, y, Color(1, 1, 1, clampf((1.0 - r) * 1.5 + noise.get_noise_2d(x, y) * 1.3 - 0.25, 0.0, 1.0) * smoothstep(1.0, 0.7, r)))
+		img.generate_mipmaps()
+		_cache["wisp"] = ImageTexture.create_from_image(img)
+	return _cache["wisp"]

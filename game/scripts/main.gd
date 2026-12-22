@@ -58,6 +58,9 @@ func _ready() -> void:
 	player.terrain = valley.terrain
 	player.add_to_group("player")
 	add_child(player)
+	var paths := Paths.new()
+	paths.player = player
+	add_child(paths)
 	hud = Hud.new()
 	add_child(hud)
 	hud.watch(player)
@@ -70,6 +73,7 @@ func _ready() -> void:
 	story.player = player
 	story.hud = hud
 	add_child(story)
+	menu.story = story
 	menu.travel.connect(func(i: int) -> void: wilds.arrive(i))
 	player.died.connect(_died)
 	wilds = Wilds.new()
@@ -177,10 +181,10 @@ func _unhandled_input(e: InputEvent) -> void:
 	if e.is_action_pressed("pause"):
 		menu.pause()
 	elif not hud.in_cinema() and not story.chasing and player.control:
-		if e.is_action_pressed("journal"):
-			menu.journal(0)
-		elif e.is_action_pressed("map"):
-			menu.journal(2)
+		for i in Menu.TABS.size():
+			if e.is_action_pressed(Menu.TABS[i].to_lower()):
+				menu.journal(i)
+				return
 
 
 func _notification(what: int) -> void:

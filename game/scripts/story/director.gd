@@ -229,6 +229,7 @@ func actor(who: String, at_: Vector3, face := 0.0, anim := "idle", model := "") 
 		a.rotation.y = face
 		a.rest = anim
 		a._goal = Vector3.INF
+		a._leaving = false
 		a.visible = true
 		a.watch = null
 		a.person.loop(anim, 0.0)
@@ -241,11 +242,18 @@ func here(who: String) -> bool:
 	return cast.has(who) and is_instance_valid(cast[who])
 
 
-func dismiss(who: String) -> void:
-	if cast.has(who):
-		if is_instance_valid(cast[who]):
-			cast[who].queue_free()
-		cast.erase(who)
+## Someone's part is over. In a scene they are simply cut; in play they walk or run off, and are gone once out of sight.
+func dismiss(who: String, now := false) -> void:
+	if not cast.has(who):
+		return
+	var a: Variant = cast[who]
+	cast.erase(who)
+	if not is_instance_valid(a):
+		return
+	if not now and a is Actor and a.visible and not a.person.current.begins_with("death") and not hud.in_cinema() and not hud.dark():
+		a.leave()
+	else:
+		a.queue_free()
 
 
 func stage(at_: Vector3, face := 0.0) -> void:
@@ -500,7 +508,18 @@ func adopt(f: Foe) -> void:
 		pack.append(f)
 
 
+## Nobody may see an enemy come into being: it starts out of sight near its place, or if there is no such place it digs itself out of the snow.
 func foe(kind: String, at_: Vector3, awake := true) -> Foe:
+	var data := Rules.foe(kind)
+	var digs := false
+	if not data.get("boss", false) and not hud.in_cinema() and not hud.dark() and Paths.seen(at_):
+		var p := Paths.hidden(at_, 2.0, 16.0)
+		if p == Vector3.INF:
+			p = Paths.hidden(player.global_position, 13.0, 34.0)
+		if p != Vector3.INF:
+			at_ = p
+		else:
+			digs = true
 	var d := player.global_position - at_
 	var f := Foe.spawn(main, kind, at_ + Vector3.UP * 0.1, atan2(d.x, d.z))
 	adopt(f)
@@ -509,6 +528,8 @@ func foe(kind: String, at_: Vector3, awake := true) -> Foe:
 		f.arena_r = _fence_r
 	if awake:
 		f.wake()
+	if digs:
+		f.emerge()
 	return f
 
 
@@ -527,19 +548,24 @@ func fight(list: Array, awake := true) -> void:
 func clear(down_to := 0) -> void:
 	while alive_foes().size() > down_to:
 		await get_tree().create_timer(0.2, false).timeout
-		if inside == "":
-			_fetch(0.2)
+		_fetch(0.2)
 
 
-## Brings back anyone who has fallen off a cliff, or the fight would never end.
+## Brings back anyone who has fallen off a cliff or lost the way, or the fight would never end.
 func _fetch(dt: float) -> void:
 	for f: Foe in alive_foes():
-		var lost: bool = f.awake and absf(f.global_position.y - player.global_position.y) > 12.0
+		var away := f.flat_to(player)
+		if f.boss() or not f.awake and (not busy or away < 50.0):
+			continue
+		var lost := absf(f.global_position.y - player.global_position.y) > 12.0 or away > 50.0 or away > 6.0 and not Paths.reaches(f.global_position, player.global_position)
 		f.set_meta("lost", f.get_meta("lost", 0.0) + dt if lost else 0.0)
-		if f.get_meta("lost") > 8.0:
-			f.global_position = around(player.global_position, [f.kind], 9.0, player.facing + PI)[0][1] + Vector3.UP * 0.2
-			f.velocity = Vector3.ZERO
-			Fx.snow(f, f.global_position, 40, 1.5)
+		if f.get_meta("lost") > 7.0 and not Paths.seen(f.global_position):
+			var p := Paths.hidden(player.global_position, 10.0, 30.0)
+			if p != Vector3.INF:
+				f.global_position = p + Vector3.UP * 0.2
+				f.velocity = Vector3.ZERO
+				f.set_meta("lost", 0.0)
+				f.wake()
 
 
 ## Places on the ground around a point, for waves that come from the dark.
@@ -871,10 +897,15 @@ func _build(room: String) -> void:
 	main.add_child(b)
 	Mats.solid(b)
 	_rooms[room] = b
-	var fire := func(x: float, y: float, z: float, size := 0.4, e := 3.0, r := 13.0, sh := false) -> void:
-		Fire.make(main, o + Vector3(x, y, z), size, e, r, sh)
 	await get_tree().physics_frame
 	await get_tree().physics_frame
+	# Fires on the floor burn in a ring of stones, small ones on a stake
+	var pit := func(x: float, z: float, size: float, e: float, reach: float, color := Color("ff9a4a")) -> void:
+		var p := in_room(room, x, z)
+		valley.place("stone_fire_pit", p, x, size * 1.1, -1, 0.05)
+		Fire.make(main, p + Vector3.UP * 0.1, size, e, reach, true, true, color)
+	var stake := func(x: float, z: float, high: float, size: float, e: float, reach: float, sh: bool, color := Color("ff9a4a")) -> void:
+		Valley.torch(main, in_room(room, x, z), high, size, e, reach, sh, color)
 	var put := func(name: String, x: float, z: float, rot := 0.0, s := 1.0, child := -1) -> void:
 		valley.place(name, in_room(room, x, z), rot, s, child, 0.0)
 	match room:
@@ -883,17 +914,17 @@ func _build(room: String) -> void:
 				var p := in_room(room, q[0], q[1])
 				put.call("wooden_lantern_01", q[0], q[1])
 				Fire.make(main, p + Vector3.UP * 0.35, 0.16, 2.6, 11.0, q[1] < -36)
-			for q: Array in [[-28, -100], [0, -98], [-26, -118], [-2, -120], [-9, -95]]:
-				Fire.make(main, in_room(room, q[0], q[1], 0.0), 0.9, 4.0, 18.0, true, true)
+			for q: Array in [[-33, -102], [5, -102], [-31, -122], [3, -122], [-14, -128]]:
+				pit.call(q[0], q[1], 0.9, 4.4, 22.0)
 			for q: Array in [["wooden_barrels_01", 12, -48], ["wooden_crate_01", -3, -41], ["picke_dirty_01", 3, -54], ["wooden_crate_02", 14, -44], ["wooden_ladder", -5, -47]]:
 				put.call(q[0], q[1], q[2], randf() * TAU)
 		"lair":
 			for q: Array in [[-17, -50], [17, -50], [-19, -74], [19, -74]]:
-				Fire.make(main, in_room(room, q[0], q[1]), 0.9, 4.0, 19.0, true, true, Color("7fb4ff"))
+				pit.call(q[0], q[1], 0.9, 4.0, 19.0, Color("7fb4ff"))
 			for q: Array in [[-5, -101], [5, -101], [0, -110]]:
-				Fire.make(main, in_room(room, q[0], q[1]), 0.5, 3.5, 14.0, true)
-			for q: Array in [[0, -8], [1.4, -22], [2, -36]]:
-				Fire.make(main, in_room(room, q[0], q[1]) + Vector3.UP, 0.2, 2.0, 12.0, false, false, Color("7fb4ff"))
+				pit.call(q[0], q[1], 0.5, 3.5, 14.0)
+			for q: Array in [[1.6, -8], [2.6, -20], [3.4, -36]]:
+				stake.call(q[0], q[1], 1.6, 0.24, 2.0, 12.0, false, Color("7fb4ff"))
 			for q: Array in [["old_bed_frame", -5, -106], ["old_bed_frame", 5, -106], ["wicker_basket_01", 3, -104], ["wooden_stool_01", -2, -103], ["wooden_bowl_01", 1, -102]]:
 				put.call(q[0], q[1], q[2], randf_range(-0.4, 0.4))
 			var bell := Mats.building("shrine", 0.6)
@@ -901,19 +932,19 @@ func _build(room: String) -> void:
 			main.add_child(bell)
 			Mats.solid(bell)
 		"burrow":
-			for q: Array in [[0.8, -3], [-1.4, -14], [-5, -26], [-13, -36], [3, -30], [-4, -46], [4, -58], [18, -34], [-9, -31], [0, -40], [-13, -32], [-9, -42], [4, -66], [-5, -82], [13, -82]]:
-				Fire.make(main, in_room(room, q[0], q[1]) + Vector3.UP * 0.9, 0.24, 2.8, 11.0, q[1] < -25)
-			for q: Array in [[-9, -74], [17, -74], [-8, -92], [16, -92]]:
-				Fire.make(main, in_room(room, q[0], q[1]), 0.8, 4.2, 18.0, true, true)
+			for q: Array in [[0.8, -3], [-1.4, -14], [-5, -26], [-13, -36], [3, -30], [-4, -46], [4, -58], [18, -34], [-9, -31], [0, -40], [-13, -32], [-9, -42], [5, -64], [4, -103]]:
+				stake.call(q[0], q[1], 1.6, 0.26, 2.8, 12.0, q[1] < -25)
+			for q: Array in [[-14, -76], [22, -76], [-13, -96], [21, -96]]:
+				pit.call(q[0], q[1], 0.8, 4.4, 21.0)
 			for q: Array in [["wooden_stool_01", -7, -35], ["wooden_crate_01", -13, -40], ["wine_barrel_01", 3, -40], ["wooden_crate_02", 5, -33], ["wooden_bucket_01", -8, -37], ["old_bed_frame", 18, -36]]:
 				put.call(q[0], q[1], q[2], randf() * TAU)
 			_masks(o + Vector3(-5, 0, -36), 26)
 			_masks(o + Vector3(4, 0, -82), 34)
 		"salt":
 			for q: Array in [[1, -4], [-1, -16], [7, -29], [20, -46], [5, -48], [2, -62], [34, -55]]:
-				Fire.make(main, in_room(room, q[0], q[1]) + Vector3.UP * 0.6, 0.24, 2.8, 12.0, q[1] < -25)
-			for q: Array in [[-25, -86], [5, -86], [-23, -102], [3, -102]]:
-				Fire.make(main, in_room(room, q[0], q[1]), 0.9, 4.2, 20.0, true, true)
+				stake.call(q[0], q[1], 1.6, 0.26, 2.8, 12.0, q[1] < -25)
+			for q: Array in [[-30, -86], [10, -86], [-29, -104], [9, -104]]:
+				pit.call(q[0], q[1], 0.9, 4.4, 23.0)
 			for q: Array in [["wooden_crate_01", 16, -38], ["wooden_crate_02", 6, -40], ["wooden_barrels_01", 20, -38], ["picke_dirty_01", 8, -47], ["wicker_basket_01", 33, -52], ["wooden_ladder", 3, -44]]:
 				put.call(q[0], q[1], q[2], randf() * TAU)
 			for q: Array in [[37, -57], [33, -58]]:
@@ -922,14 +953,15 @@ func _build(room: String) -> void:
 				main.add_child(c)
 		"crypt":
 			for i in 5:
-				Fire.make(main, o + Vector3(2.0 if i % 2 else -2.0, 1.9, -2 - i * 7.5), 0.2, 2.4, 10.0, i % 2 == 0)
+				stake.call(1.9 if i % 2 else -1.9, -2 - i * 7.5, 1.7, 0.22, 2.4, 10.0, i % 2 == 0)
 			for q: Array in [[-5, -40], [5, -40], [-5, -50], [5, -50], [-14, -45], [14, -45]]:
-				Fire.make(main, o + Vector3(q[0] + 1.3, 1.6, q[1]), 0.2, 2.4, 12.0, false)
-			for q: Array in [[-10, -90], [10, -90], [-10, -108], [10, -108]]:
-				Fire.make(main, o + Vector3(q[0], -6, q[1]), 0.8, 4.2, 19.0, true, true, Color("9fd0a0"))
+				stake.call(q[0] + 1.3, q[1], 1.7, 0.22, 2.4, 12.0, false)
+			for q: Array in [[-19, -87], [19, -87], [-19, -105], [19, -105]]:
+				Fire.make(main, o + Vector3(q[0] - signf(q[0]) * 1.6, -6, q[1]), 0.8, 4.4, 22.0, true, true, Color("9fd0a0"))
+				valley.place("stone_fire_pit", o + Vector3(q[0] - signf(q[0]) * 1.6, -6, q[1]), 0.0, 0.9, -1, 0.05)
 			for i in 4:
 				for q: float in [-1.8, 1.8]:
-					Fire.make(main, o + Vector3(q, 0.9 - i * 1.7, -59 - i * 6.8), 0.22, 2.8, 12.0, false)
+					stake.call(q, -59 - i * 6.8, 1.5, 0.22, 2.8, 12.0, false)
 			for q: float in [-1.0, 1.0]:
 				valley.place("brass_candleholders", in_room(room, q * 20.5, -43), 0.0, 1.4, -1, 0.0)
 		"city":
@@ -956,11 +988,10 @@ func _build(room: String) -> void:
 				put.call(q[0], q[1], q[2], randf() * TAU)
 		"nave":
 			for i in 5:
-				for q: float in [-6.5, 6.5]:
-					Fire.make(main, o + Vector3(q, 1.9, 20 - i * 10), 0.22, 2.4, 11.0, i % 2 == 0)
-					valley.place("brass_candleholders", in_room(room, q, 20 - i * 10), 0.0, 1.6, -1, 0.0)
-			for q: float in [-4.0, 4.0]:
-				Fire.make(main, in_room(room, q, -24), 0.8, 4.0, 18.0, true, true)
+				for q: float in [-17.0, 17.0]:
+					stake.call(q - signf(q) * 1.6, 20 - i * 10, 2.0, 0.34, 3.4, 17.0, i % 2 == 0)
+			for q: float in [-7.0, 7.0]:
+				pit.call(q, -25, 0.8, 4.4, 22.0)
 
 
 ## Rows of carved faces hung on the rock round a point.

@@ -3,6 +3,7 @@ render_mode cull_disabled, diffuse_burley;
 // Fir boughs near, middle and far: snow on top, wind, soft light through the needles.
 #include "common.gdshaderinc"
 global uniform float wind_strength;
+global uniform vec3 hero_pos;
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform float cut = 0.42;
@@ -29,6 +30,11 @@ void fragment() {
 	ALPHA = a.a * (1.0 + max(lod, 0.0) * boost);
 	// a bough against the lens shrinks away needle by needle
 	ALPHA *= mix(0.0, 1.0, smoothstep(0.35 + 0.9 * vnoise(UV * 220.0), 1.6, length(VERTEX)));
+	// and one between the lens and the man opens up, so that he can always be seen
+	vec3 to = (VIEW_MATRIX * vec4(hero_pos + vec3(0.0, 1.1, 0.0), 1.0)).xyz;
+	float along = clamp(dot(VERTEX, to) / dot(to, to), 0.0, 1.0);
+	float off = length(VERTEX - to * along);
+	if (length(to) < 9.0 && along < 0.98) ALPHA *= smoothstep(0.55 + 0.7 * vnoise(UV * 220.0), 1.5, off);
 	ALPHA_SCISSOR_THRESHOLD = cut;
 	vec3 vn = normalize(NORMAL);
 	vec3 up = (INV_VIEW_MATRIX * vec4(vn, 0.0)).xyz;

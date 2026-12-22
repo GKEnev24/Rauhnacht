@@ -24,8 +24,8 @@ void fragment() {
 	float ice = frost * smoothstep(0.25, 0.95, up + (strand - 0.5) * 0.7) * smoothstep(0.3, 0.9, depth);
 	c = mix(c, vec3(0.62, 0.68, 0.76), ice);
 	ALBEDO = c;
-	ROUGHNESS = mix(mix(0.42, 0.62, fur) + (strand - 0.5) * 0.2, 0.8, ice);
-	SPECULAR = mix(0.45, 0.32, fur);
+	ROUGHNESS = mix(mix(0.55, 0.66, fur) + (strand - 0.5) * 0.2, 0.8, ice);
+	SPECULAR = mix(0.28, 0.28, fur);
 	ANISOTROPY = 0.75;
 	ANISOTROPY_FLOW = vec2(0.0, 1.0);
 	BACKLIGHT = c * mix(0.25, 0.7, fur);

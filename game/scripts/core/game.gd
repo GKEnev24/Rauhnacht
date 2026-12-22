@@ -45,8 +45,10 @@ func _enter_tree() -> void:
 	_bind("ability_2", [KEY_2], [JOY_BUTTON_DPAD_RIGHT])
 	_bind("ability_3", [KEY_3], [JOY_BUTTON_DPAD_DOWN])
 	_bind("ability_4", [KEY_4], [JOY_BUTTON_DPAD_LEFT])
-	_bind("journal", [KEY_K, KEY_I], [JOY_BUTTON_BACK])
-	_bind("map", [KEY_M], [])
+	_bind("map", [KEY_M], [JOY_BUTTON_BACK])
+	_bind("skills", [KEY_K])
+	_bind("quests", [KEY_J])
+	_bind("inventory", [KEY_I])
 	_bind("skip", [KEY_SPACE, KEY_ENTER], [JOY_BUTTON_A], [], [MOUSE_BUTTON_LEFT])
 	_bind("pause", [KEY_ESCAPE], [JOY_BUTTON_START])
 	if not sandbox:
@@ -122,6 +124,15 @@ func set_flag(name: String) -> void:
 
 func has(skill: String) -> bool:
 	return skill in state.skills
+
+
+## Works the silver into the axe. False when there is not enough, or nothing left to do.
+func forge() -> bool:
+	if state.axe >= 5 or state.ore < Rules.AXES[state.axe].ore:
+		return false
+	state.ore -= Rules.AXES[state.axe].ore
+	state.axe += 1
+	return true
 
 
 func add_xp(n: int) -> void:

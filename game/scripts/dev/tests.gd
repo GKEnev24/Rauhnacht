@@ -102,10 +102,9 @@ class Runner extends Node:
 		_t += dt
 		_clock = Time.get_ticks_msec() / 1000.0
 		if main.menu.open == "journal":
-			if Game.state.ore >= Rules.AXES[mini(Game.state.axe, 4)].ore and Game.state.axe < 5:
-				main.menu.place = "smith"
-				main.menu._forge(Rules.AXES[Game.state.axe].ore)
 			main.menu.close()
+		if Game.state.mission >= 2 and Game.forge():
+			main.player.refresh()
 		if Game.state.points > 0:
 			for id: String in ["r1", "b1", "r2", "w1", "b2", "r3", "b3", "w2", "r4", "b4", "w3", "r5", "b5", "w4", "r6", "b6", "w5", "w6"]:
 				if not Game.has(id):
@@ -233,12 +232,15 @@ class Screens extends Node:
 			await look("choice")
 			h._choice.visible = false
 			f.free()
+			Game.state.mission = 11
+			Game.state.names = range(12)
+			Game.state.shrines = range(main.valley.land.shrines.size())
+			Game.state.camps = [0, 2, 3]
+			Game.set_flag("board")
 			m.pause()
 			await look("pause")
 			for i in 4:
-				Game.state.names = range(12)
-				Game.state.shrines = range(main.valley.land.shrines.size())
-				m.journal(i, "shrine")
+				m.journal(i)
 				await look("journal%d" % i, 1.2)
 			m.death()
 			await look("death", 1.8)

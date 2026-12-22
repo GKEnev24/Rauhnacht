@@ -17,25 +17,67 @@ func _outside(song := "wander") -> void:
 # ---- The people of Kaltental ----
 
 func people() -> void:
-	if cast.has("korbinian"):
-		return
-	var m: int = Game.state.mission
 	var list := [["ottilie", 22.4, 293.2, -1.28, "idle", "Talk to Ottilie"], ["hanne", 3.4, 309.0, -2.3, "arms_folded", "Talk to Hanne"], ["veit", -9.0, 266.5, 0.3, "lean", "Talk to Old Veit"], ["korbinian", 25.0, 321.6, -1.6, "arms_folded", "Talk to Korbinian"]]
-	if m < 10:
+	if Game.state.mission < 10:
 		list.append(["voss", -26.6, 303.6, 1.6, "idle", "Talk to Voss"])
+	list.append_array([["man_1", -3.6, 309.6, 2.3, "idle"], ["man_2", -3.4, 302.6, 0.8, "sit"], ["woman_1", 3.6, 302.8, -0.8, "idle"], ["child_2", 4.6, 303.6, -0.9, "idle"]])
 	for p: Array in list:
+		if here(p[0]):
+			continue
+		_homes[p[0]] = p
 		var a := actor(p[0], g(p[1], p[2]), p[3], p[4])
-		spot(a, p[5], func() -> void: _talk_to(p[0]), 2.3, func() -> bool: return is_instance_valid(a) and a.visible and not busy)
-	actor("man_1", g(-3.6, 309.6), 2.3, "idle")
-	actor("man_2", g(-3.4, 302.6), 0.8, "sit")
-	actor("woman_1", g(3.6, 302.8), -0.8, "idle")
-	actor("child_2", g(4.6, 303.6), -0.9, "idle")
+		if p.size() > 5:
+			spot(a, p[5], func() -> void: _talk_to(p[0]), 2.3, func() -> bool: return is_instance_valid(a) and a.visible and not busy)
 
 
-func _hide_people(on: bool) -> void:
-	for who: String in ["ottilie", "hanne", "veit", "korbinian", "voss", "man_1", "man_2", "woman_1", "child_2"]:
-		if cast.has(who) and is_instance_valid(cast[who]):
-			cast[who].visible = not on
+## Where everyone in the village belongs.
+var _homes := {}
+
+
+## Everyone who cannot fight runs for the church and huddles by its wall until it is over; afterwards they walk back.
+func _shelter(on: bool) -> void:
+	var i := 0
+	for who: String in _homes:
+		if not here(who) or not cast[who] is Actor:
+			continue
+		var a: Actor = cast[who]
+		var h: Array = _homes[who]
+		var to := g(-9.0 + (i % 5) * 1.5, 269.5 - (i / 5) * 1.6) if on else g(h[1], h[2])
+		i += 1
+		a.rest = "crouch" if on else h[4]
+		if hud.dark() or hud.in_cinema() or not on and not Paths.seen(a.global_position) and not Paths.seen(to):
+			a.global_position = to
+			a._goal = Vector3.INF
+			a.facing = 0.0 if on else h[3]
+			a.person.loop(a.rest, 0.2)
+		else:
+			a.walk(to, randf_range(4.6, 5.6) if on else 1.7)
+
+
+## A villager takes up a weapon and fights beside the player.
+func _stand(who: String, kind: String) -> Foe:
+	if here(who) and cast[who] is Foe:
+		return cast[who]
+	var from: Vector3 = cast[who].global_position if here(who) else g(player.global_position.x + 2.5, player.global_position.z + 1.5)
+	if player.flat_to_point(from) > 60.0:
+		from = g(player.global_position.x + 2.5, player.global_position.z + 1.5)
+	dismiss(who, true)
+	var f := companion(kind, from)
+	cast[who] = f
+	return f
+
+
+## The fight is over: whoever took up a weapon is a neighbour again, where they stand.
+func _stand_down() -> void:
+	for who: String in ["korbinian", "man_1"]:
+		if here(who) and cast[who] is Foe:
+			var from: Vector3 = cast[who].global_position
+			dismiss(who, true)
+			people()
+			var h: Array = _homes[who]
+			cast[who].global_position = g(from.x, from.z)
+			if not hud.in_cinema() and not hud.dark():
+				(cast[who] as Actor).walk(g(h[1], h[2]), 1.6)
 
 
 func _talk_to(who: String) -> void:
@@ -95,7 +137,20 @@ func _talk_to(who: String) -> void:
 	a.look(a.global_position + Vector3(sin(back), 0, cos(back)))
 	uncine()
 	if who == "korbinian" and m >= 1:
-		main.menu.journal(1, "smith")
+		_reforge()
+
+
+## Korbinian works what silver there is into the axe.
+func _reforge() -> void:
+	if Game.forge():
+		player.refresh()
+		player.enter("cast")
+		player.person.play("chop", 0.1, 1.2)
+		Sound.play("forge", 0.0)
+		Fx.sparks(player, player.center() + player.forward() * 0.6)
+		hud.banner(Rules.AXES[Game.state.axe - 1].name, "The axe is reforged", 3.4, Look.BRASS)
+	elif Game.state.axe < 5:
+		hud.gain("The next edge needs %d silver ore" % Rules.AXES[Game.state.axe].ore, Look.DIM)
 
 
 # ---- Prologue: Christmas Eve ----
@@ -182,7 +237,7 @@ func _eve() -> void:
 		var where := k.global_position
 		dismiss("krampus")
 		uncine()
-		fence(g(38, 572), 19.0, Color(0.55, 0.2, 0.15, 0.2))
+		fence(g(38, 572), 24.0, Color(0.55, 0.2, 0.15, 0.2))
 		var f := boss("krampus", where)
 		objective("Stand between him and the door")
 		var t := 0.0
@@ -278,7 +333,7 @@ func _empty_bed() -> void:
 		busy = false
 		_outside("wander")
 		people()
-		_hide_people(false)
+		_shelter(false)
 		actor("benedikt", g(-1.0, 300.6), 0.3, "pray")
 		ambush(g(17, 508), 34, func() -> void:
 			bark("matthias", "More of them. Walking down to the village.")
@@ -323,7 +378,9 @@ func _empty_bed() -> void:
 	if at(3):
 		busy = true
 		people()
-		_hide_people(true)
+		_stand("korbinian", "smith")
+		_stand("man_1", "guard")
+		_shelter(true)
 		dismiss("benedikt")
 		Sound.play("scream", 0.0)
 		Sound.music("battle", 0.6)
@@ -340,16 +397,25 @@ func _empty_bed() -> void:
 	if at(4):
 		busy = true
 		people()
-		_hide_people(false)
+		_stand_down()
+		_shelter(false)
+		await wait(2.0)
+		await fade_out(0.5)
 		cine()
+		var smith := cast.korbinian as Actor
+		smith.global_position = g(25.0, 321.6)
+		smith._goal = Vector3.INF
+		smith.look(g(20.6, 320.6))
 		stage(g(20.6, 320.6), 1.4)
+		await fade_in(0.5)
 		await say("korbinian", "Thirty years I have made ploughs. Give me that axe for one minute.")
 		await say("korbinian", "There is silver in our mountain, and they do not like silver. Bring me ore, and I will teach this thing to bite.")
 		uncine()
 		Game.add_ore(5)
 		await use(cast.korbinian, "Have the axe reforged", 2.6)
-		main.menu.journal(1, "smith")
-		await main.menu.closed
+		_reforge()
+		await wait(1.6)
+		hud.tip("inventory", "Your axe, your flasks and all you carry are in the inventory", 7.0)
 		Game.state.flags.erase("no_rest")
 		mark(5)
 	if at(5):
@@ -363,7 +429,7 @@ func _empty_bed() -> void:
 			while not 1 in Game.state.shrines:
 				await get_tree().create_timer(0.3, false).timeout
 			await wait(1.6)
-		hud.tip("journal", "Spend skill points. The valley is open: camps, hunts, silver, lost names", 10.0)
+		hud.tip("skills", "Spend skill points. The valley is open: camps, hunts, silver, lost names", 10.0)
 
 
 # ---- II: The Bell Road ----
@@ -427,19 +493,19 @@ func _bell_road() -> void:
 		shot(bell + Vector3(4.5, 1.2, 5.5), bell + Vector3.UP * 2.6, 45, 4.0, bell + Vector3(6, 1.0, 7), bell + Vector3.UP * 3.0)
 		await wait(3.0)
 		Sound.play("goat", 2.0)
-		shot(bell + Vector3(2.2, 1.7, 3.6), g(-430, 32) + Vector3.UP * 5.0, 50, 3.0)
+		shot(bell + Vector3(2.2, 1.7, -3.6), g(-430, 112) + Vector3.UP * 4.0, 50, 3.0)
 		await say("matthias", "Something answered.", "fear", false)
-		var there := g(-430, 38)
-		var h := actor("habergeiss", there, 0.0, "lurk")
+		var there := g(-430, 98)
+		var h := actor("habergeiss", there, PI, "lurk")
 		h.act("roar")
 		Sound.play("roar", 3.0, 1.25)
-		shot(there + Vector3(1.8, 0.5, 4.2), there + Vector3.UP * 1.9, 46, 2.6, there + Vector3(1.0, 0.8, 3.0))
+		shot(there + Vector3(1.8, 0.5, -4.2), there + Vector3.UP * 1.9, 46, 2.6, there + Vector3(1.0, 0.8, -3.0))
 		hud.banner("The Habergeiss", "Goat of the Long Night", 2.6, Look.BLOOD)
 		await wait(2.7)
 		dismiss("habergeiss")
 		uncine()
-		stage(bell + Vector3(0, 0, 5.5), PI)
-		fence(bell, 21.0)
+		stage(g(-430, 79), 0.0)
+		fence(g(-430, 86), 24.0)
 		var f := boss("habergeiss", there)
 		player.lock = f
 		objective("Kill the Habergeiss")
@@ -488,7 +554,7 @@ func _bell_at(p: Vector3) -> void:
 # ---- III: Silver ----
 
 func _smith(at_: Vector3) -> Foe:
-	dismiss("korbinian")
+	dismiss("korbinian", true)
 	var f := Foe.spawn(main, "smith", at_ + Vector3.UP * 0.1, player.facing, 0)
 	f.terrain = valley.terrain
 	f.spare = true
@@ -590,9 +656,9 @@ func _silver() -> void:
 		dismiss("overman")
 		uncine()
 		stage(c + Vector3(0, 0, 9), PI)
-		fence(c, 15.0, Color(0.3, 0.2, 0.12, 0.12))
+		fence(c, 17.5, Color(0.3, 0.2, 0.12, 0.12))
 		var f := boss("overman", c + Vector3(0, 0, -7))
-		f.arena_r = 12.0
+		f.arena_r = 15.5
 		player.lock = f
 		objective("Kill the Overman")
 		await beat(f)
@@ -679,7 +745,7 @@ func _hunted() -> void:
 		Sound.music("chase", 0.2)
 		objective("Run. Do not fight him")
 		stage(g(-428, -206), atan2(45, 35))
-		dismiss("krampus")
+		dismiss("krampus", true)
 		await chase([[-424, -204], [-379, -171], [-345, -135], [-331, -92], [-284, -146], [-237, -206], [-190, -253], [-123, -282], [-53, -288], [18, -296], [91, -298]], "krampus", 18.0)
 		mark(2)
 	if at(2):
@@ -888,7 +954,8 @@ func _ledger() -> void:
 		mark(1)
 	if at(1):
 		busy = true
-		_hide_people(true)
+		_stand("korbinian", "smith")
+		_shelter(true)
 		air.set_mood("dread", 3.0)
 		_burn()
 		Sound.music("battle", 0.5)
@@ -898,10 +965,11 @@ func _ledger() -> void:
 		await fight([["guard", g(-14, 300)], ["guard", g(12, 304)], ["guard", g(0, 316)]])
 		bark("man_2", "They are your own neighbours, Matthias! They are paid to do it!")
 		await fight([["guard", g(-20, 306)], ["guard", g(16, 312)], ["marksman", g(4, 326)], ["guard", g(-6, 322)]])
+		_stand_down()
 		mark(2)
 	if at(2):
 		busy = true
-		_hide_people(true)
+		_shelter(true)
 		air.set_mood("dread", 0.0)
 		_burn()
 		Sound.music("dread")
@@ -928,7 +996,7 @@ func _ledger() -> void:
 		mark(3)
 	if at(3):
 		busy = true
-		_hide_people(true)
+		_shelter(true)
 		air.set_mood("dread", 0.0)
 		_burn()
 		cine()
@@ -946,7 +1014,7 @@ func _ledger() -> void:
 		await wait(1.0)
 		dismiss("reiss")
 		uncine()
-		fence(square, 19.0, Color(0.5, 0.22, 0.08, 0.16))
+		fence(square, 20.0, Color(0.5, 0.22, 0.08, 0.16))
 		var f := boss("reiss", g(6, 306), "duel")
 		player.lock = f
 		objective("Kill Captain Reiss")
@@ -957,7 +1025,7 @@ func _ledger() -> void:
 		air.set_mood("dread", 0.0)
 		_burn()
 		await wait(1.0)
-		_hide_people(false)
+		_shelter(false)
 		dismiss("voss")
 		people()
 		cine()
@@ -1298,11 +1366,9 @@ func _midwinter() -> void:
 		_burn()
 		air.set_mood("dread", 0.0)
 		Sound.music("siege", 0.4)
-		_hide_people(true)
-		var k := _smith(g(4, 300))
-		var a1 := Foe.spawn(main, "guard", g(-5, 302) + Vector3.UP * 0.1, 0.0, 0)
-		a1.spare = true
-		a1.terrain = valley.terrain
+		_stand("korbinian", "smith")
+		_stand("man_1", "guard")
+		_shelter(true)
 		var c := g(0, 306)
 		objective("Hold the square")
 		await fight(around(c, ["runner", "runner", "runner", "reaver", "runner"], 28, 0.0, 2.0))
@@ -1314,35 +1380,30 @@ func _midwinter() -> void:
 		await fight(around(c, ["brute", "runner", "runner", "reaver", "reaver"], 28, -PI / 2, 2.4))
 		bark("korbinian", "I can do this all night! I would rather not!")
 		await fight(around(c, ["brute", "brute", "ringer", "runner", "runner"], 28, PI / 2, 2.4))
-		if is_instance_valid(k):
-			k.queue_free()
-		cast.erase("korbinian")
-		if is_instance_valid(a1):
-			a1.queue_free()
+		_stand_down()
 		mark(4)
 	if at(3):
 		busy = true
 		people()
 		_burn()
-		_hide_people(true)
+		_shelter(true)
 		air.set_mood("dread", 0.0)
 		Sound.music("siege", 0.4)
 		objective("Hold the square")
 		player.rest()
 		var c := g(0, 306)
-		var k := _smith(g(4, 300))
+		_stand("korbinian", "smith")
+		_stand("man_1", "guard")
 		await fight(around(c, ["brute", "runner", "runner", "reaver", "reaver"], 28, -PI / 2, 2.4))
 		await fight(around(c, ["brute", "brute", "ringer", "runner", "runner"], 28, PI / 2, 2.4))
-		if is_instance_valid(k):
-			k.queue_free()
-		cast.erase("korbinian")
+		_stand_down()
 		mark(4)
 	if at(4):
 		busy = true
 		air.set_mood("dread", 0.0)
 		_burn()
 		people()
-		_hide_people(false)
+		_shelter(false)
 		Sound.music("", 1.0)
 		cine()
 		stage(g(0, 312), 0.0)
@@ -1395,7 +1456,7 @@ func _saint() -> void:
 	if at(0):
 		busy = false
 		_outside("dread")
-		hud.tip("journal", "This is the last road. Spend what you have", 9.0)
+		hud.tip("skills", "This is the last road. Spend what you have", 9.0)
 		bark("matthias", "Midnight. One more door.")
 		await go("Go to the abbey before midnight", g(-438, 462), 7.0)
 		mark(1)
@@ -1429,11 +1490,11 @@ func _saint() -> void:
 		l.rest = "crouch"
 		l.person.loop("crouch")
 		uncine()
-		fence(c, 22.0, Color(0.6, 0.45, 0.2, 0.06))
+		fence(c, 15.8, Color(0.6, 0.45, 0.2, 0.06))
 		_fence_r = 11.0
 		var f := boss("saint", c + Vector3(0, 0, -8), "final")
 		f.arena = c
-		f.arena_r = 10.5
+		f.arena_r = 14.5
 		f.spare = true
 		f.phase_changed.connect(func(n: int) -> void:
 			if n == 1:

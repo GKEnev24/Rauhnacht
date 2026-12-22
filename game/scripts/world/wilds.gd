@@ -11,6 +11,8 @@ var valley: Valley
 var _live := {}
 var _t := 0.0
 var _patrol := 60.0
+## The camp last announced.
+var _camp := -1
 var _storm := 260.0
 var _storming := false
 var _tokens := {}
@@ -160,9 +162,7 @@ func rest(i: int) -> void:
 		if k.begins_with("camp"):
 			_live.erase(k)
 	save()
-	await get_tree().create_timer(1.1, false).timeout
-	if player.alive():
-		story.main.menu.journal(2, "shrine")
+	story.hud.tip("map", "Travel from bell to bell on the map", 6.0)
 
 
 func arrive(i: int) -> void:
@@ -205,9 +205,10 @@ func _physics_process(dt: float) -> void:
 		var at := Vector3(c[1], c[2], c[3])
 		var key := "camp%d" % i
 		var d := p.distance_to(at)
-		if d < 95.0 and not _live.has(key) and not i in Game.state.camps and not i in story.claimed:
+		if d < 130.0 and not _live.has(key) and not i in Game.state.camps and not i in story.claimed and not Paths.seen(at):
 			_spawn(key, CAMPS[i], at)
-			story.hud.banner(c[0], "Percht camp", 2.4, Color("d06a48"))
+		elif d > 175.0 and _live.has(key) and not i in Game.state.camps:
+			_leave(key)
 		elif _live.has(key) and not i in Game.state.camps and _all_dead(_live[key]):
 			Game.state.camps.append(i)
 			story.hud.banner(c[0], "Camp cleared", 3.0, Look.BRASS)
@@ -215,6 +216,9 @@ func _physics_process(dt: float) -> void:
 			Game.add_xp(60)
 			Game.add_ore(2)
 			save()
+		elif _live.has(key) and d < 70.0 and _camp != i and not i in Game.state.camps:
+			_camp = i
+			story.hud.banner(c[0], "Percht camp", 2.4, Color("d06a48"))
 	if Game.flag("board"):
 		for i in HUNTS.size():
 			var h: Array = HUNTS[i]
@@ -222,7 +226,7 @@ func _physics_process(dt: float) -> void:
 			var key := "hunt%d" % i
 			if i in Game.state.hunts:
 				continue
-			if not _live.has(key) and p.distance_to(at) < 70.0:
+			if not _live.has(key) and p.distance_to(at) < 120.0 and not Paths.seen(at):
 				_spawn(key, [h[0]], at, 0.0)
 			elif _live.has(key) and _all_dead(_live[key]):
 				Game.state.hunts.append(i)
@@ -232,6 +236,13 @@ func _physics_process(dt: float) -> void:
 				Game.add_ore(5)
 				save()
 	_roam(step, p)
+
+
+func _leave(key: String) -> void:
+	for f: Variant in _live[key]:
+		if is_instance_valid(f):
+			f.queue_free()
+	_live.erase(key)
 
 
 func _all_dead(list: Array) -> bool:
@@ -262,12 +273,16 @@ func _roam(step: float, p: Vector3) -> void:
 	if Game.state.mission >= 2 and not town and not story.busy and not player.fighting():
 		_patrol -= step
 		if _patrol <= 0.0:
-			_patrol = randf_range(70.0, 130.0)
-			var a := player.facing + randf_range(-0.7, 0.7)
-			var at := valley.terrain.ground(p + Vector3(sin(a), 0, cos(a)) * 46.0)
-			if at.y > 0.5 and absf(at.y - p.y) < 12.0:
+			_patrol = randf_range(80.0, 150.0)
+			if _live.has("patrol"):
+				_leave("patrol")
+			# They come round a hill or out of the trees, never out of the air
+			var at := Paths.hidden(p, 27.0, 35.0)
+			if at == Vector3.INF:
+				_patrol = 6.0
+			elif at.y > 0.5:
 				var sets := [["runner", "runner"], ["reaver", "runner"], ["shield", "runner"], ["reaver", "reaver"], ["runner", "runner", "runner"]]
-				for f: Foe in _spawn("patrol", sets[randi() % sets.size()], at, 2.0):
+				for f: Foe in _spawn("patrol", sets[randi() % sets.size()], at, 0.9):
 					f.patrol = PackedVector3Array([p, p - (at - p)])
 	_storm -= step
 	if _storm <= 0.0 and not story.busy:

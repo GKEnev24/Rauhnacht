@@ -162,8 +162,8 @@ class Kit:
                     for x in np.arange(-hw + .1, hw, .17):
                         if rng.random() < .62:
                             p, L = P(x, 1, .02), rng.gamma(2, .11) + .06
-                            r_ = .012 + L * .035
-                            self.lathe((p.x, p.y, p.z - L), [(0, 0), (r_ * .55, L * .5), (r_, L)], "ice_clear", 5)
+                            r_ = .006 + L * .017
+                            self.lathe((p.x, p.y, p.z - L), [(0, 0), (r_ * .32, L * .28), (r_ * .5, L * .5), (r_ * .85, L * .8), (r_ * 1.7, L)], "ice_clear", 6)
 
     def gable(self, w, d, z, rise, t, m, x):
         hd = d / 2
@@ -548,7 +548,7 @@ k.done()
 
 # The abbey inside: the last fight happens here
 k = Kit("nave")
-W, L, H = 13, 30, 17
+W, L, H, P = 22, 30, 21, 17   # P: how far out the pillars stand, clear of the fight
 k.box((0, 0, -.3), (W * 2 + 2, L * 2 + 2, .6), "flag")
 for q in (-1, 1):
     k.wall((q * W, -L), (q * W, L), 0, 13, 1.0, "stone", [(5 + j * 10, 4, 2.4, 7) for j in range(6)])
@@ -560,19 +560,19 @@ for q in (-1, 1):
         k.box((q * (W + .1), y, 7.5), (.2, .12, 7), "iron")
     for j in range(7):
         y = -30 + j * 10
-        k.lathe((q * 8.6, y, 0), [(1.15, 0), (1.15, .5), (.85, .8), (.75, 1.2), (.72, 9), (.95, 9.5), (1.15, 10), (1.15, 10.4)], "stone", 12)
+        k.lathe((q * P, y, 0), [(1.15, 0), (1.15, .5), (.85, .8), (.75, 1.2), (.72, 9), (.95, 9.5), (1.15, 10), (1.15, 10.4)], "stone", 12)
         for s in range(10):
             t0, t1 = s / 10 * math.pi / 2, (s + 1) / 10 * math.pi / 2
-            k.beam((q * 8.6 * math.cos(t0), y, 10.2 + math.sin(t0) * (H - 10.2)), (q * 8.6 * math.cos(t1), y, 10.2 + math.sin(t1) * (H - 10.2)), .5, "stone")
-            k.beam((q * (8.6 + 4.4 * s / 10), y, 10.2 + math.sin(t0) * 2.4), (q * (8.6 + 4.4 * (s + 1) / 10), y, 10.2 + math.sin(t1) * 2.4), .4, "stone") if s < 10 else None
+            k.beam((q * P * math.cos(t0), y, 10.2 + math.sin(t0) * (H - 10.2)), (q * P * math.cos(t1), y, 10.2 + math.sin(t1) * (H - 10.2)), .5, "stone")
+            k.beam((q * (P + 5 * s / 10), y, 10.2 + math.sin(t0) * 2.4), (q * (P + 5 * (s + 1) / 10), y, 10.2 + math.sin(t1) * 2.4), .4, "stone") if s < 10 else None
     for s in range(10):
         t0, t1 = s / 10 * math.pi / 2, (s + 1) / 10 * math.pi / 2
-        a, b = (q * 8.8 * math.cos(t0), 10.4 + math.sin(t0) * (H - 10.2)), (q * 8.8 * math.cos(t1), 10.4 + math.sin(t1) * (H - 10.2))
+        a, b = (q * (P + .2) * math.cos(t0), 10.4 + math.sin(t0) * (H - 10.2)), (q * (P + .2) * math.cos(t1), 10.4 + math.sin(t1) * (H - 10.2))
         f = [(a[0], -L, a[1]), (a[0], L, a[1]), (b[0], L, b[1]), (b[0], -L, b[1])]
         k.poly(f if q < 0 else f[::-1], "plaster", True)
-    f = [(q * 8.6, -L, 12.8), (q * W, -L, 12.8), (q * W, L, 12.8), (q * 8.6, L, 12.8)]
+    f = [(q * P, -L, 12.8), (q * W, -L, 12.8), (q * W, L, 12.8), (q * P, L, 12.8)]
     k.poly(f if q < 0 else f[::-1], "plaster")
-k.wall((-W, L), (W, L), 0, H + 1, 1, "stone", [(13, 4, 5, 9)])
+k.wall((-W, L), (W, L), 0, H + 1, 1, "stone", [(W, 4, 5, 9)])
 k.wall((-W, -L), (W, -L), 0, H + 1, 1, "stone")
 k.box((0, L + .2, 8.5), (5, .1, 9), "glass_lit")
 for x in (-1.25, 0, 1.25):
@@ -646,12 +646,12 @@ for i in range(24):
 for q in (-1, 1):
     k.box((q * 2.7, 69, 0), (.6, 25, 14), "stone")
 k.box((0, 69, 4.2), (6, 25, .5), "stone", tilt=(-.10, 0))
-chamber(-17, 17, 80.8, 116, 10, -6, ([(17, 0, 3.6, 5.0)], (), (), ()))
-for i in range(10):
-    a = i / 10 * math.tau + .31
-    k.lathe((14 * math.cos(a), 98.4 + 14.5 * math.sin(a), -6), [(1.2, 0), (1.2, .6), (.8, 1.0), (.75, 7.4), (1.3, 8.4), (1.3, 10)], "stone", 12)
+chamber(-23, 23, 80.8, 116, 11, -6, ([(23, 0, 3.6, 5.0)], (), (), ()))
 for q in (-1, 1):
-    skulls(q * 16.2, 83, 114, -5.4, -q, 7)
+    for y in range(84, 115, 6):
+        k.lathe((q * 19, y, -6), [(1.2, 0), (1.2, .6), (.8, 1.0), (.75, 8.4), (1.3, 9.4), (1.3, 11)], "stone", 12)
+for q in (-1, 1):
+    skulls(q * 22.2, 83, 114, -5.4, -q, 7)
 # The brine barrel
 k.lathe((0, 112, -6), [(0, 0), (1.35, 0), (1.6, .9), (1.6, 1.3), (1.35, 2.1), (1.25, 2.1), (1.25, 1.8), (0, 1.8)], "plank_old", 20, False)
 for z in (.35, 1.1, 1.8):
@@ -722,7 +722,7 @@ def hall(x, y, z, rx, ry, h):
 
 # Silver mine: entrance tunnel (y from 0 north), a siege gallery, a descent, the Overman's hall
 MINE = [((0, -2, 1.6), 2.5), ((0, 14, 1.6), 2.4), ((5, 26, 1.4), 2.4), ((5, 38, 1.2), 2.6), ((-4, 62, -1.5), 2.5), ((-14, 74, -4.0), 2.5), ((-14, 90, -6.4), 2.8)]
-balls = tube([p for p, _ in MINE], [r for _, r in MINE]) + hall(5, 46, 0, 12, 10, 6) + hall(-14, 108, -8, 19, 17, 11) + tube([(14, 48, 1.4), (24, 52, 1.4), (30, 46, 1.4)], [2.3, 2.2, 2.8]) + tube([(-6, 40, 1.4), (-16, 38, 1.4), (-21, 44, 1.5)], [2.2, 2.2, 2.7])
+balls = tube([p for p, _ in MINE], [r for _, r in MINE]) + hall(5, 46, 0, 12, 10, 6) + hall(-14, 110, -8, 23, 21, 12) + tube([(14, 48, 1.4), (24, 52, 1.4), (30, 46, 1.4)], [2.3, 2.2, 2.8]) + tube([(-6, 40, 1.4), (-16, 38, 1.4), (-21, 44, 1.5)], [2.2, 2.2, 2.7])
 mine_floor = lambda x, y: float(np.interp(y, [52, 62, 74, 90, 94], [0, -3, -5.6, -8, -8]))
 cave("mine", balls, mine_floor, .5, .55, 3)
 # The ice cavern where Krampus hides the children
@@ -730,10 +730,10 @@ balls = tube([(0, -4, 2), (0, 16, 2), (6, 30, 2.2), (0, 42, 2.6)], [3, 3, 3.2, 3
 cave("lair", balls, lambda x, y: 0.0, .7, .6, 9)
 
 # The carver's burrow under the Kennels
-balls = tube([(0, -4, 1.7), (0, 12, 1.7), (-5, 24, 1.6)], [2.6, 2.4, 2.6]) + hall(-5, 36, 0, 11, 9, 5) + tube([(-5, 44, 1.6), (4, 54, 1.6), (4, 62, 1.6)], [2.5, 2.4, 2.6]) + hall(4, 82, 0, 18, 17, 10) + tube([(4, 38, 1.5), (12, 34, 1.5), (18, 34, 1.6)], [2.4, 2.3, 3.0])
+balls = tube([(0, -4, 1.7), (0, 12, 1.7), (-5, 24, 1.6)], [2.6, 2.4, 2.6]) + hall(-5, 36, 0, 11, 9, 5) + tube([(-5, 44, 1.6), (4, 54, 1.6), (4, 62, 1.6)], [2.5, 2.4, 2.6]) + hall(4, 84, 0, 22, 21, 11) + tube([(4, 38, 1.5), (12, 34, 1.5), (18, 34, 1.6)], [2.4, 2.3, 3.0])
 cave("burrow", balls, lambda x, y: 0.0, .5, .55, 21)
 # The old salt workings behind the Salt Barn
-balls = tube([(0, -4, 1.8), (0, 18, 1.8), (8, 30, 1.8)], [2.8, 2.6, 2.8]) + hall(12, 42, 0, 13, 10, 7) + tube([(12, 50, 1.8), (2, 62, 1.8), (-6, 72, 1.8)], [2.7, 2.5, 2.8]) + hall(-10, 92, 0, 20, 18, 12) + tube([(22, 44, 1.7), (32, 48, 1.7), (36, 56, 1.8)], [2.5, 2.4, 3.2])
+balls = tube([(0, -4, 1.8), (0, 18, 1.8), (8, 30, 1.8)], [2.8, 2.6, 2.8]) + hall(12, 42, 0, 13, 10, 7) + tube([(12, 50, 1.8), (2, 62, 1.8), (-6, 72, 1.8)], [2.7, 2.5, 2.8]) + hall(-10, 94, 0, 24, 21, 13) + tube([(22, 44, 1.7), (32, 48, 1.7), (36, 56, 1.8)], [2.5, 2.4, 3.2])
 cave("salt", balls, lambda x, y: 0.0, .8, .6, 34)
 
 for o in bpy.context.scene.objects:

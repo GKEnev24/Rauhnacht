@@ -46,6 +46,10 @@ var _sprint := false
 var _flame: Node3D
 var _chain: MeshInstance3D
 var _stop := 0.0
+var _eye := SphereShape3D.new()
+var _rest_combo := 0
+var _quiet := 0.0
+var _danger := false
 
 
 func _ready() -> void:
@@ -57,6 +61,7 @@ func _ready() -> void:
 	hp = max_hp
 	stamina = max_stamina()
 	cam.fov = 62
+	_eye.radius = 0.24
 	cam.far = 2600
 	cam.near = 0.08
 	cam.top_level = true
@@ -67,7 +72,7 @@ func _ready() -> void:
 
 ## Re-reads health, flasks and the axe after an upgrade, a skill or a rest.
 func refresh() -> void:
-	max_hp = 125.0 if Game.has("r1") else 100.0
+	max_hp = 150.0 if Game.has("r1") else 120.0
 	max_posture = 100.0
 	if not unarmed:
 		arm(Rules.AXES[Game.state.axe - 1].mesh, 0.2)
@@ -172,8 +177,16 @@ func _physics_process(dt: float) -> void:
 	_iframes = maxf(_iframes - dt, 0.0)
 	_riposte = maxf(_riposte - dt, 0.0)
 	_rest += dt
-	if _rest > (0.75 if stamina > 0.0 else 1.3) and not state in ["attack", "roll"]:
-		stamina = minf(stamina + dt * 42.0, max_stamina())
+	_quiet += dt
+	if _rest > 0.35 and state != "roll":
+		stamina = minf(stamina + dt * 55.0, max_stamina())
+	# Out of danger, wounds close by themselves
+	if _quiet > 5.0 and alive() and hp < max_hp:
+		if _quiet > 6.0:
+			_quiet = 5.0
+			_danger = _fighting()
+		if not _danger:
+			hp = minf(hp + dt * 9.0, max_hp)
 	_timers(dt)
 	if lock and (not is_instance_valid(lock) or not lock.alive() or flat_to(lock) > 30.0):
 		lock = pick_target(14.0, 2.2) if is_instance_valid(lock) and not lock.alive() else null
@@ -190,7 +203,9 @@ func _physics_process(dt: float) -> void:
 			elif t < _hit[0] and w.length() > 0.3:
 				facing = rotate_toward(facing, atan2(w.x, w.z), 6.0 * dt)
 			var over := strike_step(dt, _aim())
-			if t > _hit[1] + 0.10 and _buffer in ["light", "heavy", "dodge", "parry"] and (_buffer != "light" or t > _hit[1] + move.rec * 0.55):
+			if _buffer == "dodge" and t < _hit[0] - 0.06:
+				_act(w)
+			elif t > _hit[1] + 0.06 and _buffer in ["light", "heavy", "dodge", "parry"] and (_buffer != "light" or t > _hit[1] + move.rec * 0.40):
 				_act(w)
 			elif over:
 				_combo = 0
@@ -213,19 +228,19 @@ func _physics_process(dt: float) -> void:
 			if t > 0.52:
 				_free()
 		"hit":
-			if t > 0.42:
+			if t > 0.36 or t > 0.16 and _buffer == "dodge":
 				_free()
 		"down":
-			if t > 0.85 and person.current != "getup":
+			if t > 0.6 and person.current != "getup":
 				person.play("getup", 0.15, 1.5)
-				_iframes = 1.1
-			if t > 1.75:
+				_iframes = 1.4
+			if t > 1.35:
 				_free()
 		"drink":
 			want = w * 1.4
 			if t > 0.55 and not _drank:
 				_drank = true
-				hp = minf(hp + 48.0, max_hp)
+				hp = minf(hp + max_hp * 0.55, max_hp)
 				Sound.play("heal", -4.0)
 				Fx.glow(self, center(), Color(1.0, 0.55, 0.3), 2.0, 0.6, 4.0)
 			if t > 0.95:
@@ -253,7 +268,7 @@ func _free() -> void:
 
 
 func _aim() -> Fighter:
-	return lock if lock else pick_near(3.6)
+	return lock if lock else pick_near(5.5)
 
 
 func pick_near(reach: float) -> Fighter:
@@ -274,16 +289,13 @@ func pick_near(reach: float) -> Fighter:
 
 
 func _move(w: Vector3, dt: float) -> Vector3:
-	_sprint = not hushed and held("sprint") and w.length() > 0.5 and stamina > 0.0 and state == "move"
+	_sprint = not hushed and held("sprint") and w.length() > 0.5 and state == "move"
 	var speed := RUN if _sprint else JOG
 	if w.length() < 0.55:
 		speed = WALK / 0.55
 	if hushed:
 		w = w.normalized() * 0.5 if w.length() > 0.1 else w
 		speed = 5.0
-	if _sprint and _fighting():
-		stamina -= dt * 13.0
-		_rest = 0.0
 	var v := w * speed
 	if lock and not _sprint:
 		turn_to(lock.global_position, 11.0, dt)
@@ -334,47 +346,45 @@ func _act(w: Vector3) -> void:
 		return
 	match a:
 		"light":
-			if _riposte > 0.0 and _spend(Rules.RIPOSTE.cost):
+			if _riposte > 0.0:
 				_riposte = 0.0
-				strike(Rules.RIPOSTE)
+				_reach_for(Rules.RIPOSTE)
 				return
 			var v := broken_near()
 			if v:
 				_execute(v)
 				return
-			if _sprint and state == "move" and _spend(Rules.DASH.cost):
-				strike(Rules.DASH)
+			if _sprint and state == "move":
+				_reach_for(Rules.DASH)
 				return
-			if _spend(Rules.LIGHTS[_combo].cost):
-				if state == "move":
-					_combo = 0
-				strike(Rules.LIGHTS[_combo])
-				_combo = (_combo + 1) % 4
+			if state == "move" and _rest_combo < Time.get_ticks_msec():
+				_combo = 0
+			_reach_for(Rules.LIGHTS[_combo])
+			_combo = (_combo + 1) % 4
+			_rest_combo = Time.get_ticks_msec() + 1400
 		"heavy":
 			var v := broken_near()
 			if v:
 				_execute(v)
 				return
-			if stamina > 0.0:
-				enter("charge")
-				_charge = 0.0
-				person.play("charge_hold", 0.12)
+			enter("charge")
+			_charge = 0.0
+			person.play("charge_hold", 0.12)
 		"dodge":
-			if _spend(22.0 * (0.67 if Game.has("r4") else 1.0)):
+			if _spend(20.0 * (0.67 if Game.has("r4") else 1.0)):
 				_dir = w.normalized() if w.length() > 0.2 else -forward()
 				enter("roll")
-				_iframes = 0.42
+				_iframes = 0.52
 				facing = atan2(_dir.x, _dir.z)
 				person.play("roll", 0.06, 2.0)
 				Sound.play_at("roll", self, -8.0)
 				if global_position.y > -50.0:
 					Fx.snow(self, global_position, 12, 0.7)
 		"parry":
-			if _spend(8.0):
-				enter("parry")
-				_parry_t = 0.24 * (1.5 if Game.has("b3") else 1.0)
-				person.play("parry", 0.04, 1.0)
-				Sound.play_at("swing", self, -12.0, 1.5)
+			enter("parry")
+			_parry_t = [0.42, 0.34, 0.24][Game.settings.difficulty] * (1.5 if Game.has("b3") else 1.0)
+			person.play("parry", 0.04, 1.0)
+			Sound.play_at("swing", self, -12.0, 1.5)
 		"heal":
 			if flasks > 0 and hp < max_hp:
 				flasks -= 1
@@ -405,10 +415,18 @@ func _release() -> void:
 	if Game.has("b2"):
 		m.reach += 0.7
 		m.pierce = true
-	if not _spend(m.cost * (1.3 if full else 1.0)):
-		_free()
-		return
 	_combo = 0
+	_reach_for(m)
+
+
+## Starts a blow and carries it to whoever it is meant for: an axe swung at someone two steps away should arrive.
+func _reach_for(m: Dictionary) -> void:
+	var f := _aim()
+	if f:
+		var gap := flat_to(f) - radius - f.radius - 0.75
+		m = m.duplicate()
+		m.lunge = clampf(gap, 0.15, m.lunge + 2.0)
+		turn_to(f.global_position, 5.0, 0.12)
 	strike(m)
 
 
@@ -505,7 +523,7 @@ func take(from: Fighter, dmg: float, m: Dictionary) -> String:
 			facing = atan2(d.x, d.z)
 			_riposte = 1.3
 			_iframes = 0.35
-			stamina = minf(stamina + 18.0, max_stamina())
+			stamina = max_stamina()
 			gain_wrath(9.0)
 			Sound.play_at("parry", self, 3.0, randf_range(0.95, 1.05))
 			Fx.sparks(self, center() + forward() * 0.7)
@@ -524,6 +542,7 @@ func take(from: Fighter, dmg: float, m: Dictionary) -> String:
 		_iframes = 1.5
 		Sound.play("last_breath", 0.0)
 	hurt(dmg)
+	_quiet = 0.0
 	var away := (global_position - from.global_position).normalized() if from else -forward()
 	Fx.blood(self, center(), away, 0.8)
 	Sound.play_at("hit_flesh", self, -2.0, randf_range(0.9, 1.05))
@@ -548,7 +567,7 @@ func take(from: Fighter, dmg: float, m: Dictionary) -> String:
 			enter("hit")
 			person.player.speed_scale = 1.0
 			person.play(["hit_f", "hit_l", "hit_r"][randi() % 3], 0.05)
-			_iframes = 0.35
+			_iframes = [1.1, 0.8, 0.45][Game.settings.difficulty]
 	return "hit"
 
 
@@ -678,12 +697,21 @@ func _camera(dt: float) -> void:
 		want = 2.7
 	var shoulder := _cam_at + b.x * (0.72 if lock else 0.5)
 	var space := get_world_3d().direct_space_state
-	var q := PhysicsRayQueryParameters3D.create(_cam_at, shoulder + b.z * (want + 0.3), 1)
-	var hit := space.intersect_ray(q)
-	var room := want if hit.is_empty() else maxf(_cam_at.distance_to(hit.position) - 0.35, 0.5)
+	var side := space.intersect_ray(PhysicsRayQueryParameters3D.create(_cam_at, shoulder + (shoulder - _cam_at).normalized() * 0.25, 1))
+	if not side.is_empty():
+		shoulder = _cam_at.lerp(side.position, 0.35)
+	var ball := PhysicsShapeQueryParameters3D.new()
+	ball.shape = _eye
+	ball.collision_mask = 1
+	ball.transform.origin = shoulder
+	ball.motion = b.z * want
+	var room := maxf(want * space.cast_motion(ball)[0], 0.35)
 	_cam_dist = lerpf(_cam_dist, minf(want, room), 1.0 - exp(-(22.0 if room < _cam_dist else 4.0) * dt))
+	RenderingServer.global_shader_parameter_set("hero_pos", global_position)
 	_shake = maxf(_shake - dt * 1.7, 0.0)
 	var s := _shake * _shake * 0.55
 	var tm := Time.get_ticks_msec() * 0.001
 	cam.global_transform = Transform3D(b * Basis(Vector3.FORWARD, sin(tm * 41.0) * s * 0.12), shoulder + b.z * _cam_dist + b.x * sin(tm * 53.0) * s + b.y * cos(tm * 47.0) * s)
+	# Pressed against a wall the camera would sit in the head: hide the body instead of showing its inside
+	person.visible = _cam_dist > 0.75
 	cam.fov = lerpf(cam.fov, 50.0 if state == "execute" else (69.0 if _sprint else 62.0), 1.0 - exp(-5.0 * dt))

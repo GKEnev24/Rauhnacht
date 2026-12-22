@@ -19,7 +19,11 @@ func _ready() -> void:
 	add_child(p)
 	p.add_to_group("player")
 	p.terrain = v.terrain
-	var c := v.terrain.ground(Vector3(-430, 0, 66))
+	var way := Paths.new()
+	way.player = p
+	add_child(way)
+	Game.settings.difficulty = int(a.get("diff", "1"))
+	var c := v.terrain.ground(Vector3(float(a.get("x", "-430")), 0, float(a.get("z", "84"))))
 	p.global_position = c + Vector3.UP * 0.2
 	p.rest()
 	var i := 0
@@ -27,6 +31,7 @@ func _ready() -> void:
 		var f := Foe.spawn(self, k, v.terrain.ground(c + Vector3(-3 + i * 2.5, 0, -11)) + Vector3.UP * 0.2)
 		f.terrain = v.terrain
 		f.arena = c if f.boss() else Vector3.INF
+		f.arena_r = 24.0
 		f.wake()
 		i += 1
 	var bot := Bot.new()

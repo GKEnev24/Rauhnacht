@@ -1,7 +1,12 @@
-"""Voices: every say()/bark() line in the story, spoken by the Kokoro model, one blended and treated voice per character.
+"""Voices: every say()/bark() line in the story. Qwen3-TTS designs one voice for each character from a description, then speaks all
+of that character's lines with it.
 
-python tools/make_voices.py <kokoro.onnx> <voices.bin> <out dir> [worker/of]   (needs kokoro-onnx and soundfile)
-Writes <id>.ogg and <id>.json; then: make_voices.py --index <out dir> <index.json> gathers lengths and lip shapes.
+In the Python that has qwen-tts and a graphics card:
+  make_voices.py design <VoiceDesign model> <work dir>          one sample per character, in work/ref
+  make_voices.py speak <Base model> <work dir>                  raw lines, in work/raw; run again after deleting any to redo them
+  make_voices.py check <whisper model> <work dir>               listens to every line, and removes those that say something else
+In any Python with kokoro-onnx (only its pronouncing dictionary is used) and soundfile:
+  make_voices.py finish <kokoro.onnx> <voices.bin> <work dir> <game/assets/voice>
 """
 import hashlib
 import json
@@ -14,39 +19,40 @@ import numpy as np
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS = ROOT / "game" / "scripts"
 
-# blend, speed, pitch, treatment
+# who: (how the voice is described to the designer, what it says as its sample, pitch, treatment)
 CAST = {
-    "matthias": ({"bm_george": .55, "am_onyx": .45}, .95, .95, ""),
-    "liesl": ({"bf_lily": .6, "af_sky": .4}, .93, 1.21, ""),
-    "benedikt": ({"bm_fable": .55, "bm_george": .45}, .88, .98, "old"),
-    "stranger": ({"bm_fable": .55, "bm_george": .45}, .84, .98, "dream"),
-    "saint": ({"bm_fable": .55, "bm_george": .45}, .82, .87, "holy"),
-    "hanne": ({"bf_isabella": .7, "af_kore": .3}, .95, .93, ""),
-    "korbinian": ({"am_fenrir": .6, "bm_lewis": .4}, .95, .87, "rough"),
-    "voss": ({"bm_daniel": .8, "bm_lewis": .2}, 1.06, 1.06, ""),
-    "reiss": ({"bm_lewis": .5, "am_michael": .5}, .96, .97, ""),
-    "ottilie": ({"bf_emma": .75, "af_heart": .25}, 1.07, 1.05, ""),
-    "veit": ({"am_adam": .5, "bm_fable": .5}, .86, 1.10, "cracked"),
-    "perchta": ({"af_nicole": .45, "bf_alice": .55}, .88, .97, "ice"),
-    "krampus": ({"am_onyx": .8, "bm_george": .2}, .84, .74, "beast"),
-    "marta": ({"af_sarah": .6, "bf_isabella": .4}, .86, .96, ""),
-    "man_1": ({"am_puck": .7, "am_liam": .3}, 1.02, 1.03, ""),
-    "man_2": ({"am_eric": .5, "bm_daniel": .5}, .93, .91, "old"),
-    "woman_1": ({"af_bella": .6, "bf_alice": .4}, 1.08, 1.08, ""),
-    "child_1": ({"af_aoede": .6, "am_puck": .4}, 1.0, 1.25, ""),
-    "carver": ({"bm_lewis": .45, "am_puck": .55}, .92, 1.08, "cracked"),
-    "ruprecht": ({"am_adam": .5, "am_onyx": .5}, .80, .80, "mask"),
-    "jost": ({"am_liam": .6, "am_adam": .4}, .84, 1.0, ""),
-    "agnes": ({"bf_emma": .4, "af_sarah": .6}, 1.02, 1.0, ""),
-    "soldier": ({"am_onyx": .6, "bm_george": .4}, 1.04, .99, "rough"),
-    "trooper": ({"am_michael": .5, "am_echo": .5}, 1.06, .95, "rough"),
-    "brine": ({"am_puck": .3, "bf_lily": .7}, .86, 1.24, "dream"),
-    "child_2": ({"af_sky": .7, "af_heart": .3}, 1.02, 1.30, ""),
-    "child_3": ({"af_jessica": .6, "bf_lily": .4}, 1.08, 1.18, ""),
-    "percht": ({"am_echo": .7, "am_adam": .3}, .84, .92, "mask"),
+    "matthias": ("A weary man in his late forties with a low, gravelly baritone and a slight British accent. A former soldier and a widower. He speaks slowly, close to the microphone, restrained, tired, with grief underneath. Natural film acting, not a narrator.", "I came home in the snow, and there was a light in the window. I stood outside for a long time. I did not know what I would say to her.", 1.0, ""),
+    "liesl": ("An eight year old girl with a clear, small, honest voice and a slight British accent. Curious and a little brave, a natural child actor, never cartoonish.", "Papa, are you awake? I heard something on the roof again. I am not frightened. I only wanted to tell you, that is all.", 1.0, ""),
+    "benedikt": ("A kindly old priest in his seventies with a warm, soft, breathy tenor and a refined British accent. Gentle, patient, fatherly, with small smiles in the voice. Natural film acting.", "Sit down by the fire, my son. You have walked a long way in the dark. There is bread, and there is time. Tell me what you have seen.", 1.0, ""),
+    "stranger": ("", "", 1.0, "dream"),
+    "saint": ("", "", .94, "holy"),
+    "hanne": ("A dry, blunt woman in her fifties with a low, slightly hoarse alto voice and a northern English accent. A village healer who has seen too much. Unsentimental and tired, but caring underneath. Natural film acting.", "Hold still. It will hurt, and then it will hurt less. I have sewn up better men than you, and most of them complained more.", 1.0, ""),
+    "korbinian": ("A big, burly blacksmith in his fifties with a deep, rough, booming bass voice and a gruff rural English accent. Warm-hearted and blunt, with rumbling humour. Natural film acting.", "Thirty winters I have stood at this forge, and it has never once been warm enough. Hand me that hammer. No, the heavy one. The heavy one.", 1.0, ""),
+    "voss": ("A nervous, smooth town mayor in his fifties with a nasal, educated British accent. Speaks politely and a little too quickly, frightened beneath the manners. Natural film acting.", "I assure you, everything has been done that can be done. We have rules here, and we have always had them. Please, lower your voice.", 1.0, ""),
+    "reiss": ("A charming, dangerous mercenary captain in his sixties with a dry, smoky baritone and a cultured accent. Amused, unhurried, cruelly friendly. Natural film acting.", "You and I are the last honest men in this valley, my friend. I tell people exactly what I am going to do to them. And then I do it.", 1.0, ""),
+    "ottilie": ("A lively innkeeper in her thirties with a bright, earthy mezzo voice and a warm Irish-tinged accent. Quick, sharp-tongued, worried. Natural film acting.", "If you are coming in, then wipe your boots, and if you are bringing bad news, then at least shut the door behind it. There is soup.", 1.0, ""),
+    "veit": ("A very old gravedigger, past eighty, with a thin, cracked, wheezing voice and a rural English accent. He mumbles slightly, and pauses for breath. Wry and sad. Natural film acting.", "I have dug for everyone in this valley. The good ones, and the other ones. The ground does not mind. It takes the same spade.", 1.0, ""),
+    "perchta": ("An ageless, regal woman with a cold, velvety, whispering contralto. Slow, hypnotic, beautiful and threatening. Every word is placed like a knife on a table. Natural film acting.", "Come closer, little one, and let me see your hands. Have they been idle? I always know. I have such a long table, and so many empty chairs.", 1.0, "ice"),
+    "krampus": ("An enormous, ancient, sorrowful man with an extremely deep, slow, rumbling bass voice, hoarse from disuse. Heavy breath between phrases. Menacing at first, but tired and full of grief. Natural film acting.", "I have walked this mountain for two hundred winters. I remember every one of them. Turn around, little man. Go home, while you still have one.", .86, "beast"),
+    "marta": ("A gentle woman in her forties, badly hurt, with a weak, breathy, trembling voice and a rural English accent. Confused and tender, as if waking from a long dream. Natural film acting.", "Is somebody there? I left the bread in the oven. I must have been gone such a long while. Is it still snowing outside?", 1.0, ""),
+    "man_1": ("An adult man, a farmer of thirty, with a medium-low, masculine baritone voice and a rural English accent. Tense, worried, a little out of breath, speaking quietly. Natural film acting.", "I saw it by the fence, I swear to you. It stood there and it looked at the house. My brother went out with a lamp, and he did not come back.", 1.0, ""),
+    "man_2": ("A gruff old villager in his seventies with a dry, creaking voice and a rural English accent. Bitter and resigned. Natural film acting.", "We used to be forty houses. Now count the chimneys that smoke. Go on, count them. It will not take you long.", 1.0, ""),
+    "woman_1": ("A terrified young village woman with a clear, urgent soprano voice and a rural English accent, calling out over a noise. Natural film acting.", "Get the children inside! Leave it, leave everything, just get them inside and bar the door! They are coming up the lane!", 1.0, ""),
+    "child_1": ("A seven year old boy with a husky, matter-of-fact little voice and a slight British accent. A natural child actor, never cartoonish.", "I had a dog, but he was old. We are not allowed to go outside when it is dark. I know a place where you can see the whole valley.", 1.0, ""),
+    "child_2": ("A tiny five year old girl with a soft, high, slightly lisping voice and a slight British accent. Shy and serious. A natural child actor, never cartoonish.", "My mama makes the soup. I can count to twenty, but I always forget the one after twelve. Are you a soldier? You smell like a horse.", 1.0, ""),
+    "child_3": ("A fierce eleven year old girl with a strong, slightly rough voice and a British accent. Protective, stubborn, afraid but hiding it. A natural child actor, never cartoonish.", "Do not touch him! He is with me, and he is only little. If you want to come past, then you have to talk to me first.", 1.0, ""),
+    "carver": ("An old man in his sixties, a woodcarver, with a dry, reedy, low male voice and a slight rural accent. Quietly delighted and unhinged, lingering on words, almost whispering, never shouting. Natural film acting.", "Look at the grain, look at it! You must never hurry the wood. It tells you whose face it wants to be. And then, you only have to find him.", 1.0, ""),
+    "ruprecht": ("A huge man with a slow, flat, very deep voice, dull and obedient, humming with menace, like a child in the body of a giant. Hollow and muffled. Natural film acting.", "I count them when I put them in. I count them when I take them out. The number is always right. He says that I am good. He says that I am very good.", .92, "mask"),
+    "jost": ("A quiet young man of about twenty with a soft, fragile, bewildered voice and a slight British accent, close to tears, like someone who has not spoken as himself for years. Natural film acting.", "I do not know how long I was asleep. There was a cart, and there was a man who sang. I think that he was my father. I cannot see his face.", 1.0, ""),
+    "agnes": ("A plain-spoken, steady woman of twenty-five with a warm, low, unafraid voice and a slight British accent. Natural film acting.", "I am not going to run. I have been running since the morning, and I have lost a shoe. If you are going to do it, then do it. If not, then help me up.", 1.0, ""),
+    "soldier": ("", "", .97, "rough"),
+    "trooper": ("A coarse, shouting soldier in his thirties with a harsh, hoarse voice and a working-class English accent, yelling across a battlefield. Natural film acting.", "Hold the line, you dogs! Nobody gets out through this street! I want that gate open before the bells ring again!", 1.0, ""),
+    "brine": ("A faint, distant seven year old boy with a pale, whispering, sorrowful voice and a slight British accent. Very still and very slow. A natural child actor, never cartoonish.", "It is dark in here, and it is always cold. We used to be three. Sometimes somebody comes down the stairs, and then they go away again.", 1.0, "dream"),
+    "percht": ("A hoarse, confused man in his forties speaking from inside a wooden mask, a low strained whisper, in pain, half awake. Natural film acting.", "Somebody is in the way. I was going somewhere. I had a name when I came up here. I had it with me. Where did I put it?", .94, "mask"),
 }
+# The same throat under another mask
+SAME = {"stranger": "benedikt", "saint": "benedikt", "soldier": "matthias"}
 CRONE = ("That was the face I wear for guests.",)
-SAY = {"Rauhnacht": "Rowk-nahkt", "Magdeburg": "Mahg-de-boorg", "Kaltental": "Kahl-ten-tahl", "Rauch": "Rowk", "Liesl": "Leezel", "Reiss": "Rice", "Jost": "Yost", "Agnes": "Ag-ness", "Leni": "Lay-nee", "Sepp": "Zepp", "Ruprecht": "Roo-prekt", "Holzer": "Holt-ser", "Jakob": "Yah-kob", "Korbi": "Korby", "Perchta": "Pairk-ta"}
 
 
 def lines():
@@ -83,9 +89,7 @@ def room(a, sr, secs, mix, dark=3500):
 
 def treat(a, sr, how):
     t = np.arange(len(a)) / sr
-    if how == "old":
-        a = a * (1 + .05 * np.sin(t * 2 * np.pi * 5.3))
-    elif how == "rough":
+    if how == "rough":
         a = a + .35 * high(np.tanh(low(a, 900, sr) * 9) * .12, 150, sr)
     elif how == "cracked":
         wob = np.cumsum(1 + .012 * np.sin(t * 2 * np.pi * 6.1) + .006 * np.sin(t * 2 * np.pi * 9.7))
@@ -140,44 +144,109 @@ def mouth(ph, a, sr):
     return out
 
 
-def index(folder, dest):
+def index(folder):
     have = lines()
-    data = {i: json.loads((Path(folder) / f"{i}.json").read_text()) for i in have if (Path(folder) / f"{i}.json").exists()}
-    Path(dest).write_text(json.dumps(data))
+    data = {i: json.loads((folder / f"{i}.json").read_text()) for i in have if (folder / f"{i}.json").exists()}
     print("INDEX", len(data), "of", len(have), "lines,", round(sum(d["len"] for d in data.values()) / 60, 1), "minutes")
+    return data
+
+
+def model(path):
+    import torch
+    from qwen_tts import Qwen3TTSModel
+    torch.manual_seed(1648)
+    return Qwen3TTSModel.from_pretrained(path, device_map="cuda:0", dtype=torch.bfloat16)
+
+
+def design(path, work):
+    import soundfile as sf
+    m = model(path)
+    (work / "ref").mkdir(parents=True, exist_ok=True)
+    todo = [(w, c) for w, c in CAST.items() if c[0] and not (work / "ref" / f"{w}.wav").exists()]
+    for i in range(0, len(todo), 4):
+        part = todo[i:i + 4]
+        out, sr = m.generate_voice_design(text=[c[1] for _, c in part], instruct=[c[0] for _, c in part], language=["English"] * len(part))
+        for (w, _), a in zip(part, out):
+            sf.write(work / "ref" / f"{w}.wav", a, sr)
+            print("DESIGNED", w, round(len(a) / sr, 1), "s", flush=True)
+
+
+def speak(path, work, size=10):
+    import soundfile as sf
+    m = model(path)
+    raw = work / "raw"
+    raw.mkdir(parents=True, exist_ok=True)
+    by = {}
+    for key, (who, text) in sorted(lines().items(), key=lambda q: len(q[1][1])):
+        if not (raw / f"{key}.wav").exists():
+            by.setdefault(SAME.get(who, who), []).append((key, text))
+    for who, part in by.items():
+        prompt = m.create_voice_clone_prompt(ref_audio=str(work / "ref" / f"{who}.wav"), ref_text=CAST[who][1])
+        for i in range(0, len(part), size):
+            p = part[i:i + size]
+            out, sr = m.generate_voice_clone(text=[t for _, t in p], language=["English"] * len(p), voice_clone_prompt=prompt * len(p), max_new_tokens=60 + max(len(t) for _, t in p) * 2)
+            for (key, _), a in zip(p, out):
+                sf.write(raw / f"{key}.wav", a, sr)
+        print("SPOKEN", who, len(part), flush=True)
+
+
+def words(s):
+    return re.sub(r"[^a-z ]", "", s.lower().replace("-", " ")).split()
+
+
+def check(path, work):
+    """Names come out in many spellings, so a line passes when most of its words and its length are right."""
+    import difflib
+    import soundfile as sf
+    import torch
+    from transformers import pipeline
+    asr = pipeline("automatic-speech-recognition", model=path, device=0, dtype=torch.float16)
+    have = [(k, w, t) for k, (w, t) in lines().items() if (work / "raw" / f"{k}.wav").exists()]
+    def audio():
+        for k, _, _ in have:
+            a, sr = sf.read(work / "raw" / f"{k}.wav", dtype="float32")
+            yield {"raw": np.interp(np.arange(0, len(a), sr / 16000), np.arange(len(a)), a).astype("f4"), "sampling_rate": 16000}
+    bad = 0
+    for (k, who, text), r in zip(have, asr(audio(), batch_size=16)):
+        a, sr = sf.read(work / "raw" / f"{k}.wav")
+        like = difflib.SequenceMatcher(None, "".join(words(text)), "".join(words(r["text"]))).ratio()
+        pace = len(text) / (len(a) / sr)
+        if like < (.80 if len(text) > 25 else .6) or pace < 4.5 or pace > 26:
+            bad += 1
+            print(f"BAD {k} {like:.2f} {pace:.0f}/s | {text} | {r['text'].strip()}")
+            (work / "raw" / f"{k}.wav").unlink()
+    print("CHECKED", len(have), "BAD", bad)
+
+
+def finish(onnx, voices, work, out):
+    import soundfile as sf
+    from kokoro_onnx import Kokoro
+    k = Kokoro(onnx, voices)
+    made = work / "ogg"
+    made.mkdir(exist_ok=True)
+    out.mkdir(exist_ok=True)
+    for key, (who, text) in lines().items():
+        src = work / "raw" / f"{key}.wav"
+        if not src.exists():
+            continue
+        a, sr = sf.read(src)
+        _, _, pitch, how = CAST[who]
+        if text in CRONE:
+            pitch, how = .86, "crone"
+        a = high(resample(np.asarray(a, float), pitch), 60, sr)
+        quiet = np.flatnonzero(np.abs(a) > np.abs(a).max() * .03)
+        a = a[max(quiet[0] - 600, 0):quiet[-1] + 2400]
+        a[-1200:] *= np.linspace(1, 0, 1200)
+        shapes = mouth(k.tokenizer.phonemize(text, "en-gb"), a, sr)
+        a = treat(a, sr, how)
+        loud = np.sqrt((a[np.abs(a) > np.abs(a).max() * .05] ** 2).mean())
+        a = np.tanh(a * (.12 / loud) * 1.1) / 1.1
+        a *= min(1, .93 / np.abs(a).max())
+        sf.write(out / f"{key}.ogg", a.astype("f4"), sr, format="OGG", subtype="VORBIS")
+        (made / f"{key}.json").write_text(json.dumps({"len": round(len(a) / sr, 2), "v": shapes}))
+    (out / "index.json").write_text(json.dumps(index(made)))
 
 
 if __name__ == "__main__":
-    if sys.argv[1] == "--index":
-        index(sys.argv[2], sys.argv[3])
-        sys.exit()
-    sys.path[:0] = [p for p in (str(ROOT / ".tools" / "tts"),) if Path(p).exists()]
-    import soundfile as sf
-    from kokoro_onnx import Kokoro
-    model, voices, out = sys.argv[1:4]
-    w, of = map(int, (sys.argv[4] if len(sys.argv) > 4 else "0/1").split("/"))
-    out = Path(out)
-    out.mkdir(parents=True, exist_ok=True)
-    k = Kokoro(model, voices)
-    mine = [x for i, x in enumerate(sorted(lines().items())) if i % of == w and not (out / f"{x[0]}.json").exists()]
-    for i, (key, (who, text)) in enumerate(mine):
-        blend, speed, pitch, how = CAST[who]
-        style = sum(k.get_voice_style(v) * s for v, s in blend.items())
-        if text in CRONE:
-            pitch, how, speed = .88, "crone", .9
-        spoken = text
-        for a_, b_ in SAY.items():
-            spoken = re.sub(rf"\b{a_}\b", b_, spoken)
-        a, sr = k.create(spoken, voice=style, speed=speed / pitch, lang="en-gb")
-        a = high(resample(np.asarray(a, float), pitch), 70, sr)
-        quiet = np.flatnonzero(np.abs(a) > .012)
-        a = a[max(quiet[0] - 500, 0):quiet[-1] + 1600]
-        shapes = mouth(k.tokenizer.phonemize(spoken, "en-gb"), a, sr)
-        a = treat(a, sr, how)
-        loud = np.sqrt((a[np.abs(a) > np.abs(a).max() * .05] ** 2).mean())
-        a = a * (.13 / loud)
-        a = np.tanh(a * 1.1) / 1.1
-        a *= min(1, .93 / np.abs(a).max())
-        sf.write(out / f"{key}.ogg", a.astype("f4"), sr, format="OGG", subtype="VORBIS")
-        (out / f"{key}.json").write_text(json.dumps({"len": round(len(a) / sr, 2), "v": shapes}))
-    print("VOICES", w, len(mine))
+    sys.path[:0] = [p for p in (str(ROOT / ".tools" / "tts"),) if sys.argv[1] == "finish" and Path(p).exists()]
+    {"design": design, "speak": speak, "check": check, "finish": finish}[sys.argv[1]](*[Path(p) if i or sys.argv[1] == "finish" and i > 1 else p for i, p in enumerate(sys.argv[2:])])

@@ -1,6 +1,9 @@
 class_name Menu
 extends CanvasLayer
-## Title, pause, journal (skills, axe, map, names), settings, death and credits. Opening one pauses the game.
+## Title, pause, the book (map, skills, quests, inventory), settings, death and credits. Opening one pauses the game.
+
+## Each page also has a key of its own, named after it.
+const TABS := ["Map", "Skills", "Quests", "Inventory"]
 
 signal start(fresh: bool)
 signal travel(shrine: int)
@@ -10,13 +13,13 @@ signal closed
 
 var valley: Valley
 var player: Player
-## Where a journal page was opened: "" anywhere, "shrine" or "smith" allow more.
-var place := ""
+var story: Director
 var open := ""
 var _root := Control.new()
 var _dim := ColorRect.new()
-var _tabs := ["Skills", "Axe", "Map", "Names"]
 var _tab := 0
+## The entry last looked at in quests and inventory.
+var _entry := {}
 
 
 func _ready() -> void:
@@ -74,11 +77,13 @@ func _unhandled_input(e: InputEvent) -> void:
 			_:
 				close()
 	elif open == "journal":
-		if e.is_action_pressed("journal") or e.is_action_pressed("map"):
-			get_viewport().set_input_as_handled()
-			close()
-		elif e is InputEventJoypadButton and e.pressed and e.button_index in [JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER]:
-			journal(posmod(_tab + (1 if e.button_index == JOY_BUTTON_RIGHT_SHOULDER else -1), 4), place)
+		for i in TABS.size():
+			if e.is_action_pressed(TABS[i].to_lower()):
+				get_viewport().set_input_as_handled()
+				close() if i == _tab or e is InputEventJoypadButton else journal(i)
+				return
+		if e is InputEventJoypadButton and e.pressed and e.button_index in [JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER]:
+			journal(posmod(_tab + (1 if e.button_index == JOY_BUTTON_RIGHT_SHOULDER else -1), TABS.size()))
 
 
 func _column(width: float, anchor := 0.0, left := 140.0) -> VBoxContainer:
@@ -161,8 +166,8 @@ func pause() -> void:
 	v.add_child(Look.label("Paused", 72, Look.BONE, "caps"))
 	v.add_child(Look.gap(24))
 	_add(v, "Resume", close)
-	_add(v, "Skills and axe", func() -> void: journal(0))
-	_add(v, "Map", func() -> void: journal(2))
+	for i in TABS.size():
+		_add(v, TABS[i], func() -> void: journal(i))
 	_add(v, "Settings", func() -> void: settings())
 	_add(v, "Reload checkpoint", func() -> void: retry.emit())
 	_add(v, "Quit to title", func() -> void: to_title.emit())
@@ -170,7 +175,7 @@ func pause() -> void:
 	var c := _column(620, 1.0, -760.0)
 	c.add_child(Look.label("Controls", 34, Look.BRASS, "caps"))
 	c.add_child(Look.gap(8))
-	for k: Array in [["move", "Walk"], ["sprint", "Sprint"], ["light", "Light attack, execute a broken enemy"], ["heavy", "Heavy attack, hold to charge"], ["dodge", "Dodge"], ["parry", "Parry"], ["lock", "Lock on to an enemy"], ["heal", "Drink a flask"], ["interact", "Use, talk, rest"], ["journal", "Skills, axe, names"], ["map", "Map"]]:
+	for k: Array in [["move", "Walk"], ["sprint", "Sprint"], ["light", "Light attack, execute a broken enemy"], ["heavy", "Heavy attack, hold to charge"], ["dodge", "Dodge"], ["parry", "Parry"], ["lock", "Lock on to an enemy"], ["heal", "Drink a flask"], ["interact", "Use, talk, rest"], ["map", "Map"], ["skills", "Skills"], ["quests", "Quests"], ["inventory", "Inventory"]]:
 		c.add_child(Look.hint(k[0], k[1], 22))
 
 
@@ -181,7 +186,7 @@ func settings(keep := "") -> void:
 	var v := _column(900, 0.5, -450.0)
 	v.add_child(Look.label("Settings", 64, Look.BONE, "caps"))
 	v.add_child(Look.gap(16))
-	_pick(v, "Difficulty", "difficulty", ["Story", "Hard", "Merciless"], keep)
+	_pick(v, "Difficulty", "difficulty", ["Story", "Adventure", "Hard"], keep)
 	_pick(v, "Graphics", "quality", ["Low", "Medium", "High", "Ultra"], keep)
 	_tick(v, "Full screen", "fullscreen")
 	_tick(v, "Vertical sync", "vsync")
@@ -271,9 +276,9 @@ func _slide(v: Control, words: String, k: String, lo: float, hi: float) -> void:
 
 # ---- Journal ----
 
-func journal(tab := 0, where := "") -> void:
+func journal(tab := 0) -> void:
+	_from_title = false
 	_tab = tab
-	place = where
 	_show("journal", 0.93)
 	var m := MarginContainer.new()
 	for s: String in ["left", "right"]:
@@ -286,12 +291,12 @@ func journal(tab := 0, where := "") -> void:
 	m.add_child(v)
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 10)
-	for i in 4:
-		var b := Look.button(_tabs[i], 34, true)
+	for i in TABS.size():
+		var b := Look.button(TABS[i], 34, true)
 		if i == tab:
 			b.add_theme_color_override("font_color", Look.BRASS)
 			b.add_theme_color_override("font_focus_color", Look.BRASS)
-		b.pressed.connect(func() -> void: journal(i, place))
+		b.pressed.connect(func() -> void: journal(i))
 		top.add_child(b)
 	var sp := Control.new()
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -304,18 +309,16 @@ func journal(tab := 0, where := "") -> void:
 	body.add_theme_constant_override("separation", 40)
 	v.add_child(body)
 	match tab:
-		0: _skills(body)
-		1: _axe(body)
-		2: _map(body)
-		3: _names(body)
+		0: _map(body)
+		1: _skills(body)
+		2: _quests(body)
+		3: _inventory(body)
 	v.add_child(Look.rule())
 	var foot := HBoxContainer.new()
 	foot.alignment = BoxContainer.ALIGNMENT_END
 	var back := _add(foot, "Leave", close, 28)
 	v.add_child(foot)
-	if tab in [0, 1]:
-		pass
-	else:
+	if tab == 0:
 		back.grab_focus.call_deferred()
 
 
@@ -403,71 +406,15 @@ func _learn(id: String, can: bool) -> void:
 		Sound.play("level", -4.0)
 		if player:
 			player.refresh()
-		journal(0, place)
+		journal(1)
 	else:
 		Sound.play("deny", -8.0)
-
-
-func _axe(body: HBoxContainer) -> void:
-	var list := VBoxContainer.new()
-	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	list.add_theme_constant_override("separation", 12)
-	body.add_child(list)
-	for i in 5:
-		var a: Dictionary = Rules.AXES[i]
-		var now: bool = Game.state.axe == i + 1
-		var p := PanelContainer.new()
-		p.add_theme_stylebox_override("panel", Look.box(Color(Look.BRASS, 0.16) if now else Color(1, 1, 1, 0.03), 18, Look.BRASS if now else Color(Look.FAINT, 0.35)))
-		var h := HBoxContainer.new()
-		h.add_theme_constant_override("separation", 26)
-		h.add_child(_axe_view(a.mesh, Game.state.axe > i))
-		var v := VBoxContainer.new()
-		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		v.alignment = BoxContainer.ALIGNMENT_CENTER
-		v.add_theme_constant_override("separation", 0)
-		v.add_child(Look.label(a.name if Game.state.axe >= i else "Not yet forged", 31, Look.BONE if Game.state.axe > i else Look.DIM, "caps"))
-		v.add_child(Look.para(a.text if Game.state.axe >= i else "Work the axe up to this step.", 22, Look.DIM))
-		h.add_child(v)
-		var d := Look.label("%d damage" % int(a.dmg), 23, Look.BONE if now else Look.DIM)
-		d.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		h.add_child(d)
-		p.add_child(h)
-		list.add_child(p)
-	var side := _side(body)
-	side.add_child(Look.label("The axe", 22, Look.BRASS, "caps"))
-	side.add_child(Look.para(Rules.AXES[Game.state.axe - 1].name, 42, Look.BONE, "caps"))
-	if Game.state.axe >= 5:
-		side.add_child(Look.para("There is nothing left to teach it.", 26))
-	else:
-		var need: int = Rules.AXES[Game.state.axe].ore
-		side.add_child(Look.para("The next step needs %d silver ore. You carry %d." % [need, Game.state.ore], 26))
-		side.add_child(Look.gap(10))
-		if place in ["shrine", "smith"]:
-			var b := _add(side, "Forge the next step", func() -> void: _forge(need), 28)
-			b.disabled = Game.state.ore < need
-			if not b.disabled:
-				b.grab_focus.call_deferred()
-		else:
-			side.add_child(Look.para("Take the ore to Korbinian's smithy, or work at the stone of any bell shrine.", 24, Look.DIM, "italic"))
-	if Game.state.axe >= 5 or place == "" or Game.state.ore < Rules.AXES[mini(Game.state.axe, 4)].ore:
-		_focus_first(_root)
-
-
-func _forge(need: int) -> void:
-	if Game.state.ore < need:
-		return
-	Game.state.ore -= need
-	Game.state.axe += 1
-	Sound.play("forge", 0.0)
-	if player:
-		player.refresh()
-	journal(1, place)
 
 
 ## The axe itself, turned slowly in its own small studio.
 func _axe_view(mesh: String, known: bool) -> Control:
 	var c := SubViewportContainer.new()
-	c.custom_minimum_size = Vector2(230, 112)
+	c.custom_minimum_size = Vector2(540, 190)
 	c.stretch = true
 	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var vp := SubViewport.new()
@@ -483,12 +430,10 @@ func _axe_view(mesh: String, known: bool) -> Control:
 	e.environment.tonemap_mode = Environment.TONE_MAPPER_AGX
 	vp.add_child(e)
 	var w := Mats.weapon(mesh)
-	w.rotation = Vector3(0, 0.45, -PI / 2)
 	w.position = Vector3(-0.02, 0, 0)
-	w.rotation = Vector3(PI / 2 * 0.0, 0, -PI / 2)
+	w.rotation = Vector3(0, 0, -PI / 2)
 	vp.add_child(w)
-	var pivot := w
-	pivot.rotate_x(PI / 2)
+	w.rotate_x(PI / 2)
 	if known:
 		for l: Array in [[Vector3(-0.6, -0.7, -1), Color("ffd9b0"), 2.4], [Vector3(0.8, -0.2, -0.6), Color("9cc4ff"), 1.6]]:
 			var d := DirectionalLight3D.new()
@@ -557,45 +502,164 @@ func _map(body: HBoxContainer) -> void:
 		side.add_child(h)
 	side.add_child(Look.gap(8))
 	side.add_child(Look.rule())
-	if place == "shrine":
-		side.add_child(Look.label("Travel by bell", 28, Look.BRASS, "caps"))
+	side.add_child(Look.label("Travel by bell", 28, Look.BRASS, "caps"))
+	if valley.land.shrines.size() > 0 and Game.state.shrines.is_empty():
+		side.add_child(Look.para("Rest at a bell shrine, and you can come back to it from anywhere.", 24, Look.DIM, "italic"))
+	elif not _may_travel():
+		side.add_child(Look.para("Not now. Finish what is in front of you.", 24, Look.DIM, "italic"))
+	else:
 		for i in valley.land.shrines.size():
 			if i in Game.state.shrines:
 				_add(side, valley.land.shrines[i][0], func() -> void:
 					close()
 					travel.emit(i), 25)
-	else:
-		side.add_child(Look.para("Rest at a bell shrine to travel to any other bell you have rung.", 24, Look.DIM, "italic"))
 
 
-func _names(body: HBoxContainer) -> void:
+func _may_travel() -> bool:
+	return story and story.inside == "" and not story.busy and not story.chasing and not story.quiet and not Game.flag("no_rest") and player and not player.fighting()
+
+
+# ---- Quests and inventory: a list on the left, the chosen entry on the right ----
+
+## rows: ["title"] is a heading; [id, words, note, colour, fill] is an entry. fill draws its page.
+func _book(body: HBoxContainer, page: String, rows: Array) -> void:
 	var sc := ScrollContainer.new()
 	sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.follow_focus = true
 	body.add_child(sc)
-	var grid := GridContainer.new()
-	grid.columns = 2
-	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	grid.add_theme_constant_override("h_separation", 26)
-	grid.add_theme_constant_override("v_separation", 14)
-	sc.add_child(grid)
-	for i in Lore.NAMES.size():
-		var n: Array = Lore.NAMES[i]
-		var have: bool = i in Game.state.names
-		var p := PanelContainer.new()
-		p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		p.add_theme_stylebox_override("panel", Look.box(Color(1, 1, 1, 0.035), 16, Color(Look.BRASS, 0.4) if have else Color(Look.FAINT, 0.25)))
-		var v := VBoxContainer.new()
-		v.add_theme_constant_override("separation", 0)
-		v.add_child(Look.label(n[0] if have else "A name not yet found", 27, Look.BONE if have else Look.FAINT, "caps"))
-		if have:
-			v.add_child(Look.para(n[1], 21, Look.DIM))
-		p.add_child(v)
-		grid.add_child(p)
+	var list := VBoxContainer.new()
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list.add_theme_constant_override("separation", 2)
+	sc.add_child(list)
 	var side := _side(body)
-	side.add_child(Look.para("Lost names", 42, Look.BONE, "caps"))
-	side.add_child(Look.para("Every child taken since the famine left something behind in the snow. Found: %d of %d." % [Game.state.names.size(), Lore.NAMES.size()], 25))
-	side.add_child(Look.para("Someone should say them aloud.", 25, Look.DIM, "italic"))
+	side.get_parent().custom_minimum_size.x = 640
+	var first: Button = null
+	for q: Array in rows:
+		if q.size() == 1:
+			list.add_child(Look.gap(10))
+			list.add_child(Look.label(q[0], 24, Look.BRASS, "caps"))
+			continue
+		var h := HBoxContainer.new()
+		var b := Look.button(q[1], 28)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.add_theme_color_override("font_color", q[3])
+		h.add_child(b)
+		var n := Look.label(q[2], 22, Look.DIM)
+		n.custom_minimum_size.x = 130
+		n.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		h.add_child(n)
+		h.add_child(Look.gap(1))
+		list.add_child(h)
+		b.focus_entered.connect(func() -> void:
+			_entry[page] = q[0]
+			for c in side.get_children():
+				side.remove_child(c)
+				c.queue_free()
+			(q[4] as Callable).call(side))
+		if first == null or _entry.get(page, "") == q[0]:
+			first = b
+	if first:
+		first.grab_focus.call_deferred()
+
+
+func _page(side: Control, kind: String, title_: String, words: String) -> void:
+	side.add_child(Look.label(kind, 22, Look.BRASS, "caps"))
+	side.add_child(Look.para(title_, 42, Look.BONE, "caps"))
+	side.add_child(Look.para(words, 27))
+
+
+func _quests(body: HBoxContainer) -> void:
+	var m: int = Game.state.mission
+	var rows := [["Now"]]
+	if m < Saga.MISSIONS.size():
+		rows.append(["m%d" % m, Saga.MISSIONS[m][0], Saga.MISSIONS[m][1], Look.BONE, func(s: Control) -> void:
+			_page(s, "Main story", Saga.MISSIONS[m][0], Lore.QUESTS[m][0])
+			var now: String = story.hud.objective_text() if story else ""
+			if now != "":
+				s.add_child(Look.gap(6))
+				s.add_child(Look.label("Next", 22, Look.BRASS, "caps"))
+				s.add_child(Look.para(now, 27, Look.BONE))])
+	if m >= 1:
+		rows.append(["In the valley"])
+		var land := valley.land
+		rows.append(["camps", "Percht camps", "%d of %d" % [Game.state.camps.size(), land.camps.size()], Look.BONE, func(s: Control) -> void:
+			_page(s, "Side quest", "Percht camps", "Drive the masked ones out of their camps and open what they have hoarded. Every camp gives silver and experience.")
+			for i in land.camps.size():
+				s.add_child(_tally(land.camps[i][0], i in Game.state.camps))])
+		rows.append(["names", "Lost names", "%d of %d" % [Game.state.names.size(), Lore.NAMES.size()], Look.BONE, func(s: Control) -> void:
+			_page(s, "Side quest", "Lost names", "Every child taken since the famine left something behind in the snow, with a small blue flame beside it. Someone should say their names aloud.")])
+		if Game.flag("board"):
+			rows.append(["hunts", "Ottilie's board", "%d of %d" % [Game.state.hunts.size(), Wilds.HUNTS.size()], Look.BONE, func(s: Control) -> void:
+				_page(s, "Side quest", "Ottilie's board", "The ones who have been out there longest have names now. Each is worth a skill point and silver.")
+				for i in Wilds.HUNTS.size():
+					s.add_child(_tally(Rules.foe(Wilds.HUNTS[i][0]).name, i in Game.state.hunts))])
+		rows.append(["bells", "Bell shrines", "%d of %d" % [Game.state.shrines.size(), land.shrines.size()], Look.BONE, func(s: Control) -> void:
+			_page(s, "Side quest", "Bell shrines", "Rest at each of the eight small bells. They fill your flasks, and you can travel between them on the map.")
+			for i in land.shrines.size():
+				s.add_child(_tally(land.shrines[i][0], i in Game.state.shrines))])
+	if m > 0:
+		rows.append(["Behind you"])
+		for i in range(mini(m, Saga.MISSIONS.size()) - 1, -1, -1):
+			rows.append(["m%d" % i, Saga.MISSIONS[i][0], "Done", Look.DIM, func(s: Control) -> void:
+				_page(s, "Finished", Saga.MISSIONS[i][0], Lore.QUESTS[i][1])])
+	_book(body, "quests", rows)
+
+
+func _tally(words: String, done: bool) -> Label:
+	var l := Look.label(("Done   " if done else "Open   ") + words, 23, Look.DIM if done else Look.BONE)
+	return l
+
+
+func _inventory(body: HBoxContainer) -> void:
+	var rows := [["Carried"]]
+	var a: Dictionary = Rules.AXES[Game.state.axe - 1]
+	rows.append(["axe", a.name, "Axe", Look.BONE, _axe_page])
+	rows.append(["flasks", "Flasks", "%d of %d" % [player.flasks if player else Game.state.flasks, Game.state.flasks + (1 if Game.has("r3") else 0)], Look.BONE, func(s: Control) -> void:
+		_page(s, "Healing", "Flasks", "Hanne's draught. One swallow closes more than half your wounds. Any bell shrine fills them again, and Hanne will sell you more for silver.")
+		s.add_child(Look.hint("heal", "Drink", 23))])
+	rows.append(["ore", "Silver ore", str(Game.state.ore), Look.BONE, func(s: Control) -> void:
+		_page(s, "Material", "Silver ore", "They do not like silver. It goes into the axe, or to Hanne for another flask. Look for it in camps, in chests, and where the rock shines blue beside the old roads.")])
+	if not Game.state.abilities.is_empty():
+		rows.append(["Powers"])
+		for i in Rules.ABILITY_ORDER.size():
+			var id: String = Rules.ABILITY_ORDER[i]
+			if id in Game.state.abilities:
+				var ab: Dictionary = Rules.ABILITIES[id]
+				rows.append([id, ab.name, "%d wrath" % int(Rules.cost(id)), Look.BONE, func(s: Control) -> void:
+					_page(s, "Power", ab.name, ab.text + " Wrath fills as you fight.")
+					s.add_child(Look.hint("ability_%d" % (i + 1), "Use", 23))])
+	var kept := Lore.KEEPSAKES.filter(func(k: Array) -> bool: return Game.state.mission >= k[0])
+	if not kept.is_empty():
+		rows.append(["Keepsakes"])
+		for k: Array in kept:
+			rows.append([k[1], k[1], "", Look.BONE, func(s: Control) -> void: _page(s, "Keepsake", k[1], k[2])])
+	if not Game.state.names.is_empty():
+		rows.append(["Lost names"])
+		for i: int in Game.state.names:
+			var n: Array = Lore.NAMES[i]
+			rows.append(["n%d" % i, n[0], "", Look.BONE, func(s: Control) -> void: _page(s, "Lost name", n[0], n[1])])
+	_book(body, "inventory", rows)
+
+
+func _axe_page(side: Control) -> void:
+	var a: Dictionary = Rules.AXES[Game.state.axe - 1]
+	_page(side, "Weapon, %d damage" % int(a.dmg), a.name, a.text)
+	side.add_child(_axe_view(a.mesh, true))
+	if Game.state.axe >= 5:
+		side.add_child(Look.para("There is nothing left to teach it.", 25, Look.DIM, "italic"))
+		return
+	var b: Dictionary = Rules.AXES[Game.state.axe]
+	side.add_child(Look.rule())
+	side.add_child(Look.label("Next: %s, %d damage" % [b.name, int(b.dmg)], 28, Look.BRASS, "caps"))
+	side.add_child(Look.para(b.text, 23, Look.DIM))
+	var u := _add(side, "Work in %d silver ore. You have %d" % [int(b.ore), int(Game.state.ore)], func() -> void:
+		if Game.forge():
+			Sound.play("forge", 0.0)
+			if player:
+				player.refresh()
+			journal(3), 26)
+	u.disabled = Game.state.ore < b.ore or Game.state.mission < 1 or player != null and player.fighting()
 
 
 # ---- Death and the end ----

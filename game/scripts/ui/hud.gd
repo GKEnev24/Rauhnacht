@@ -29,6 +29,7 @@ var _tip := CenterContainer.new()
 var _skip := MarginContainer.new()
 var _black := ColorRect.new()
 var _choice := CenterContainer.new()
+var _task := ""
 var _ghost := 100.0
 var _boss_ghost := 1.0
 var _hurt := 0.0
@@ -151,10 +152,11 @@ func _draw_play() -> void:
 	var a := _vitals
 	# Vitals
 	var o := Vector2(64, s.y - 118)
-	_bar(o, 3.3 * player.max_hp, 15, player.hp / player.max_hp, Color("a3201a"), _ghost / player.max_hp)
-	_bar(o + Vector2(0, 26), 2.7 * player.max_stamina(), 8, player.stamina / player.max_stamina(), Color("b9ad8c"))
+	_bar(o, 2.7 * player.max_hp, 15, player.hp / player.max_hp, Color("a3201a"), _ghost / player.max_hp)
+	if player.stamina < player.max_stamina() - 1.0:
+		_bar(o + Vector2(0, -20), 1.6 * player.max_stamina(), 5, player.stamina / player.max_stamina(), Color("b9ad8c"))
 	if not Game.state.abilities.is_empty():
-		_bar(o + Vector2(0, 45), 230, 8, player.wrath / 100.0, Color("5f9fc9"))
+		_bar(o + Vector2(0, 28), 230, 8, player.wrath / 100.0, Color("5f9fc9"))
 	# Flasks and abilities
 	var r := Vector2(s.x - 92, s.y - 84)
 	_round(r, 34, "flask", Look.key("heal"), player.flasks > 0, 1.0, str(player.flasks))
@@ -273,8 +275,13 @@ func _draw_world(s: Vector2, a: float) -> void:
 
 # ---- What the story asks for ----
 
+func objective_text() -> String:
+	return _task
+
+
 func objective(text: String, at := Vector3.INF) -> void:
 	goal = at
+	_task = text
 	for c in _objective.get_children():
 		c.queue_free()
 	if text == "":
@@ -353,6 +360,11 @@ func _fade_subs(to: float, secs: float) -> void:
 func cinema(on: bool, skippable := true) -> void:
 	_cine = on
 	_skip.visible = on and skippable
+
+
+## True while the picture is black.
+func dark() -> bool:
+	return _black.color.a > 0.95
 
 
 func in_cinema() -> bool:

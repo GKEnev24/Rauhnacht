@@ -12,6 +12,10 @@ var watch: Node3D
 var _goal := Vector3.INF
 var _speed := 1.5
 var _once := 0.0
+var _way := Vector3.INF
+var _way_t := 0.0
+var _leaving := false
+var _check := 0.0
 
 
 static func make(parent: Node, name_: String, at: Vector3, face := 0.0, anim := "idle", model := "") -> Actor:
@@ -32,6 +36,16 @@ static func make(parent: Node, name_: String, at: Vector3, face := 0.0, anim := 
 func walk(p: Vector3, speed := 1.45) -> void:
 	_goal = p
 	_speed = speed
+	_way_t = 0.0
+
+
+## Goes away for good: off the scene on foot, and gone only once nobody can see it.
+func leave(speed := 1.9) -> void:
+	_leaving = true
+	watch = null
+	rest = "idle"
+	if _goal == Vector3.INF:
+		_speed = speed
 
 
 ## A gesture, then back to resting.
@@ -46,7 +60,26 @@ func look(p: Vector3) -> void:
 		facing = atan2(d.x, d.z)
 
 
+func _depart(dt: float) -> void:
+	_check -= dt
+	if _check > 0.0:
+		return
+	_check = 0.4
+	var p := Paths.it.player if Paths.it else null
+	if p == null or p.global_position.distance_to(global_position) > 10.0 and not Paths.seen(global_position):
+		queue_free()
+		return
+	for o: Node in get_tree().get_nodes_in_group("fighters"):
+		if o is Foe and o.team == 1 and o.awake and o.alive() and o.flat_to(self) < 30.0:
+			_speed = maxf(_speed, 5.2)
+	if _goal == Vector3.INF:
+		var to := Paths.hidden(global_position, 8.0, 30.0)
+		_goal = to if to != Vector3.INF else global_position + ((global_position - p.global_position) * Vector3(1, 0, 1)).normalized() * 15.0
+
+
 func _physics_process(dt: float) -> void:
+	if _leaving:
+		_depart(dt)
 	if _goal != Vector3.INF:
 		var d := (_goal - global_position) * Vector3(1, 0, 1)
 		if d.length() < 0.15:
@@ -54,8 +87,16 @@ func _physics_process(dt: float) -> void:
 			person.loop(rest, 0.3)
 			arrived.emit()
 		else:
-			facing = rotate_toward(facing, atan2(d.x, d.z), 7.0 * dt)
-			global_position += d.normalized() * minf(_speed * dt, d.length())
+			_way_t -= dt
+			if _way_t <= 0.0:
+				_way_t = 0.4
+				_way = Paths.toward(global_position, _goal)
+			var to := (_way - global_position) * Vector3(1, 0, 1)
+			if to.length() < 0.2:
+				to = d
+				_way_t = 0.0
+			facing = rotate_toward(facing, atan2(to.x, to.z), 7.0 * dt)
+			global_position += to.normalized() * minf(_speed * dt, to.length())
 			person.loop("sprint" if _speed > 5.0 else ("jog_f" if _speed > 2.5 else "walk_f"), 0.25, clampf(_speed / (1.45 if _speed <= 2.5 else 4.6), 0.7, 1.3) / maxf(person.skeleton.motion_scale, 0.7))
 			_drop()
 	elif _once > 0.0:

@@ -5,8 +5,9 @@ extends Fighter
 signal broken_open
 signal phase_changed(n: int)
 
-## At most this many ordinary enemies press the attack at once.
-const PRESS := 2
+## Attack tokens: only those who hold one may close in and strike the player; the rest keep their distance, watch, and wait.
+static var _tokens := {}
+static var _next_token := 0.0
 
 var kind := ""
 var data: Dictionary
@@ -38,6 +39,19 @@ var _last := Vector3.ZERO
 var _think := 0.0
 var _gone := 0.0
 var _leg := 0
+## How far out this one waits for a turn.
+var _ring := 5.0
+var _idle_t := 0.0
+var _taunt := 4.0
+var _last_go := -20.0
+var _way := Vector3.INF
+var _way_t := 0.0
+var _pinned := 0.0
+var _suffered := 0.0
+var _firm := 0.0
+var _unreached := 0.0
+var _spring_cd := 0.0
+var _under := 0.0
 
 
 static func spawn(parent: Node, kind_: String, at: Vector3, face := 0.0, team_ := 1) -> Foe:
@@ -56,7 +70,7 @@ func _ready() -> void:
 	setup(data.who, data.size)
 	collision_layer = 4 if team == 1 else 2
 	collision_mask = 1 | 2 | 4
-	max_hp = data.hp
+	max_hp = data.hp * (Rules.tough(boss()) if team == 1 else 1.0)
 	hp = max_hp
 	max_posture = data.post
 	arm(data.weapon, 0.0 if data.weapon in ["bell_staff", "scythe", "crozier", "great_hammer"] else 0.18)
@@ -70,6 +84,7 @@ func _ready() -> void:
 		pivot.add_child(s)
 		person.attach(pivot, "lowerarm_l", person.skeleton.get_bone_global_rest(person.skeleton.find_bone("lowerarm_l")).affine_inverse() * Transform3D(Basis(Vector3.UP, 0.7), person.skeleton.get_bone_global_rest(person.skeleton.find_bone("lowerarm_l")).origin + Vector3(0.12, -0.12, 0.06)))
 	_side = 1.0 if randf() < 0.5 else -1.0
+	_ring = randf_range(4.4, 6.8)
 	_last = global_position
 	person.loop(data.idle, 0.0)
 	person.player.seek(randf() * 1.5)
@@ -99,6 +114,9 @@ func _physics_process(raw: float) -> void:
 	if global_position.y < home.y - 60.0:
 		_die(null)
 		return
+	_firm = maxf(_firm - dt, 0.0)
+	_spring_cd = maxf(_spring_cd - dt, 0.0)
+	_suffered = maxf(_suffered - dt * 0.8, 0.0)
 	if state != "attack":
 		t += dt
 	var want := Vector3.ZERO
@@ -120,12 +138,21 @@ func _physics_process(raw: float) -> void:
 				pass
 			elif t > (4.2 if boss() else 3.6):
 				posture = 0.0
+				_firm = 6.0 if boss() else 0.0
 				enter("move")
 		"down":
 			if t > 1.0 and person.current != "getup":
 				person.play("getup", 0.15, 1.3)
 			if t > 2.1:
 				enter("move")
+		"emerge":
+			person.position.y = lerpf(-1.9, 0.0, smoothstep(0.0, 0.75, t)) * size
+			if t > 0.9:
+				person.position.y = 0.0
+				enter("move")
+		"spring":
+			_fly(raw)
+			return
 		"gone":
 			_gone -= dt
 			if _gone <= 0.0:
@@ -133,6 +160,15 @@ func _physics_process(raw: float) -> void:
 	if state != "dead":
 		settle(dt if dt > 0.0 else raw * 0.01, want)
 		footsteps(dt, Vector2(velocity.x, velocity.z).length() if state == "move" else 0.0, terrain)
+
+
+## Claws its way out of the drift instead of being there all at once.
+func emerge() -> void:
+	enter("emerge")
+	person.position.y = -1.9 * size
+	person.play("getup", 0.0, 1.5)
+	Fx.snow(self, global_position, 70, 1.9)
+	Sound.play_at("rock", self, -4.0, randf_range(1.2, 1.5))
 
 
 func _look() -> void:
@@ -153,7 +189,7 @@ func _look() -> void:
 	if not awake:
 		var d := target.global_position - global_position
 		var a := absf(angle_difference(facing, atan2(d.x, d.z)))
-		if near < 5.0 or near < sight and a < 1.25:
+		if near < 5.0 or near < sight and a < 1.25 and _sees():
 			wake()
 	elif near > 60.0 and not boss():
 		awake = false
@@ -174,11 +210,17 @@ func _calmly(dt: float) -> Vector3:
 	if friend and is_instance_valid(friend) and friend.alive():
 		var d := flat_to(friend)
 		if d > 32.0:
-			global_position = _ground(friend.global_position - friend.forward() * 7.0) + Vector3.UP * 0.2
+			var p := Paths.hidden(friend.global_position, 9.0, 22.0)
+			if p != Vector3.INF:
+				global_position = p + Vector3.UP * 0.2
 		if d > 4.5:
-			turn_to(friend.global_position, 7.0, dt)
+			_way_t -= dt
+			if _way_t <= 0.0:
+				_way_t = 0.35
+				_way = Paths.toward(global_position, friend.global_position)
+			turn_to(_way, 7.0, dt)
 			person.loop("sprint" if d > 9.0 else "jog_f", 0.25)
-			return _steer(forward()) * (7.0 if d > 9.0 else 4.6)
+			return _apart(_steer(_way - global_position)) * (7.0 if d > 9.0 else 4.6)
 		person.loop(data.idle, 0.3)
 		return Vector3.ZERO
 	if patrol.is_empty():
@@ -196,71 +238,263 @@ func _calmly(dt: float) -> Vector3:
 	return forward() * 1.35
 
 
-func _pressing() -> int:
-	var n := 0
-	for o: Node in get_tree().get_nodes_in_group("fighters"):
-		if o is Foe and o != self and o.team == team and o.state == "attack" and not o.boss():
-			n += 1
-	return n
+## Gives the next turn to whoever is best placed. Everyone who hunts the player calls it; it acts at most a few times a second.
+static func _deal_turns(tree: SceneTree) -> void:
+	var now := Time.get_ticks_msec() * 0.001 * Fighter.tempo
+	for f: Variant in _tokens.keys():
+		if not is_instance_valid(f) or not f.alive() or not f.target is Player or f.state in ["stagger", "broken", "down", "gone"] or now - _tokens[f] > 5.0 and f.state != "attack":
+			_tokens.erase(f)
+			_next_token = maxf(_next_token, now + Rules.pause() * 0.6)
+	if now < _next_token:
+		return
+	var waiting: Array[Foe] = []
+	var crowd := 0
+	var lord := false
+	for o: Node in tree.get_nodes_in_group("fighters"):
+		var f := o as Foe
+		if f == null or f.team != 1 or not f.alive() or not f.awake or not f.target is Player:
+			continue
+		if f.boss():
+			lord = true
+			continue
+		crowd += 1
+		if f.state == "move" and not _tokens.has(f):
+			waiting.append(f)
+	var near_n := 0
+	var far_n := 0
+	for f: Foe in _tokens:
+		if f.data.get("keep", 0.0) > 0.0:
+			far_n += 1
+		else:
+			near_n += 1
+	var near_max := 1 if lord else Rules.press() + (1 if crowd >= 5 else 0)
+	var best: Foe = null
+	var score := 1e9
+	for f in waiting:
+		var ranged: bool = f.data.get("keep", 0.0) > 0.0
+		if ranged and far_n >= 1 or not ranged and near_n >= near_max:
+			continue
+		var p := f.target as Player
+		var d := f.flat_to(p)
+		# The near and the visible first; whoever has waited longest gains on them; a blow just taken wants answering
+		var mark := d + (0.0 if d > 14.0 else 4.0 * float(Paths.it != null and not _on_screen(f))) - minf(now - f._last_go, 12.0) * 0.5 - f._suffered * 1.5
+		if mark < score:
+			score = mark
+			best = f
+	if best:
+		_tokens[best] = now
+		best._last_go = now
+		_next_token = now + Rules.pause() * randf_range(0.7, 1.3)
+
+
+static func _on_screen(f: Foe) -> bool:
+	var cam := f.get_viewport().get_camera_3d()
+	return cam == null or cam.is_position_in_frustum(f.center())
+
+
+func _my_turn() -> bool:
+	return boss() or team == 0 or not target is Player or _tokens.has(self)
 
 
 func _hunt(dt: float) -> Vector3:
 	if target == null:
 		return _calmly(dt)
+	if target is Player:
+		Foe._deal_turns(get_tree())
 	var d := flat_to(target)
-	turn_to(target.global_position, 6.5, dt)
 	_wait -= dt
 	if _queue >= 0:
 		var q := _queue
 		_queue = -1
 		_begin(data.moves[q])
 		return Vector3.ZERO
+	var near := 2.0 * size + target.radius
+	var mine := _my_turn()
+	if boss() and _cornered(dt, d):
+		return Vector3.ZERO
 	var keep: float = data.get("keep", 0.0)
-	if _wait <= 0.0 and (boss() or team == 0 or _pressing() < PRESS + Game.settings.difficulty - 1 or keep > 0.0):
+	if _wait <= 0.0 and mine:
+		turn_to(target.global_position, 6.5, dt)
 		var m := _choose(d)
-		if not m.is_empty():
+		if not m.is_empty() and (m.has("special") or keep > 0.0 or _sees()):
 			_begin(m)
 			return Vector3.ZERO
 	_side_t -= dt
 	if _side_t <= 0.0:
-		_side_t = randf_range(1.0, 2.6)
-		_side = -_side if randf() < 0.6 else _side
-	var speed: float = data.speed
-	var f := forward()
-	var r := Vector3(f.z, 0, -f.x)
-	var near := 2.0 * size + target.radius
+		_side_t = randf_range(1.4, 3.4)
+		_side = -_side if randf() < 0.5 else _side
 	if keep > 0.0:
+		turn_to(target.global_position, 6.5, dt)
 		if d < keep * 0.6:
 			person.loop("walk_b", 0.2, 1.4)
-			return _steer(-f + r * _side * 0.4) * speed * 0.6
-		if d < keep * 1.3:
-			person.loop("walk_l" if _side > 0 else "walk_r", 0.2)
-			return _steer(r * _side) * 1.4
-	elif _wait > 0.0 and d < near + 2.6 or d < near:
-		if d < near:
+			return _apart(_steer(target.global_position - global_position, -1.0)) * data.speed * 0.6
+		if d < keep * 1.3 and _sees():
+			return _watch(dt, d, keep)
+		return _approach(dt, d, near)
+	if not mine:
+		if d > _ring + 1.6:
+			return _approach(dt, d, near)
+		return _watch(dt, d, _ring)
+	if _wait > 0.0 and d < near + 2.0 or d < near * 0.85:
+		turn_to(target.global_position, 6.5, dt)
+		var f := forward()
+		var r := Vector3(f.z, 0, -f.x)
+		if d < near * 0.85:
 			person.loop("walk_b", 0.2)
-			return _steer(-f * 0.7 + r * _side * 0.8) * 1.5
-		person.loop("walk_l" if _side > 0 else "walk_r", 0.2, 1.1)
-		return _steer(r * _side + f * 0.15) * 1.7
+			return _apart(_steer(-f + r * _side * 0.5)) * 1.5
+		person.loop("walk_l" if _side > 0 else "walk_r", 0.25, 1.0)
+		return _apart(_steer(r * _side)) * 1.35
+	return _approach(dt, d, near)
+
+
+## Waiting for a turn: mostly standing and staring, now and then a few steps round, a threat, a shuffle back when crowded.
+func _watch(dt: float, d: float, ring: float) -> Vector3:
+	turn_to(target.global_position, 5.0, dt)
+	_idle_t -= dt
+	_taunt -= dt
+	if d < ring - 1.8:
+		person.loop("walk_b", 0.25, 1.1)
+		return _apart(_steer(target.global_position - global_position, -1.0)) * 1.7
+	if _taunt <= 0.0 and randf() < 0.3:
+		_taunt = randf_range(7.0, 16.0)
+		_idle_t = 1.4
+		if not data.get("human", kind in ["guard", "reiss"]) and not data.get("shield", false):
+			person.play("roar", 0.25, 1.7)
+			person.current = "taunt"
+			Sound.play_at("percht_%d" % (randi() % 3), self, -3.0, randf_range(0.9, 1.15), 40.0)
+	if person.current == "taunt" and _idle_t > 0.0:
+		return Vector3.ZERO
+	if _idle_t <= 0.0:
+		_idle_t = randf_range(1.6, 4.0)
+	# The last part of each spell is a step to the side
+	var f := forward()
+	var gap := _apart(Vector3.ZERO)
+	if _idle_t < 0.9 and _side_t > 0.6 or gap.length() > 0.5:
+		var way := (Vector3(f.z, 0, -f.x) * _side + gap).normalized()
+		person.loop("walk_l" if way.dot(Vector3(f.z, 0, -f.x)) > 0 else "walk_r", 0.3, 0.9)
+		return _steer(way) * 1.15
+	person.loop(data.idle, 0.35)
+	return Vector3.ZERO
+
+
+## Goes to the target by the way that is open.
+func _approach(dt: float, d: float, near: float) -> Vector3:
+	_way_t -= dt
+	if _way_t <= 0.0 or _way == Vector3.INF:
+		_way_t = randf_range(0.25, 0.45)
+		_way = Paths.toward(global_position, target.global_position)
+	var speed: float = data.speed
+	turn_to(_way if d > near + 0.5 else target.global_position, 7.5, dt)
 	person.loop("sprint" if speed > 5.0 and d > 7.0 else ("jog_f" if d > near + 1.0 else "walk_f"), 0.2, clampf(speed / 4.4, 0.8, 1.25))
-	return _steer(f) * speed
+	var to := (_way - global_position) * Vector3(1, 0, 1)
+	return _apart(_steer(to if to.length() > 0.3 else forward())) * speed
 
 
-## Walks round what is in the way: feels ahead with three rays.
-func _steer(dir: Vector3) -> Vector3:
-	dir = dir.normalized()
-	if global_position.distance_to(_last) < 0.02:
-		_stuck += 0.02
-	else:
-		_stuck = maxf(_stuck - 0.05, 0.0)
-	_last = global_position
+## Keeps a crowd from walking into itself.
+func _apart(dir: Vector3) -> Vector3:
+	var out := dir
+	for o: Node in get_tree().get_nodes_in_group("fighters"):
+		var f := o as Fighter
+		if f == self or not f.alive() or f == target:
+			continue
+		var d := (global_position - f.global_position) * Vector3(1, 0, 1)
+		var room := radius + f.radius + 0.9
+		if d.length() < room and d.length() > 0.01:
+			out += d.normalized() * (1.0 - d.length() / room) * 1.3
+	return out.limit_length(1.0)
+
+
+## Feels its way past what stands close by. way -1 walks away from dir.
+func _steer(dir: Vector3, way := 1.0) -> Vector3:
+	dir = (dir * way * Vector3(1, 0, 1)).normalized()
 	var space := get_world_3d().direct_space_state
-	var from := global_position + Vector3.UP * 0.9
-	for a: float in [0.0, 0.6, -0.6, 1.2, -1.2, 1.8, -1.8]:
-		var d := dir.rotated(Vector3.UP, a * (_side if _stuck < 0.6 else -_side))
-		if space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + d * (1.5 + radius), 1)).is_empty():
+	var from := global_position + Vector3.UP * 0.7
+	for a: float in [0.0, 0.5, -0.5, 1.0, -1.0, 1.6, -1.6]:
+		var d := dir.rotated(Vector3.UP, a * _side)
+		if space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + d * (0.7 + radius), 1)).is_empty():
 			return d
-	return dir
+	return Vector3.ZERO
+
+
+## A boss cannot be held in a corner: when it is boxed in, beaten without an answer, or cannot reach its target, it leaps clear.
+func _cornered(dt: float, d: float) -> bool:
+	var moved := (global_position - _last).length()
+	_last = global_position
+	var near := 2.0 * size + target.radius + 0.8
+	_pinned = _pinned + dt if d > near and moved < 0.5 * dt else maxf(_pinned - dt * 2.0, 0.0)
+	_unreached = _unreached + dt if d > near and Engine.get_physics_frames() % 15 == 0 and not Paths.reaches(global_position, target.global_position) else (_unreached if Engine.get_physics_frames() % 15 != 0 else 0.0)
+	if _spring_cd > 0.0:
+		return false
+	if _pinned > 0.9 or _suffered > 4.5 or _unreached > 0.1 or _suffered > 1.5 and _walls() >= 3:
+		_spring()
+		return true
+	return false
+
+
+func _walls() -> int:
+	var n := 0
+	var space := get_world_3d().direct_space_state
+	var from := global_position + Vector3.UP * 1.0
+	for i in 8:
+		var a := i * TAU / 8.0
+		if not space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + Vector3(cos(a), 0, sin(a)) * (radius + 1.6), 1)).is_empty():
+			n += 1
+	return n
+
+
+var _from := Vector3.ZERO
+var _to := Vector3.ZERO
+
+
+## Leaps over everything to open ground, and throws back whoever stood too close.
+func _spring() -> void:
+	_spring_cd = 7.0
+	_pinned = 0.0
+	_suffered = 0.0
+	_queue = -1
+	var mid := arena if arena != Vector3.INF else target.global_position
+	var best := _ground(target.global_position)
+	var score := -1e9
+	for i in 16:
+		var a := i * TAU / 16.0
+		for l: float in [4.5, 7.5]:
+			var p := target.global_position + Vector3(sin(a), 0, cos(a)) * l
+			if not Paths.open(p):
+				continue
+			p = _ground(p)
+			# Towards the middle of the fight, and not back where it was stuck
+			var mark := -p.distance_to(mid) + minf(p.distance_to(global_position), 6.0)
+			if absf(p.y - target.global_position.y) < 1.5 and mark > score:
+				score = mark
+				best = p
+	_from = global_position
+	_to = best
+	enter("spring")
+	person.play("leap", 0.08, 1.7, 0.35)
+	person.current = "spring"
+	Fx.snow(self, global_position, 40, 1.6)
+	Sound.play_at("roar", self, 2.0, 1.25, 60.0)
+	_quake(0.4)
+	if target is Player and flat_to(target) < 3.4 * size:
+		target.push = (target.global_position - global_position).normalized() * 9.0
+
+
+func _fly(raw: float) -> void:
+	t += raw * dt_scale()
+	var k := clampf(t / 0.7, 0.0, 1.0)
+	global_position = _from.lerp(_to, k) + Vector3.UP * sin(k * PI) * 3.2
+	velocity = Vector3.ZERO
+	if target:
+		turn_to(target.global_position, 8.0, raw)
+	person.rotation.y = facing
+	if k >= 1.0:
+		global_position = _to + Vector3.UP * 0.05
+		Fx.snow(self, _to, 50, 1.8)
+		Sound.play_at("slam", self, 2.0)
+		_quake(0.5)
+		enter("move")
+		_wait = 0.45
+		_firm = 3.0
 
 
 func _choose(d: float) -> Dictionary:
@@ -308,6 +542,9 @@ func _begin(m: Dictionary) -> void:
 	if phase > 0:
 		m = m.duplicate()
 		m.wind *= 1.0 + 0.10 * phase
+	if team == 1 and Rules.slow() < 1.0:
+		m = m.duplicate()
+		m.wind *= Rules.slow()
 	if _aim_t > 0.0:
 		enter("attack")
 		move = m
@@ -359,13 +596,17 @@ func _attack(dt: float) -> Vector3:
 		if sp != "":
 			_special(sp)
 		_impact()
+	if t >= _hit[0]:
+		_suffered = 0.0
 	if over and state == "attack":
 		enter("move")
 		if move.has("next") and target and flat_to(target) < 6.0 * size and (boss() or randf() < 0.65):
 			_queue = move.next
 			_wait = 0.0
 		else:
-			_wait = randf_range(data.rest[0], data.rest[1]) * (1.0 - 0.18 * phase)
+			_wait = randf_range(data.rest[0], data.rest[1]) * (1.0 - 0.12 * phase) * Rules.calm()
+			if _tokens.erase(self):
+				_next_token = Time.get_ticks_msec() * 0.001 * Fighter.tempo + Rules.pause() * randf_range(0.6, 1.2)
 	return Vector3.ZERO
 
 
@@ -428,8 +669,11 @@ func _charge(dt: float) -> Vector3:
 	if wall:
 		_quake(0.8)
 		Sound.play_at("slam", self, 4.0)
-		posture += max_posture * 0.45
-		stagger(1.6)
+		# It shakes the wall off: running it into things costs it little
+		_bruise(max_posture * 0.10)
+		enter("stagger")
+		_stun = 0.8
+		person.play("hit_f", 0.05)
 		if posture >= max_posture:
 			_break()
 		return Vector3.ZERO
@@ -481,8 +725,7 @@ func _special(s: String) -> void:
 				var f := Foe.spawn(get_parent(), "runner", _ground(global_position + Vector3(cos(a) * 5, 0, sin(a) * 5)))
 				f.terrain = terrain
 				f.wake()
-				Fx.snow(f, f.global_position, 40, 1.5)
-				f.died.connect(func(_f: Fighter) -> void: pass)
+				f.emerge()
 				get_tree().call_group("director", "adopt", f)
 		"vanish":
 			state = "gone"
@@ -509,7 +752,7 @@ func _special(s: String) -> void:
 				f.arena = arena
 				f.arena_r = arena_r
 				f.wake()
-				Fx.snow(f, f.global_position, 40, 1.5)
+				f.emerge()
 				get_tree().call_group("director", "adopt", f)
 				summons += 1
 		"years":
@@ -687,8 +930,12 @@ func take(from: Fighter, dmg: float, post: float, m: Dictionary) -> bool:
 	var d := from.global_position - global_position
 	var front := absf(angle_difference(facing, atan2(d.x, d.z))) < 1.2
 	_calm = 0.0
+	if state == "spring":
+		return false
+	_suffered += 1.0 + (0.6 if m.get("heavy", false) else 0.0)
+	post *= Rules.crack()
 	if data.get("shield", false) and front and state in ["move", "attack"] and (state == "move" or t < _hit[0]) and not m.get("pierce", false) and not m.get("full", false):
-		posture += post * 1.3
+		_bruise(post * 1.3)
 		Sound.play_at("block", self, 0.0, randf_range(0.9, 1.1))
 		Fx.sparks(self, center() + forward() * 0.5)
 		person.play("shield_break", 0.05)
@@ -707,7 +954,7 @@ func take(from: Fighter, dmg: float, post: float, m: Dictionary) -> bool:
 	if state == "broken":
 		dmg *= 1.35
 	hurt(dmg)
-	posture += post
+	_bruise(post)
 	Fx.blood(self, center(), -d.normalized())
 	Sound.play_at("hit_axe", self, 0.0, randf_range(0.9, 1.1))
 	if hp <= 0.0:
@@ -728,6 +975,11 @@ func take(from: Fighter, dmg: float, post: float, m: Dictionary) -> bool:
 		push = -d.normalized() * 3.0
 		stagger(0.45 if not data.get("armor", false) else 0.3)
 	return true
+
+
+## Wears down the guard. A boss that has just been broken open, or has just leapt clear, stands firm for a while.
+func _bruise(n: float) -> void:
+	posture += n * (0.25 if _firm > 0.0 else 1.0)
 
 
 func burn(amount: float) -> void:
@@ -758,7 +1010,7 @@ func _phase() -> void:
 
 
 func stagger(sec: float) -> void:
-	if state in ["dead", "broken"]:
+	if state in ["dead", "broken", "spring", "emerge"]:
 		return
 	_laser(false)
 	_aim_t = 0.0
@@ -769,7 +1021,7 @@ func stagger(sec: float) -> void:
 
 
 func parried(by: Player) -> void:
-	posture += 42.0 if not boss() else 34.0
+	_bruise(42.0 if not boss() else 34.0)
 	_calm = 0.0
 	push = (global_position - by.global_position).normalized() * 4.0
 	if posture >= max_posture:
@@ -779,7 +1031,7 @@ func parried(by: Player) -> void:
 
 
 func dragged(by: Player) -> void:
-	posture += 25.0
+	_bruise(25.0)
 	_calm = 0.0
 	if boss() or data.get("armor", false):
 		push = (by.global_position - global_position).normalized() * 6.0
@@ -824,6 +1076,7 @@ func executed(by: Player) -> void:
 			return
 		enter("move")
 		_wait = 1.0
+		_firm = 7.0
 		push = -forward() * 7.0
 		_phase()
 	else:
@@ -834,6 +1087,8 @@ func executed(by: Player) -> void:
 func _die(by: Fighter) -> void:
 	hp = 0.0
 	_laser(false)
+	_tokens.erase(self)
+	person.position.y = 0.0
 	enter("dead")
 	collision_layer = 0
 	collision_mask = 1
@@ -845,10 +1100,15 @@ func _die(by: Fighter) -> void:
 		if by is Player and Game.has("r5"):
 			by.hp = minf(by.hp + 7.0, by.max_hp)
 	died.emit(self)
+	if team == 1 and by is Player:
+		by.hp = minf(by.hp + Rules.spoils(), by.max_hp)
 	if not boss():
+		# The snow takes the fallen; they do not blink out
 		get_tree().create_timer(26.0, false).timeout.connect(func() -> void:
 			if state == "dead":
-				queue_free())
+				var tw := create_tween()
+				tw.tween_property(person, "position:y", -1.4 * size, 5.0)
+				tw.tween_callback(queue_free))
 
 
 ## A Bellringer calls the fallen back up.

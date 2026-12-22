@@ -117,8 +117,8 @@ static func fill(c: Control) -> Control:
 	return c
 
 
-const KEYS := {"interact": "E", "light": "LMB", "heavy": "RMB", "dodge": "SPACE", "parry": "Q", "lock": "TAB", "heal": "R", "sprint": "SHIFT", "journal": "K", "map": "M", "skip": "SPACE", "pause": "ESC", "ability_1": "1", "ability_2": "2", "ability_3": "3", "ability_4": "4", "move": "WASD"}
-const PAD := {"interact": "A", "light": "RB", "heavy": "RT", "dodge": "B", "parry": "LB", "lock": "R3", "heal": "X", "sprint": "L3", "journal": "BACK", "map": "BACK", "skip": "A", "pause": "START", "ability_1": "UP", "ability_2": "RIGHT", "ability_3": "DOWN", "ability_4": "LEFT", "move": "LS"}
+const KEYS := {"interact": "E", "light": "LMB", "heavy": "RMB", "dodge": "SPACE", "parry": "Q", "lock": "TAB", "heal": "R", "sprint": "SHIFT", "skills": "K", "quests": "J", "inventory": "I", "map": "M", "skip": "SPACE", "pause": "ESC", "ability_1": "1", "ability_2": "2", "ability_3": "3", "ability_4": "4", "move": "WASD"}
+const PAD := {"interact": "A", "light": "RB", "heavy": "RT", "dodge": "B", "parry": "LB", "lock": "R3", "heal": "X", "sprint": "L3", "skills": "BACK", "quests": "BACK", "inventory": "BACK", "map": "BACK", "skip": "A", "pause": "START", "ability_1": "UP", "ability_2": "RIGHT", "ability_3": "DOWN", "ability_4": "LEFT", "move": "LS"}
 
 
 static func key(action: String) -> String:

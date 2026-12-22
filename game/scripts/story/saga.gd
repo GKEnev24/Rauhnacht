@@ -211,9 +211,9 @@ func _carver() -> void:
 		await wait(2.2)
 		dismiss("carver")
 		uncine()
-		fence(c, 16.0, Color(0.45, 0.28, 0.12, 0.10))
+		fence(c, 18.0, Color(0.45, 0.28, 0.12, 0.10))
 		var f := boss("carver", c + Vector3(0, 0, -6))
-		f.arena_r = 13.0
+		f.arena_r = 14.5
 		f.phase_changed.connect(func(n: int) -> void:
 			if n == 1:
 				bark("carver", "Not the hands! Hit anything but the hands!")
@@ -268,10 +268,9 @@ func _carver() -> void:
 
 
 ## Lets someone walk out of sight before they vanish.
+## Goes on walking where it was sent, and is gone once out of sight.
 func _drop_later(who: String) -> void:
-	await get_tree().create_timer(12.0, false).timeout
-	if here(who) and not hud.in_cinema():
-		dismiss(who)
+	dismiss(who)
 
 
 # ---- VI: The Procession ----
@@ -525,7 +524,7 @@ func _grave() -> void:
 		dismiss("sexton")
 		dismiss("sexton_b")
 		uncine()
-		fence(field, 19.0)
+		fence(field, 25.0)
 		var one := boss("sexton_1", g(field.x - 4, field.z - 6))
 		var two := foe("sexton_2", g(field.x + 4, field.z - 6))
 		player.lock = one
@@ -670,7 +669,7 @@ func _magdeburg() -> void:
 		dismiss("soldier")
 		uncine()
 		player.rest()
-		fence(c, 19.0, Color(0.6, 0.22, 0.06, 0.14))
+		fence(c, 22.0, Color(0.6, 0.22, 0.06, 0.14))
 		var f := boss("yourself", c + Vector3(0, 0, -8), "duel")
 		f.arena_r = 17.0
 		f.phase_changed.connect(func(n: int) -> void:
@@ -712,7 +711,7 @@ func _magdeburg() -> void:
 		player.rest()
 		out_to(g(2.4, 304.6), 0.6, "night")
 		people()
-		_hide_people(false)
+		_shelter(false)
 		var h := actor("hanne", g(3.4, 306.2), PI + 0.5, "kneel_work")
 		cine()
 		player.person.play("broken", 0.0)
@@ -829,7 +828,7 @@ func _other_servant() -> void:
 		await wait(2.2)
 		dismiss("ruprecht")
 		uncine()
-		fence(c, 17.0, Color(0.6, 0.45, 0.42, 0.10))
+		fence(c, 19.0, Color(0.6, 0.45, 0.42, 0.10))
 		var f := boss("ruprecht_1", c + Vector3(0, 0, -6), "krampus")
 		f.arena_r = 15.0
 		f.spare = true
@@ -894,7 +893,7 @@ func _other_servant() -> void:
 	if at(6):
 		busy = true
 		out_to(g(18.4, 296.4), -2.0, "night")
-		_hide_people(false)
+		_shelter(false)
 		player.rest()
 		var o := actor("ottilie", g(21.2, 294.4), -0.9, "idle")
 		var a := actor("child_2", g(20.0, 295.0), 1.4, "idle")
@@ -989,7 +988,7 @@ func _back_stair() -> void:
 		await say("matthias", "Then let him hear this. Get close to the bell. Whatever happens, keep it ringing.", "anger")
 		uncine()
 		objective("Keep them away from the children")
-		fence(bell, 21.0)
+		fence(bell, 24.0)
 		Sound.play("toll", 0.0, 1.2)
 		await fight(around(bell, ["runner", "runner", "reaver", "runner"], 18, 0.0, TAU))
 		bark("child_1", "There is one behind the wall! Behind the wall!")
@@ -1021,7 +1020,7 @@ func _back_stair() -> void:
 		await say("matthias", "Not well.", "warm")
 		await say("child_3", "You had better learn.", "fear")
 		uncine()
-		dismiss("ruprecht")
+		dismiss("ruprecht", true)
 		hud.banner("Run", "", 1.6, Look.BLOOD)
 		Sound.play("roar", 5.0, 0.8)
 		Sound.music("chase", 0.2)
@@ -1052,11 +1051,9 @@ func _back_stair() -> void:
 		Sound.play("roar", 5.0, 0.7)
 		await wait(2.0)
 		dismiss("ruprecht")
-		dismiss("child_3")
 		uncine()
-		fence(c, 22.0)
+		fence(c, 26.0)
 		var f := boss("ruprecht", c + Vector3(0, 0, -7), "krampus")
-		f.arena_r = 19.0
 		f.spare = true
 		f.phase_changed.connect(func(n: int) -> void:
 			if n == 1:
@@ -1231,7 +1228,7 @@ func _crypt() -> void:
 		player.rest()
 		fence(c, 15.5, Color(0.3, 0.5, 0.3, 0.08))
 		var f := boss("butcher", c + Vector3(0, 0, -7), "boss")
-		f.arena_r = 13.0
+		f.arena_r = 14.5
 		player.lock = f
 		objective("Kill the Butcher")
 		await beat(f)
@@ -1307,7 +1304,7 @@ func _pilgrim_road() -> void:
 		air.set_mood("dread", 0.0)
 		Sound.music("siege", 1.0)
 		_burn()
-		_with_smith()
+		_with_friends()
 		_trap(g(-30, 386), [["runner", -48, 392], ["runner", -46, 402], ["reaver", -54, 396]])
 		ambush(g(-128, 424), 30, func() -> void:
 			bark("korbinian", "Left side! Mind the one with the bell, it is Franz, he owes me for a plough!")
@@ -1324,27 +1321,20 @@ func _pilgrim_road() -> void:
 		busy = true
 		air.set_mood("dread", 0.0)
 		player.rest()
-		_with_smith()
-		var allies := []
-		for q: float in [-4.0, 4.0]:
-			var a := companion("guard", g(steps.x + q, steps.z + 4))
-			allies.append(a)
+		_with_friends()
 		Sound.music("siege", 0.4)
 		objective("Take the abbey steps", steps)
 		await fight(around(steps, ["runner", "reaver", "runner", "shield", "runner"], 17, -PI / 2, 2.6))
 		bark("korbinian", "That is for the lamps! That is for every lamp she ever lit!")
 		await fight(around(steps, ["gravekeeper", "gravekeeper", "ringer", "marksman", "reaver"], 17, -PI / 2, 2.8))
 		await fight(around(steps, ["brute", "brute", "gravekeeper", "runner", "runner"], 17, -PI / 2, 3.0))
-		for a: Foe in allies:
-			if is_instance_valid(a):
-				a.queue_free()
 		mark(3)
 	if at(3):
 		busy = true
-		_sweep()
-		air.set_mood("dread", 0.0)
 		Sound.music("", 1.0)
 		await fade_out(0.6)
+		_sweep()
+		air.set_mood("dread", 0.0)
 		cine()
 		dismiss("korbinian")
 		var k := actor("korbinian", g(-344, 410), -1.2, "idle")
@@ -1386,9 +1376,8 @@ func _pilgrim_road() -> void:
 		await wait(2.4)
 		dismiss("korbinian")
 		uncine()
-		fence(gate, 19.0, Color(0.6, 0.45, 0.2, 0.12))
+		fence(gate, 25.0, Color(0.6, 0.45, 0.2, 0.12))
 		var f := boss("korbinian_masked", g(gate.x - 7, gate.z + 1), "duel")
-		f.arena_r = 17.0
 		f.spare = true
 		f.phase_changed.connect(func(n: int) -> void:
 			if n == 1:
@@ -1439,7 +1428,6 @@ func _pilgrim_road() -> void:
 		player.rest()
 
 
-func _with_smith() -> void:
-	dismiss("korbinian")
-	var f := companion("smith", g(player.global_position.x + 2.5, player.global_position.z + 1.5))
-	cast["korbinian"] = f
+func _with_friends() -> void:
+	_stand("korbinian", "smith")
+	_stand("man_1", "guard")

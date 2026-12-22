@@ -4,14 +4,14 @@ class_name Rules
 # Attack fields: anim, reach (m), arc (degrees), dmg, post (posture damage), wind (speed before the blow: lower is a longer warning), rec (seconds after it),
 # lunge (m), hard (cannot be parried), knock (throws the target down), ring (hits all round, at the ring radius), next (follow-up), hits (extra hit times).
 const LIGHTS := [
-	{"anim": "light_1", "reach": 2.1, "arc": 120, "dmg": 1.0, "post": 9, "wind": 0.85, "rec": 0.28, "lunge": 1.0, "cost": 11},
-	{"anim": "light_2", "reach": 2.1, "arc": 130, "dmg": 1.05, "post": 9, "wind": 0.9, "rec": 0.30, "lunge": 0.9, "cost": 11},
-	{"anim": "light_3", "reach": 2.2, "arc": 120, "dmg": 1.25, "post": 12, "wind": 1.7, "rec": 0.34, "lunge": 1.1, "cost": 13},
-	{"anim": "light_4", "reach": 2.4, "arc": 170, "dmg": 1.6, "post": 18, "wind": 0.8, "rec": 0.45, "lunge": 1.2, "cost": 15},
+	{"anim": "light_1", "reach": 2.1, "arc": 120, "dmg": 1.0, "post": 9, "wind": 0.85, "rec": 0.28, "lunge": 1.0},
+	{"anim": "light_2", "reach": 2.1, "arc": 130, "dmg": 1.05, "post": 9, "wind": 0.9, "rec": 0.30, "lunge": 0.9},
+	{"anim": "light_3", "reach": 2.2, "arc": 120, "dmg": 1.25, "post": 12, "wind": 1.7, "rec": 0.34, "lunge": 1.1},
+	{"anim": "light_4", "reach": 2.4, "arc": 170, "dmg": 1.6, "post": 18, "wind": 0.8, "rec": 0.45, "lunge": 1.2},
 ]
-const HEAVY := {"anim": "heavy", "reach": 2.4, "arc": 110, "dmg": 2.3, "post": 30, "wind": 0.75, "rec": 0.5, "lunge": 1.3, "cost": 24, "heavy": true}
-const DASH := {"anim": "dash_attack", "reach": 2.5, "arc": 120, "dmg": 1.7, "post": 22, "wind": 1.1, "rec": 0.45, "lunge": 2.6, "cost": 18, "heavy": true}
-const RIPOSTE := {"anim": "riposte", "reach": 2.6, "arc": 120, "dmg": 3.4, "post": 34, "wind": 1.0, "rec": 0.4, "lunge": 1.0, "cost": 6, "heavy": true}
+const HEAVY := {"anim": "heavy", "reach": 2.4, "arc": 110, "dmg": 2.3, "post": 30, "wind": 0.75, "rec": 0.5, "lunge": 1.3, "heavy": true}
+const DASH := {"anim": "dash_attack", "reach": 2.5, "arc": 120, "dmg": 1.7, "post": 22, "wind": 1.1, "rec": 0.45, "lunge": 2.6, "heavy": true}
+const RIPOSTE := {"anim": "riposte", "reach": 2.6, "arc": 120, "dmg": 3.4, "post": 34, "wind": 1.0, "rec": 0.4, "lunge": 1.0, "heavy": true}
 
 const AXES := [
 	{"name": "Field Axe", "dmg": 14.0, "ore": 0, "mesh": "axe_1", "text": "It split wood for six years and men for four."},
@@ -44,9 +44,9 @@ const SKILLS := {
 	"w5": ["Winter", "Midnight", "Black Hour lasts 3 seconds longer, and your blows heal you."],
 	"w6": ["Winter", "The Twelfth Night", "Abilities cost a quarter less."],
 	"r1": ["Blood", "Thick Hide", "25 more health."],
-	"r2": ["Blood", "Deserter's Lungs", "25 more stamina."],
+	"r2": ["Blood", "Deserter's Lungs", "You can dodge more often before you tire."],
 	"r3": ["Blood", "Deep Flask", "Carry one more flask."],
-	"r4": ["Blood", "Light Feet", "Dodging costs a third less stamina."],
+	"r4": ["Blood", "Light Feet", "Dodging tires you a third less."],
 	"r5": ["Blood", "Blood Price", "Each kill restores 7 health."],
 	"r6": ["Blood", "Not Yet", "Once per rest, a killing blow leaves you standing."],
 }
@@ -149,6 +149,43 @@ static func cost(ability: String) -> float:
 	return ABILITIES[ability].cost * (0.75 if Game.has("w6") else 1.0)
 
 
-## Easy, Hard, Merciless: how hard enemies hit.
+# ---- Difficulty: Story, Adventure, Hard ----
+
+## How hard enemies hit.
 static func hurt() -> float:
-	return [0.6, 1.0, 1.4][Game.settings.difficulty]
+	return [0.28, 0.55, 1.0][Game.settings.difficulty]
+
+
+## How much they can take.
+static func tough(boss: bool) -> float:
+	return ([0.75, 1.05, 1.3] if boss else [0.55, 0.72, 1.0])[Game.settings.difficulty]
+
+
+## How quickly their guard gives way.
+static func crack() -> float:
+	return [1.5, 1.25, 1.0][Game.settings.difficulty]
+
+
+## How many may attack the player at the same time.
+static func press() -> int:
+	return [1, 1, 2][Game.settings.difficulty]
+
+
+## Seconds between one attacker finishing and the next stepping in.
+static func pause() -> float:
+	return [1.5, 0.9, 0.4][Game.settings.difficulty]
+
+
+## Rest between one enemy's own attacks.
+static func calm() -> float:
+	return [1.7, 1.3, 1.0][Game.settings.difficulty]
+
+
+## How long a blow is announced: lower is slower.
+static func slow() -> float:
+	return [0.80, 0.90, 1.0][Game.settings.difficulty]
+
+
+## Health that each kill gives back.
+static func spoils() -> float:
+	return [12.0, 7.0, 0.0][Game.settings.difficulty]

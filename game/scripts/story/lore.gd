@@ -1,5 +1,39 @@
 class_name Lore
-## Lost names, the lines on the death screen, and the credits.
+## The quest log, keepsakes, lost names, the lines on the death screen, and the credits.
+
+# One for each mission: what is to be done, and how it is remembered afterwards
+const QUESTS := [
+	["Christmas Eve at the farm. Cut the wood, and bring Liesl in from the cold.", "Something with horns came to the farm. It took Liesl from her bed."],
+	["Go down to Kaltental and find someone who knows what took her.", "The village mourns one child a year and calls it winter. Father Benedikt spoke of three bells that bind the beast."],
+	["Follow the Bell Road into the forest and ring the first bell.", "The first bell rang. The goat that guarded it wore a chain round its neck."],
+	["Meet Korbinian at the old mine and bring back silver.", "The thing at the bottom of the mine was Marta Stahl, the smith's wife. The masks are people."],
+	["Krampus is hunting you, and you have no axe. Run.", "He caught you on the ice, and gave you back your axe."],
+	["Find the man who carves the masks.", "Sepp Holzer had carved a mask for you as well. It is dated 1641."],
+	["Put on the mask and walk among them.", "In one hour the mask took your daughter's name. You took it off again."],
+	["Ring the bell in the drowned church.", "Frau Perchta had two faces, and she showed you both. The second bell rang."],
+	["Old Veit wants to show you a grave in the Crow Field.", "The grave is yours. The lid of the coffin is scratched from the inside."],
+	["There is smoke over Kaltental. Go back.", "Voss kept a ledger: a child each year, for bread. Your Liesl is the first name in it."],
+	["Drink what Hanne gives you, and remember Magdeburg.", "You held the cathedral door shut. You opened another one, and Agnes stood behind it."],
+	["Anni is gone. Follow her thread to the old salt workings.", "Knecht Ruprecht fills the sack. Krampus got there first, and gave Anni back."],
+	["Climb to the white fortress and ring the last bell.", "The third bell rang, and the mountain came down."],
+	["Go into the ice and kill Krampus.", "He was hiding the children, not eating them. The kind old priest was the one to fear."],
+	["Follow the seven children down the mountain and keep them alive.", "Under Ruprecht's mask was Jost, the son Krampus had been looking for."],
+	["They are coming for Kaltental. Hold the square.", "The village burned, and it held."],
+	["Something lies under the church. Go down.", "The miracle of the three children was a lie. His ring was buried with them."],
+	["Lead your neighbours up the pilgrim road to the abbey.", "They put a mask on Korbinian. You broke the mask and not the man."],
+	["Go in, and end it.", "It is over."],
+]
+
+# Kept things: the mission after which it is carried, name, what it is
+const KEEPSAKES := [
+	[1, "Birch rod", "It lay on Liesl's pillow. That is what he leaves the wicked ones."],
+	[3, "Broken chain", "From the neck of the Habergeiss. Somebody had chained it there."],
+	[4, "Marta's mask", "Limewood, cut green, boiled in linseed. There is a strap at the back."],
+	[6, "Mask of a father", "Father of Liesl. Reaver. 1641. It would fit you."],
+	[9, "Half a page", "Received of M. Rauch, being dead. Whatever first. The rest is burnt."],
+	[10, "The ledger", "Every winter, one name. The first of them is Liesl's."],
+	[17, "The bishop's ring", "It was buried with the three children. It is the part of him that is sorry."],
+]
 
 # name, line, x, z
 const NAMES := [
@@ -36,7 +70,7 @@ const CREDITS := [
 	["h", "Bodies, faces and clothes", 26], ["p", "MakeHuman and MPFB2, with clothes, hair and horns by\nculturalibre, Donitz, Elvaerwyn, grinsegold, MaciekG, MargaretToigo, Mika Suominen, Mindfront, punkduck, RehmanPolanski, sohh.\nCC-BY 4.0 and CC0, changed for this game. The full list is in THIRD_PARTY.md beside the source code", 26],
 	["h", "Scanned props and surfaces", 26], ["p", "Poly Haven and ambientCG", 30],
 	["h", "Movement", 26], ["p", "Quaternius, Universal Animation Library, reworked and extended", 28],
-	["h", "Voices", 26], ["p", "Kokoro speech model, one voice for each character", 28],
+	["h", "Voices", 26], ["p", "Qwen3-TTS, one designed voice for each character", 28],
 	["h", "Lettering", 26], ["p", "EB Garamond, Cormorant SC, UnifrakturCook", 28],
 	["h", "For", 26], ["p", "everyone who was told to be good, or else", 32],
 	["t", "Frohe Weihnachten", 80],

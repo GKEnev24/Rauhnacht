@@ -33,18 +33,34 @@ func _ready() -> void:
 
 ## A stake with a burning head: they line the village streets and mark the old roads.
 func _torch(at: Vector3) -> void:
+	Valley.torch(self, at, 2.2, 0.42, 3.2, 13.0)
+
+
+## Every flame that is not on the ground stands on something: a stake, driven in where at is, with the fire at its head.
+static func torch(parent: Node, at: Vector3, high: float, size := 0.3, energy := 2.8, reach := 12.0, shadow := false, color := Color("ff9a4a")) -> void:
 	var m := MeshInstance3D.new()
 	var c := CylinderMesh.new()
-	c.top_radius = 0.055
-	c.bottom_radius = 0.075
-	c.height = 2.5
+	c.top_radius = 0.05
+	c.bottom_radius = 0.07
+	c.height = high + 0.35
 	c.radial_segments = 8
 	m.mesh = c
-	m.material_override = Mats.surface("bark", 0.4)
-	m.position = at + Vector3.UP * 0.95
-	m.rotation = Vector3(randf_range(-0.07, 0.07), 0, randf_range(-0.07, 0.07))
-	add_child(m)
-	Fire.make(m, Vector3.UP * 1.18, 0.42, 3.2, 13.0)
+	m.material_override = Mats.surface("bark", 0.0 if at.y < -50.0 else 0.4)
+	m.position = at + Vector3.UP * (high - c.height / 2.0)
+	m.rotation = Vector3(randf_range(-0.05, 0.05), 0, randf_range(-0.05, 0.05))
+	parent.add_child(m)
+	# The head: rags and pitch in an iron ring
+	var h := MeshInstance3D.new()
+	var k := CylinderMesh.new()
+	k.top_radius = 0.10
+	k.bottom_radius = 0.055
+	k.height = 0.22
+	k.radial_segments = 10
+	h.mesh = k
+	h.material_override = Mats.surface("charred", 0.0)
+	h.position.y = c.height / 2.0
+	m.add_child(h)
+	Fire.make(m, Vector3.UP * (c.height / 2.0 + 0.04), size, energy, reach, shadow, false, color)
 
 
 func _lake() -> void:
