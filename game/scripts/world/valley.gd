@@ -18,6 +18,7 @@ func _ready() -> void:
 	_lake()
 	_forest()
 	_rocks()
+	add_child(Cover.new(terrain, land.buildings))
 	for b: Array in land.buildings:
 		_building(b)
 	for p: Array in land.props:
@@ -68,7 +69,7 @@ func _lake() -> void:
 	ice.add_child(b)
 
 
-func _multimesh(mesh: Mesh, xf: Array, mats: Array, near: float, far: float, shadow := true) -> void:
+func _multimesh(mesh: Mesh, xf: Array, mats: Array, near: float, far: float, shadow := GeometryInstance3D.SHADOW_CASTING_SETTING_ON) -> void:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.mesh = mesh
@@ -84,7 +85,7 @@ func _multimesh(mesh: Mesh, xf: Array, mats: Array, near: float, far: float, sha
 	m.position = c
 	m.visibility_range_begin = near
 	m.visibility_range_end = far
-	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	m.cast_shadow = shadow
 	if mats.size() == 1:
 		m.material_override = mats[0]
 	add_child(m)
@@ -94,7 +95,7 @@ func _forest() -> void:
 	var scene: Node = load("res://assets/trees/trees.glb").instantiate()
 	var meshes := {}
 	var bough := Mats.shader("tree", {"albedo_tex": load("res://assets/trees/bough_c.png"), "normal_tex": load("res://assets/trees/bough_n.jpg")})
-	var far_mat := Mats.shader("tree", {"albedo_tex": load("res://assets/trees/far_c.png"), "normal_tex": load("res://assets/trees/far_n.jpg"), "sway": 0.0, "cut": 0.35, "snow": 0.9})
+	var far_mat := Mats.shader("tree", {"albedo_tex": load("res://assets/trees/far_c.png"), "normal_tex": load("res://assets/trees/far_n.jpg"), "sway": 0.0, "cut": 0.35, "snow": 0.9, "boost": 0.25})
 	for m: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
 		for i in m.mesh.get_surface_count():
 			var n: String = m.mesh.surface_get_material(i).resource_name
@@ -114,11 +115,23 @@ func _forest() -> void:
 		far.get_or_add([Vector2i(floori(at.x / 128.0), floori(at.z / 128.0)), k], []).append(t)
 		if k != "fir_d":
 			bodies.get_or_add(c, []).append([at, {"fir_a": 0.30, "fir_b": 0.36, "fir_c": 0.22}[k] * d[i + 4]])
+	# The middle version throws the shadow for the near one too: the difference cannot be seen on the ground
+	var none := GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var shade := Mats.shader("tree_shadow", {"albedo_tex": load("res://assets/trees/bough_c.png")})
+	var shades := {}
+	for k: String in ["fir_a", "fir_b", "fir_c", "fir_d"]:
+		var src: Mesh = meshes[k + "_mid"]
+		var m := ArrayMesh.new()
+		for i in src.get_surface_count():
+			m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, src.surface_get_arrays(i))
+			m.surface_set_material(i, shade if src.surface_get_material(i) == bough else src.surface_get_material(i))
+		shades[k] = m
 	for key: Array in near:
-		_multimesh(meshes[key[1]], near[key], [], 0.0, 78.0)
-		_multimesh(meshes[key[1] + "_mid"], near[key], [], 78.0, 190.0)
+		_multimesh(meshes[key[1]], near[key], [], 0.0, 70.0, none)
+		_multimesh(meshes[key[1] + "_mid"], near[key], [], 70.0, 190.0, none)
+		_multimesh(shades[key[1]], near[key], [], 0.0, 110.0, GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY)
 	for key: Array in far:
-		_multimesh(meshes[key[1] + "_far"], far[key], [], 190.0, 0.0, false)
+		_multimesh(meshes[key[1] + "_far"], far[key], [], 190.0, 0.0, none)
 	for c: Vector2i in bodies:
 		var body := StaticBody3D.new()
 		body.collision_mask = 0
@@ -152,7 +165,10 @@ func _rocks() -> void:
 		node.free()
 	for key: Array in groups:
 		var s: Array = src[key[1]]
-		var xf: Array = groups[key].map(func(t: Transform3D) -> Transform3D: return t * Transform3D(s[2], Vector3.ZERO))
+		var box: AABB = s[0].get_aabb()
+		var xf: Array = groups[key].map(func(t: Transform3D) -> Transform3D:
+			var u := t * Transform3D(s[2], Vector3.ZERO)
+			return u.translated(Vector3.DOWN * _gap(u, box)))
 		_multimesh(s[0], xf, [s[1]], 0.0, 160.0 if key[1] < 4 else 700.0)
 		var body := StaticBody3D.new()
 		body.collision_mask = 0
@@ -164,11 +180,22 @@ func _rocks() -> void:
 			body.add_child(c)
 
 
+## How far the underside of a thing hangs over the lowest ground beneath it.
+func _gap(t: Transform3D, box: AABB) -> float:
+	var low := INF
+	for x: float in [0.08, 0.5, 0.92]:
+		for z: float in [0.08, 0.5, 0.92]:
+			var p := t * (box.position + box.size * Vector3(x, 0.0, z))
+			low = minf(low, terrain.height(p.x, p.z) - p.y)
+	return clampf(0.03 - low, 0.0, box.size.y * t.basis.get_scale().y * 0.45)
+
+
 func _building(b: Array) -> void:
 	var m := Mats.building(b[0])
 	m.position = Vector3(b[1], b[2], b[3])
 	m.rotation.y = b[4]
 	add_child(m)
+	m.position.y -= _gap(m.transform, m.mesh.get_aabb())
 	Mats.solid(m)
 	if b[0] in ["fence", "stone_wall", "palisade", "spikes", "grave", "woodpile", "tent", "cage", "effigy"]:
 		m.visibility_range_end = 260.0
@@ -195,6 +222,12 @@ func place(name: String, at: Vector3, rot := 0.0, size := 1.0, child := -1, snow
 	n.rotation.y = rot
 	n.scale = Vector3.ONE * size
 	add_child(n)
+	if at.y > -100.0:
+		var drop := 0.0
+		for m: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
+			var hung := at.y - terrain.height(at.x, at.z) > 0.4
+			drop = maxf(drop, 0.0 if hung else _gap(m.global_transform, m.mesh.get_aabb()))
+		n.position.y -= drop
 	for m: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
 		if name != "modular_fort_01":
 			m.visibility_range_end = 180.0

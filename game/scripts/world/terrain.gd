@@ -4,6 +4,9 @@ extends Node3D
 
 const N := 1537
 const HALF := 768.0
+## Rings of ground, each twice as coarse as the one inside it. The finest is small enough to hold a footprint.
+const LEVELS := 8
+const FINEST := 0.125
 const TRAIL := 768
 const TRAIL_M := 64.0
 
@@ -21,18 +24,22 @@ func _ready() -> void:
 	var img := Image.create_from_data(N, N, false, Image.FORMAT_RF, heights.to_byte_array())
 	_trail = Image.create(TRAIL, TRAIL, false, Image.FORMAT_R8)
 	_trail_tex = ImageTexture.create_from_image(_trail)
-	material = Mats.shader("terrain", {"height_tex": ImageTexture.create_from_image(img), "mask_tex": load("res://assets/land/mask.png"), "trail_tex": _trail_tex, "snow_c": Mats.tex("snow"), "snow_n": Mats.tex("snow", "n"),
-		"rock_c": Mats.tex("rock_vein"), "rock_n": Mats.tex("rock_vein", "n"), "dirt_c": Mats.tex("gravel"), "dirt_n": Mats.tex("gravel", "n"), "dirt_r": Mats.tex("gravel", "r")})
-	for level in 6:
+	material = Mats.shader("terrain", {"height_tex": ImageTexture.create_from_image(img), "mask_tex": load("res://assets/land/mask.png"), "trail_tex": _trail_tex, "snow_c": Mats.tex("snow"), "snow_n": Mats.tex("snow", "n")})
+	for n: String in ["mud", "needles"]:
+		for k: String in ["c", "n", "r"]:
+			material.set_shader_parameter("%s_%s" % [n, k], Mats.tex(n, k))
+	for k: String in ["c", "n", "r"]:
+		material.set_shader_parameter("rock_" + k, Mats.tex("cliff", k))
+	for level in LEVELS:
 		var m := MeshInstance3D.new()
-		var cell := 0.5 * pow(2.0, level)
+		var cell := FINEST * pow(2.0, level)
 		m.mesh = _ring(cell, level > 0)
 		var mat: ShaderMaterial = material.duplicate()
 		mat.set_shader_parameter("cell", cell)
 		mat.set_shader_parameter("trail_tex", _trail_tex)
 		m.material_override = mat
 		m.custom_aabb = AABB(Vector3(-64 * cell, -20, -64 * cell), Vector3(128 * cell, 500, 128 * cell))
-		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if level in [1, 2, 3] else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if level in [3, 4, 5] else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(m)
 		_rings.append(m)
 	var shape := HeightMapShape3D.new()
@@ -89,8 +96,8 @@ func _process(_dt: float) -> void:
 		return
 	visible = cam.global_position.y > -100.0
 	for i in _rings.size():
-		var s := pow(2.0, i)
-		_rings[i].position = Vector3(snappedf(cam.global_position.x, s * 1.0), 0, snappedf(cam.global_position.z, s * 1.0))
+		var s := FINEST * 2.0 * pow(2.0, i)
+		_rings[i].position = Vector3(snappedf(cam.global_position.x, s), 0, snappedf(cam.global_position.z, s))
 	# Wipe old tracks from the strip that wraps round ahead of the camera
 	var here := Vector2i(floori(cam.global_position.x), floori(cam.global_position.z))
 	if here != _last_cell:

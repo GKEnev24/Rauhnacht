@@ -7,6 +7,8 @@ signal damaged(amount: float)
 
 ## Enemy time runs slower than this during Black Hour.
 static var tempo := 1.0
+## How far the wrist turns the weapon in each attack, so that the edge leads (measured by tests/axe.tscn).
+const TWIST := {"light_1": 8.0, "heavy": 42.0, "execute": 20.0, "sweep": 67.0, "backhand": -36.0, "slam": 29.0}
 
 var person: Person
 var team := 1
@@ -21,6 +23,8 @@ var t := 0.0
 var move: Dictionary = {}
 var facing := 0.0
 var weapon: Node3D
+var _grip := Basis.IDENTITY
+var _twist := 0.0
 var trail := Fx.Trail.new()
 var frozen := 0.0
 var burning := 0.0
@@ -68,6 +72,7 @@ func arm(mesh: String, up := 0.2) -> void:
 	else:
 		weapon = Mats.weapon(mesh)
 	person.hold(weapon, "r", up, k)
+	_grip = weapon.basis
 	trail.tip = weapon
 	trail.a = Vector3(0, 0.1, 0)
 	trail.b = Vector3(0, 0.45 if up > 0.1 else 0.9, 0.1)
@@ -195,6 +200,9 @@ func settle(dt: float, want: Vector3) -> void:
 		_step_up(flat * dt)
 	move_and_slide()
 	person.rotation.y = facing
+	if weapon:
+		_twist = move_toward(_twist, deg_to_rad(TWIST.get(person.current, 0.0)), dt * 9.0)
+		weapon.basis = _grip * Basis(Vector3.UP, _twist)
 
 
 ## Climbs doorsteps and ledges up to half a metre.

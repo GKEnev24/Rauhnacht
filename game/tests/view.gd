@@ -11,6 +11,22 @@ func _ready() -> void:
 	var atm := Atmosphere.new()
 	add_child(atm)
 	atm.set_mood(a.get("mood", "night"), 0.0)
+	for x: String in a.get("off", "").split(","):
+		match x:
+			"ssil": atm.env.ssil_enabled = false
+			"ssao": atm.env.ssao_enabled = false
+			"ssr": atm.env.ssr_enabled = false
+			"vol": atm.env.volumetric_fog_enabled = false
+			"msaa": get_viewport().msaa_3d = Viewport.MSAA_DISABLED
+			"msaa2": get_viewport().msaa_3d = Viewport.MSAA_2X
+			"nosdfgi", "": pass
+			"sdfgi":
+				atm.env.sdfgi_enabled = true
+				atm.env.sdfgi_use_occlusion = true
+				atm.env.sdfgi_read_sky_light = false
+				atm.env.sdfgi_energy = 1.6
+			"shadow": atm._moon.shadow_enabled = false
+			"trees": v.find_children("*", "MultiMeshInstance3D", true, false).map(func(m: Node) -> void: m.visible = false)
 	var cam := Camera3D.new()
 	cam.fov = 62
 	cam.far = 2500

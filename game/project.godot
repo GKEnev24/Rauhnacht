@@ -74,6 +74,10 @@ lantern_range={
 "type": "float",
 "value": 0.0
 }
+hero_pos={
+"type": "vec3",
+"value": Vector3(0, -1000, 0)
+}
 wind_strength={
 "type": "float",
 "value": 0.3

@@ -8,6 +8,7 @@ uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap_anisotropic, re
 uniform float cut = 0.42;
 uniform float sway = 1.0;
 uniform float snow = 1.0;
+uniform float boost = 0.05;
 varying vec3 wpos;
 varying float seed;
 
@@ -25,19 +26,23 @@ void fragment() {
 	vec4 a = texture(albedo_tex, UV);
 	// keep far boughs from thinning out in the mipmaps
 	float lod = textureQueryLod(albedo_tex, UV).x;
-	ALPHA = a.a * (1.0 + max(lod, 0.0) * 0.28);
-	// boughs dissolve in front of the lens
-	ALPHA *= step(hash12(floor(FRAGCOORD.xy)) * 0.9 + 0.05, smoothstep(0.8, 3.4, length(VERTEX)) + 0.02);
+	ALPHA = a.a * (1.0 + max(lod, 0.0) * boost);
+	// a bough against the lens shrinks away needle by needle
+	ALPHA *= mix(0.0, 1.0, smoothstep(0.35 + 0.9 * vnoise(UV * 220.0), 1.6, length(VERTEX)));
 	ALPHA_SCISSOR_THRESHOLD = cut;
-	vec3 vn = NORMAL;
+	vec3 vn = normalize(NORMAL);
 	vec3 up = (INV_VIEW_MATRIX * vec4(vn, 0.0)).xyz;
-	vec3 c = a.rgb * mix(vec3(0.34, 0.42, 0.40), vec3(0.46, 0.50, 0.40), seed) * mix(0.35, 1.0, COLOR.r);
-	float s = snow * smoothstep(0.30, 0.62, up.y * 0.75 + (fbm(wpos.xz * 1.6 + wpos.y * 1.9 + seed * 9.0) - 0.5) * 0.9 + (a.g - 0.25) * 0.8);
-	ALBEDO = mix(c, vec3(0.74, 0.79, 0.86), s * 0.86);
-	ROUGHNESS = 0.85;
-	SPECULAR = 0.2;
-	BACKLIGHT = c * 0.5;
-	AO = mix(0.45, 1.0, COLOR.r);
-	AO_LIGHT_AFFECT = 0.5;
-	NORMAL = normalize(vn);
+	vec3 nm = texture(normal_tex, UV).xyz * 2.0 - 1.0;
+	float deep = mix(0.38, 1.0, COLOR.r);
+	vec3 c = a.rgb * mix(vec3(0.66, 0.70, 0.68), vec3(0.84, 0.76, 0.70), seed) * deep;
+	// Snow lies along the tops of the boughs in clumps; needles poke through its edge
+	float clump = fbm(wpos.xz * 2.3 + wpos.y * 1.7 + seed * 9.0);
+	float s = snow * smoothstep(0.44, 0.60, up.y * 0.42 + clump * 0.62 + (a.g - 0.13) * 0.9 - (1.0 - COLOR.r) * 0.22);
+	ALBEDO = mix(c, vec3(0.80, 0.85, 0.92) * mix(0.8, 1.0, COLOR.r), s);
+	ROUGHNESS = mix(0.62, 0.85, s);
+	SPECULAR = 0.3;
+	BACKLIGHT = mix(c * 0.5, vec3(0.16, 0.19, 0.24), s);
+	AO = deep;
+	AO_LIGHT_AFFECT = 0.55;
+	NORMAL = normalize(vn + vec3(nm.x, nm.y, 0.0) * 0.55);
 }

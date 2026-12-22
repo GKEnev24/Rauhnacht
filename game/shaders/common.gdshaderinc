@@ -1,8 +1,16 @@
 float hash12(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+// Whole numbers only: with rounding, neighbouring squares disagree about their shared corner and their edges show
+float corner(ivec2 p) {
+	uint h = uint(p.x) * 1597334673u ^ uint(p.y) * 3812015801u;
+	h = (h ^ (h >> 15u)) * 2246822519u;
+	h = (h ^ (h >> 13u)) * 3266489917u;
+	return float((h ^ (h >> 16u)) & 0xffffffu) / 16777215.0;
+}
 float vnoise(vec2 p) {
-	vec2 i = floor(p), f = fract(p);
+	vec2 q = floor(p), f = p - q;
+	ivec2 i = ivec2(q);
 	f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(hash12(i), hash12(i + vec2(1, 0)), f.x), mix(hash12(i + vec2(0, 1)), hash12(i + vec2(1, 1)), f.x), f.y);
+	return mix(mix(corner(i), corner(i + ivec2(1, 0)), f.x), mix(corner(i + ivec2(0, 1)), corner(i + ivec2(1, 1)), f.x), f.y);
 }
 float fbm(vec2 p) { return vnoise(p) * 0.52 + vnoise(p * 2.13 + 5.0) * 0.28 + vnoise(p * 4.31 + 9.0) * 0.20; }
 // Ice crystals that flash as the eye moves

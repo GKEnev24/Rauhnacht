@@ -255,7 +255,7 @@ func _empty_bed() -> void:
 		player.person.play("broken", 0.0)
 		uncine()
 		await fade_in(2.0)
-		var bed := valley.site("farm") + Vector3(-2.4, 0.5, 12.0)
+		var bed := g(37.6, 602.0) + Vector3.UP * 0.5
 		bed = Vector3(37.4, 15.55, 602.0)
 		var rod := Mats.weapon("birch_rod")
 		main.add_child(rod)

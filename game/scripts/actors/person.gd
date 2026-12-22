@@ -5,6 +5,8 @@ extends Node3D
 const PEOPLE := "res://assets/people/%s.gltf"
 const LOOPS: Array[String] = ["stance", "walk_f", "walk_l", "walk_r", "walk_b", "jog_f", "jog_l", "jog_r", "jog_b", "sprint", "charge", "slide", "shield", "prowl", "shamble", "lurk", "guard", "guard_walk", "charge_hold", "boss_idle", "idle", "talk", "arms_folded",
 	"lantern", "sit", "sit_talk", "kneel_work", "carry", "pray", "push", "walk_old", "shoot_idle", "ready", "lean", "crouch", "fall", "climb", "chop"]
+## Those whose life shows on their skin.
+const ROUGH: Array[String] = ["butcher", "overman", "soldier", "veit", "krampus", "korbinian", "matthias", "matthias_horned", "man_2"]
 const REST_HIPS := 0.9775
 
 static var _library: AnimationLibrary
@@ -80,28 +82,27 @@ func material(src: Material) -> Material:
 	var key := src.resource_name + str(src.get_instance_id())
 	if _mats.has(key):
 		return _mats[key]
-	var m: StandardMaterial3D = src.duplicate()
 	var n := src.resource_name.get_slice(".", 0)
+	var b: BaseMaterial3D = src
+	if b.albedo_texture and (n == "skin" or n == "eye" or n.begins_with("hair") or n.begins_with("fur") or n.begins_with("cloth")):
+		var made: ShaderMaterial
+		if n == "skin":
+			made = Mats.shader("skin", {"albedo_tex": b.albedo_texture, "pores": Mats.tex("pores", "n"), "age": 0.55 if who in ["hanne", "agnes", "liesl", "ottilie", "woman_1", "child_1", "child_2", "child_3"] else 1.1, "grime": 0.55 if who in ROUGH else 0.12, "cold": 0.0 if who in ["krampus", "perchta", "perchta_crone", "brine", "saint"] else 1.0})
+		elif n == "eye":
+			made = Mats.shader("eye", {"albedo_tex": b.albedo_texture})
+		elif n.begins_with("cloth"):
+			var hide := "boot" in n or "leather" in n or "belt" in n or "glove" in n or "shoe" in n
+			made = Mats.shader("garment", {"albedo_tex": b.albedo_texture, "normal_tex": b.normal_texture if b.normal_enabled else Mats.tex("cloth", "n"), "weave_n": Mats.tex("leather" if hide else "cloth", "n"), "leather": 1.0 if hide else 0.0,
+				"cut": 0.4 if b.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED else 0.0})
+		else:
+			var pelt := n.begins_with("fur")
+			made = Mats.shader("fibre", {"albedo_tex": b.albedo_texture, "fur": 1.0 if pelt else 0.0, "gain": 2.3 if pelt else 1.15, "cut": 0.22 if "brow" in n else (0.55 if "lash" in n else 0.36), "frost": 0.42 if pelt else (0.0 if "lash" in n or "brow" in n else 0.10)})
+		made.resource_name = n
+		_mats[key] = made
+		return made
+	var m: StandardMaterial3D = src.duplicate()
 	m.resource_name = n
-	if n == "skin":
-		m.subsurf_scatter_enabled = true
-		m.subsurf_scatter_strength = 0.28
-		m.subsurf_scatter_skin_mode = true
-		m.roughness = 0.52
-		m.metallic_specular = 0.42
-	elif n.begins_with("hair") or n.begins_with("fur"):
-		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-		m.alpha_scissor_threshold = 0.38
-		m.alpha_antialiasing_mode = BaseMaterial3D.ALPHA_ANTIALIASING_ALPHA_TO_COVERAGE
-		m.alpha_antialiasing_edge = 0.3
-		m.cull_mode = BaseMaterial3D.CULL_DISABLED
-		m.roughness = 0.72
-		m.metallic_specular = 0.25
-		if n.begins_with("fur"):
-			m.vertex_color_use_as_albedo = true
-			m.backlight_enabled = true
-			m.backlight = Color(0.12, 0.10, 0.09)
-	elif n.begins_with("mask"):
+	if n.begins_with("mask"):
 		m.cull_mode = BaseMaterial3D.CULL_DISABLED
 		m.vertex_color_use_as_albedo = true
 	elif n == "ember" or n == "eye_glow":
@@ -111,22 +112,16 @@ func material(src: Material) -> Material:
 			m.emission_texture = m.albedo_texture
 			m.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
 		m.emission_energy_multiplier = 7.0 if n == "ember" else 5.0
-	elif n == "eye":
-		m.roughness = 0.08
-		m.metallic_specular = 0.7
-	elif n.begins_with("cloth"):
-		m.metallic_specular = 0.2
-		m.cull_mode = BaseMaterial3D.CULL_DISABLED
-		if m.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
-			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 	_mats[key] = m
 	return m
 
 
 func play(anim: String, blend := 0.15, speed := 1.0, from := 0.0) -> void:
 	current = anim
+	# The same move twice in a row starts again; Godot would otherwise let the first one run on
+	var again := player.is_playing() and player.current_animation == anim
 	player.play(anim, blend, speed)
-	if from > 0.0:
+	if from > 0.0 or again:
 		player.seek(from)
 
 
@@ -167,7 +162,7 @@ func wear(who: String) -> Array[Node]:
 	return on
 
 
-## Puts a weapon in a hand so that it runs across the palm. up slides it along the haft.
+## Puts a weapon in a hand so that it runs across the palm, edge towards the knuckles. up slides it along the haft.
 func hold(node: Node3D, side := "r", up := 0.2, size := 1.0) -> BoneAttachment3D:
 	var at := func(b: String) -> Vector3: return skeleton.get_bone_global_rest(skeleton.find_bone(b % side)).origin
 	var hand := skeleton.get_bone_global_rest(skeleton.find_bone("hand_" + side))
@@ -177,7 +172,7 @@ func hold(node: Node3D, side := "r", up := 0.2, size := 1.0) -> BoneAttachment3D
 	var palm := haft.cross(fingers).normalized() * (1.0 if side == "r" else -1.0)
 	var grip: Vector3 = (at.call("middle_01_%s") + at.call("index_01_%s") + at.call("ring_01_%s")) / 3.0
 	var f := (fingers - haft * fingers.dot(haft)).normalized()
-	var m := Transform3D(Basis(f.cross(haft).normalized(), haft, -f).orthonormalized(), grip + (f * 0.02 + palm * 0.035) * k + haft * up * size)
+	var m := Transform3D(Basis(haft.cross(f).normalized(), haft, f).orthonormalized(), grip + (f * 0.02 + palm * 0.035) * k + haft * up * size)
 	m.basis = Basis(m.basis.y.cross(m.basis.z), m.basis.y, m.basis.z).scaled(Vector3.ONE * size)
 	return attach(node, "hand_" + side, hand.affine_inverse() * m)
 

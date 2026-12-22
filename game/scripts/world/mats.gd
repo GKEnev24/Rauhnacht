@@ -68,7 +68,7 @@ static func surface(name: String, snow := 0.0) -> Material:
 			m.roughness = 0.08
 			m.metallic_specular = 0.9
 		"cave_mine":
-			m = shader("rock", {"albedo_tex": tex("rock_vein"), "normal_tex": tex("rock_vein", "n"), "orm_tex": tex("rock_vein", "r"), "floor_tex": tex("gravel"), "tint": Color(0.62, 0.55, 0.50), "floor_tint": Color(0.5, 0.45, 0.42), "rough": 0.85})
+			m = shader("rock", {"albedo_tex": tex("rock_vein"), "normal_tex": tex("rock_vein", "n"), "orm_tex": tex("rock_vein", "r"), "floor_tex": tex("mud"), "tint": Color(0.62, 0.55, 0.50), "floor_tint": Color(0.5, 0.45, 0.42), "rough": 0.85})
 		"cave_burrow":
 			m = shader("rock", {"albedo_tex": tex("rock"), "normal_tex": tex("rock", "n"), "orm_tex": tex("rock", "r"), "floor_tex": tex("dirt"), "tint": Color(0.95, 0.80, 0.68), "floor_tint": Color(0.75, 0.62, 0.52), "rough": 0.95})
 		"cave_salt":
