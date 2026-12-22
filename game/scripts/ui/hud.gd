@@ -10,6 +10,8 @@ var player: Player
 var goal := Vector3.INF
 var marks: Array = []
 var boss: Foe
+## How close the Perchten are to seeing a man under the mask: 0 to 1, or below 0 when it does not matter.
+var doubt := -1.0
 var _paint := Control.new()
 var _over := Control.new()
 var _shade := ColorRect.new()
@@ -168,6 +170,9 @@ func _draw_play() -> void:
 	else:
 		_boss_ghost = 1.0
 		_draw_compass(s)
+	if doubt >= 0.0:
+		_text(Vector2(s.x / 2, 154), "Suspicion", 24, Color(Look.BONE, 0.55 + 0.45 * doubt), "caps", 1)
+		_bar(Vector2(s.x / 2 - 170, 166), 340, 9, doubt, Color("b9ad8c").lerp(Color("d0261a"), doubt))
 	_draw_world(s, a)
 
 

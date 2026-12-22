@@ -1,6 +1,6 @@
 # Rauhnacht
 
-A dark, story-driven action game for Windows, set on Christmas Eve 1648. Eleven missions, seven bosses, an open valley and two endings.
+A dark, story-driven action game for Windows, set on Christmas Eve 1648. Nineteen story missions, thirteen boss fights, an open valley and two endings. The main story takes roughly 2.5 to 3 hours.
 
 ![Title screen](docs/images/title.jpg)
 
@@ -12,12 +12,13 @@ Download **Rauhnacht.exe** from the [latest release](https://github.com/GKEnev24
 
 The file isn't code-signed, so Windows SmartScreen may warn about it. Choose *More info*, then *Run anyway*.
 
-Needs 64-bit Windows 10 or 11 and a graphics card with Vulkan support. If it runs slowly, lower the graphics level in Settings. Contains blood, violence and children in danger.
+Needs 64-bit Windows 10 or 11, 8 GB of memory and a graphics card with Vulkan support. If it runs slowly, lower the graphics level in Settings. Contains blood, violence and children in danger.
 
 | | |
 |---|---|
 | ![Krampus](docs/images/krampus.jpg) | ![Frau Perchta](docs/images/perchta.jpg) |
 | ![A boss fight](docs/images/fight.jpg) | ![Captain Reiss](docs/images/reiss.jpg) |
+| ![The Two Sextons](docs/images/sextons.jpg) | ![Magdeburg burning](docs/images/magdeburg.jpg) |
 
 ## Fighting
 

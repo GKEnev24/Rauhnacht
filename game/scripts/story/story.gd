@@ -1,28 +1,11 @@
 class_name Story
 extends Director
-## Rauhnacht, mission by mission. Every step begins by setting its own scene, so a saved game can resume at any of them.
+## The people of Kaltental and the first eleven missions written. Every step begins by setting its own scene, so a saved game can resume at any of them.
+## The order of play, and the other eight, are in saga.gd.
 
-const TITLES := ["Christmas Eve", "The Empty Bed", "The Bell Road", "Silver", "Do Not Run", "The Drowned Church", "The Ledger", "The White Wall", "The Horned Father", "Midwinter", "The Saint"]
-const PART := ["Prologue", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"]
-
-
-func run() -> void:
-	while Game.state.mission < TITLES.size():
-		var m: int = Game.state.mission
-		if Game.state.step == 0:
-			if m > 0:
-				hud.banner(TITLES[m], PART[m], 4.0)
-				Sound.play("title_hit", -3.0)
-				Game.add_xp(60)
-			mark(0)
-		await call("_m%d" % m)
-		busy = false
-		Game.state.mission = m + 1
-		Game.state.step = 0
-
-
+## The weather a mission is played in; saga.gd knows the order.
 func weather() -> String:
-	return ["dusk", "night", "forest", "forest", "dread", "lake", "night", "blizzard", "dread", "dread", "dread"][mini(Game.state.mission, 10)]
+	return "night"
 
 
 func _outside(song := "wander") -> void:
@@ -38,7 +21,7 @@ func people() -> void:
 		return
 	var m: int = Game.state.mission
 	var list := [["ottilie", 22.4, 293.2, -1.28, "idle", "Talk to Ottilie"], ["hanne", 3.4, 309.0, -2.3, "arms_folded", "Talk to Hanne"], ["veit", -9.0, 266.5, 0.3, "lean", "Talk to Old Veit"], ["korbinian", 25.0, 321.6, -1.6, "arms_folded", "Talk to Korbinian"]]
-	if m < 7:
+	if m < 10:
 		list.append(["voss", -26.6, 303.6, 1.6, "idle", "Talk to Voss"])
 	for p: Array in list:
 		var a := actor(p[0], g(p[1], p[2]), p[3], p[4])
@@ -66,14 +49,14 @@ func _talk_to(who: String) -> void:
 		"korbinian":
 			if m <= 3:
 				await say("korbinian", "Give it here. A dull axe is just a heavy apology.")
-			elif m <= 6:
+			elif m <= 9:
 				await say("korbinian", "I keep the forge hot. If I stop, I hear her hammering beside me.", "grief")
 			else:
 				await say("korbinian", "Bring me every scrap of silver this mountain owes us.", "anger")
 		"hanne":
 			if m <= 2:
 				await say("hanne", "Drink it in small sips. It is mostly spirits, and the rest is worse.")
-			elif m <= 5:
+			elif m <= 7:
 				await say("hanne", "You are favouring the left leg. Do not tell me it is nothing. I have buried nothing.")
 			else:
 				await say("hanne", "My Elsbeth would be eight this winter. I count it every morning. I cannot stop counting.", "grief")
@@ -96,14 +79,14 @@ func _talk_to(who: String) -> void:
 				await say("ottilie", "I chalked them on the board. Somebody ought to rub them off.")
 				Game.set_flag("board")
 				hud.banner("Hunts", "Marked on your compass", 3.0)
-			elif m <= 6:
+			elif m <= 9:
 				await say("ottilie", "I leave a lamp in the window for each one that is gone. I am running out of windows.", "grief")
 			else:
 				await say("ottilie", "Come back and be rude about my soup. That is an order.")
 		"veit":
 			if m <= 3:
 				await say("veit", "Eight bells in this valley. My grandfather said they were not hung to call folk in. They were hung to keep something from walking out.")
-			elif m <= 6:
+			elif m <= 9:
 				await say("veit", "I dig small graves with nothing to put in them. If you find what they left behind, bring me the names.")
 			else:
 				await say("veit", "Seventy winters, and the same priest at every burial. You would think I would have noticed his hands never aged.", "fear")
@@ -117,7 +100,7 @@ func _talk_to(who: String) -> void:
 
 # ---- Prologue: Christmas Eve ----
 
-func _m0() -> void:
+func _eve() -> void:
 	Game.set_flag("no_rest")
 	var yard := g(40, 584)
 	if at(0):
@@ -260,7 +243,7 @@ func hud_title() -> void:
 
 # ---- I: The Empty Bed ----
 
-func _m1() -> void:
+func _empty_bed() -> void:
 	Game.set_flag("no_rest")
 	if at(0):
 		busy = true
@@ -385,7 +368,7 @@ func _m1() -> void:
 
 # ---- II: The Bell Road ----
 
-func _m2() -> void:
+func _bell_road() -> void:
 	people()
 	var hanged := g(-258, 150)
 	var bell := g(-430, 60)
@@ -513,7 +496,7 @@ func _smith(at_: Vector3) -> Foe:
 	return f
 
 
-func _m3() -> void:
+func _silver() -> void:
 	people()
 	var mouth := g(-470, -226)
 	if at(0):
@@ -658,7 +641,7 @@ func _m3() -> void:
 
 # ---- IV: Do Not Run ----
 
-func _m4() -> void:
+func _hunted() -> void:
 	Game.set_flag("no_rest")
 	if at(0):
 		busy = true
@@ -747,7 +730,7 @@ func _m4() -> void:
 
 # ---- V: The Drowned Church ----
 
-func _m5() -> void:
+func _drowned_church() -> void:
 	Game.state.flags.erase("no_rest")
 	people()
 	var tower := Vector3(350, 0.03, 10)
@@ -893,7 +876,7 @@ func _memory() -> void:
 
 # ---- VI: The Ledger ----
 
-func _m6() -> void:
+func _ledger() -> void:
 	people()
 	var square := g(0, 306)
 	if at(0):
@@ -1008,7 +991,7 @@ func _burn() -> void:
 
 # ---- VII: The White Wall ----
 
-func _m7() -> void:
+func _white_wall() -> void:
 	people()
 	if at(0):
 		busy = false
@@ -1102,7 +1085,7 @@ func _m7() -> void:
 
 # ---- VIII: The Horned Father ----
 
-func _m8() -> void:
+func _horned_father() -> void:
 	people()
 	if at(0):
 		busy = false
@@ -1275,7 +1258,7 @@ func _m8() -> void:
 
 # ---- IX: Midwinter ----
 
-func _m9() -> void:
+func _midwinter() -> void:
 	Game.set_flag("no_rest")
 	if at(0):
 		busy = true
@@ -1387,9 +1370,9 @@ func _m9() -> void:
 		cast["percht"] = f
 		await say("percht", "Emil. You have grown. When did you grow?", "", false)
 		await say("hanne", "The masks. They are taking off the masks.", "grief")
-		await say("korbinian", "Seven children came down the back stair, Matthias. He gave them the time to do it. The goat gave them the time.", "grief")
-		await say("matthias", "Liesl was not with them.")
-		await say("korbinian", "No.")
+		await say("korbinian", "Seven of them home, Matthias. You gave them the time, you and the goat.", "grief")
+		await say("matthias", "Mine is not with them.", "grief")
+		await say("korbinian", "No. Not yet.")
 		await say("korbinian", "Take this. Marta's ring is in the steel. Go and get your girl, and break his seven hundred years.", "anger")
 		uncine()
 		cast.erase("percht")
@@ -1406,17 +1389,14 @@ func _m9() -> void:
 
 # ---- X: The Saint ----
 
-func _m10() -> void:
+func _saint() -> void:
 	Game.state.flags.erase("no_rest")
 	people()
 	if at(0):
 		busy = false
 		_outside("dread")
 		hud.tip("journal", "This is the last road. Spend what you have", 9.0)
-		ambush(g(-182, 433), 30, func() -> void:
-			bark("matthias", "Out of the way. You have children to go home to.")
-			for q: Array in [["brute", g(-206, 434)], ["reaver", g(-202, 426)], ["reaver", g(-204, 442)]]:
-				foe(q[0], q[1]))
+		bark("matthias", "Midnight. One more door.")
 		await go("Go to the abbey before midnight", g(-438, 462), 7.0)
 		mark(1)
 	if at(1):

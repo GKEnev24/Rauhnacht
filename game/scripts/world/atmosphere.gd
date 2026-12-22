@@ -13,9 +13,13 @@ const MOODS := {
 	"cave": {"zenith": Color("000000"), "horizon": Color("020304"), "stars": 0.0, "cloud": 1.0, "moon": 0.0, "moon_c": Color("a8c0f0"), "ambient": Color("50586a"), "ambient_e": 0.20, "fog": Color("07090c"), "fog_d": 0.018, "vol": 0.034, "snow": 0.0, "gust": 0.0, "sat": 0.88},
 	"ice_cave": {"zenith": Color("000000"), "horizon": Color("04121c"), "stars": 0.0, "cloud": 1.0, "moon": 0.0, "moon_c": Color("a8c0f0"), "ambient": Color("5a86b0"), "ambient_e": 0.36, "fog": Color("0c2030"), "fog_d": 0.010, "vol": 0.024, "snow": 0.05, "gust": 0.0, "sat": 0.88},
 	"nave": {"zenith": Color("000000"), "horizon": Color("060404"), "stars": 0.0, "cloud": 1.0, "moon": 0.0, "moon_c": Color("a8c0f0"), "ambient": Color("705c50"), "ambient_e": 0.26, "fog": Color("140e0b"), "fog_d": 0.006, "vol": 0.022, "snow": 0.0, "gust": 0.0, "sat": 0.94},
+	"burrow": {"zenith": Color("000000"), "horizon": Color("060403"), "stars": 0.0, "cloud": 1.0, "moon": 0.0, "moon_c": Color("ffd0a0"), "ambient": Color("8a7460"), "ambient_e": 0.42, "fog": Color("120c07"), "fog_d": 0.010, "vol": 0.022, "snow": 0.0, "gust": 0.0, "sat": 0.88},
+	"crypt": {"zenith": Color("000000"), "horizon": Color("030303"), "stars": 0.0, "cloud": 1.0, "moon": 0.0, "moon_c": Color("a8c0f0"), "ambient": Color("6a7868"), "ambient_e": 0.40, "fog": Color("0a0d0a"), "fog_d": 0.016, "vol": 0.032, "snow": 0.0, "gust": 0.0, "sat": 0.80},
+	"salt": {"zenith": Color("000000"), "horizon": Color("060404"), "stars": 0.0, "cloud": 1.0, "moon": 0.0, "moon_c": Color("ffd0c0"), "ambient": Color("7a6460"), "ambient_e": 0.26, "fog": Color("150f0e"), "fog_d": 0.012, "vol": 0.026, "snow": 0.0, "gust": 0.0, "sat": 0.82},
+	"city": {"zenith": Color("0a0606"), "horizon": Color("7a3214"), "stars": 0.0, "cloud": 1.0, "moon": 0.75, "moon_c": Color("f09058"), "ambient": Color("6a4c42"), "ambient_e": 0.42, "fog": Color("4a2414"), "fog_d": 0.010, "vol": 0.020, "snow": 0.6, "gust": 0.35, "sat": 0.86},
 	"dawn": {"zenith": Color("23344f"), "horizon": Color("c08a68"), "stars": 0.08, "cloud": 0.35, "moon": 1.5, "moon_c": Color("ffc79a"), "ambient": Color("8c94ac"), "ambient_e": 0.55, "fog": Color("927c78"), "fog_d": 0.0038, "vol": 0.010, "snow": 0.12, "gust": 0.05, "sat": 1.0},
 }
-const INSIDE := ["cave", "ice_cave", "nave"]
+const INSIDE := ["cave", "ice_cave", "nave", "crypt", "salt", "burrow"]
 const MOON := Vector3(-0.45, 0.42, -0.6)
 
 var env := Environment.new()

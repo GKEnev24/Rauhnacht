@@ -34,10 +34,19 @@ CAST = {
     "man_2": ({"am_eric": .5, "bm_daniel": .5}, .93, .91, "old"),
     "woman_1": ({"af_bella": .6, "bf_alice": .4}, 1.08, 1.08, ""),
     "child_1": ({"af_aoede": .6, "am_puck": .4}, 1.0, 1.25, ""),
+    "carver": ({"bm_lewis": .45, "am_puck": .55}, .92, 1.08, "cracked"),
+    "ruprecht": ({"am_adam": .5, "am_onyx": .5}, .80, .80, "mask"),
+    "jost": ({"am_liam": .6, "am_adam": .4}, .84, 1.0, ""),
+    "agnes": ({"bf_emma": .4, "af_sarah": .6}, 1.02, 1.0, ""),
+    "soldier": ({"am_onyx": .6, "bm_george": .4}, 1.04, .99, "rough"),
+    "trooper": ({"am_michael": .5, "am_echo": .5}, 1.06, .95, "rough"),
+    "brine": ({"am_puck": .3, "bf_lily": .7}, .86, 1.24, "dream"),
+    "child_2": ({"af_sky": .7, "af_heart": .3}, 1.02, 1.30, ""),
+    "child_3": ({"af_jessica": .6, "bf_lily": .4}, 1.08, 1.18, ""),
     "percht": ({"am_echo": .7, "am_adam": .3}, .84, .92, "mask"),
 }
 CRONE = ("That was the face I wear for guests.",)
-SAY = {"Rauhnacht": "Rowk-nahkt", "Magdeburg": "Mahg-de-boorg", "Kaltental": "Kahl-ten-tahl", "Rauch": "Rowk", "Liesl": "Leezel", "Reiss": "Rice", "Jost": "Yost", "Korbi": "Korby", "Perchta": "Pairk-ta"}
+SAY = {"Rauhnacht": "Rowk-nahkt", "Magdeburg": "Mahg-de-boorg", "Kaltental": "Kahl-ten-tahl", "Rauch": "Rowk", "Liesl": "Leezel", "Reiss": "Rice", "Jost": "Yost", "Agnes": "Ag-ness", "Leni": "Lay-nee", "Sepp": "Zepp", "Ruprecht": "Roo-prekt", "Holzer": "Holt-ser", "Jakob": "Yah-kob", "Korbi": "Korby", "Perchta": "Pairk-ta"}
 
 
 def lines():

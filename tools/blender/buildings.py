@@ -587,6 +587,81 @@ k.box((0, 26, 1.9), (3.8, 1.6, .14), "marble")
 k.done()
 
 
+# Magdeburg, 1631: only the paving and the city wall; the game sets the houses on it
+k = Kit("city")
+k.box((0, 88, -.4), (70, 200, .8), "paving")
+for q in (-1, 1):
+    k.box((q * 34, 88, 5), (2, 200, 10.5), "stone")
+for y in (-11, 187):
+    k.box((0, y, 5), (70, 2, 10.5), "stone")
+k.done()
+
+# The crypt under Kaltental: a stair, a gallery of the dead, a hall with two chapels, and the first church at the bottom
+k = Kit("crypt")
+
+
+def chamber(x0, x1, y0, y1, h, z=0.0, holes=((), (), (), ())):
+    """Four walls, floor and ribbed ceiling. holes: doorways in the south, north, west and east walls."""
+    k.box(((x0 + x1) / 2, (y0 + y1) / 2, z - .3), (x1 - x0 + 1, y1 - y0 + 1, .6), "flag")
+    k.box(((x0 + x1) / 2, (y0 + y1) / 2, z + h + .3), (x1 - x0 + 1, y1 - y0 + 1, .6), "stone")
+    for a, b, g in (((x0, y0), (x1, y0), holes[0]), ((x0, y1), (x1, y1), holes[1]), ((x0, y0), (x0, y1), holes[2]), ((x1, y0), (x1, y1), holes[3])):
+        k.wall(a, b, z, z + h, .7, "stone", g)
+    for y in np.arange(y0 + 2, y1 - .5, 4):
+        for s in range(8):
+            t0, t1 = s / 8 * math.pi, (s + 1) / 8 * math.pi
+            r = (x1 - x0) / 2 - .3
+            k.beam(((x0 + x1) / 2 - r * math.cos(t0), y, z + h - 1.8 + 1.7 * math.sin(t0)), ((x0 + x1) / 2 - r * math.cos(t1), y, z + h - 1.8 + 1.7 * math.sin(t1)), .42, "stone")
+
+
+def skulls(x, y0, y1, z, face, rows=3):
+    """Shelves of the dead along a wall."""
+    for r in range(rows):
+        k.box((x, (y0 + y1) / 2, z + r * .46 - .05), (.5, y1 - y0, .07), "plank_old")
+        for y in np.arange(y0 + .2, y1 - .1, .27):
+            if rng.random() < .86:
+                q = rng.uniform(.105, .125)
+                at = (x + rng.normal(0, .02), y + rng.normal(0, .02), z + r * .46)
+                k.lathe(at, [(0, 0), (q * .55, .02), (q * .7, q * .7), (q, q * 1.2), (q * .85, q * 1.8), (0, q * 2.1)], "bone", 8)
+                for e in (-1, 1):
+                    k.box((at[0] + face * q * .86, at[1] + e * q * .38, at[2] + q * 1.0), (q * .35, q * .42, q * .45), "void")
+
+
+chamber(-3, 3, -4, 34, 4.4, 0, ((), [(3, 0, 2.6, 3.0)], (), ()))
+for q in (-1, 1):
+    for y in range(0, 32, 5):
+        skulls(q * 2.45, y - 1.6, y + 1.6, .5, -q)
+chamber(-10, 10, 34.7, 56, 6.2, 0, ([(10, 0, 2.6, 3.0)], [(10, 0, 3.0, 3.4)], [(10, 0, 2.6, 3.0)], [(10, 0, 2.6, 3.0)]))
+for x in (-5, 5):
+    for y in (40, 50):
+        k.lathe((x, y, 0), [(.95, 0), (.95, .5), (.65, .8), (.6, 4.6), (1.0, 5.4), (1.0, 6.2)], "stone", 12)
+for q in (-1, 1):
+    a, b = sorted((q * 10.7, q * 24))
+    chamber(a, b, 38, 51.5, 5.0, 0, ((), (), [(6.7, 0, 2.6, 3.0)] if q > 0 else (), [(6.7, 0, 2.6, 3.0)] if q < 0 else ()))
+    skulls(q * 23.3, 39.5, 50, .5, -q, 5)
+    k.box((q * 20.5, 44.7, .45), (1.2, 2.6, .9), "marble")
+    k.box((q * 20.5, 44.7, .95), (1.4, 2.8, .14), "marble")
+# A long ramp down
+for i in range(24):
+    k.box((0, 57 + i, -.3 - i * .25), (5, 1.06, .6), "flag")
+for q in (-1, 1):
+    k.box((q * 2.7, 69, 0), (.6, 25, 14), "stone")
+k.box((0, 69, 4.2), (6, 25, .5), "stone", tilt=(-.10, 0))
+chamber(-17, 17, 80.8, 116, 10, -6, ([(17, 0, 3.6, 5.0)], (), (), ()))
+for i in range(10):
+    a = i / 10 * math.tau + .31
+    k.lathe((14 * math.cos(a), 98.4 + 14.5 * math.sin(a), -6), [(1.2, 0), (1.2, .6), (.8, 1.0), (.75, 7.4), (1.3, 8.4), (1.3, 10)], "stone", 12)
+for q in (-1, 1):
+    skulls(q * 16.2, 83, 114, -5.4, -q, 7)
+# The brine barrel
+k.lathe((0, 112, -6), [(0, 0), (1.35, 0), (1.6, .9), (1.6, 1.3), (1.35, 2.1), (1.25, 2.1), (1.25, 1.8), (0, 1.8)], "plank_old", 20, False)
+for z in (.35, 1.1, 1.8):
+    r = 1.46 if z != 1.1 else 1.64
+    k.lathe((0, 112, -6 + z), [(r, 0), (r + .03, .02), (r + .03, .12), (r, .14)], "iron", 20)
+for i in range(3):
+    k.box((0, 112, -5.9 - i * .001), (5.4 - i, 4.4 - i, .3 + i * .1), "marble")
+k.done()
+
+
 def cave(name, balls, floor, rough=.55, size=.55, seed=0.0):
     """Hollow rock: the union of many balls, roughened, with a flat walkable floor."""
     b = bmesh.new()
@@ -653,6 +728,13 @@ cave("mine", balls, mine_floor, .5, .55, 3)
 # The ice cavern where Krampus hides the children
 balls = tube([(0, -4, 2), (0, 16, 2), (6, 30, 2.2), (0, 42, 2.6)], [3, 3, 3.2, 3.6]) + hall(0, 64, 0, 23, 20, 14) + tube([(0, 82, 2), (0, 96, 1.8)], [3, 2.6]) + hall(0, 104, 0, 9, 8, 5)
 cave("lair", balls, lambda x, y: 0.0, .7, .6, 9)
+
+# The carver's burrow under the Kennels
+balls = tube([(0, -4, 1.7), (0, 12, 1.7), (-5, 24, 1.6)], [2.6, 2.4, 2.6]) + hall(-5, 36, 0, 11, 9, 5) + tube([(-5, 44, 1.6), (4, 54, 1.6), (4, 62, 1.6)], [2.5, 2.4, 2.6]) + hall(4, 82, 0, 18, 17, 10) + tube([(4, 38, 1.5), (12, 34, 1.5), (18, 34, 1.6)], [2.4, 2.3, 3.0])
+cave("burrow", balls, lambda x, y: 0.0, .5, .55, 21)
+# The old salt workings behind the Salt Barn
+balls = tube([(0, -4, 1.8), (0, 18, 1.8), (8, 30, 1.8)], [2.8, 2.6, 2.8]) + hall(12, 42, 0, 13, 10, 7) + tube([(12, 50, 1.8), (2, 62, 1.8), (-6, 72, 1.8)], [2.7, 2.5, 2.8]) + hall(-10, 92, 0, 20, 18, 12) + tube([(22, 44, 1.7), (32, 48, 1.7), (36, 56, 1.8)], [2.5, 2.4, 3.2])
+cave("salt", balls, lambda x, y: 0.0, .8, .6, 34)
 
 for o in bpy.context.scene.objects:
     o.select_set(True)

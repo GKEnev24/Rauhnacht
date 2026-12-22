@@ -73,6 +73,10 @@ func arm(mesh: String, up := 0.2) -> void:
 	trail.b = Vector3(0, 0.45 if up > 0.1 else 0.9, 0.1)
 
 
+func flat_to_point(p: Vector3) -> float:
+	return Vector2(p.x - global_position.x, p.z - global_position.z).length()
+
+
 func alive() -> bool:
 	return hp > 0.0
 

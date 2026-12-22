@@ -22,6 +22,8 @@ var spare := false
 var arena := Vector3.INF
 var arena_r := 20.0
 var summons := 0
+## Someone to walk beside when there is nobody to fight.
+var friend: Fighter
 var _wait := 1.0
 var _side := 1.0
 var _side_t := 0.0
@@ -162,13 +164,23 @@ func wake() -> void:
 		return
 	awake = true
 	_wait = randf_range(0.3, 1.2)
-	Sound.play_at("percht_%d" % (randi() % 3) if not kind in ["guard", "reiss", "smith"] else "grunt", self, 0.0, randf_range(0.85, 1.1), 45.0)
+	Sound.play_at("percht_%d" % (randi() % 3) if not data.get("human", kind in ["guard", "reiss", "smith"]) else "grunt", self, 0.0, randf_range(0.85, 1.1), 45.0)
 	for o: Node in get_tree().get_nodes_in_group("fighters"):
 		if o is Foe and o.team == team and not o.awake and o.global_position.distance_to(global_position) < 13.0:
 			o.wake()
 
 
 func _calmly(dt: float) -> Vector3:
+	if friend and is_instance_valid(friend) and friend.alive():
+		var d := flat_to(friend)
+		if d > 32.0:
+			global_position = _ground(friend.global_position - friend.forward() * 7.0) + Vector3.UP * 0.2
+		if d > 4.5:
+			turn_to(friend.global_position, 7.0, dt)
+			person.loop("sprint" if d > 9.0 else "jog_f", 0.25)
+			return _steer(forward()) * (7.0 if d > 9.0 else 4.6)
+		person.loop(data.idle, 0.3)
+		return Vector3.ZERO
 	if patrol.is_empty():
 		if global_position.distance_to(home) > 3.0:
 			turn_to(home, 4.0, dt)
@@ -264,6 +276,8 @@ func _choose(d: float) -> Dictionary:
 			continue
 		if m.get("special", "") == "ring" and _asleep_near().is_empty() and summons >= 2:
 			continue
+		if m.get("special", "") == "call" and (summons >= 6 or _helpers() >= 2):
+			continue
 		if m.has("special") and m.special in ["shot", "charge", "chain"] and not _sees():
 			continue
 		fit.append(m)
@@ -274,6 +288,10 @@ func _choose(d: float) -> Dictionary:
 		if pick <= 0.0:
 			return m
 	return {}
+
+
+func _helpers() -> int:
+	return get_tree().get_nodes_in_group("fighters").filter(func(f: Fighter) -> bool: return f is Foe and f != self and f.team == team and f.alive() and not f.boss()).size()
 
 
 func _sees() -> bool:
@@ -479,6 +497,21 @@ func _special(s: String) -> void:
 			for i in 5 + phase * 2:
 				_bolt((i - 2 - phase) * 0.20, "shard")
 			Sound.play_at("frost", self, 0.0, 1.4)
+		"knives":
+			for i in 3 + phase * 2:
+				_bolt((i - 1 - phase) * 0.16, "knife")
+			Sound.play_at("swing", self, 2.0, 1.4)
+		"call":
+			Sound.play_at("bells_far", self, 4.0, 1.2, 80.0)
+			for i in 2:
+				var a := randf() * TAU
+				var f := Foe.spawn(get_parent(), data.calls[randi() % data.calls.size()], _ground(global_position + Vector3(cos(a), 0, sin(a)) * 6.0))
+				f.arena = arena
+				f.arena_r = arena_r
+				f.wake()
+				Fx.snow(f, f.global_position, 40, 1.5)
+				get_tree().call_group("director", "adopt", f)
+				summons += 1
 		"years":
 			for i in 3:
 				get_tree().create_timer(i * 0.35, false).timeout.connect(func() -> void:
@@ -570,29 +603,30 @@ func _bolt(spread: float, type: String) -> void:
 		return
 	var b := MeshInstance3D.new()
 	var s := SphereMesh.new()
-	s.radius = 0.09 if type == "shard" else 0.22
-	s.height = 1.1 if type == "shard" else 0.44
-	s.radial_segments = 6 if type == "shard" else 16
-	s.rings = 3 if type == "shard" else 8
+	s.radius = 0.09 if type != "year" else 0.22
+	s.height = 1.1 if type != "year" else 0.44
+	s.radial_segments = 6 if type != "year" else 16
+	s.rings = 3 if type != "year" else 8
 	b.mesh = s
-	b.material_override = Mats.surface("rune" if type == "shard" else "holy")
+	b.material_override = Mats.surface({"shard": "rune", "knife": "steel", "year": "holy"}[type])
 	get_tree().current_scene.add_child(b)
 	var from := person.bone_position("hand_l") + Vector3.UP * 0.3
 	b.global_position = from
 	var l := OmniLight3D.new()
-	l.light_color = Color(0.4, 0.8, 1) if type == "shard" else Color(1, 0.8, 0.4)
+	l.light_color = Color(0.4, 0.8, 1) if type != "year" else Color(1, 0.8, 0.4)
 	l.omni_range = 4.0
+	l.light_energy = 0.0 if type == "knife" else 1.0
 	b.add_child(l)
-	var v := (target.center() - from).normalized().rotated(Vector3.UP, spread) * (17.0 if type == "shard" else 7.5)
+	var v := (target.center() - from).normalized().rotated(Vector3.UP, spread) * (17.0 if type != "year" else 7.5)
 	var dmg: float = move.dmg
-	var life := 2.2 if type == "shard" else 5.0
+	var life := 2.2 if type != "year" else 5.0
 	while life > 0.0 and is_instance_valid(b) and is_inside_tree():
 		var dt := get_physics_process_delta_time() * dt_scale()
 		life -= dt
 		if type == "year" and target:
 			v = v.lerp((target.center() - b.global_position).normalized() * 8.5, 1.0 - exp(-2.2 * dt))
 		b.global_position += v * dt
-		if type == "shard":
+		if type != "year":
 			b.quaternion = Quaternion(Vector3.UP, v.normalized())
 		if target and target.alive() and b.global_position.distance_to(target.center()) < 0.75:
 			if target is Player:
@@ -606,7 +640,7 @@ func _bolt(spread: float, type: String) -> void:
 		await get_tree().physics_frame
 	if is_instance_valid(b):
 		if is_inside_tree():
-			Fx.sparks(self, b.global_position, Color(1.5, 3, 5) if type == "shard" else Color(5, 3.6, 1.4))
+			Fx.sparks(self, b.global_position, Color(1.5, 3, 5) if type != "year" else Color(5, 3.6, 1.4))
 		b.queue_free()
 
 
@@ -805,7 +839,7 @@ func _die(by: Fighter) -> void:
 	collision_mask = 1
 	person.player.speed_scale = 1.0
 	person.play(["death_1", "death_2", "death_3"][randi() % 3] if not boss() else "death_3", 0.1)
-	Sound.play_at("percht_die" if not kind in ["guard", "reiss"] else "grunt", self, 0.0, randf_range(0.85, 1.1))
+	Sound.play_at("percht_die" if not data.get("human", kind in ["guard", "reiss"]) else "grunt", self, 0.0, randf_range(0.85, 1.1))
 	if team == 1 and data.xp > 0:
 		Game.add_xp(data.xp)
 		if by is Player and Game.has("r5"):

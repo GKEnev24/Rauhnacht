@@ -26,6 +26,8 @@ var mercy := true
 var bot: Dictionary = {}
 var immortal := false
 var run_only := false
+## Walking among the Perchten: no running, no fighting.
+var hushed := false
 var _combo := 0
 var _buffer := ""
 var _buffer_t := 0.0
@@ -237,6 +239,10 @@ func _physics_process(dt: float) -> void:
 			if t > 1.35:
 				_free()
 	settle(dt, want)
+	# Never leave the player under the ground
+	if terrain and global_position.y > -50.0 and global_position.y < terrain.height(global_position.x, global_position.z) - 2.5:
+		global_position = terrain.ground(global_position) + Vector3.UP * 0.3
+		velocity = Vector3.ZERO
 	footsteps(dt, Vector2(velocity.x, velocity.z).length() if state == "move" else 0.0, terrain)
 	_camera(dt)
 
@@ -268,10 +274,13 @@ func pick_near(reach: float) -> Fighter:
 
 
 func _move(w: Vector3, dt: float) -> Vector3:
-	_sprint = held("sprint") and w.length() > 0.5 and stamina > 0.0 and state == "move"
+	_sprint = not hushed and held("sprint") and w.length() > 0.5 and stamina > 0.0 and state == "move"
 	var speed := RUN if _sprint else JOG
 	if w.length() < 0.55:
 		speed = WALK / 0.55
+	if hushed:
+		w = w.normalized() * 0.5 if w.length() > 0.1 else w
+		speed = 5.0
 	if _sprint and _fighting():
 		stamina -= dt * 13.0
 		_rest = 0.0
@@ -319,7 +328,7 @@ func _act(w: Vector3) -> void:
 		return
 	var a := _buffer
 	_buffer = ""
-	if run_only and a != "dodge":
+	if hushed or run_only and a != "dodge":
 		return
 	if unarmed and a in ["light", "heavy", "parry"] or unarmed and a.begins_with("ability"):
 		return

@@ -6,14 +6,14 @@ static func prepare(a: Dictionary) -> void:
 	var s := Game.state
 	s.mission = m
 	s.step = int(a.get("step", "0"))
-	s.axe = clampi([1, 1, 2, 2, 3, 3, 3, 3, 4, 4, 5][m], 1, 5)
+	s.axe = [1, 1, 2, 2, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 5, 5, 5][m]
 	s.shrines = [1] if m >= 2 else []
 	if m >= 5:
 		s.shrines = [1, 2, 4]
 	s.level = 1 + m
-	s.skills = ["r1", "b1", "r2", "b2", "w1", "r3", "b3", "r4", "w2", "b4", "r5", "w3"].slice(0, m)
-	s.abilities = Rules.ABILITY_ORDER.slice(0, 0 if m < 3 else (1 if m == 3 else (2 if m < 6 else (3 if m < 8 else 4))))
-	var start: Array = [[41, 586], [40, 588], [12, 312], [-420, 70], [-466, -222], [150, 52], [340, 14], [0, 300], [30, -552], [12, 262], [0, 312]][m]
+	s.skills = ["r1", "b1", "r2", "b2", "w1", "r3", "b3", "r4", "w2", "b4", "r5", "w3", "b5", "w4", "r6", "b6", "w5", "w6"].slice(0, m)
+	s.abilities = Rules.ABILITY_ORDER.slice(0, 0 if m < 3 else (1 if m == 3 else (2 if m < 8 else (3 if m < 13 else 4))))
+	var start: Array = [[41, 586], [40, 588], [12, 312], [-420, 70], [-466, -222], [152, 50], [-414, 252], [128, 60], [345, 15], [112, 306], [0, 312], [4, 306], [16, 292], [30, -552], [34, -546], [12, 262], [0, 300], [-3, 274], [-430, 452]][m]
 	s.pos = [start[0], 0.0, start[1]]
 	if a.has("at"):
 		s.pos = [float(a.at.get_slice(",", 0)), 0.0, float(a.at.get_slice(",", 1))]
@@ -35,6 +35,7 @@ class Runner extends Node:
 	var _frames := 0
 	var _slow := 0.0
 	var _astar := AStar3D.new()
+	var _best := INF
 	var _stuck := 0.0
 	var _pos := Vector3.ZERO
 	var _path: PackedVector3Array = []
@@ -68,9 +69,11 @@ class Runner extends Node:
 			if n > 0:
 				_astar.connect_points(n - 1, n) if q.z < 600 else null
 			n += 1
-		for line: Array in [["mine", [0, -2], [0, -14], [5, -26], [5, -38], [5, -46], [-1, -55], [-4, -62], [-14, -74], [-14, -90], [-14, -100]], ["lair", [0, -4], [0, -16], [6, -30], [0, -42], [0, -64], [0, -82], [0, -96]]]:
+		for line: Array in [["mine", [0, -2], [0, -14], [5, -26], [5, -38], [5, -46], [-1, -55], [-4, -62], [-14, -74], [-14, -90], [-14, -100]], ["lair", [0, -4], [0, -16], [6, -30], [0, -42], [0, -64], [0, -82], [0, -96], [0, -105]], ["burrow", [0, -2], [0, -12], [-5, -24], [-5, -36], [-5, -45], [4, -54], [4, -62], [4, -82]], ["salt", [0, -2], [0, -18], [8, -30], [12, -42], [22, -44], [32, -48], [34, -53]], ["salt", [0, -2], [12, -42], [12, -50], [2, -62], [-6, -72], [-10, -92]], ["crypt", [0, -2], [0, -18], [0, -33], [0, -45], [12, -45], [18, -44.7]], ["crypt", [0, -2], [0, -45], [-12, -45], [-18, -44.7]], ["crypt", [0, -2], [0, -45], [0, -56]], ["crypt", [0, -2], [0, -56], [0, -80], [0, -97], [0, -107]], ["city", [0, -2], [0, -20], [0, -38], [0, -56], [0, -74], [0, -92], [0, -110], [0, -126], [0, -146]]]:
 			for i in range(1, line.size()):
 				var o: Vector3 = Director.ROOMS[line[0]]
+				if line[0] == "crypt" and line[i][1] < -57:
+					o.y -= 6.0
 				_astar.add_point(n, o + Vector3(line[i][0], 0, line[i][1]))
 				if i > 1:
 					_astar.connect_points(n - 1, n)
@@ -78,7 +81,7 @@ class Runner extends Node:
 		var ids := _astar.get_point_ids()
 		for i in ids:
 			for j in ids:
-				if j > i and _astar.get_point_position(i).distance_to(_astar.get_point_position(j)) < 22.0 and not _astar.are_points_connected(i, j):
+				if j > i and _astar.get_point_position(i).distance_to(_astar.get_point_position(j)) < (22.0 if _astar.get_point_position(i).y > -50.0 else 3.0) and not _astar.are_points_connected(i, j):
 					_astar.connect_points(i, j)
 
 	func log_(s: String) -> void:
@@ -151,6 +154,11 @@ class Runner extends Node:
 			return
 		bot.idle = true
 		var goal := main.hud.goal
+		if main.story.quiet:
+			var off := (goal - p.global_position) * Vector3(1, 0, 1)
+			p.yaw = lerp_angle(p.yaw, atan2(-off.x, -off.z), 0.2)
+			p.bot = {"on": true, "move": Vector2(0, -1) if off.length() > 0.8 and not main.story.still else Vector2.ZERO}
+			return
 		var to := goal
 		if _for.distance_to(goal) <= 1.0 and _path.is_empty():
 			pass
@@ -167,15 +175,19 @@ class Runner extends Node:
 		if absf(here.x - 40.0) < 5.2 and here.z > 596.0 and here.z < 604.0 and here.y > 0.0 and goal.distance_to(here) > 12.0:
 			to = Vector3(40, 0, 598.6 if absf(here.x - 40.0) > 0.5 else 592.0)
 		var d := (to - p.global_position) * Vector3(1, 0, 1)
-		if p.global_position.distance_to(_pos) > 1.0:
-			_pos = p.global_position
+		if to.distance_to(_pos) > 1.0:
+			_pos = to
+			_best = INF
+		if d.length() < _best - 1.0:
+			_best = d.length()
 			_stuck = 0.0
 		_stuck += dt
 		p.yaw = lerp_angle(p.yaw, atan2(-d.x, -d.z), 0.2)
 		var side := 0.0
 		if _stuck > 1.0:
-			side = 1.0 if int(_stuck / 1.6) % 2 else -1.0
-		if _stuck > 8.0:
+			# Ever wider to one side and then the other
+			side = 1.0 if int(sqrt(_stuck)) % 2 else -1.0
+		if _stuck > 24.0:
 			var hits := []
 			for i in p.get_slide_collision_count():
 				var c := p.get_slide_collision(i)
@@ -184,7 +196,7 @@ class Runner extends Node:
 			p.global_position = main.story.g(to.x, to.z) + Vector3.UP if to.y > -50.0 else to + Vector3.UP
 			_stuck = 0.0
 		if d.length() > 0.6:
-			p.bot = {"on": true, "move": Vector2(side, -1), "sprint": d.length() > 4.0 or main.story.chasing}
+			p.bot = {"on": true, "move": Vector2(side, -1.0 if side == 0.0 else -0.35), "sprint": d.length() > 4.0 or main.story.chasing}
 
 
 ## Opens every screen in turn, saves a picture of each and reports any text that overlaps, leaves the screen or is cut off.
@@ -328,11 +340,11 @@ class Wild extends Node:
 	var bot := Bot.new()
 
 	func use(at: Vector3) -> void:
-		main.player.global_position = at + Vector3(1.0, 0.3, 0)
+		main.player.global_position = main.story.g(at.x + 1.0, at.z) + Vector3.UP * 0.3
 		main.player.velocity = Vector3.ZERO
 		await get_tree().create_timer(1.0).timeout
 		if main.story._spot.is_empty():
-			print("WILD nothing to use at %s" % at)
+			print("WILD nothing to use at %s, player %s %s busy %s, near %s" % [at, main.player.global_position, main.player.state, main.story.busy, main.story.alive_foes().size()])
 		else:
 			print("WILD use: " + main.story._spot.words)
 			main.story.use_spot()

@@ -2,7 +2,7 @@
 
 > Full spoilers.
 
-Dark third-person action game, open world. Alpine valley of Kaltental, Christmas Eve 1648, the first winter after the Thirty Years War. Tone: folk horror, grief, dread. Nothing cute. Target: 1.5 to 2 hours for the main story, more with side content.
+Dark third-person action game, open world. Alpine valley of Kaltental, Christmas Eve 1648, the first winter after the Thirty Years War. Tone: folk horror, grief, dread. Nothing cute. Main story: about 100 minutes for a test bot that never explores or hesitates, so roughly 2.5 to 3 hours for a person, more with side content.
 
 ## Premise
 
@@ -10,12 +10,18 @@ Matthias Rauch came home from the war with an axe, a limp and gaps in his memory
 
 ## The truth, in the order it comes out
 
-1. **The masks are people.** The Perchten that Matthias cuts down through the first half are the parents who went up the mountain before him to get their own children back. He learns it when the mask comes off a boss he has just killed, and the smith knows the face.
-2. **Krampus only takes children who were promised.** There is a ledger. The village elders have signed one child a year since the famine of 1641, so that the valley would eat.
-3. **The guide is the enemy.** Father Benedikt, the kind old priest who sends Matthias from bell to bell, is Nikolaus: the Saint, seven hundred years old. The children's years keep him alive. Each bell Matthias rang for him undid one of the locks that kept him inside the valley.
-4. **Krampus was hiding the children, not eating them.** He is the Saint's chained servant, stealing children from the ledger before the Saint can collect. Liesl went with him by choice.
-5. **Matthias signed too.** Dying in the snow in 1641 he promised a kind stranger "whatever first greets me at my door". The price included the memory of it. The hand in the ledger is his own.
-6. **Somebody has to wear the horns.** Krampus was a father once. When Matthias kills him, the chain needs a neck.
+1. **The masks are people.** The Perchten that Matthias cuts down are the parents who went up the mountain before him to get their own children back. He learns it when the mask comes off a boss he has just killed, and the smith knows the face.
+2. **There was always a mask for him.** The man who carves them shows Matthias his own, dated 1641: *Father of Liesl. Reaver.* He wears it to walk among them, and in one hour it takes his daughter's name.
+3. **He died.** Old Veit buried him in the second week of Advent 1641. His coat is in the coffin, and the lid is scratched from the inside.
+4. **Krampus only takes children who were promised.** There is a ledger. The village elders have signed one child a year since that famine, so that the valley would eat.
+5. **What he did at Magdeburg.** He held the cathedral door shut. He also opened one door that day, and married the woman behind it. A stranger with a bishop's ring was watching.
+6. **There are two servants.** Knecht Ruprecht fills the sack for the master. Krampus steals the children first, and hides them.
+7. **The guide is the enemy.** Father Benedikt, the kind old priest who sends Matthias from bell to bell, is Nikolaus: the Saint, seven hundred years old. The children's years keep him alive. Each bell Matthias rang for him undid one of the locks that kept him inside the valley.
+8. **Krampus was hiding the children, not eating them.** Liesl went with him by choice. He was a carter who came up the mountain for his own lost son.
+9. **Ruprecht is that son.** Jost, taken small and masked, has hunted his own father every winter for two hundred years. Neither knew.
+10. **The first miracle was a lie.** The bishop of the legend never raised the three children from the barrel. He could not say so to the crowd at the door, and something under the floor offered to make it true. His ring, buried with them, is the part of him that is sorry, and he cannot die while it lies there.
+11. **Matthias signed too.** Dying in the snow in 1641 he promised a kind stranger "whatever first greets me at my door". The price included the memory of it. The hand in the ledger is his own.
+12. **Somebody has to wear the horns.** When Krampus is dead, the chain needs a neck.
 
 ## Cast
 
@@ -32,6 +38,11 @@ Matthias Rauch came home from the war with an axe, a limp and gaps in his memory
 | Old Veit | Gravedigger, tells the shrines' stories | cracked |
 | Frau Perchta | Boss, two faces | two voices |
 | Krampus | Boss | deep, slow, tired |
+| Sepp Holzer | Carves the masks, boss | thin, delighted |
+| Knecht Ruprecht / Jost | The other servant, boss; then the man inside | muffled iron, then a young voice |
+| Agnes | Matthias's wife, seen once, in 1631 | plain, unafraid |
+| Leni | Oldest of the hidden children | fierce |
+| The boy in the barrel | One of the three from the legend | small, far away |
 
 ## Main missions
 
@@ -42,12 +53,20 @@ Matthias Rauch came home from the war with an axe, a limp and gaps in his memory
 | 2 | The Bell Road | Tracks through the forest, a hanged camp | **Boss: the Habergeiss** |
 | 3 | Silver | The mine, siege in the dark | Horde, then **Boss: the Overman** (mask off: the smith's wife) |
 | 4 | Do Not Run | Unarmed pursuit: Krampus hunts Matthias | Chase, cannot be fought |
-| 5 | The Drowned Church | Frozen lake, second bell | **Boss: Frau Perchta**, two phases, breaking ice |
-| 6 | The Ledger | Raid on the village, Voss's house | Horde, then **Boss: Captain Reiss**, a human duel |
-| 7 | The White Wall | Climb to the fortress, avalanche | Gauntlet and escape |
-| 8 | The Horned Father | Third bell, the children alive | **Boss: Krampus**, three phases, then the truth |
-| 9 | Midwinter | The village burns; the smith holds the gate | Horde with allies |
-| 10 | The Saint | The abbey, the ledger, the choice | **Boss: Nikolaus**, three phases, two endings |
+| 5 | The Man Who Carved Faces | The Kennels, the burrow of masks, the names inside them | **Boss: Sepp Holzer**, three phases, knives and helpers |
+| 6 | The Procession | Walking masked among the Perchten; stand still when the bell stops | Discovered: horde |
+| 7 | The Drowned Church | Frozen lake, second bell | **Boss: Frau Perchta**, two phases, breaking ice |
+| 8 | Your Own Grave | The gravedigger's confession, the coffin | **Boss: the Two Sextons**, both at once |
+| 9 | The Ledger | Raid on the village, Voss's house | Horde, then **Boss: Captain Reiss**, a human duel |
+| 10 | Magdeburg | Hanne's draught, the burning street, the door | **Boss: the Man You Were**, who parries |
+| 11 | The Other Servant | Anni's thread, the salt mine, the empty cages | **Boss: Knecht Ruprecht**, interrupted |
+| 12 | The White Wall | Climb to the fortress, avalanche | Gauntlet and escape |
+| 13 | The Horned Father | Third bell, the children alive | **Boss: Krampus**, three phases, then the truth |
+| 14 | The Back Stair | Seven children, one bell to defend, the run to the lake | Siege, chase, **Boss: Ruprecht**, three phases |
+| 15 | Midwinter | The village burns; the smith holds the gate | Horde with allies |
+| 16 | What Lies Under | The crypt, two seals, the first barrel | **Boss: the Butcher** |
+| 17 | The Pilgrim Road | The march on the abbey; the smith is masked | Horde with allies, then **Boss: Korbinian**, who must be spared |
+| 18 | The Saint | The abbey, the ledger, the choice | **Boss: Nikolaus**, three phases, two endings |
 
 **Endings.** *Wear the horns*: Matthias takes the chain, the valley lives, and every Christmas Eve he watches Liesl's window. *Burn the book*: every bargain ends at once, the snow comes for Kaltental, and Matthias walks out with the children and the few who follow.
 

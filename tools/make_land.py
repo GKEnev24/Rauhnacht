@@ -92,7 +92,7 @@ h = h - 6 * (1 - step(.80, 1.03, lake))
 lines = [polyline(p) for p in PATHS]
 road = np.zeros((N, N), bool)
 target = np.zeros((N, N), "f4")
-for _ in range(2):
+def grade_roads():
     for l in lines:
         g = map_coordinates(h, (l + HALF)[:, ::-1].T, order=1)
         g = np.maximum(gaussian_filter(np.pad(g, 30, mode="edge"), 11)[30:-30], .5)
@@ -105,10 +105,16 @@ for _ in range(2):
         k = 1 - step(2.6, 15, d)
         h[sz, sx] = h[sz, sx] * (1 - k) + g[i] * k
         road[sz, sx] |= d < 2.0
+
+
+for _ in range(2):
+    grade_roads()
 for n_, x, z in SHRINES:
     pad(x, z, None, 5, 13)
 for n_, x, z in CAMPS:
     pad(x, z, None, 15, 32)
+# Camps lie on the roads, and flattening them leaves steps
+grade_roads()
 h = h + fbm(9, 2, 90) * .09
 gz, gx = np.gradient(h)
 slope = np.hypot(gx, gz)

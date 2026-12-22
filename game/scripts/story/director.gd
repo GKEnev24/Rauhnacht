@@ -2,7 +2,7 @@ class_name Director
 extends Node
 ## The machinery the story is told with: lines, shots, objectives, fights, chases, places to use, interiors.
 
-const NAMES := {"matthias": "Matthias", "liesl": "Liesl", "benedikt": "Father Benedikt", "hanne": "Hanne", "korbinian": "Korbinian", "voss": "Burgomaster Voss", "reiss": "Captain Reiss", "ottilie": "Ottilie", "veit": "Old Veit", "perchta": "Frau Perchta", "krampus": "Krampus", "saint": "Nikolaus", "marta": "Marta", "man_1": "Jakob", "man_2": "Old Anton", "woman_1": "Greta", "child_1": "Emil", "child_2": "Anni", "percht": "Masked man", "stranger": "The stranger"}
+const NAMES := {"matthias": "Matthias", "liesl": "Liesl", "benedikt": "Father Benedikt", "hanne": "Hanne", "korbinian": "Korbinian", "voss": "Burgomaster Voss", "reiss": "Captain Reiss", "ottilie": "Ottilie", "veit": "Old Veit", "perchta": "Frau Perchta", "krampus": "Krampus", "saint": "Nikolaus", "marta": "Marta", "man_1": "Jakob", "man_2": "Old Anton", "woman_1": "Greta", "child_1": "Emil", "child_2": "Anni", "percht": "Masked man", "stranger": "The stranger", "carver": "Sepp the carver", "ruprecht": "Knecht Ruprecht", "jost": "Jost", "agnes": "Agnes", "soldier": "The man you were", "child_3": "Leni", "brine": "The boy in the barrel", "trooper": "Tilly's soldier"}
 const VISEME := {"a": "viseme_aa", "e": "viseme_E", "i": "viseme_I", "o": "viseme_O", "u": "viseme_U", "p": "viseme_PP", "f": "viseme_FF", "s": "viseme_SS", "d": "viseme_DD"}
 const FACE := {
 	"anger": {"browDownLeft": 0.9, "browDownRight": 0.9, "noseSneerLeft": 0.4, "noseSneerRight": 0.4},
@@ -11,7 +11,8 @@ const FACE := {
 	"warm": {"mouthSmileLeft": 0.5, "mouthSmileRight": 0.5, "browInnerUp": 0.2},
 	"": {},
 }
-const ROOMS := {"mine": Vector3(-1200, -300, 0), "lair": Vector3(0, -300, 0), "nave": Vector3(1200, -300, 0)}
+const ROOMS := {"mine": Vector3(-1200, -300, 0), "lair": Vector3(0, -300, 0), "nave": Vector3(1200, -300, 0), "burrow": Vector3(-2400, -300, 0), "salt": Vector3(-3600, -300, 0), "crypt": Vector3(2400, -300, 0), "city": Vector3(3600, -300, 0)}
+const AIR := {"mine": "cave", "lair": "ice_cave", "nave": "nave", "burrow": "burrow", "salt": "salt", "crypt": "crypt", "city": "city"}
 
 var main: Main
 var valley: Valley
@@ -23,6 +24,11 @@ var spots: Array = []
 var pack: Array = []
 var inside := ""
 var chasing := false
+## Walking in the procession, and the moments in it when nobody may move.
+var quiet := false
+var still := false
+## Camps where the story has a fight of its own, so theirs stays away.
+var claimed: Array[int] = []
 ## True while a mission holds the player in a fight or a scene, so the open world keeps quiet.
 var busy := false
 var fast := false
@@ -342,6 +348,11 @@ func _frame(who: String) -> void:
 		pos = mid + perp * (maxf(d.length(), 1.5) * 1.15 + 1.2) + n * 0.5 + Vector3.UP * 0.06
 		look = mid + Vector3.DOWN * 0.18
 		cam.fov = 38
+	elif here(who) and cast[who] is Actor and cast[who].rest == "knockdown":
+		# On their back: film from above
+		pos = a + n * 0.45 + perp * 0.55 + Vector3.UP * 1.0
+		look = a
+		cam.fov = 40
 	else:
 		pos = a + n.rotated(Vector3.UP, 0.42 * side) * 1.35 * size + Vector3.UP * 0.02
 		look = a + perp * -0.10 + Vector3.DOWN * 0.07
@@ -516,6 +527,19 @@ func fight(list: Array, awake := true) -> void:
 func clear(down_to := 0) -> void:
 	while alive_foes().size() > down_to:
 		await get_tree().create_timer(0.2, false).timeout
+		if inside == "":
+			_fetch(0.2)
+
+
+## Brings back anyone who has fallen off a cliff, or the fight would never end.
+func _fetch(dt: float) -> void:
+	for f: Foe in alive_foes():
+		var lost: bool = f.awake and absf(f.global_position.y - player.global_position.y) > 12.0
+		f.set_meta("lost", f.get_meta("lost", 0.0) + dt if lost else 0.0)
+		if f.get_meta("lost") > 8.0:
+			f.global_position = around(player.global_position, [f.kind], 9.0, player.facing + PI)[0][1] + Vector3.UP * 0.2
+			f.velocity = Vector3.ZERO
+			Fx.snow(f, f.global_position, 40, 1.5)
 
 
 ## Places on the ground around a point, for waves that come from the dark.
@@ -526,6 +550,10 @@ func around(c: Vector3, kinds: Array, r := 13.0, from := 0.0, spread := TAU) -> 
 		var p := c + Vector3(sin(a), 0, cos(a)) * r
 		if c.y > -50.0:
 			p = g(p.x, p.z)
+			# Never over the edge of a cliff
+			while absf(p.y - c.y) > 5.0 and Vector2(p.x - c.x, p.z - c.z).length() > 4.0:
+				p = p.lerp(c, 0.2)
+				p = g(p.x, p.z)
 		out.append([kinds[i], p])
 	return out
 
@@ -583,11 +611,8 @@ func beat(f: Foe) -> void:
 
 # ---- Being hunted ----
 
-## Runs the player along a road with something behind them. kind: "krampus" or "snow".
-func chase(points: Array, kind: String, head_start := 20.0) -> void:
-	chasing = true
-	player.run_only = true
-	player.lock = null
+## A road through the given points: on(metres) is a place along it.
+func _rail(points: Array) -> Dictionary:
 	var line: Array[Vector3] = []
 	for p: Array in points:
 		line.append(g(p[0], p[1]))
@@ -595,19 +620,112 @@ func chase(points: Array, kind: String, head_start := 20.0) -> void:
 	for i in range(1, line.size()):
 		dist.append(dist[i - 1] + line[i].distance_to(line[i - 1]))
 	var total: float = dist[-1]
-	var on := func(s: float) -> Vector3:
+	return {"total": total, "on": func(s: float) -> Vector3:
 		s = clampf(s, 0.0, total)
 		for i in range(1, line.size()):
 			if s <= dist[i]:
 				var q: Vector3 = line[i - 1].lerp(line[i], (s - dist[i - 1]) / maxf(dist[i] - dist[i - 1], 0.01))
 				return g(q.x, q.z)
-		return line[-1]
+		return line[-1]}
+
+
+## Walks the player along a road inside a column of Perchten. They must keep their place, and stand still when the bell stops.
+## beats: [how far along, 0 to 1, what happens there].
+func march(points: Array, kinds: Array, beats: Array) -> void:
+	quiet = true
+	player.hushed = true
+	player.lock = null
+	var rail := _rail(points)
+	var on: Callable = rail.on
+	var row := []
+	for i in kinds.size():
+		var a := actor("march_%d" % i, on.call(0.0), 0.0, "shamble", kinds[i])
+		a.set_physics_process(false)
+		row.append(a)
+	var before := ceili(kinds.size() / 2.0)
+	var s := (before + 1) * 3.2
+	var step := randf_range(8.0, 11.0)
+	var held := 0.0
+	hud.doubt = 0.0
+	stage(on.call(s), 0.0)
+	while s < rail.total - 2.0 and player.alive():
+		await get_tree().physics_frame
+		var dt := get_physics_process_delta_time()
+		step -= dt
+		if step <= 0.0:
+			still = not still
+			held = 0.0
+			step = randf_range(2.6, 4.0) if still else randf_range(8.0, 13.0)
+			Sound.play("toll" if still else "bells_far", -2.0, 1.5)
+			if still:
+				hud.banner("Be still", "", 1.0, Look.BLOOD)
+		if still:
+			held += dt
+		else:
+			s += dt * 1.9
+		for i in row.size():
+			var k: float = s + (before - i) * 3.2 if i < before else s - (i - before + 1) * 3.2 - 2.5
+			var at_: Vector3 = on.call(k)
+			var way: Vector3 = on.call(k + 1.5) - at_
+			var a: Actor = row[i]
+			var side := Vector3(way.z, 0, -way.x).normalized() * (0.8 if i % 2 else -0.8)
+			a.global_position = g(at_.x + side.x, at_.z + side.z)
+			if way.length() > 0.1:
+				a.rotation.y = lerp_angle(a.rotation.y, atan2(way.x, way.z), 0.08)
+			a.person.loop("stance" if still else "shamble", 0.3, 1.0 if still else 1.3)
+		var place: Vector3 = on.call(s)
+		hud.goal = place
+		var off := player.flat_to_point(place)
+		var stir := Vector2(player.velocity.x, player.velocity.z).length()
+		if still and held > 0.9 and stir > 0.7:
+			hud.doubt += dt * 0.65
+		elif off > 2.8:
+			hud.doubt += dt * minf((off - 2.8) * 0.16, 0.7)
+		else:
+			hud.doubt -= dt * 0.07
+		hud.doubt = maxf(hud.doubt, 0.0)
+		player.shake(hud.doubt * 0.10)
+		if hud.doubt >= 1.0:
+			hud.doubt = 0.45
+			Sound.play("roar", 2.0, 1.2)
+			player.take(null, 48.0, {"hard": true})
+			stage(place, player.facing)
+		if not beats.is_empty() and s / rail.total >= beats[0][0]:
+			(beats.pop_front()[1] as Callable).call()
+	while not player.alive():
+		await get_tree().create_timer(1.0).timeout
+	for i in row.size():
+		dismiss("march_%d" % i)
+	hud.doubt = -1.0
+	hud.goal = Vector3.INF
+	still = false
+	quiet = false
+	player.hushed = false
+
+
+## Someone who walks and fights beside the player.
+func companion(kind: String, at_: Vector3) -> Foe:
+	var f := Foe.spawn(main, kind, at_ + Vector3.UP * 0.1, player.facing, 0)
+	f.terrain = valley.terrain
+	f.spare = true
+	f.friend = player
+	return f
+
+
+## Runs the player along a road with something behind them. kind: "krampus" or "snow".
+func chase(points: Array, kind: String, head_start := 20.0, lead := "") -> void:
+	chasing = true
+	player.run_only = true
+	player.lock = null
+	var rail := _rail(points)
+	var total: float = rail.total
+	var on: Callable = rail.on
 	var behind := -head_start
 	var beast: Actor = null
 	var wall: Node3D = null
-	if kind == "krampus":
-		beast = actor("krampus", on.call(0.0), 0.0, "sprint")
-		beast.person.scale = Vector3.ONE * 1.12
+	if kind != "snow":
+		beast = actor(kind, on.call(0.0), 0.0, "sprint")
+		beast.person.scale = Vector3.ONE * (1.12 if kind == "krampus" else 1.04)
 		beast.set_physics_process(false)
 	else:
 		wall = _avalanche()
@@ -629,6 +747,15 @@ func chase(points: Array, kind: String, head_start := 20.0) -> void:
 				best = d
 				along = maxf(along, s) if d < 12.0 else along
 		hud.goal = on.call(along + 26.0)
+		if here(lead):
+			var l: Actor = cast[lead]
+			var to: Vector3 = on.call(along + 8.0)
+			var way := (to - l.global_position) * Vector3(1, 0, 1)
+			l.set_physics_process(false)
+			l.global_position = g(lerpf(l.global_position.x, to.x, 1.0 - exp(-3.0 * dt)), lerpf(l.global_position.z, to.z, 1.0 - exp(-3.0 * dt)))
+			l.person.loop("sprint" if way.length() > 0.6 else "idle", 0.2, 1.2)
+			if way.length() > 0.3:
+				l.rotation.y = lerp_angle(l.rotation.y, atan2(way.x, way.z), 0.15)
 		var gap := along - behind
 		var v := 9.4 if gap > 26.0 else (7.6 if gap > 13.0 else 6.8)
 		behind = minf(behind + v * dt, along - 0.5)
@@ -670,14 +797,16 @@ func chase(points: Array, kind: String, head_start := 20.0) -> void:
 		wall.queue_free()
 	if beast:
 		beast.set_physics_process(true)
-		dismiss("krampus")
+		dismiss(kind)
+	if here(lead):
+		cast[lead].set_physics_process(true)
 
 
 func _hazard(at_: Vector3, kind: String) -> void:
 	var p := g(at_.x, at_.z)
-	Fx.warn(player, p, 1.9, 1.15, Color(1, 0.2, 0.08) if kind == "krampus" else Color(0.5, 0.75, 1.3))
+	Fx.warn(player, p, 1.9, 1.15, Color(1, 0.2, 0.08) if kind != "snow" else Color(0.5, 0.75, 1.3))
 	await get_tree().create_timer(1.15, false).timeout
-	Fx.spikes(player, p, 1.3, 9, "rock" if kind == "krampus" else "ice_clear", 1.0)
+	Fx.spikes(player, p, 1.3, 9, "rock" if kind != "snow" else "ice_clear", 1.0)
 	Fx.snow(player, p, 40, 1.8)
 	Sound.play_at("rock", player, -2.0, randf_range(0.8, 1.1))
 	if player.alive() and player.global_position.distance_to(p) < 1.9:
@@ -726,7 +855,7 @@ func into(room: String, x: float, z: float, face := 0.0, y := 3.0) -> void:
 		await get_tree().physics_frame
 	inside = room
 	stage(in_room(room, x, z, y), face)
-	air.set_mood({"mine": "cave", "lair": "ice_cave", "nave": "nave"}[room], 0.0)
+	air.set_mood(AIR[room], 0.0)
 
 
 func out_to(p: Vector3, face := 0.0, mood := "night") -> void:
@@ -771,6 +900,60 @@ func _build(room: String) -> void:
 			bell.position = in_room(room, 0, -80)
 			main.add_child(bell)
 			Mats.solid(bell)
+		"burrow":
+			for q: Array in [[0.8, -3], [-1.4, -14], [-5, -26], [-13, -36], [3, -30], [-4, -46], [4, -58], [18, -34], [-9, -31], [0, -40], [-13, -32], [-9, -42], [4, -66], [-5, -82], [13, -82]]:
+				Fire.make(main, in_room(room, q[0], q[1]) + Vector3.UP * 0.9, 0.24, 2.8, 11.0, q[1] < -25)
+			for q: Array in [[-9, -74], [17, -74], [-8, -92], [16, -92]]:
+				Fire.make(main, in_room(room, q[0], q[1]), 0.8, 4.2, 18.0, true, true)
+			for q: Array in [["wooden_stool_01", -7, -35], ["wooden_crate_01", -13, -40], ["wine_barrel_01", 3, -40], ["wooden_crate_02", 5, -33], ["wooden_bucket_01", -8, -37], ["old_bed_frame", 18, -36]]:
+				put.call(q[0], q[1], q[2], randf() * TAU)
+			_masks(o + Vector3(-5, 0, -36), 26)
+			_masks(o + Vector3(4, 0, -82), 34)
+		"salt":
+			for q: Array in [[1, -4], [-1, -16], [7, -29], [20, -46], [5, -48], [2, -62], [34, -55]]:
+				Fire.make(main, in_room(room, q[0], q[1]) + Vector3.UP * 0.6, 0.24, 2.8, 12.0, q[1] < -25)
+			for q: Array in [[-25, -86], [5, -86], [-23, -102], [3, -102]]:
+				Fire.make(main, in_room(room, q[0], q[1]), 0.9, 4.2, 20.0, true, true)
+			for q: Array in [["wooden_crate_01", 16, -38], ["wooden_crate_02", 6, -40], ["wooden_barrels_01", 20, -38], ["picke_dirty_01", 8, -47], ["wicker_basket_01", 33, -52], ["wooden_ladder", 3, -44]]:
+				put.call(q[0], q[1], q[2], randf() * TAU)
+			for q: Array in [[37, -57], [33, -58]]:
+				var c := Mats.building("cage", 0.0)
+				c.position = in_room(room, q[0], q[1])
+				main.add_child(c)
+		"crypt":
+			for i in 5:
+				Fire.make(main, o + Vector3(2.0 if i % 2 else -2.0, 1.9, -2 - i * 7.5), 0.2, 2.4, 10.0, i % 2 == 0)
+			for q: Array in [[-5, -40], [5, -40], [-5, -50], [5, -50], [-14, -45], [14, -45]]:
+				Fire.make(main, o + Vector3(q[0] + 1.3, 1.6, q[1]), 0.2, 2.4, 12.0, false)
+			for q: Array in [[-10, -90], [10, -90], [-10, -108], [10, -108]]:
+				Fire.make(main, o + Vector3(q[0], -6, q[1]), 0.8, 4.2, 19.0, true, true, Color("9fd0a0"))
+			for i in 4:
+				for q: float in [-1.8, 1.8]:
+					Fire.make(main, o + Vector3(q, 0.9 - i * 1.7, -59 - i * 6.8), 0.22, 2.8, 12.0, false)
+			for q: float in [-1.0, 1.0]:
+				valley.place("brass_candleholders", in_room(room, q * 20.5, -43), 0.0, 1.4, -1, 0.0)
+		"city":
+			var kinds := ["house_a", "house_d", "house_c", "house_b"]
+			for i in 11:
+				for q: float in [-1.0, 1.0]:
+					var burnt := (i * 3 + int(q)) % 4 == 0
+					var h := Mats.building("ruin" if burnt else kinds[(i + int(q) + 1) % 4], 0.0)
+					h.position = o + Vector3(q * 14.5, 0, 4 - i * 10.2)
+					_no_snow(h)
+					h.rotation.y = -q * PI / 2.0
+					main.add_child(h)
+					Mats.solid(h)
+					if (i + int(q) + 1) % 2 == 0 or burnt:
+						Fire.make(main, h.position + Vector3(-q * 2.0, 0.3 if burnt else 4.6, 0), 2.4, 7.0, 22.0, i % 3 == 0, burnt)
+			var ch := Mats.building("church", 0.0)
+			ch.position = o + Vector3(0, 0, -168)
+			_no_snow(ch)
+			main.add_child(ch)
+			Mats.solid(ch)
+			for q: Array in [[-24, -128], [25, -132], [-26, -160], [26, -158]]:
+				Fire.make(main, o + Vector3(q[0], 0.2, q[1]), 3.0, 8.0, 30.0, true, true)
+			for q: Array in [["cannon_01", -5, -30], ["wooden_crate_01", 6, -18], ["wine_barrel_01", -7, -52], ["wooden_ladder", 8, -66], ["wooden_barrels_01", 7, -90], ["cannon_01", 9, -122], ["dead_tree_trunk", -6, -78]]:
+				put.call(q[0], q[1], q[2], randf() * TAU)
 		"nave":
 			for i in 5:
 				for q: float in [-6.5, 6.5]:
@@ -778,3 +961,32 @@ func _build(room: String) -> void:
 					valley.place("brass_candleholders", in_room(room, q, 20 - i * 10), 0.0, 1.6, -1, 0.0)
 			for q: float in [-4.0, 4.0]:
 				Fire.make(main, in_room(room, q, -24), 0.8, 4.0, 18.0, true, true)
+
+
+## Rows of carved faces hung on the rock round a point.
+func _masks(c: Vector3, n: int) -> void:
+	var kinds := ["percht_runner", "percht_reaver", "percht_shield", "percht_ringer", "percht_marksman", "percht_brute"]
+	var space := main.get_world_3d().direct_space_state
+	for i in n:
+		var a := i / float(n) * TAU
+		var from := c + Vector3.UP * (1.5 + (i % 3) * 0.75)
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + Vector3(cos(a), 0, sin(a)) * 30.0, 1))
+		if hit.is_empty():
+			continue
+		var m := Mats.mask(kinds[i % kinds.size()])
+		main.add_child(m)
+		m.global_position = hit.position + hit.normal * 0.12
+		m.scale = Vector3.ONE * 1.5
+		var flat: Vector3 = (hit.normal as Vector3) * Vector3(1, 0, 1)
+		m.rotation = Vector3(0.12, atan2(flat.x, flat.z), randf_range(-0.12, 0.12))
+
+
+## Magdeburg burned in May.
+func _no_snow(b: MeshInstance3D) -> void:
+	var none := StandardMaterial3D.new()
+	none.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	none.albedo_color = Color(0, 0, 0, 0)
+	for i in b.mesh.get_surface_count():
+		match b.mesh.surface_get_material(i).resource_name:
+			"snow": b.set_surface_override_material(i, Mats.surface("charred", 0.0))
+			"ice_clear": b.set_surface_override_material(i, none)

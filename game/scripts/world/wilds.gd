@@ -194,7 +194,7 @@ func _physics_process(dt: float) -> void:
 		return
 	var step := _t
 	_t = 0.0
-	if player == null or story.inside != "" or story.chasing or story.hud.in_cinema() or Game.state.mission < 1:
+	if player == null or story.inside != "" or story.chasing or story.quiet or story.hud.in_cinema() or Game.state.mission < 1:
 		story.hud.marks = []
 		return
 	Game.state.time += step
@@ -205,7 +205,7 @@ func _physics_process(dt: float) -> void:
 		var at := Vector3(c[1], c[2], c[3])
 		var key := "camp%d" % i
 		var d := p.distance_to(at)
-		if d < 95.0 and not _live.has(key) and not i in Game.state.camps:
+		if d < 95.0 and not _live.has(key) and not i in Game.state.camps and not i in story.claimed:
 			_spawn(key, CAMPS[i], at)
 			story.hud.banner(c[0], "Percht camp", 2.4, Color("d06a48"))
 		elif _live.has(key) and not i in Game.state.camps and _all_dead(_live[key]):

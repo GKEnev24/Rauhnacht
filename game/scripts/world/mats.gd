@@ -69,6 +69,10 @@ static func surface(name: String, snow := 0.0) -> Material:
 			m.metallic_specular = 0.9
 		"cave_mine":
 			m = shader("rock", {"albedo_tex": tex("rock_vein"), "normal_tex": tex("rock_vein", "n"), "orm_tex": tex("rock_vein", "r"), "floor_tex": tex("gravel"), "tint": Color(0.62, 0.55, 0.50), "floor_tint": Color(0.5, 0.45, 0.42), "rough": 0.85})
+		"cave_burrow":
+			m = shader("rock", {"albedo_tex": tex("rock"), "normal_tex": tex("rock", "n"), "orm_tex": tex("rock", "r"), "floor_tex": tex("dirt"), "tint": Color(0.95, 0.80, 0.68), "floor_tint": Color(0.75, 0.62, 0.52), "rough": 0.95})
+		"cave_salt":
+			m = shader("rock", {"albedo_tex": tex("ice_pale"), "normal_tex": tex("rock", "n"), "orm_tex": tex("ice_pale", "r"), "floor_tex": tex("snow_fresh"), "tint": Color(1.0, 0.86, 0.80), "floor_tint": Color(0.86, 0.76, 0.72), "rough": 0.7, "scale": 0.16})
 		"cave_lair":
 			m = shader("rock", {"albedo_tex": tex("ice"), "normal_tex": tex("rock", "n"), "orm_tex": tex("ice", "r"), "floor_tex": tex("snow"), "tint": Color(0.95, 1.1, 1.25), "floor_tint": Color(1.0, 1.08, 1.2), "rough": 0.45, "scale": 0.13, "glow": Color(0.05, 0.22, 0.42)})
 		_:
@@ -149,12 +153,30 @@ static func weapon(name: String) -> MeshInstance3D:
 	return w
 
 
+## A Percht mask on its own, taken from one of the characters. Its middle is the origin.
+static func mask(who: String) -> Node3D:
+	var key := "mask_" + who
+	if not _cache.has(key):
+		var p := Person.create(who)
+		for m in p.meshes:
+			if m.mesh.surface_get_material(0).resource_name.begins_with("mask"):
+				_cache[key] = [m.mesh, m.get_surface_override_material(0)]
+		p.free()
+	var n := Node3D.new()
+	var i := MeshInstance3D.new()
+	i.mesh = _cache[key][0]
+	i.material_override = _cache[key][1]
+	i.position = -i.mesh.get_aabb().get_center()
+	n.add_child(i)
+	return n
+
+
 static func solid(m: MeshInstance3D, layer := 1) -> StaticBody3D:
 	var b := StaticBody3D.new()
 	var s := CollisionShape3D.new()
 	var key := "col_%d" % m.mesh.get_instance_id()
 	if not _cache.has(key):
-		_cache[key] = _without_icicles(m.mesh).create_trimesh_shape()
+		_cache[key] = _solid_parts(m.mesh).create_trimesh_shape()
 	s.shape = _cache[key]
 	b.collision_layer = layer
 	b.collision_mask = 0
@@ -163,12 +185,12 @@ static func solid(m: MeshInstance3D, layer := 1) -> StaticBody3D:
 	return b
 
 
-## Icicles hang at head height under low eaves and must not stop anyone at a door.
-static func _without_icicles(mesh: Mesh) -> Mesh:
+## Icicles hang at head height under low eaves and must not stop anyone at a door. Skulls on shelves are too many to be worth it.
+static func _solid_parts(mesh: Mesh) -> Mesh:
 	var keep := ArrayMesh.new()
 	for i in mesh.get_surface_count():
 		var mat := mesh.surface_get_material(i)
-		if mat == null or mat.resource_name != "ice_clear":
+		if mat == null or not mat.resource_name in ["ice_clear", "bone", "void"]:
 			keep.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, mesh.surface_get_arrays(i))
 	return keep
 

@@ -152,6 +152,21 @@ func attach(node: Node3D, bone: String, at := Transform3D.IDENTITY) -> BoneAttac
 	return b
 
 
+## Puts another character's mask on this face. Returns what to free to take it off.
+func wear(who: String) -> Array[Node]:
+	var on: Array[Node] = []
+	var src := Person.create(who)
+	var from := src.skeleton.get_bone_global_rest(src.skeleton.find_bone("head")).affine_inverse()
+	for m in src.meshes:
+		if String(m.name).contains("_mask"):
+			var i := MeshInstance3D.new()
+			i.mesh = m.mesh
+			i.material_override = m.get_surface_override_material(0)
+			on.append(attach(i, "head", from))
+	src.free()
+	return on
+
+
 ## Puts a weapon in a hand so that it runs across the palm. up slides it along the haft.
 func hold(node: Node3D, side := "r", up := 0.2, size := 1.0) -> BoneAttachment3D:
 	var at := func(b: String) -> Vector3: return skeleton.get_bone_global_rest(skeleton.find_bone(b % side)).origin

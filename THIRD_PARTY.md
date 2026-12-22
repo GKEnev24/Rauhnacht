@@ -15,9 +15,9 @@ The characters start from [MakeHuman](http://www.makehumancommunity.org/) base m
 | Mindfront | CC-BY | f dress 09, knitted sweater 01, knitted sweater 02, male trousers 2, sherpa hat |
 | punkduck | CC-BY | lace up blouse, medieval boots, medieval dress, riding boots, winter coat |
 | culturalibre | CC0 | faun horns, minotaur horns |
-| Donitz | CC0 | monk robe, monk robe hood off |
+| Donitz | CC0 | monk robe, monk robe hood, monk robe hood off |
 | grinsegold | CC0 | beard sigmund wip |
-| MakeHuman team | CC0 | bluegreen, braid01, brown, brownlight, eyebrow001, eyebrow002, eyebrow003, eyebrow004, eyebrow006, eyebrow007, eyelashes01, green, grey, ice, lightblue, long01, low-poly, middleage caucasian female, middleage caucasian male, old caucasian male, short01, short02, short03, short04, teeth base, young caucasian female, young caucasian male |
+| MakeHuman team | CC0 | bluegreen, braid01, brown, brownlight, eyebrow001, eyebrow002, eyebrow003, eyebrow004, eyebrow006, eyebrow007, eyelashes01, green, grey, ice, lightblue, long01, low-poly, middleage caucasian female, middleage caucasian male, old caucasian male, ponytail01, short01, short02, short03, short04, teeth base, young caucasian female, young caucasian male |
 | MargaretToigo | CC0 | fisherman sweater, gloves long, gloves medium, long full skirt, wool pants |
 | Mika Suominen | CC0 | face shapes |
 | Mindfront | CC0 | kimono |

@@ -19,7 +19,7 @@ Create `build/` before exporting. The export templates for 4.8 must be installed
 |---|---|
 | `core/` | `game.gd` (input, settings, saves), `rules.gd` (every number in the fighting: weapons, skills, enemies), `sound.gd` |
 | `actors/` | `fighter.gd` with `player.gd` and `foe.gd` on top, `person.gd` (a body, its face and what it holds), `actor.gd` (people in scenes), `fx.gd` |
-| `story/` | `director.gd` stages scenes: cameras, dialogue, lip movement, chases, interiors. `story.gd` is the plot, one function per mission |
+| `story/` | `director.gd` stages scenes: cameras, dialogue, lip movement, chases, interiors. `story.gd` and `saga.gd` are the plot, one function per mission; the table at the top of `saga.gd` is the order of play |
 | `world/` | Terrain, trees, weather, fires, materials. `wilds.gd` runs everything between missions |
 | `ui/` | On-screen display and menus |
 | `dev/` | The automated player and the tests |
@@ -43,7 +43,7 @@ The generated files are committed, so this is only needed after changing a scrip
     blender -b -P tools/blender/buildings.py
     blender -b -P tools/blender/weapons.py
 
-A line of dialogue is found by a hash of the speaker and the words. After changing one in `story.gd`, run `make_voices.py` again, or it will be silent.
+A line of dialogue is found by a hash of the speaker and the words. After changing one, run `make_voices.py` again, or it will be silent.
 
 ## Tests
 

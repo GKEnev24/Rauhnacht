@@ -63,7 +63,7 @@ func _ready() -> void:
 	hud.watch(player)
 	hud._black.color.a = 1.0
 	menu.player = player
-	story = Story.new()
+	story = Saga.new()
 	story.main = self
 	story.valley = valley
 	story.air = air
