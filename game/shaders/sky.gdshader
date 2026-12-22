@@ -1,0 +1,64 @@
+shader_type sky;
+// Winter night: stars, moon, drifting cloud, aurora and a ring of distant peaks.
+uniform vec3 zenith : source_color = vec3(0.012, 0.025, 0.07);
+uniform vec3 horizon : source_color = vec3(0.09, 0.14, 0.25);
+uniform float stars = 0.5;
+uniform float aurora = 0.0;
+uniform float cloud = 0.6;
+uniform vec3 moon_dir = vec3(-0.45, 0.42, -0.6);
+
+float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float noise2(vec2 p) {
+	vec2 i = floor(p), f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+}
+float fbm(vec2 p) { return noise2(p) * 0.5 + noise2(p * 2.1 + 5.0) * 0.27 + noise2(p * 4.3 + 9.0) * 0.15 + noise2(p * 8.7) * 0.08; }
+
+void sky() {
+	vec3 d = EYEDIR;
+	float h = max(d.y, 0.0);
+	vec3 col = mix(horizon, zenith, pow(smoothstep(0.0, 0.65, h), 0.65));
+	if (AT_CUBEMAP_PASS) {
+		COLOR = col + vec3(0.03, 0.16, 0.11) * aurora * h;
+	} else {
+		vec3 m = normalize(moon_dir);
+		float md = dot(d, m);
+		vec2 p = d.xz / (h + 0.18);
+		float c = smoothstep(0.42, 0.85, fbm(p * 1.1 + TIME * 0.006) + cloud * 0.35 - 0.12) * smoothstep(0.02, 0.2, h);
+		// Stars on a cube-ish grid
+		vec2 sp = vec2(atan(d.z, d.x) * 42.0 * sqrt(max(1.0 - d.y * d.y, 0.05)), asin(clamp(d.y, -1.0, 1.0)) * 42.0) * 1.8;
+		vec2 id = floor(sp);
+		float r = hash(id);
+		vec2 o = fract(sp) - 0.5 - (vec2(hash(id + 3.1), hash(id + 7.7)) - 0.5) * 0.7;
+		float s = smoothstep(0.86, 1.0, r) * smoothstep(0.11 * r, 0.0, length(o)) * (0.65 + 0.35 * sin(TIME * (1.0 + r * 4.0) + r * 90.0));
+		col += mix(vec3(0.75, 0.85, 1.0), vec3(1.0, 0.86, 0.7), hash(id + 1.0)) * s * stars * 1.7 * smoothstep(0.04, 0.3, h) * (1.0 - c);
+		// Moon with halo
+		float disc = smoothstep(0.99972, 0.99980, md);
+		float mare = 0.78 + 0.22 * fbm(d.xy * 60.0);
+		col += vec3(0.95, 0.96, 1.0) * disc * mare * 1.7 * (1.0 - c * 0.7);
+		col += vec3(0.35, 0.48, 0.75) * (pow(max(md, 0.0), 220.0) * 0.45 + pow(max(md, 0.0), 14.0) * 0.10);
+		col = mix(col, horizon * 0.85 + vec3(0.10, 0.13, 0.19) * pow(max(md, 0.0), 6.0), c * 0.72);
+		// Aurora: folded curtains, brighter at the hem
+		if (aurora > 0.01 && d.y > 0.03) {
+			vec3 acc = vec3(0.0);
+			for (int i = 0; i < 14; i++) {
+				float hh = 0.75 + float(i) * 0.075;
+				vec2 q = d.xz / (d.y + 0.12) * hh;
+				float fold = noise2(q * 0.55 + TIME * 0.02) * 3.2 + q.x * 0.35;
+				float band = exp(-pow(abs(sin(q.y * 0.75 + fold)) * 3.4, 2.0));
+				float ray = 0.45 + 0.55 * noise2(vec2(q.x * 7.0 + fold * 3.0, TIME * 0.25));
+				float f = float(i) / 13.0;
+				acc += mix(vec3(0.10, 0.95, 0.52), vec3(0.42, 0.24, 0.95), f * f + 0.05) * band * ray * exp(-f * 2.4);
+			}
+			col += acc * 0.17 * aurora * smoothstep(0.03, 0.30, d.y) * (1.0 - c * 0.6);
+		}
+		// Distant ridges
+		float az = atan(d.z, d.x);
+		float ridge = 0.075 + 0.075 * fbm(vec2(az * 3.0 + 11.0, 0.5)) + 0.03 * noise2(vec2(az * 19.0, 2.0));
+		float ridge2 = 0.045 + 0.06 * fbm(vec2(az * 5.0 + 31.0, 4.5)) + 0.02 * noise2(vec2(az * 30.0, 8.0));
+		col = mix(col, horizon * 0.78 + vec3(0.02, 0.03, 0.045), smoothstep(ridge + 0.004, ridge - 0.004, d.y));
+		col = mix(col, horizon * 0.60 + vec3(0.01, 0.018, 0.03), smoothstep(ridge2 + 0.004, ridge2 - 0.004, d.y));
+		COLOR = col;
+	}
+}
