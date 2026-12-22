@@ -198,12 +198,16 @@ func _step_up(by: Vector3) -> void:
 	var ahead := by.normalized() * maxf(by.length(), 0.12)
 	if not test_move(global_transform, ahead):
 		return
-	var up := global_transform.translated(Vector3.UP * 0.52)
-	if test_move(global_transform, Vector3.UP * 0.52) or test_move(up, ahead):
-		return
+	# Under a low roof there may be less than half a metre of headroom
 	var hit := KinematicCollision3D.new()
-	if test_move(up.translated(ahead), Vector3.DOWN * 0.52, hit) and hit.get_normal().y > 0.7:
-		global_position.y += 0.52 + hit.get_travel().y + 0.01
+	var rise := 0.52
+	if test_move(global_transform, Vector3.UP * rise, hit):
+		rise = hit.get_travel().y - 0.01
+	var up := global_transform.translated(Vector3.UP * rise)
+	if rise < 0.05 or test_move(up, ahead):
+		return
+	if test_move(up.translated(ahead), Vector3.DOWN * rise, hit) and hit.get_normal().y > 0.7:
+		global_position.y += rise + hit.get_travel().y + 0.01
 
 
 func burn(amount: float) -> void:

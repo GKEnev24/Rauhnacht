@@ -82,7 +82,12 @@ class Runner extends Node:
 					_astar.connect_points(i, j)
 
 	func log_(s: String) -> void:
-		print("[%5.0fs] m%d.%d %s" % [_clock, Game.state.mission, Game.state.step, s])
+		var line := "[%5.0fs] m%d.%d %s" % [_clock, Game.state.mission, Game.state.step, s]
+		print(line)
+		if args.has("log"):
+			var f := FileAccess.open(args.log, FileAccess.READ_WRITE if FileAccess.file_exists(args.log) else FileAccess.WRITE)
+			f.seek_end()
+			f.store_line(line)
 
 	func shoot(tag: String) -> void:
 		if args.has("shots"):
@@ -157,6 +162,10 @@ class Runner extends Node:
 				_path.remove_at(0)
 			if _path.size() > 0:
 				to = _path[0]
+		# Out of the farmhouse by its door
+		var here := p.global_position
+		if absf(here.x - 40.0) < 5.2 and here.z > 596.0 and here.z < 604.0 and here.y > 0.0 and goal.distance_to(here) > 12.0:
+			to = Vector3(40, 0, 598.6 if absf(here.x - 40.0) > 0.5 else 592.0)
 		var d := (to - p.global_position) * Vector3(1, 0, 1)
 		if p.global_position.distance_to(_pos) > 1.0:
 			_pos = p.global_position

@@ -154,13 +154,23 @@ static func solid(m: MeshInstance3D, layer := 1) -> StaticBody3D:
 	var s := CollisionShape3D.new()
 	var key := "col_%d" % m.mesh.get_instance_id()
 	if not _cache.has(key):
-		_cache[key] = m.mesh.create_trimesh_shape()
+		_cache[key] = _without_icicles(m.mesh).create_trimesh_shape()
 	s.shape = _cache[key]
 	b.collision_layer = layer
 	b.collision_mask = 0
 	b.add_child(s)
 	m.add_child(b)
 	return b
+
+
+## Icicles hang at head height under low eaves and must not stop anyone at a door.
+static func _without_icicles(mesh: Mesh) -> Mesh:
+	var keep := ArrayMesh.new()
+	for i in mesh.get_surface_count():
+		var mat := mesh.surface_get_material(i)
+		if mat == null or mat.resource_name != "ice_clear":
+			keep.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, mesh.surface_get_arrays(i))
+	return keep
 
 
 static func sprite(color: Color, add := false, tex_: Texture2D = null) -> StandardMaterial3D:

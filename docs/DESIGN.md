@@ -57,7 +57,7 @@ One continuous valley, about 1.5 km across, open after mission 1.
 
 - **Bell shrines (8):** rest, refill, save, fast travel.
 - **Percht camps (8):** clear for ore and experience.
-- **Hunts (4):** named elites from Ottilie's board; each drops a relic.
+- **Hunts (4):** named elites from Ottilie's board; each gives a skill point and silver.
 - **Lost names (12):** a child's token and one line about them. They change the last scene.
 - **Ore seams and chests:** material for the axe.
 - Night, blizzards and roaming patrols.
