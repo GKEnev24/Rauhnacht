@@ -10,6 +10,8 @@ uniform vec4 floor_tint : source_color = vec4(1.0);
 uniform float scale = 0.22;
 uniform float rough = 0.9;
 uniform float deep = 0.0; // 1 for glacier ice: light sinks in and comes out blue, layer upon layer
+uniform float ore = 0.0; // 1 where silver runs through the rock
+uniform float bare = 0.0; // 1 for loose stones: no earth lies on them
 uniform vec4 glow : source_color = vec4(0.0);
 varying vec3 wpos;
 varying vec3 wn;
@@ -43,6 +45,9 @@ void fragment() {
 	vec3 o = texture(orm_tex, ux).rgb * w.x + texture(orm_tex, uy).rgb * w.y + texture(orm_tex, uz).rgb * w.z;
 	vec3 nx = texture(normal_tex, ux).xyz * 2.0 - 1.0, ny = texture(normal_tex, uy).xyz * 2.0 - 1.0, nz = texture(normal_tex, uz).xyz * 2.0 - 1.0;
 	vec3 n = normalize(vec3(nx.xy * 0.9 + wn.zy, wn.x).zyx * w.x + vec3(ny.xy * 0.9 + wn.xz, wn.y).xzy * w.y + vec3(nz.xy * 0.9 + wn.xy, wn.z) * w.z);
+	// The same picture again, far larger, so that the eye finds no pattern in a long wall
+	vec3 far = texture(albedo_tex, ux.yx * 0.31 + 0.37).rgb * w.x + texture(albedo_tex, uz.yx * 0.31 + 0.37).rgb * w.z + a * w.y;
+	a *= mix(vec3(1.0), clamp(dot(far, vec3(0.333)) / 0.30, 0.45, 1.7) * vec3(1.0), 0.75 * (1.0 - deep));
 	a *= tint.rgb * (0.7 + 0.6 * fbm(wpos.xz * 0.21 + wpos.y * 0.3));
 	if (deep > 0.0) {
 		float g = dot(a, vec3(0.333));
@@ -62,13 +67,25 @@ void fragment() {
 		n = normalize(mix(normalize(wn), n, 0.35) + dent * 0.95 * worn * (1.0 - smoothstep(0.6, 0.9, wn.y)));
 		BACKLIGHT = vec3(0.04, 0.14, 0.20);
 	}
-	float fl = smoothstep(0.72, 0.9, wn.y);
+	float fl = smoothstep(0.72, 0.9, wn.y) * (1.0 - bare);
 	a = mix(a, texture(floor_tex, wpos.xz * 0.33).rgb * floor_tint.rgb, fl * 0.85);
 	ALBEDO = a;
 	ROUGHNESS = clamp(o.g * rough, 0.05, 1.0);
 	ROUGHNESS = max(ROUGHNESS, 0.42 * deep);
 	SPECULAR = mix(0.5, 0.3, deep);
 	AO = o.r;
+	if (ore > 0.0) {
+		// Steep seams of white quartz a hand wide, threaded with silver, that run on for a few metres and pinch out
+		float bend = (fbm(wpos.xz * 0.30 + wpos.y * 0.23) - 0.5) * 1.5 + (vnoise(wpos.xy * 2.6 + wpos.z * 2.6) - 0.5) * 0.12;
+		float at = (fract((wpos.x * 0.55 + wpos.z * 0.62 + wpos.y * 0.56 + bend) / 5.5) - 0.5) * 5.5;
+		float some = smoothstep(0.52, 0.66, fbm(vec2(wpos.x - wpos.z, wpos.y * 1.7) * 0.17 + 20.0)) * (1.0 - fl) * ore;
+		float wide = (0.02 + 0.09 * vnoise(wpos.xy * 0.9 + wpos.z)) * some;
+		float quartz = smoothstep(wide, wide * 0.55, abs(at) + (o.g - 0.5) * 0.08) * step(0.01, wide);
+		float silver = quartz * smoothstep(0.55, 0.68, vnoise(vec2(at * 40.0, wpos.y * 3.0 + wpos.x * 2.0)));
+		ALBEDO = mix(mix(a, vec3(0.34, 0.34, 0.33) * (0.5 + 0.7 * o.g), quartz * 0.7), vec3(0.80, 0.82, 0.85), silver);
+		METALLIC = silver;
+		ROUGHNESS = mix(ROUGHNESS, 0.32, silver);
+	}
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 	float vein = smoothstep(0.035, 0.0, abs(fbm(wpos.xz * 0.35 + wpos.y * 0.5) - 0.5)) * (1.0 - fl);
 	EMISSION = glow.rgb * (vein * mix(0.9, 0.0, deep) + 0.035);

@@ -33,7 +33,7 @@ The mine, the ice cave and the abbey are far below the valley, at y = -300.
 - **Forest** (`world/forest.gd`): every frame it gathers only the trees near the camera and inside the picture. Far ones are flat cards, and the two forms dissolve into each other. Their snow and the gloom between their boughs are drawn by the shader, because photographed normals blur to nothing at that size. Tree shadows are thrown square by square, so the shadow maps draw only the squares they show.
 - **Occlusion.** Hills, houses, the inn and the manor are occluders, so what stands behind them is not drawn. Distant shadows come from the terrain alone.
 - **Streaming.** People and the inside of the house are loaded in the background when the player comes near and given back when he leaves (`Person.expect`, `Person._forget`, `Mats.forget`, `Valley._process`).
-- `tests/gauge.tscn -- --sandbox --mission=1 --step=1` prints the milliseconds, triangles and memory of four places; `at=x,z,yaw` measures one place of your choice, `parts` switches one thing off at a time, `textures` lists what is loaded.
+- `tests/gauge.tscn -- --sandbox --mission=1 --step=1` prints the milliseconds, triangles and memory of four places; `at=x,z,yaw` (several with `;`, and `room=mine` for an indoor place) measures one place of your choice, `parts` switches one thing off at a time, `textures` lists what is loaded.
 - `tests/ram.tscn` shows what each effect costs in memory.
 - Screen reflections run only over the lake and under a roof; soft shadow edges that widen with distance only on Ultra.
 

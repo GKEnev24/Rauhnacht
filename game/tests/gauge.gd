@@ -1,6 +1,6 @@
 extends Node
 ## What the picture costs: stands at a few places, measures the graphics card's time for one frame, and again with one thing switched off at a time.
-## godot --path game --resolution 1920x1080 res://tests/gauge.tscn -- --sandbox --mission=1 --step=1 [parts] [at=x,z,yaw]
+## godot --path game --resolution 1920x1080 res://tests/gauge.tscn -- --sandbox --mission=1 --step=1 [parts] [at=x,z,yaw;x,z,yaw...] [room=mine]   (with a room, x and z count from its door)
 
 const PLACES := {"village": Vector3(12, 330, 0.3), "forest": Vector3(-150, 205, 2.0), "home": Vector3(41, 570, 0.4), "lake": Vector3(200, 40, -1.2)}
 var main: Main
@@ -16,13 +16,21 @@ func _ready() -> void:
 	RenderingServer.viewport_set_measure_render_time(vp, true)
 	var parts := OS.get_cmdline_user_args().has("parts")
 	var places := PLACES
+	var room := ""
 	for q in OS.get_cmdline_user_args():
 		if q.begins_with("at="):
-			var v := q.substr(3).split_floats(",")
-			places = {"at": Vector3(v[0], v[1], v[2])}
+			places = {}
+			for one in q.substr(3).split(";"):
+				var v := one.split_floats(",")
+				places["at" if places.is_empty() else "at%d" % places.size()] = Vector3(v[0], v[1], v[2])
+		elif q.begins_with("room="):
+			room = q.substr(5)
 	for n: String in places:
 		var p: Vector3 = places[n]
-		main.story.stage(main.valley.terrain.ground(Vector3(p.x, 0, p.y)) + Vector3.UP * 0.2, p.z)
+		if room:
+			await main.story.into(room, p.x, p.y, p.z)
+		else:
+			main.story.stage(main.valley.terrain.ground(Vector3(p.x, 0, p.y)) + Vector3.UP * 0.2, p.z)
 		await get_tree().create_timer(2.5).timeout
 		main.player.yaw = p.z + PI
 		print("%-10s %s" % [n, await _read(vp)])

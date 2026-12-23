@@ -10,6 +10,7 @@ import bmesh
 import bpy
 import numpy as np
 from mathutils import Matrix, Vector, noise
+from mathutils.bvhtree import BVHTree
 
 sys.path.insert(0, str(Path(__file__).parent))
 import skel
@@ -182,9 +183,9 @@ class Kit:
         bm = self.bm
         uv = bm.loops.layers.uv.new("UVMap")
         bm.normal_update()
-        wood = {i for i, m in enumerate(self.mats) if m.removesuffix("_in") in ("beam", "plank", "plank_old", "siding")}
+        wood = {i for i, m in enumerate(self.mats) if m.removesuffix("_in") in ("beam", "plank", "plank_old", "siding", "pit_beam", "pit_plank")}
         # That one picture has its boards upright, the others lying
-        upright = {i for i, m in enumerate(self.mats) if m.removesuffix("_in") in ("beam", "plank_old")}
+        upright = {i for i, m in enumerate(self.mats) if m.removesuffix("_in") in ("beam", "plank_old", "pit_beam", "pit_plank")}
         for f in bm.faces:
             n = f.normal
             ax = max(range(3), key=lambda i: abs(n[i]))
@@ -812,10 +813,130 @@ def hall(x, y, z, rx, ry, h):
 
 
 # Silver mine: entrance tunnel (y from 0 north), a siege gallery, a descent, the Overman's hall
+def fit_out(name, runs, halls, floor, track=(), seed=1):
+    """What people built and dropped in a cave: <name>_timber is solid (posts in the tunnels and along the halls, boulders),
+    <name>_loose is not (what the posts carry, for a ray from above must find the floor; rubble at the foot of the walls; a plank track). Both are measured against the finished rock."""
+    me = bpy.data.objects[name].data
+    tree = BVHTree.FromPolygons([v.co.copy() for v in me.vertices], [tuple(p.vertices) for p in me.polygons])
+    dice = np.random.default_rng(seed)
+    solid, loose, rock_ = Kit(name + "_timber"), Kit(name + "_loose"), "scree_" + name
+
+    def reach(p, d, far=40.0):
+        hit = tree.ray_cast(Vector(p), Vector(d), far)
+        return hit[3] if hit[0] else None
+
+    def ground(x, y):
+        h = reach((x, y, floor(x, y) + 1.2), (0, 0, -1), 4)
+        return floor(x, y) + 1.2 - h if h else floor(x, y)
+
+    def stone(k, at, r):
+        b = bmesh.new()
+        bmesh.ops.create_icosphere(b, subdivisions=2 if r > .3 else 1, radius=r)
+        off = Vector(dice.uniform(0, 90, 3))
+        flat = Vector((1, dice.uniform(.6, .9), dice.uniform(.45, .8)))
+        for v in b.verts:
+            v.co = (v.co * (1 + .38 * noise.noise(v.co * (1.1 / r) + off))) * flat
+        k.take(b, Matrix.Translation(at) @ Matrix.Rotation(dice.uniform(0, 6.3), 4, "Z"), rock_)
+
+    def heap(x, y, d, n, big=.26):
+        """d points at the wall"""
+        z = floor(x, y) + .35
+        far = reach((x, y, z), (d.x, d.y, 0))
+        if far is None:
+            return
+        for _ in range(n):
+            r = big * dice.uniform(.18, 1) ** 1.6
+            q = Vector((x, y, 0)) + d * (far - r * .5 - dice.exponential(.16)) + Vector((-d.y, d.x, 0)) * dice.uniform(-.5, .5)
+            stone(loose, (q.x, q.y, ground(q.x, q.y) + r * .22), r)
+
+    def along(run, step):
+        for a, b in zip(run, run[1:]):
+            a, b = Vector(a), Vector(b)
+            n = max(1, round((b - a).length / step))
+            for i in range(n):
+                yield a.lerp(b, (i + .5) / n), (b - a).normalized()
+
+    for run in runs:
+        for p, d in along(run, 2.9):
+            s, z = Vector((-d.y, d.x, 0)), ground(p.x, p.y)
+            foot = [reach((p.x, p.y, z + .5), s * q) for q in (-1, 1)]
+            head = [reach((p.x, p.y, z + 2.4), s * q) for q in (-1, 1)]
+            up = reach((p.x, p.y, z + 1.5), (0, 0, 1))
+            if None in foot + head + [up] or max(foot) > 2.9 or min(foot) < 1.4 or up < 1.35:
+                continue
+            high = min(2.72, up + 1.5 - .30) + dice.uniform(-.06, .04)
+            tops = []
+            for q, w, h in zip((-1, 1), foot, head):
+                a, b = p + s * q * (w - .10), p + s * q * max(1.15, w - .42, min(w - .16, h - .08))
+                # The rock slopes up at the wall, so the foot goes down through it to where the floor is
+                a.z, b.z = min(ground(a.x, a.y), z) - .15, z + high
+                solid.beam(a, b, dice.uniform(.19, .24), "pit_beam")
+                tops.append(b)
+            lean = d * dice.uniform(-.05, .05)
+            loose.beam(tops[0] - s * .30 + Vector((0, 0, .11)) - lean, tops[1] + s * .30 + Vector((0, 0, .11 + dice.uniform(-.05, .05))) + lean, .24, "pit_beam", .22)
+            # Split boards wedged above the frame hold back what would fall
+            for q in np.linspace(-.8, .8, 5):
+                if dice.random() < .8:
+                    c = p + s * (q + dice.uniform(-.1, .1))
+                    L = dice.uniform(.5, .95)
+                    loose.beam(c - d * L + Vector((0, 0, high + .25 + dice.uniform(0, .05))) + Vector((0, 0, z - c.z)), c + d * L + Vector((0, 0, high + .25 + dice.uniform(0, .10))) + Vector((0, 0, z - c.z)), dice.uniform(.16, .26), "pit_plank", .04)
+        for p, d in along(run, .8):
+            q = 1 if dice.random() < .5 else -1
+            heap(p.x, p.y, Vector((-d.y, d.x, 0)) * q, dice.integers(2, 6))
+    for x, y, around in halls:
+        for i in range(around):
+            a = (i + dice.uniform(-.25, .25)) / around * math.tau
+            d = Vector((math.cos(a), math.sin(a), 0))
+            z = floor(x, y)
+            low, mid = reach((x, y, z + .5), d), reach((x, y, z + 3.4), d)
+            if low is None or mid is None:
+                continue
+            c = Vector((x, y, 0)) + d * low
+            open_ = reach(c - d * 1.0 + Vector((0, 0, z + 1.5)), d)
+            if open_ is None or open_ > 2.2 or abs(low - mid) > 1.6:
+                continue
+            # Not where a tunnel comes in
+            side = Vector((-d.y, d.x, 0))
+            if any((w := reach((x, y, z + 1.2), (d + side * q).normalized())) is None or w > low + 2.5 for q in (-.16, .16)):
+                continue
+            if i % 2 == 0:
+                foot = c - d * .55
+                top = Vector((x, y, 0)) + d * (mid - .15)
+                foot.z, top.z = ground(foot.x, foot.y) - .1, z + 3.5
+                solid.beam(foot, top, .28, "pit_beam")
+                loose.beam(top - side * .8, top + side * .8, .24, "pit_beam")
+                for q in (-1, 1):
+                    loose.beam(foot.lerp(top, .62), top + side * q * .62, .13, "pit_beam")
+            else:
+                r = dice.uniform(.45, .85)
+                b = c - d * r * .25
+                stone(solid, (b.x, b.y, ground(b.x, b.y) + r * .2), r)
+            for _ in range(3):
+                t = Vector((math.cos(a + dice.uniform(-.2, .2)), math.sin(a + dice.uniform(-.2, .2)), 0))
+                heap(x, y, t, dice.integers(3, 8), .32)
+    if track:
+        pts = []
+        for a, b in zip(track, track[1:]):
+            a, b = Vector((*a, 0)), Vector((*b, 0))
+            n = max(1, round((b - a).length / 1.0))
+            pts += [a.lerp(b, i / n) for i in range(n)]
+        for a, b in zip(pts, pts[1:]):
+            d = (b - a).normalized()
+            s = Vector((-d.y, d.x, 0))
+            m_ = (a + b) / 2
+            h = lambda v: Vector((v.x, v.y, ground(v.x, v.y)))
+            loose.beam(h(m_ - s * .52) + Vector((0, 0, .0)), h(m_ + s * .52) + Vector((0, 0, .0)), .13, "pit_plank", .09)
+            for q in (-1, 1):
+                loose.beam(h(a + s * q * .30) + Vector((0, 0, .055)) - d * .02, h(b + s * q * .30) + Vector((0, 0, .055)) + d * .02, .15, "pit_plank", .05)
+    solid.done()
+    loose.done()
+
+
 MINE = [((0, -2, 1.6), 2.5), ((0, 14, 1.6), 2.4), ((5, 26, 1.4), 2.4), ((5, 38, 1.2), 2.6), ((-4, 62, -1.5), 2.5), ((-14, 74, -4.0), 2.5), ((-14, 90, -6.4), 2.8)]
 balls = tube([p for p, _ in MINE], [r for _, r in MINE]) + hall(5, 46, 0, 12, 10, 6) + hall(-14, 110, -8, 23, 21, 12) + tube([(14, 48, 1.4), (24, 52, 1.4), (30, 46, 1.4)], [2.3, 2.2, 2.8]) + tube([(-6, 40, 1.4), (-16, 38, 1.4), (-21, 44, 1.5)], [2.2, 2.2, 2.7])
 mine_floor = lambda x, y: float(np.interp(y, [52, 62, 74, 90, 94], [0, -3, -5.6, -8, -8]))
 cave("mine", balls, mine_floor, .5, .55, 3)
+fit_out("mine", [[p for p, _ in MINE], [(14, 48, 0), (24, 52, 0)], [(-6, 40, 0), (-16, 38, 0)]], [(5, 46, 11), (-14, 110, 20)], mine_floor, [(0, 1), (0, 14), (5, 26), (5, 38), (7, 47), (12, 51)], 4)
 # The ice cavern where Krampus hides the children
 balls = tube([(0, -4, 2), (0, 16, 2), (6, 30, 2.2), (0, 42, 2.6)], [3, 3, 3.2, 3.6]) + hall(0, 64, 0, 23, 20, 14) + tube([(0, 82, 2), (0, 96, 1.8)], [3, 2.6]) + hall(0, 104, 0, 9, 8, 5)
 cave("lair", balls, lambda x, y: 0.0, .7, .6, 9)
@@ -823,9 +944,43 @@ cave("lair", balls, lambda x, y: 0.0, .7, .6, 9)
 # The carver's burrow under the Kennels
 balls = tube([(0, -4, 1.7), (0, 12, 1.7), (-5, 24, 1.6)], [2.6, 2.4, 2.6]) + hall(-5, 36, 0, 11, 9, 5) + tube([(-5, 44, 1.6), (4, 54, 1.6), (4, 62, 1.6)], [2.5, 2.4, 2.6]) + hall(4, 84, 0, 22, 21, 11) + tube([(4, 38, 1.5), (12, 34, 1.5), (18, 34, 1.6)], [2.4, 2.3, 3.0])
 cave("burrow", balls, lambda x, y: 0.0, .5, .55, 21)
+fit_out("burrow", [[(0, -2, 0), (0, 12, 0), (-5, 24, 0)], [(-5, 46, 0), (4, 54, 0), (4, 62, 0)], [(6, 37, 0), (12, 34, 0), (16, 34, 0)]], [], lambda x, y: 0.0, (), 5)
 # The old salt workings behind the Salt Barn
 balls = tube([(0, -4, 1.8), (0, 18, 1.8), (8, 30, 1.8)], [2.8, 2.6, 2.8]) + hall(12, 42, 0, 13, 10, 7) + tube([(12, 50, 1.8), (2, 62, 1.8), (-6, 72, 1.8)], [2.7, 2.5, 2.8]) + hall(-10, 94, 0, 24, 21, 13) + tube([(22, 44, 1.7), (32, 48, 1.7), (36, 56, 1.8)], [2.5, 2.4, 3.2])
 cave("salt", balls, lambda x, y: 0.0, .8, .6, 34)
+fit_out("salt", [[(0, -2, 0), (0, 18, 0), (8, 30, 0)], [(12, 52, 0), (2, 62, 0), (-6, 72, 0)], [(24, 45, 0), (32, 48, 0)]], [(12, 42, 9), (-10, 94, 18)], lambda x, y: 0.0, (), 6)
+# The miners' cart: a plank box on four small wheels, heaped with ore
+k = Kit("ore_cart")
+for x in (-.36, .36):
+    for i, z in enumerate((.36, .56, .76)):
+        k.box((x, 0, z), (.045, 1.25, .195), "pit_plank", tilt=(0, .10 * (1 if x > 0 else -1)), bevel=.006)
+for y in (-.62, .62):
+    for z in (.36, .56, .76):
+        k.box((0, y, z), (.74 + (z - .36) * .1, .045, .195), "pit_plank", bevel=.006)
+    k.box((0, y * .62, .235), (.80, .10, .09), "pit_beam", bevel=.01)
+    for x in (-1, 1):
+        k.box((x * .37, y * 1.02, .56), (.06, .06, .62), "iron", bevel=.008)
+        wheel = bmesh.new()
+        bmesh.ops.create_cone(wheel, cap_ends=True, segments=18, radius1=.17, radius2=.17, depth=.07)
+        k.take(wheel, Matrix.Translation((x * .33, y * .62, .17)) @ Matrix.Rotation(math.pi / 2, 4, "Y"), "pit_beam")
+k.box((0, 0, .27), (.70, 1.24, .05), "pit_plank", bevel=0)
+for i in range(26):
+    b = bmesh.new()
+    r = rng.uniform(.09, .17)
+    bmesh.ops.create_icosphere(b, subdivisions=1, radius=r)
+    for v in b.verts:
+        v.co *= 1 + .5 * noise.noise(v.co * 7 + Vector((i * 3.1, 0, 0)))
+    x, y = rng.uniform(-.25, .25), rng.uniform(-.48, .48)
+    k.take(b, Matrix.Translation((x, y, .74 + .16 * (1 - abs(y) / .6) * (1 - abs(x) / .4) + rng.uniform(-.03, .03))), "scree_mine")
+k.done()
+# Where the carver hangs his masks: three rails of boards between two posts, leaning on the rock behind
+k = Kit("mask_rack")
+for x in (-1.02, 1.02):
+    k.beam((x, -.02, -.1), (x, .16, 2.55), .11, "pit_beam")
+    k.beam((x, .62, 0), (x, .13, 1.9), .07, "pit_beam")
+for z in (.95, 1.55, 2.2):
+    k.beam((-1.18, .045 + (z - .9) * .07 - .07, z), (1.18, .045 + (z - .9) * .07 - .07, z + rng.uniform(-.02, .02)), .035, "pit_plank", .20)
+k.done()
 
 # A farmhouse bed of split boards between four posts, its head towards +y; the straw sack lies at .42
 k = Kit("bed")

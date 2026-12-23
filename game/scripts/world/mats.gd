@@ -9,6 +9,7 @@ const SURFACES := {
 	"snow": ["snow", 2.4, Color(1.35, 1.40, 1.48)], "iron": ["iron", 1.2, Color(0.85, 0.85, 0.88), 0.85], "rust": ["rust", 1.4, Color(0.62, 0.55, 0.5), 0.6], "steel": ["steel", 1.0, Color(0.9, 0.92, 0.96), 1.0],
 	"brass": ["steel", 1.0, Color(0.78, 0.50, 0.20), 1.0], "flag": ["cobble", 3.4, Color(0.36, 0.38, 0.43)], "marble": ["marble", 3.0, Color(0.72, 0.70, 0.70)], "ashlar": ["marble", 2.2, Color(0.74, 0.72, 0.67)], "bark": ["bark", 1.6, Color(1.45, 1.42, 1.40)], "birch": ["bark", 1.6, Color(1.5, 1.46, 1.38)],
 	"rope": ["rope", 0.4, Color(0.7, 0.62, 0.5)], "cloth": ["cloth", 0.8, Color(0.6, 0.5, 0.42)], "hide": ["leather", 1.2, Color(2.6, 1.9, 1.4)], "leather": ["leather", 0.8, Color(1.6, 1.1, 0.8)], "charred": ["plank_old", 1.5, Color(0.09, 0.08, 0.08)],
+	"pit_beam": ["plank_old", 1.5, Color(0.46, 0.50, 0.56)], "pit_plank": ["plank_old", 2.4, Color(0.52, 0.56, 0.62)],
 	"cutwood": ["beam", 0.6, Color(2.6, 2.8, 3.0)], "rock": ["cliff", 1.4, Color(1.0, 0.98, 1.0)], "wax": ["plaster", 3.0, Color(0.95, 0.85, 0.65)], "paving": ["paving", 2.4, Color(0.7, 0.7, 0.75)],
 	"edge": ["steel", 0.3, Color(1.5, 1.55, 1.6), 1.0], "black_steel": ["iron", 0.5, Color(0.75, 0.75, 0.85), 0.95], "linen": ["cloth", 0.7, Color(1.5, 1.4, 1.2)], "wool": ["cloth", 0.35, Color(0.62, 0.22, 0.16)], "horn": ["bark", 0.5, Color(0.22, 0.18, 0.15)], "bone": ["plaster", 0.6, Color(0.72, 0.64, 0.48)],
 }
@@ -34,6 +35,14 @@ static func shader(name: String, params := {}) -> ShaderMaterial:
 static func surface(name: String, snow := 0.0) -> Material:
 	if name.ends_with("_in"):
 		return surface(name.trim_suffix("_in"), 0.0)
+	# Broken out of the cave's own rock
+	if name.begins_with("scree_"):
+		if not _cache.has(name):
+			_cache[name] = surface("cave_" + name.trim_prefix("scree_"), 0.0).duplicate()
+			_cache[name].set_shader_parameter("bare", 1.0)
+			_cache[name].set_shader_parameter("ore", 0.0)
+			_cache[name].set_shader_parameter("scale", 0.5)
+		return _cache[name]
 	var key := "%s%.1f" % [name, snow]
 	if _cache.has(key):
 		return _cache[key]
@@ -70,7 +79,7 @@ static func surface(name: String, snow := 0.0) -> Material:
 		"shard_ice":
 			m = shader("shard", {"albedo_tex": tex("ice"), "normal_tex": tex("rock", "n")})
 		"cave_mine":
-			m = shader("rock", {"albedo_tex": tex("cliff"), "normal_tex": tex("cliff", "n"), "orm_tex": tex("cliff", "r"), "floor_tex": tex("gravel"), "tint": Color(0.56, 0.82, 1.25), "floor_tint": Color(0.60, 0.60, 0.64), "rough": 1.0, "scale": 0.24})
+			m = shader("rock", {"albedo_tex": tex("cliff"), "normal_tex": tex("cliff", "n"), "orm_tex": tex("cliff", "r"), "floor_tex": tex("gravel"), "tint": Color(0.56, 0.82, 1.25), "floor_tint": Color(0.60, 0.60, 0.64), "rough": 1.0, "scale": 0.24, "ore": 1.0})
 		"cave_burrow":
 			m = shader("rock", {"albedo_tex": tex("cliff"), "normal_tex": tex("cliff", "n"), "orm_tex": tex("cliff", "r"), "floor_tex": tex("dirt"), "tint": Color(0.56, 0.68, 0.86), "floor_tint": Color(0.40, 0.42, 0.46), "rough": 1.0, "scale": 0.24})
 		"cave_salt":

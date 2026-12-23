@@ -1004,6 +1004,15 @@ func _build(room: String) -> void:
 	main.add_child(b)
 	Mats.solid(b)
 	_rooms[room] = b
+	# Timber stands in the way, rubble along the walls does not
+	if room in ["mine", "burrow", "salt"]:
+		for part: String in ["_timber", "_loose"]:
+			var made := Mats.building(room + part, 0.0)
+			b.add_child(made)
+			if part == "_timber":
+				Mats.solid(made)
+			else:
+				made.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	# Fires on the floor burn in a ring of stones, small ones on a stake
@@ -1023,6 +1032,12 @@ func _build(room: String) -> void:
 				Fire.make(main, p + Vector3.UP * 0.35, 0.16, 2.6, 11.0, q[1] < -36)
 			for q: Array in [[-33, -102], [5, -102], [-31, -122], [3, -122], [-14, -128]]:
 				pit.call(q[0], q[1], 0.9, 4.4, 22.0)
+			for q: Array in [[11.6, -50.8, -1.0], [-26, -98, 0.7]]:
+				var cart := Mats.building("ore_cart", 0.0)
+				main.add_child(cart)
+				cart.global_position = in_room(room, q[0], q[1])
+				cart.rotation.y = q[2]
+				Mats.solid(cart)
 			for q: Array in [["wooden_barrels_01", 12, -48], ["wooden_crate_01", -3, -41], ["picke_dirty_01", 3, -54], ["wooden_crate_02", 14, -44], ["wooden_ladder", -5, -47]]:
 				put.call(q[0], q[1], q[2], randf() * TAU)
 		"lair":
@@ -1052,8 +1067,8 @@ func _build(room: String) -> void:
 			for q: Array in [["wooden_stool_01", -7, -35], ["wooden_crate_01", -13, -40], ["wine_barrel_01", 3, -40], ["wooden_crate_02", 5, -33], ["wooden_bucket_01", -8, -37]]:
 				put.call(q[0], q[1], q[2], randf() * TAU)
 			valley.bed(main, in_room(room, 18, -36), 0.4)
-			_masks(o + Vector3(-5, 0, -36), 26)
-			_masks(o + Vector3(4, 0, -82), 34)
+			_masks(o + Vector3(-5, 0, -36), 9, atan2(-4.0, -7.0))
+			_masks(o + Vector3(4, 0, -82), 13, 0.24)
 		"salt":
 			for q: Array in [[1, -4], [-1, -16], [7, -29], [20, -46], [5, -48], [2, -62], [34, -55]]:
 				stake.call(q[0], q[1], 1.6, 0.26, 2.8, 12.0, q[1] < -25)
@@ -1140,21 +1155,38 @@ func _horses(o: Vector3) -> void:
 
 
 ## Rows of carved faces hung on the rock round a point.
-func _masks(c: Vector3, n: int) -> void:
+func _masks(c: Vector3, n: int, first: float) -> void:
 	var kinds := ["percht_runner", "percht_reaver", "percht_shield", "percht_ringer", "percht_marksman", "percht_brute"]
 	var space := main.get_world_3d().direct_space_state
 	for i in n:
-		var a := i / float(n) * TAU
-		var from := c + Vector3.UP * (1.5 + (i % 3) * 0.75)
-		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + Vector3(cos(a), 0, sin(a)) * 30.0, 1))
-		if hit.is_empty():
+		var a := first + i / float(n) * TAU
+		var away := Vector3(cos(a), 0, sin(a))
+		var side := Vector3(-away.z, 0, away.x)
+		var reach := []
+		for q: float in [-1.1, 0.0, 1.1]:
+			var from := c + side * q + Vector3.UP * 1.2
+			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + away * 40.0, 1))
+			reach.append(hit.position.distance_to(from) if not hit.is_empty() else 99.0)
+		# No rack stands before a tunnel
+		if reach.max() - reach.min() > 1.8:
 			continue
-		var m := Mats.mask(kinds[i % kinds.size()])
-		main.add_child(m)
-		m.global_position = hit.position + hit.normal * 0.12
-		m.scale = Vector3.ONE * 1.5
-		var flat: Vector3 = (hit.normal as Vector3) * Vector3(1, 0, 1)
-		m.rotation = Vector3(0.12, atan2(flat.x, flat.z), randf_range(-0.12, 0.12))
+		var rack := Mats.building("mask_rack", 0.0)
+		main.add_child(rack)
+		rack.global_position = c + away * (reach.min() - 0.65)
+		rack.rotation.y = atan2(-away.x, -away.z)
+		Mats.solid(rack)
+		for k in 6:
+			if (i * 7 + k * 3) % 11 == 0:
+				continue
+			var m := Mats.mask(kinds[(i + k) % kinds.size()])
+			rack.add_child(m)
+			# Fifty carved faces in the shadows of every fire would cost more than the room; the racks cast theirs
+			for f: MeshInstance3D in m.find_children("*", "MeshInstance3D", true, false):
+				f.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				f.lod_bias = 0.35
+			m.position = Vector3((k % 3 - 1) * 0.66, 1.50 if k < 3 else 2.12, 0.18 if k < 3 else 0.14)
+			m.scale = Vector3.ONE * 1.25
+			m.rotation = Vector3(-0.05, randf_range(-0.1, 0.1), randf_range(-0.08, 0.08))
 
 
 ## Magdeburg burned in May.
