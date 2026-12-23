@@ -14,7 +14,7 @@ const CONFIG := "user://settings.cfg"
 const NEW_GAME := {"mission": 0, "step": 0, "xp": 0, "points": 0, "level": 1, "skills": [], "ore": 0, "axe": 1, "abilities": [], "flasks": 3, "shrines": [], "camps": [], "names": [], "hunts": [], "chests": [], "flags": {}, "pos": null, "inside": "", "ending": "", "time": 0.0, "deaths": 0}
 
 var state := NEW_GAME.duplicate(true)
-var settings := {"quality": 2, "fullscreen": true, "vsync": true, "fps": 1, "master": 0.9, "music": 0.7, "sfx": 0.9, "voice": 1.0, "sensitivity": 1.0, "invert_y": false, "subtitles": true, "difficulty": 1, "shake": true}
+var settings := {"quality": 2, "fullscreen": true, "vsync": true, "fps": 1, "master": 0.9, "music": 0.7, "sfx": 0.9, "voice": 1.0, "sensitivity": 1.0, "invert_y": false, "subtitles": true, "subtitle_size": 1, "difficulty": 1, "shake": true}
 ## Automated tests set this so they never touch the player's own save or settings.
 var sandbox := false
 var save_path := SAVE
@@ -199,6 +199,11 @@ func reload() -> void:
 
 func has_save() -> bool:
 	return not _read_save().is_empty()
+
+
+## The saved journey without entering it, or {}.
+func peek() -> Dictionary:
+	return _read_save()
 
 
 func load_save() -> bool:

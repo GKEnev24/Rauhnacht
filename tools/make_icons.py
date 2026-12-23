@@ -1022,6 +1022,44 @@ def voice(i):
     i.arc(39, 41, 20, -40, 40, w=3.4)
 
 
+# ---- Buttons of the mouse and the pad ----
+
+def mouse(i, right):
+    body = loop((32, 4), (47, 8), (51, 28), (48, 52), (32, 60), (16, 52), (13, 28), (17, 8))
+    i.poly(*body)
+    i.turned(0, k=.80)
+    i.poly(*body, cut=True)
+    i.turned(0, flip=right)
+    i.poly(*curve((30, 9.5), (22, 11), (18.6, 17), (17.6, 28)), (30, 28))
+    i.straight()
+    i.line((14, 31), (50, 31), w=3)
+    i.line((32, 6), (32, 31), w=3)
+
+
+@icon
+def mouse_l(i):
+    mouse(i, False)
+
+
+@icon
+def mouse_r(i):
+    mouse(i, True)
+
+
+def cross(i, turn):
+    for a, b, c, d in ((22, 3, 42, 61), (3, 22, 61, 42)):
+        i.poly((a, b), (c, b), (c, d), (a, d))
+    for a, b, c, d in ((26, 7, 38, 57), (7, 26, 57, 38)):
+        i.poly((a, b), (c, b), (c, d), (a, d), cut=True)
+    i.turned(turn)
+    i.poly((22, 3), (42, 3), (42, 23), (22, 23))
+    i.straight()
+
+
+for _n, _a in (("up", 0), ("right", 90), ("down", 180), ("left", 270)):
+    ICONS["pad_" + _n] = lambda i, a=_a: cross(i, a)
+
+
 # ---- Cutting ----
 
 def finish(im, seed):

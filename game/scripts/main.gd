@@ -13,6 +13,7 @@ var story: Story
 var wilds: Wilds
 var _spin := 0.0
 var _cam: Camera3D
+var _leaving := false
 
 
 func _ready() -> void:
@@ -37,6 +38,8 @@ func _ready() -> void:
 	menu.start.connect(_start)
 	menu.retry.connect(_retry)
 	menu.to_title.connect(_title)
+	if mode == "play" and not Menu.veil.is_empty():
+		menu.loading()
 	if mode == "title":
 		air.set_mood("title", 0.0)
 		_cam = Camera3D.new()
@@ -109,6 +112,7 @@ func _ready() -> void:
 	if not opening:
 		air.set_mood(story.weather() if story.inside == "" else air.current, 0.0)
 		hud.fade(0.0, 1.2)
+	menu.unveil()
 	if not args.has("ui"):
 		story.run()
 
@@ -130,6 +134,18 @@ func _place() -> void:
 
 ## The story waits inside long scenes. It must be gone before the scene is rebuilt, or it would play on unseen and spoil the save.
 func _rebuild() -> void:
+	if _leaving:
+		return
+	_leaving = true
+	# Two pictures, so that the loading screen is seen before the work begins
+	Menu.veil = {"name": "", "part": "", "tip": ""}
+	if mode == "play" and Game.state.mission < Saga.MISSIONS.size():
+		var m: Array = Saga.MISSIONS[Game.state.mission]
+		Menu.veil = {"name": m[0], "part": m[1], "tip": Lore.DEATHS[randi() % Lore.DEATHS.size()]}
+	menu.loading()
+	get_tree().paused = true
+	for i in 2:
+		await get_tree().process_frame
 	if story:
 		story.free()
 		wilds.free()

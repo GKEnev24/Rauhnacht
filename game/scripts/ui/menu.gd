@@ -48,7 +48,7 @@ func hide_all() -> void:
 
 
 func close() -> void:
-	if open in ["", "title", "death", "credits"]:
+	if open in ["", "title", "death", "credits", "loading"]:
 		return
 	hide_all()
 	get_tree().paused = false
@@ -80,7 +80,7 @@ func _unhandled_input(e: InputEvent) -> void:
 				title() if _from_title else pause()
 			"confirm":
 				title()
-			"title", "death", "credits":
+			"title", "death", "credits", "loading":
 				pass
 			_:
 				close()
@@ -129,6 +129,14 @@ func title() -> void:
 	v.add_child(Look.gap(56))
 	if Game.has_save():
 		_add(v, "resume", "Continue", func() -> void: start.emit(false))
+		var d := Game.peek()
+		if not d.is_empty():
+			var far: Array = Saga.MISSIONS[mini(d.mission, Saga.MISSIONS.size() - 1)]
+			var line := MarginContainer.new()
+			line.add_theme_constant_override("margin_left", 70)
+			line.add_theme_constant_override("margin_bottom", 12)
+			line.add_child(Look.label("%s, %s. Level %d" % [far[1], far[0], d.level], 24, Look.DIM))
+			v.add_child(line)
 	_add(v, "new", "New game", func() -> void:
 		if Game.has_save():
 			_confirm()
@@ -138,6 +146,52 @@ func title() -> void:
 	_add(v, "credits", "Credits", func() -> void: credits(false))
 	_add(v, "quit", "Quit", func() -> void: Game.leave())
 	_focus_first(v)
+
+
+## What stands on the screen while the next scene is built. The scene that follows shows the same until it is ready.
+static var veil := {}
+
+
+func loading() -> void:
+	_show("loading", 0.0)
+	get_tree().paused = false
+	_root.modulate.a = 1.0
+	var black := ColorRect.new()
+	black.color = Color("050608")
+	black.name = "Veil"
+	_root.add_child(Look.fill(black))
+	var v := VBoxContainer.new()
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", 6)
+	black.add_child(Look.fill(v))
+	if veil.name == "":
+		return
+	var p := Look.pic("story", 96, Look.BRASS)
+	v.add_child(p)
+	v.add_child(Look.gap(8))
+	for l: Label in [Look.label(veil.part, 28, Look.BRASS, "caps"), Look.label(veil.name, 72, Look.BONE, "caps")]:
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(l)
+	v.add_child(Look.ornament(620))
+	var tip := Look.label(veil.tip, 27, Look.DIM, "italic")
+	tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(tip)
+
+
+## Lets the game show through again.
+func unveil() -> void:
+	veil = {}
+	var black := _root.get_node_or_null("Veil")
+	if black == null:
+		return
+	open = ""
+	var t := create_tween()
+	t.tween_property(black, "modulate:a", 0.0, 0.7)
+	t.tween_callback(func() -> void:
+		if open == "":
+			hide_all()
+		elif is_instance_valid(black):
+			black.queue_free())
 
 
 ## Night behind a column of words on the left.
@@ -219,6 +273,7 @@ const SETTINGS := [
 	["Game"],
 	["words", "Difficulty", "difficulty", ["Story", "Adventure", "Hard"], ["For the story. Enemies hit softly, wait longer and leave wide openings to parry.", "The way the game is meant to be played. Fights ask for attention, not for perfection.", "Enemies hit harder and press you in pairs. Parries and dodges must be exact."]],
 	["words", "Subtitles", "subtitles", ["Off", "On"], "Shows what people say."],
+	["words", "Subtitle size", "subtitle_size", ["Small", "Normal", "Large"], "How large the words of the people are written."],
 	["words", "Camera shake", "shake", ["Off", "On"], "The picture trembles under heavy blows. Turn it off if it bothers you."],
 	["share", "Camera speed", "sensitivity", [0.2, 3.0], "How fast the view follows the mouse or the right stick."],
 	["words", "Invert camera height", "invert_y", ["Off", "On"], "Pushing up looks down, as in a cockpit."],
@@ -275,9 +330,10 @@ func settings() -> void:
 			continue
 		var k: String = q[2]
 		var on_off: bool = Game.settings[k] is bool
-		var d := Dial.words(k, q[1], q[3], int(Game.settings[k])) if q[0] == "words" else Dial.share(k, q[1], q[3][0], q[3][1], Game.settings[k])
+		var pic := "subtitles" if k == "subtitle_size" else k
+		var d := Dial.words(pic, q[1], q[3], int(Game.settings[k])) if q[0] == "words" else Dial.share(pic, q[1], q[3][0], q[3][1], Game.settings[k])
 		var tell := func() -> void:
-			sign.texture = Look.icon(k)
+			sign.texture = Look.icon(pic)
 			name_.text = q[1]
 			words.text = q[4][d.value] if q[4] is Array else q[4]
 		d.focus_entered.connect(tell)
@@ -672,12 +728,7 @@ func _map(body: HBoxContainer) -> void:
 		if g != Vector3.INF:
 			_seal(over, at.call(g.x, g.z), 19.0, "story", Look.BLOOD)
 		if player and player.global_position.y > -50.0:
-			var p: Vector2 = at.call(player.global_position.x, player.global_position.z)
-			var d := Vector2(sin(player.facing), cos(player.facing))
-			var n := Vector2(-d.y, d.x)
-			for q: Array in [[1.45, ink], [1.0, Color.WHITE]]:
-				var z: float = q[0]
-				over.draw_colored_polygon(PackedVector2Array([p + d * 16 * z, p - d * 10 * z + n * 10 * z, p - d * 5 * z, p - d * 10 * z - n * 10 * z]), q[1]))
+			_draw_you(over, at.call(player.global_position.x, player.global_position.z)))
 	side.add_child(Look.label("Kaltental", 42, Look.BONE, "caps"))
 	for k: Array in [["", Color.WHITE, "You"], ["story", Look.BLOOD, "Where the story leads"], ["bell", Color("e8b45e"), "Bell shrine"], ["camp", Color("c9432a"), "Percht camp"], ["camp", Color("a08a68"), "Camp you have cleared"]]:
 		var h := HBoxContainer.new()
@@ -834,12 +885,17 @@ func _quests(body: HBoxContainer) -> void:
 			if now != "":
 				s.add_child(Look.gap(6))
 				s.add_child(Look.label("Next", 22, Look.BRASS, "caps"))
-				s.add_child(Look.para(now, 27, Look.BONE)), "story"])
+				s.add_child(Look.para(now, 27, Look.BONE))
+			if story and story.hud.goal != Vector3.INF and story.hud.goal.y > -50.0:
+				s.add_child(_glimpse(story.hud.goal, "story", Look.BLOOD)), "story"])
 	if m >= 1:
 		rows.append(["In the valley"])
 		var land := valley.land
 		rows.append(["camps", "Percht camps", "%d of %d" % [Game.state.camps.size(), land.camps.size()], Look.BONE, func(s: Control) -> void:
 			_page(s, "camp", "Side quest", "Percht camps", "Drive the masked ones out of their camps and open what they have hoarded. Every camp gives silver and experience.")
+			var near := _nearest_camp()
+			if near >= 0:
+				s.add_child(_glimpse(Vector3(land.camps[near][1], 0, land.camps[near][3]), "camp", Color("c9432a")))
 			for i in land.camps.size():
 				s.add_child(_tally(land.camps[i][0], i in Game.state.camps)), "camp"])
 		rows.append(["names", "Lost names", "%d of %d" % [Game.state.names.size(), Lore.NAMES.size()], Look.BONE, func(s: Control) -> void:
@@ -857,9 +913,62 @@ func _quests(body: HBoxContainer) -> void:
 	if m > 0:
 		rows.append(["Behind you"])
 		for i in range(mini(m, Saga.MISSIONS.size()) - 1, -1, -1):
-			rows.append(["m%d" % i, Saga.MISSIONS[i][0], "Done", Look.DIM, func(s: Control) -> void:
+			rows.append(["m%d" % i, Saga.MISSIONS[i][0], Saga.MISSIONS[i][1], Look.DIM, func(s: Control) -> void:
 				_page(s, "done", "Finished", Saga.MISSIONS[i][0], Lore.QUESTS[i][1]), "done"])
 	_book(body, "quests", rows)
+
+
+## The camp not yet cleared that lies nearest, or -1.
+func _nearest_camp() -> int:
+	var best := -1
+	var from := player.global_position if player else Vector3.ZERO
+	var far := INF
+	for i in valley.land.camps.size():
+		var q: Array = valley.land.camps[i]
+		var d := Vector2(q[1] - from.x, q[3] - from.z).length()
+		if d < far and not i in Game.state.camps:
+			far = d
+			best = i
+	return best
+
+
+## A piece torn from the map, with one place in its middle, and the player if they are near.
+func _glimpse(at: Vector3, id: String, wax: Color) -> Control:
+	var size := Vector2(584, 210)
+	var wide := 640.0
+	var part := Vector2(wide, wide * size.y / size.x)
+	var corner := (Vector2(at.x, at.z) - part / 2.0).clamp(Vector2(-768, -768), Vector2(768, 768) - part)
+	var cut := AtlasTexture.new()
+	cut.atlas = load("res://assets/land/map.jpg")
+	var px := cut.atlas.get_width() / 1536.0
+	cut.region = Rect2((corner + Vector2(768, 768)) * px, part * px)
+	var pic := TextureRect.new()
+	pic.texture = cut
+	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	pic.stretch_mode = TextureRect.STRETCH_SCALE
+	pic.custom_minimum_size = size
+	pic.material = Mats.shader("map")
+	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var over := Control.new()
+	over.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pic.add_child(Look.fill(over))
+	over.draw.connect(func() -> void:
+		var spot := func(p: Vector3) -> Vector2: return (Vector2(p.x, p.z) - corner) / part * over.size
+		over.draw_rect(Rect2(Vector2.ZERO, over.size), Color(0.15, 0.09, 0.05), false, 3.0)
+		_seal(over, spot.call(at), 19.0, id, wax)
+		if player and player.global_position.y > -50.0:
+			var p: Vector2 = spot.call(player.global_position)
+			if Rect2(Vector2.ZERO, over.size).grow(-16).has_point(p):
+				_draw_you(over, p))
+	return pic
+
+
+func _draw_you(c: Control, p: Vector2) -> void:
+	var d := Vector2(sin(player.facing), cos(player.facing))
+	var n := Vector2(-d.y, d.x)
+	for q: Array in [[1.45, Color(0.15, 0.09, 0.05)], [1.0, Color.WHITE]]:
+		var z: float = q[0]
+		c.draw_colored_polygon(PackedVector2Array([p + d * 16 * z, p - d * 10 * z + n * 10 * z, p - d * 5 * z, p - d * 10 * z - n * 10 * z]), q[1])
 
 
 func _tally(words: String, done: bool) -> Control:

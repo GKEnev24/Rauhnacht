@@ -25,6 +25,7 @@ var _subs := VBoxContainer.new()
 var _subs_tween: Tween
 var _speaker: Label
 var _line: Label
+var _line_size := 33
 var _banner := VBoxContainer.new()
 var _tip := CenterContainer.new()
 var _skip := MarginContainer.new()
@@ -38,7 +39,6 @@ var _bars := 0.0
 var _cine := false
 var _xp_shown := 0.0
 var _vitals := 1.0
-var _cap := Look.cap_box()
 
 
 func _ready() -> void:
@@ -171,7 +171,7 @@ func _behind_words() -> void:
 			_behind(Rect2(r.get_center().x - w / 2, r.position.y, w, r.size.y), c.modulate.a * 0.6, 0.35, 0.7)
 	if _subs.modulate.a > 0.01 and _line.text != "":
 		var r := _line.get_global_rect()
-		var w := minf(_line.get_theme_font("font").get_string_size(_line.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 33).x, r.size.x)
+		var w := minf(_line.get_theme_font("font").get_string_size(_line.text, HORIZONTAL_ALIGNMENT_LEFT, -1, _line_size).x, r.size.x)
 		_behind(Rect2(r.get_center().x - w / 2, r.position.y, w, r.size.y), _subs.modulate.a * 0.85, 0.12, 0.75)
 
 
@@ -231,10 +231,7 @@ func _round(at: Vector2, r: float, id: String, key: String, ready_: bool, k: flo
 	Look.sign(_paint, id, at, r * 0.66, Color(Look.BONE if ready_ else Color("8b8579"), a))
 	# The key stands on the rim, on a cap of its own
 	var f := Look.font("text", 600)
-	var w := maxf(f.get_string_size(key, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x + 14.0, 25.0)
-	var c := at + Vector2(0, r + 9)
-	_paint.draw_style_box(_cap, Rect2(c - Vector2(w / 2, 12), Vector2(w, 25)))
-	_paint.draw_string(f, c + Vector2(-w / 2, 6), key, HORIZONTAL_ALIGNMENT_CENTER, w, 18, Color(Look.BONE, a))
+	Look.draw_key(_paint, key, at + Vector2(0, r + 9), 27.0, a)
 	if n != "":
 		var p := at + Vector2(r, -r) * 0.78
 		_paint.draw_circle(p, 14, Color(0.02, 0.02, 0.025, 0.95 * a), true, -1, true)
@@ -248,6 +245,7 @@ func _draw_boss(s: Vector2) -> void:
 	_boss_ghost = maxf(move_toward(_boss_ghost, k, get_process_delta_time() * 0.12), k)
 	var at := Vector2(s.x / 2 - w / 2, 92)
 	_behind(Rect2(s.x / 2 - 200, 30, 400, 40), _vitals * 0.8, 0.4, 0.8)
+	Look.sign(_paint, "story", Vector2(s.x / 2 - Look.font("caps", 550).get_string_size(boss.data.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 30).x / 2 - 30, 52), 16.0, Color(Color("e0402f"), _vitals))
 	_text(Vector2(s.x / 2, 62), boss.data.name, 34, Color(Look.BONE, _vitals), "caps", 1)
 	_bar(at, w, 11, k, Color("8f1a15"), _boss_ghost)
 	var n: int = boss.data.get("phases", []).size()
@@ -354,7 +352,7 @@ func objective(text: String, at := Vector3.INF) -> void:
 
 
 func prompt(action: String, words: String) -> void:
-	var k := action + words
+	var k := action + words + str(Game.gamepad)
 	if k == _prompt_text:
 		return
 	_prompt_text = k
@@ -409,6 +407,9 @@ func subtitle(who: String, text: String) -> void:
 		return
 	_speaker.text = who
 	_line.text = text
+	_line_size = [28, 33, 42][Game.settings.subtitle_size]
+	_line.add_theme_font_size_override("font_size", _line_size)
+	_speaker.add_theme_font_size_override("font_size", int(_line_size * 0.8))
 	_fade_subs(1.0, 0.12)
 
 

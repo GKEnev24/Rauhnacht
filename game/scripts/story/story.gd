@@ -207,7 +207,7 @@ func _eve() -> void:
 		actor("liesl", Vector3(40, Valley.HOME.y, 598.5), PI, "crouch")
 		player.immortal = true
 		objective("Something is coming up the road", g(24, 560))
-		hud.tip("move", "Walk. Move the mouse to look, and hold %s to run" % Look.key("sprint"), 8.0)
+		hud.tip("move", "Walk. Move the mouse to look, and hold %s to run" % Look.said("sprint"), 8.0)
 		await go("Something is coming up the road", g(34, 566), 9.0)
 		var a := foe("runner", g(24, 545))
 		hud.tip("light", "Strike. Four quick blows make a chain", 9.0)
@@ -215,12 +215,12 @@ func _eve() -> void:
 		await clear()
 		bark("matthias", "A man. A man in a goat's skin.")
 		await wait(1.6)
-		hud.tip("dodge", "Dodge through a blow. Press %s to lock on" % Look.key("lock"), 9.0)
+		hud.tip("dodge", "Dodge through a blow. Press %s to lock on" % Look.said("lock"), 9.0)
 		await fight([["runner", g(26, 548)], ["runner", g(46, 556)]])
 		hud.tip("parry", "Parry just before a blow lands, then strike back at once", 10.0)
 		await wait(1.0)
 		await fight([["reaver", g(28, 552)]])
-		hud.tip("heavy", "Hold for a charged blow. A broken enemy can be executed with %s" % Look.key("light"), 9.0)
+		hud.tip("heavy", "Hold for a charged blow. A broken enemy can be executed with %s" % Look.said("light"), 9.0)
 		await fight([["reaver", g(52, 560)], ["runner", g(22, 562)]])
 		mark(2)
 	if at(2):

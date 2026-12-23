@@ -237,11 +237,17 @@ class Screens extends Node:
 		process_mode = Node.PROCESS_MODE_ALWAYS
 		await get_tree().create_timer(3.0).timeout
 		Game.gamepad = args.has("pad")
+		if args.has("pad"):
+			Game.settings.subtitle_size = 2
 		var m := main.menu
 		if main.hud == null:
 			await look("title")
 			if not args.has("pad"):
 				await _operate()
+			Menu.veil = {"name": "The Man Who Carved Faces", "part": "V", "tip": Lore.DEATHS[1]}
+			m.loading()
+			await look("loading")
+			Menu.veil = {}
 			for s: Array in [["settings", m.settings], ["confirm", m._confirm], ["credits", m.credits.bind(false)]]:
 				s[1].call()
 				await look(s[0], 9.0 if s[0] == "credits" else 0.5)
@@ -453,6 +459,10 @@ class Flow extends Node:
 			3:
 				Game.state = {}
 				print("FLOW title: has save %s" % Game.has_save())
+				for s in OS.get_cmdline_user_args():
+					if s.begins_with("--shot="):
+						await RenderingServer.frame_post_draw
+						get_viewport().get_texture().get_image().save_jpg(s.trim_prefix("--shot="), 0.85)
 				main.menu.start.emit(false)
 			4:
 				check("after continue")

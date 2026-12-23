@@ -34,7 +34,7 @@ func _dress(id: String, title: String) -> Dial:
 	text = title
 	Look.dress(self, 26, false, "text")
 	Look.mark(self, id, 28)
-	custom_minimum_size.y = 44
+	custom_minimum_size.y = 41
 	pressed.connect(func() -> void:
 		# A click is answered where it falls; a key or a pad goes on to the next word
 		if not names.is_empty() and not _by_mouse:

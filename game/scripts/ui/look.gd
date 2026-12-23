@@ -214,28 +214,70 @@ static func hint(action: String, words: String, size := 22) -> HBoxContainer:
 	h.add_theme_constant_override("separation", 12)
 	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	h.add_child(cap(key(action), size - 4))
-	h.add_child(label(words, size))
+	if words != "":
+		h.add_child(label(words, size))
 	return h
 
 
-static func cap_box() -> StyleBoxFlat:
-	var s := box(Color(0.05, 0.05, 0.06, 0.92), 0, Color(BONE, 0.65))
-	s.border_width_bottom = 3
-	s.content_margin_left = 10
-	s.content_margin_right = 10
-	s.set_corner_radius_all(5)
-	return s
+## A button as a word in a sentence.
+static func said(action: String) -> String:
+	var k := key(action)
+	return {"LMB": "the left mouse button", "RMB": "the right mouse button", "SPACE": "Space", "TAB": "Tab", "SHIFT": "Shift"}.get(k, k)
 
 
-static func cap(words: String, size := 18) -> PanelContainer:
-	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", cap_box())
-	p.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var l := label(words, size, BONE, "text", 600)
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	p.add_child(l)
-	return p
+const FACE := {"A": Color("8fbf6a"), "B": Color("dc6a55"), "X": Color("7fb0e0"), "Y": Color("e0bd55")}
+const DRAWN := {"LMB": "mouse_l", "RMB": "mouse_r", "UP": "pad_up", "RIGHT": "pad_right", "DOWN": "pad_down", "LEFT": "pad_left"}
+
+
+static func cap(k: String, size := 18) -> Control:
+	var c := Control.new()
+	var h := size * 1.55
+	c.custom_minimum_size = Vector2(key_width(k, h), h)
+	c.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.draw.connect(func() -> void: draw_key(c, k, c.size / 2.0, h))
+	return c
+
+
+static func key_width(k: String, h: float) -> float:
+	if DRAWN.has(k) or FACE.has(k) and Game.gamepad or k in ["LS", "L3", "R3"]:
+		return h
+	return maxf(font("text", 600).get_string_size(k, HORIZONTAL_ALIGNMENT_LEFT, -1, int(h * 0.64)).x + h * 0.62, h)
+
+
+## One button, h high: mouse and cross as pictures, face buttons and sticks round, everything else a cap with its name.
+static func draw_key(c: CanvasItem, k: String, at: Vector2, h: float, a := 1.0) -> void:
+	var f := font("text", 600)
+	var size := int(h * 0.64)
+	var ink := Color(0.03, 0.03, 0.035, 0.92 * a)
+	var w := key_width(k, h)
+	var words := k
+	var color := Color(BONE, a)
+	if DRAWN.has(k):
+		c.draw_circle(at, h * 0.56, Color(ink, 0.7 * a), true, -1, true)
+		Look.sign(c, DRAWN[k], at, h * 0.52, color)
+		return
+	if FACE.has(k) and Game.gamepad or k in ["LS", "L3", "R3"]:
+		color = Color(FACE.get(k, BONE), a)
+		words = k.left(1)
+		c.draw_circle(at, h * 0.5, ink, true, -1, true)
+		c.draw_arc(at, h * 0.5 - 1.0, 0, TAU, 40, color, 2.0, true)
+		if k == "LS":
+			for i in 4:
+				var d := Vector2.UP.rotated(i * PI / 2)
+				c.draw_colored_polygon(PackedVector2Array([at + d * h * 0.48, at + d * h * 0.34 + d.orthogonal() * h * 0.10, at + d * h * 0.34 - d.orthogonal() * h * 0.10]), color)
+			size = int(h * 0.56)
+		elif k.ends_with("3"):
+			# Pressed in
+			c.draw_arc(at, h * 0.36, 0, TAU, 32, Color(color, 0.6 * a), 1.5, true)
+			size = int(h * 0.56)
+	else:
+		var s := box(ink, 0, Color(BONE, 0.65 * a))
+		s.border_width_bottom = maxi(int(h * 0.11), 2)
+		s.set_corner_radius_all(int(h * 0.18) if not k in ["LB", "RB", "RT"] else int(h * 0.42))
+		c.draw_style_box(s, Rect2(at - Vector2(w, h) / 2.0, Vector2(w, h)))
+		at.y -= h * 0.03
+	c.draw_string(f, at + Vector2(-w / 2.0, (f.get_ascent(size) - f.get_descent(size)) / 2.0), words, HORIZONTAL_ALIGNMENT_CENTER, w, size, color)
 
 
 ## The icons are white and take the colour they are given. tools/make_icons.py draws them.
