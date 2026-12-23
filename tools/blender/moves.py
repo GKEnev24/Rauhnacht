@@ -189,10 +189,21 @@ def author(made, heads, TR, TA, parents):
     out["thrust"] = C["Punch_Cross"].turn("spine_01", X, 6)
     out["bell"] = big.cut(0, 2.0).turn("upperarm_l", X, [(0, 0), (.4, -120), (1.7, -120), (2.0, 0)]).turn("lowerarm_l", X, [(0, 0), (.4, -10), (.6, 20), (.8, -20), (1.0, 20), (1.2, -20), (1.4, 20), (1.7, 0), (2.0, 0)])
     out["bless"] = big.cut(0, 2.6).turn("upperarm_l", X, [(0, 0), (.8, -100), (2.0, -104), (2.6, 0)]).turn("upperarm_r", X, [(0, 0), (.8, -70), (2.0, -72), (2.6, 0)]).turn("upperarm_l", Y, [(0, 0), (.8, -40), (2.0, -44), (2.6, 0)]).turn("neck_01", X, [(0, 0), (.8, -18), (2.0, -18), (2.6, 0)])
-    # People
-    out |= {"idle": idle, "talk": C["Idle_Talking_Loop"], "arms_folded": C["Idle_FoldArms_Loop"], "lantern": C["Idle_Lantern_Loop"], "sit": C["Sitting_Idle_Loop"], "sit_talk": C["Sitting_Talking_Loop"],
+    # People: at ease they stand with their feet under them and their hands open
+    def ease(c, deg=6.5, open_=.62):
+        before = min(np.mean(np.array(fk(c, heads, TR, parents, f"foot_{q}", np.zeros(3)))[:, 2]) for q in "lr")
+        c = c.turn("thigh_l", Y, deg).turn("foot_l", Y, -deg).turn("thigh_r", Y, -deg).turn("foot_r", Y, deg)
+        after = min(np.mean(np.array(fk(c, heads, TR, parents, f"foot_{q}", np.zeros(3)))[:, 2]) for q in "lr")
+        r = dict(c.r)
+        for k in r:
+            if k.split("_")[0] in ("thumb", "index", "middle", "ring", "pinky"):
+                q = "hand_" + k[-1]
+                flat = r[q] @ np.array(TR[q]).T @ np.array(TR[k])
+                r[k] = slerp(r[k], flat, np.full(len(c), open_))
+        return Clip(r, c.h).shift((0, 0, before - after))
+    out |= {"idle": ease(idle), "talk": ease(C["Idle_Talking_Loop"], 7, .35), "arms_folded": ease(C["Idle_FoldArms_Loop"], 7, 0), "lantern": C["Idle_Lantern_Loop"], "sit": C["Sitting_Idle_Loop"], "sit_talk": C["Sitting_Talking_Loop"],
             "kneel_work": kneel, "interact": C["Interact"], "pickup": C["PickUp_Table"], "nod": C["Yes"], "no": C["Idle_No_Loop"], "lean": C["Idle_Rail_Loop"], "call": C["Idle_Rail_Call"], "carry": C["Walk_Carry_Loop"],
-            "pray": kneel.hold(1.2, 3.0).turn("neck_01", X, 18).wobble("spine_02", X, 1.5, 3), "open": C["Chest_Open"], "push": C["Push_Loop"], "chop": C["TreeChopping_Loop"], "walk_old": walk.speed(.75).turn("spine_01", X, 14).turn("neck_01", X, -8),
+            "pray": kneel.hold(1.2, 3.0).turn("neck_01", X, 18).wobble("spine_02", X, 1.5, 3), "open": C["Chest_Open"], "push": C["Push_Loop"], "chop": C["TreeChopping_Loop"], "walk_old": ease(walk.speed(.75).turn("spine_01", X, 14).turn("neck_01", X, -8), 0),
             "shoot_idle": C["Pistol_Idle_Loop"], "shoot": C["Pistol_Shoot"], "reload": C["Pistol_Reload"], "throw": slam, "shield": C["Idle_Shield_Loop"], "shield_break": C["Idle_Shield_Break"], "shield_dash": C["Shield_Dash_RM"].in_place(),
             "crouch": C["Crouch_Idle_Loop"], "fall": C["Jump_Loop"], "land": C["Jump_Land"], "jump": C["Jump_Start"], "slide": C["Slide_Loop"], "climb": C["ClimbUp_1m_RM"].in_place(), "hook": C["Melee_Hook"].then(C["Melee_Hook_Rec"], .04)}
     out["ready"] = ready

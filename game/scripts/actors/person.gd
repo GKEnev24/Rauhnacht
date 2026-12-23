@@ -92,13 +92,13 @@ func material(src: Material) -> Material:
 			made = Mats.shader("eye", {"albedo_tex": b.albedo_texture})
 		elif n.begins_with("cloth"):
 			var hide := "boot" in n or "leather" in n or "belt" in n or "glove" in n or "shoe" in n
-			made = Mats.shader("garment", {"albedo_tex": b.albedo_texture, "normal_tex": b.normal_texture if b.normal_enabled else Mats.tex("cloth", "n"), "weave_n": Mats.tex("leather" if hide else "cloth", "n"), "leather": 1.0 if hide else 0.0,
+			made = Mats.shader("garment", {"albedo_tex": b.albedo_texture, "normal_tex": b.normal_texture if b.normal_enabled else Mats.tex("cloth", "n"), "weave_c": Mats.tex("leather" if hide else "cloth"), "weave_n": Mats.tex("leather" if hide else "cloth", "n"), "leather": 1.0 if hide else 0.0,
 				"cut": 0.4 if b.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED else 0.0})
 		elif "brow" in n or "lash" in n:
 			made = Mats.shader("brow", {"albedo_tex": b.albedo_texture, "strength": 0.95 if "brow" in n else 0.6})
 		else:
 			var pelt := n.begins_with("fur")
-			made = Mats.shader("fibre", {"albedo_tex": b.albedo_texture, "fur": 1.0 if pelt else 0.0, "gain": 2.3 if pelt else 1.15, "cut": 0.36, "frost": 0.42 if pelt else 0.10})
+			made = Mats.shader("fibre", {"albedo_tex": b.albedo_texture, "fur": 1.0 if pelt else 0.0, "gain": 2.3 if pelt else 1.25, "cut": 0.36 if pelt else 0.30, "frost": 0.42 if pelt else 0.10})
 		made.resource_name = n
 		_mats[key] = made
 		return made

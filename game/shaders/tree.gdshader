@@ -29,6 +29,9 @@ void fragment() {
 	// keep far boughs from thinning out in the mipmaps
 	float lod = textureQueryLod(albedo_tex, UV).x;
 	ALPHA = a.a * (1.0 + max(lod, 0.0) * boost);
+	// Seen from further off the gaps between needles blur shut; a fine grain keeps the outline ragged and lets the light through
+	float grain = vnoise(UV * mix(620.0, 210.0, clamp(lod * 0.33, 0.0, 1.0)));
+	ALPHA *= mix(1.0, 0.45 + 0.95 * grain, smoothstep(0.4, 2.2, lod) * (1.0 - picture));
 	// a bough against the lens shrinks away needle by needle
 	ALPHA *= mix(0.0, 1.0, smoothstep(0.35 + 0.9 * vnoise(UV * 220.0), 1.6, length(VERTEX)));
 	// and one between the lens and the man opens up, so that he can always be seen
@@ -45,7 +48,7 @@ void fragment() {
 	vec3 nm = texture(normal_tex, UV).xyz;
 	float lies = nm.z;
 	nm.xy = nm.xy * 2.0 - 1.0;
-	float deep = mix(0.30, 1.0, COLOR.r);
+	float deep = mix(0.42, 1.0, COLOR.r);
 	float tone = vnoise(wpos.xz * 0.9 + wpos.y * 0.7);
 	vec3 c = a.rgb * mix(vec3(0.74, 0.80, 0.80), vec3(1.05, 0.92, 0.78), seed) * (0.70 + 0.55 * tone) * deep;
 	// Snow only on what faces the sky, thickest where the needles stand close

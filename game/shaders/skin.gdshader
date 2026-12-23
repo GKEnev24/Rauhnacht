@@ -11,27 +11,28 @@ float spot(vec2 p, vec2 c, vec2 r) { p = (p - c) / r; return exp(-dot(p, p)); }
 
 void fragment() {
 	vec3 a = texture(albedo_tex, UV).rgb;
-	vec3 p1 = texture(pores, UV * 38.0).rgb, p2 = texture(pores, UV.yx * 9.0).rgb;
+	vec3 p1 = texture(pores, UV * 38.0).rgb;
 	float face = smoothstep(0.62, 0.70, UV.x) * smoothstep(0.95, 0.90, UV.y);
 	// Every body shares one layout, so the parts of the face are always in the same place
 	float flush = spot(UV, vec2(0.872, 0.515), vec2(0.022, 0.014)) * 1.1 + spot(UV, vec2(0.873, 0.462), vec2(0.026, 0.024)) * 0.75 + spot(UV, vec2(0.873, 0.568), vec2(0.026, 0.024)) * 0.75
 		+ spot(UV, vec2(0.845, 0.375), vec2(0.035, 0.03)) * 0.9 + spot(UV, vec2(0.845, 0.655), vec2(0.035, 0.03)) * 0.9 + (1.0 - face) * 0.25;
 	float lips = spot(UV, vec2(0.910, 0.515), vec2(0.013, 0.022));
-	flush *= cold * (0.75 + 0.5 * p2.b);
+	flush *= cold;
 	a = mix(a, a * vec3(1.10, 0.74, 0.72), clamp(flush, 0.0, 1.0) * 0.55);
-	a *= 0.90 + 0.18 * p2.b;
+	// Baked into the points: shade where the skin meets cloth, and the roots of hair and beard
+	a = mix(COLOR.rgb, a * COLOR.rgb, COLOR.a);
+	float shade = mix(0.6, clamp(dot(COLOR.rgb, vec3(0.4)) * 1.1, 0.0, 1.0), COLOR.a);
 	a = mix(a, a * vec3(0.42, 0.36, 0.31), grime * smoothstep(0.35, 0.75, texture(pores, UV * 2.3).b));
-	vec2 t = vec2(1.0) / vec2(textureSize(albedo_tex, 0)) * 1.5;
-	float l = dot(texture(albedo_tex, UV - vec2(t.x, 0)).rgb - texture(albedo_tex, UV + vec2(t.x, 0)).rgb, vec3(0.4));
-	float m = dot(texture(albedo_tex, UV - vec2(0, t.y)).rgb - texture(albedo_tex, UV + vec2(0, t.y)).rgb, vec3(0.4));
-	vec2 n = ((p1.xy - 0.5) * 0.34 + (p2.xy - 0.5) * 0.16) * age + vec2(l, -m) * 2.4;
+	// Only the finest structure of the skin is relief; what the photograph shows is colour and stays colour
+	vec3 p3 = texture(pores, UV * 74.0 + 0.37).rgb;
+	vec2 n = ((p1.xy - 0.5) * 0.17 + (p3.xy - 0.5) * 0.12) * age;
 	NORMAL_MAP = vec3(clamp(n + 0.5, 0.0, 1.0), 1.0);
-	NORMAL_MAP_DEPTH = 0.9;
+	NORMAL_MAP_DEPTH = 0.8;
 	ALBEDO = a;
 	float oil = spot(UV, vec2(0.868, 0.515), vec2(0.03, 0.02)) + spot(UV, vec2(0.80, 0.515), vec2(0.03, 0.05)) * 0.6;
-	ROUGHNESS = clamp(0.60 - oil * 0.14 - lips * 0.20 + (p1.b - 0.5) * 0.18 + grime * 0.15, 0.2, 1.0);
-	SPECULAR = 0.42;
-	SSS_STRENGTH = 0.26;
-	AO = mix(0.82, 1.0, p1.b);
-	AO_LIGHT_AFFECT = 0.3;
+	ROUGHNESS = clamp(0.56 - oil * 0.15 - lips * 0.20 + (p1.b - 0.5) * 0.18 + grime * 0.15, 0.2, 1.0);
+	SPECULAR = 0.40 * mix(0.4, 1.0, shade);
+	SSS_STRENGTH = 0.34;
+	AO = mix(0.86, 1.0, p1.b) * mix(0.35, 1.0, shade);
+	AO_LIGHT_AFFECT = 0.35;
 }

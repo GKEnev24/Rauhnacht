@@ -417,7 +417,8 @@ def conifer(name, h, near, seed, skirt, wide, dense):
     limbs = 0
     while z < h * .985:
         t = z / h
-        reach = h * wide * (1 - t) ** 1.02 + .10
+        reach = (h * wide * (1 - t) ** 1.06 + .09) * rng.uniform(.82, 1.12)
+        small = min(1, .40 + reach / 1.3) # towards the top everything gets finer, down to the leader
         # a dead lower storey: bare sticks under the living crown
         n = rng.integers(5, 7) if near else 5
         for i in range(n):
@@ -445,7 +446,7 @@ def conifer(name, h, near, seed, skirt, wide, dense):
                 p = at_height(line, s)
                 f = unit(at_height(line, min(s + .1, 1)) - at_height(line, max(s - .1, 0)))
                 side = unit(np.cross(f, UP)) * e
-                ll = (.30 + .34 * min(l / 2.4, 1) * (1 - .55 * s)) * rng.uniform(.8, 1.2) * big
+                ll = (.30 + .34 * min(l / 2.4, 1) * (1 - .55 * s)) * rng.uniform(.8, 1.2) * big * small
                 dirn = unit(f * rng.uniform(.55, .95) + side * .85 - UP * rng.uniform(.05, .42) * (1 - .5 * t))
                 roll = rng.normal(0, .45)
                 sd = turn(np.cross(dirn, UP), dirn, roll)
@@ -455,11 +456,11 @@ def conifer(name, h, near, seed, skirt, wide, dense):
                 s += step / max(l, .3) * rng.uniform(.8, 1.2) * .5
             tip = unit(line[-1] - line[-2])
             for w in ((0, .8) if near else (0,)):
-                g.card(line[-2], tip, turn(np.cross(tip, UP), tip, w), (.42 + .10 * l) * big ** .5, int(rng.integers(0, 5)), out, .8, 1.0, .05, 2 if near else 1)
+                g.card(line[-2], tip, turn(np.cross(tip, UP), tip, w), (.42 + .10 * l) * big ** .5 * small, int(rng.integers(0, 5)), out, .8, 1.0, .05, 2 if near else 1)
         z += (.27 + .20 * (1 - t)) * (1 if near else 1.35) / dense
         k += 1
     for w in (0, 1.05, 2.1):
-        g.card(stem[-2] + UP * .1, UP, np.array([math.cos(w), math.sin(w), 0]), h / 16 + .30, 1, np.array([math.sin(w), -math.cos(w), .3]), .9, 1, 0)
+        g.card(stem[-2] + UP * .1, UP, np.array([math.cos(w), math.sin(w), 0]), h / 40 + .10, 1, np.array([math.sin(w), -math.cos(w), .3]), .9, 1, 0)
     # snapped dry sticks on the clear stem
     for i in range(int(skirt * h * 5) if near and skirt * h > 1.5 else 0):
         zz = rng.uniform(.9, skirt * h)
@@ -487,7 +488,7 @@ def broadleaf(name, h, near, seed, style):
 
     def twigs(line, l, out):
         """Photographed twigs along the last wood."""
-        many = 4 if near else 2
+        many = 4 if near else 3
         for i in range(many):
             s = .25 + .75 * (i + rng.random() * .6) / many
             p = at_height(line, s)
@@ -495,7 +496,7 @@ def broadleaf(name, h, near, seed, style):
             e = 1 if i % 2 else -1
             side = unit(np.cross(f, UP) + rng.normal(0, .5, 3)) * e
             d = unit(f * .9 + side * (.75 if s < .95 else .1) + UP * (.18 - st["droop"] * 1.1))
-            size = rng.uniform(.75, 1.2) * (1.05 if near else 1.35) * (.9 + h * .012)
+            size = rng.uniform(.75, 1.2) * (1.0 if near else 1.08) * (.9 + h * .012)
             g.card(p, d, np.cross(d, rng.normal(0, 1, 3)), size, int(rng.choice(st["slots"])), out, .85, 1.0, .10 + st["droop"] * .5, 2 if near else 1, flip=rng.random() < .5)
             count[0] += 1
 

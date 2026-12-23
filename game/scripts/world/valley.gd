@@ -215,8 +215,8 @@ func _forest() -> void:
 			m.surface_set_material(i, shade if src.surface_get_material(i) == bough else src.surface_get_material(i))
 		shades[k] = m
 	for key: Array in near:
-		_multimesh(meshes[key[1]], near[key], [], 0.0, 48.0, none)
-		_multimesh(meshes[key[1] + "_mid"], near[key], [], 48.0, 200.0, none)
+		_multimesh(meshes[key[1]], near[key], [], 0.0, 40.0, none)
+		_multimesh(meshes[key[1] + "_mid"], near[key], [], 40.0, 200.0, none)
 		_multimesh(shades[key[1]], near[key], [], 0.0, 110.0, GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY)
 	for key: Array in far:
 		_multimesh(meshes[key[1] + "_far"], far[key], [], 200.0, 0.0, none)

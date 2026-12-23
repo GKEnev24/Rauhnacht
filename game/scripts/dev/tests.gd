@@ -47,6 +47,8 @@ class Runner extends Node:
 		bot.p = main.player
 		add_child(bot)
 		_start = Game.state.mission
+		if args.has("talk"):
+			_talk()
 		if Game.autoplay < 0:
 			Game.autoplay = 0
 		var n := 0
@@ -83,6 +85,26 @@ class Runner extends Node:
 			for j in ids:
 				if j > i and _astar.get_point_position(i).distance_to(_astar.get_point_position(j)) < (22.0 if _astar.get_point_position(i).y > -50.0 else 3.0) and not _astar.are_points_connected(i, j):
 					_astar.connect_points(i, j)
+
+	## --talk: stands in front of whoever the story waits for, small talk on offer too, and presses the key like a player.
+	func _talk() -> void:
+		set_physics_process(false)
+		while main.hud.goal == Vector3.INF or main.hud.in_cinema():
+			await get_tree().physics_frame
+		var before := main.hud.goal
+		var step := Game.state.step as int
+		main.player.global_position = before + Vector3(1.3, 0.3, 0.6)
+		for i in 90:
+			await get_tree().physics_frame
+		var here: Array = main.story.spots.filter(func(s: Dictionary) -> bool: return (s.at.global_position if s.at is Node3D else s.at).distance_to(before) < 3.0).map(func(s: Dictionary) -> String: return s.words)
+		log_("TALK offered %s, chosen: %s" % [here, main.story._spot.get("words", "nothing")])
+		main.story.use_spot()
+		while Game.state.step == step:
+			await get_tree().physics_frame
+		for i in 60:
+			await get_tree().physics_frame
+		log_("TALK done, goal now %.0f m from there: %s" % [main.hud.goal.distance_to(before), main.hud.goal])
+		get_tree().quit()
 
 	func log_(s: String) -> void:
 		var line := "[%5.0fs] m%d.%d %s" % [_clock, Game.state.mission, Game.state.step, s]
