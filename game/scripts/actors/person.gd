@@ -268,7 +268,10 @@ static func _loose(cloth: String) -> float:
 ## The head follows what the eyes want; with nothing to look at, they wander.
 func _look_about(dt: float, free_: bool) -> void:
 	_glance.want = 1.0 if free_ else 0.0
-	if gaze is Vector3 or gaze is Node3D and is_instance_valid(gaze):
+	# Whoever was being looked at may be gone: that has to be asked before anything else about them
+	if typeof(gaze) == TYPE_OBJECT and not is_instance_valid(gaze):
+		gaze = null
+	if gaze != null:
 		var p: Vector3 = gaze if gaze is Vector3 else (gaze.person.bone_position("head") if "person" in gaze and gaze.person else gaze.global_position + Vector3.UP * 1.5)
 		_glance.dir = (global_basis.orthonormalized().inverse() * (p - bone_position("head"))).normalized()
 		return

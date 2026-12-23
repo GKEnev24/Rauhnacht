@@ -12,7 +12,7 @@ Download **Rauhnacht.exe** from the [latest release](https://github.com/GKEnev24
 
 The file isn't code-signed, so Windows SmartScreen may warn about it. Choose *More info*, then *Run anyway*.
 
-Needs 64-bit Windows 10 or 11, 8 GB of memory and a graphics card with Vulkan support. If it runs slowly, lower the graphics level in Settings. Contains blood, violence and children in danger.
+Needs 64-bit Windows 10 or 11, 8 GB of memory (16 is better) and a graphics card with Vulkan support. If it runs slowly, lower the graphics level in Settings. Contains blood, violence and children in danger.
 
 | | |
 |---|---|

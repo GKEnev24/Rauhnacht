@@ -72,7 +72,7 @@ static func surface(name: String, snow := 0.0) -> Material:
 		"cave_burrow":
 			m = shader("rock", {"albedo_tex": tex("cliff"), "normal_tex": tex("cliff", "n"), "orm_tex": tex("cliff", "r"), "floor_tex": tex("dirt"), "tint": Color(0.56, 0.68, 0.86), "floor_tint": Color(0.40, 0.42, 0.46), "rough": 1.0, "scale": 0.24})
 		"cave_salt":
-			m = shader("rock", {"albedo_tex": tex("marble"), "normal_tex": tex("cliff", "n"), "orm_tex": tex("cliff", "r"), "floor_tex": tex("marble"), "tint": Color(1.12, 0.92, 0.84), "floor_tint": Color(0.86, 0.76, 0.70), "rough": 0.62, "scale": 0.20})
+			m = shader("rock", {"albedo_tex": tex("marble"), "normal_tex": tex("cliff", "n"), "orm_tex": tex("cliff", "r"), "floor_tex": tex("marble"), "tint": Color(0.70, 0.56, 0.50), "floor_tint": Color(0.60, 0.52, 0.48), "rough": 0.62, "scale": 0.20})
 		"cave_lair":
 			m = shader("rock", {"albedo_tex": tex("ice"), "normal_tex": tex("rock", "n"), "orm_tex": tex("ice", "r"), "floor_tex": tex("snow"), "tint": Color(0.72, 0.86, 1.0), "floor_tint": Color(0.40, 0.47, 0.56), "rough": 0.75, "scale": 0.13, "glow": Color(0.03, 0.12, 0.22), "deep": 1.0})
 		_:

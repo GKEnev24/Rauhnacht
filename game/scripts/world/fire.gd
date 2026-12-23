@@ -12,7 +12,7 @@ static var _quad: QuadMesh
 
 static func make(parent: Node, at: Vector3, size := 0.4, energy_ := 3.0, reach := 11.0, shadow := false, embers := false, color := Color("ff9a4a")) -> Fire:
 	var f := Fire.new()
-	f.energy = energy_ * (2.0 if size > 0.55 else 1.4)
+	f.energy = energy_ * (1.15 if size > 1.2 else (2.0 if size > 0.55 else 1.4))
 	parent.add_child(f)
 	f.position = at
 	if _quad == null:
@@ -52,10 +52,20 @@ static func make(parent: Node, at: Vector3, size := 0.4, energy_ := 3.0, reach :
 			if m is MeshInstance3D:
 				m.layers = LOGS
 		f.add_child(wood)
+		# Nobody walks through it; low enough for the camera to look over
+		var wall := StaticBody3D.new()
+		var ring := CollisionShape3D.new()
+		ring.shape = CylinderShape3D.new()
+		ring.shape.radius = size * 0.75
+		ring.shape.height = 1.4
+		ring.position.y = 0.2
+		wall.collision_mask = 0
+		wall.add_child(ring)
+		f.add_child(wall)
 		var bed := OmniLight3D.new()
 		bed.light_color = Color(1.0, 0.36, 0.10)
 		bed.light_energy = 1.3
-		bed.omni_range = size * 2.2
+		bed.omni_range = size * 2.6
 		bed.light_specular = 0.0
 		bed.light_cull_mask = LOGS
 		bed.light_volumetric_fog_energy = 0.0

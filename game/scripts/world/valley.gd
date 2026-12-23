@@ -341,6 +341,8 @@ func place(name: String, at: Vector3, rot := 0.0, size := 1.0, child := -1, snow
 	for m: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
 		if name != "modular_fort_01":
 			m.visibility_range_end = 180.0
+		if name == "stone_fire_pit":
+			m.layers = Fire.LOGS
 		if body:
 			Mats.solid(m)
 	return n

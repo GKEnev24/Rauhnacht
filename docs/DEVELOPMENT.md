@@ -20,7 +20,7 @@ Create `build/` before exporting. The export templates for 4.8 must be installed
 | `core/` | `game.gd` (input, settings, saves), `rules.gd` (every number in the fighting: weapons, skills, enemies), `sound.gd` |
 | `actors/` | `fighter.gd` with `player.gd` and `foe.gd` on top, `person.gd` (a body, its face and what it holds), `actor.gd` (people in scenes), `fx.gd` |
 | `story/` | `director.gd` stages scenes: cameras, dialogue, lip movement, chases, interiors. `story.gd` and `saga.gd` are the plot, one function per mission; the table at the top of `saga.gd` is the order of play |
-| `world/` | Terrain, trees, weather, fires, materials. `paths.gd` finds ways round obstacles near the player. `wilds.gd` runs everything between missions |
+| `world/` | Terrain, trees, weather, fires, materials. `life.gd` is what nobody asked for: chimney smoke, snow off the boughs, crows, a hare, calls in the night. `paths.gd` finds ways round obstacles near the player. `wilds.gd` runs everything between missions |
 | `ui/` | On-screen display and menus |
 | `dev/` | The automated player and the tests |
 
@@ -37,6 +37,14 @@ The mine, the ice cave and the abbey are far below the valley, at y = -300.
 - **Warnings.** Before something bursts out of the ground, `Fx.warn` lays a decal of cracking, glowing earth on it (`tests/arena.tscn -- warn=1`).
 - **Arrivals.** `Director.foe()` never lets one appear in view: it moves the spot out of sight, or the foe digs itself out of the snow.
 - Difficulty is one table per setting at the top of `rules.gd`.
+
+## What moves by itself
+
+- **Clothes, hair and fur** (`garment.gdshader`, `fibre.gdshaderinc`). How loose a piece of cloth is was measured in Blender from its distance to the body and stored in the vertex alpha; `Person._sway` tells the shader which way the body is going, `Person._loose` how freely that garment swings. Snow (`settled`) and blood (`gore`) are per person as well.
+- **Bodies.** `Glance` turns the head to `Person.gaze`, `Soles` puts each foot on the ground under it. Villagers with `rounds` run errands while `Actor.calm`.
+- **Wind** is one global, `wind_strength`, set by `atmosphere.gd`; trees, cloth, flames and drifting snow all read it.
+- **The lens** (`film.gdshader`) sharpens, darkens the corners, adds grain, and lets frost grow at the edges in a blizzard. It is off on Low.
+- **The film camera** (`Director._frame`) picks another side when somebody stands in front of the speaker.
 
 ## Rebuild the assets
 
@@ -57,6 +65,8 @@ The generated files are committed, so this is only needed after changing a scrip
     python tools/make_fx.py                 cracked ground, the sheet of flames
     blender -b -P tools/blender/buildings.py
     blender -b -P tools/blender/weapons.py
+    blender -b -P tools/blender/animals.py  crows and the hare
+    python tools/make_horse.py              the drawings in the ice cave
 
 `people.py` dresses a MakeHuman body; `dress.py` grows the hair, brows and beards strand by strand, drapes shawls, winds scarves and ties aprons, tucks each layer of clothing under the next, and bakes the shade between them into the vertex colours. Materials whose name ends in `_in` are under a roof and get no snow.
 
@@ -72,5 +82,7 @@ A line of dialogue is found by a hash of the speaker and the words. After changi
     godot --path game -- --sandbox --flow                            new game, death, retry, title, continue
     godot --path game -- --sandbox --mission=6 --wild                shrines, camps, hunts, names, silver
     godot --path game -- --sandbox --mission=6 --ui=shots/a          every screen, with a check for overlapping text
+
+`tests/clip.tscn` lists buildings, props and trees that stand in one another. `tests/alive.tscn` and `tests/effects.tscn` take pictures of what moves (`-- out=prefix`). `--bot --still` stands in one place and prints what the villagers and animals do.
 
 `tests/` has viewers for one fight, one character, one weapon in the hand (`grip.tscn`) or one place.
