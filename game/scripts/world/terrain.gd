@@ -51,6 +51,13 @@ func _ready() -> void:
 	var b := StaticBody3D.new()
 	b.collision_mask = 0
 	b.add_child(c)
+	# Whoever climbs over the crests goes no further than this
+	for side: Vector3 in [Vector3.LEFT, Vector3.RIGHT, Vector3.FORWARD, Vector3.BACK]:
+		var end := WorldBoundaryShape3D.new()
+		end.plane = Plane(side, -(HALF - 24.0))
+		var w := CollisionShape3D.new()
+		w.shape = end
+		b.add_child(w)
 	add_child(b)
 	_hide_behind_hills()
 

@@ -38,6 +38,7 @@ void vertex() {
 	p -= fract(p * 0.5) * 2.0 * k;
 	vec2 w = p * cell + NODE_POSITION_WORLD.xz;
 	float h = height(w);
+	if (max(abs(w.x), abs(w.y)) > size * 0.5 - 1.0) h -= 400.0; // the map ends here: the far mountains take over
 	float near = smoothstep(30.0, 22.0, distance(w, CAMERA_POSITION_WORLD.xz));
 	vec3 m = textureLod(mask_tex, (w + size * 0.5) / size, 0.0).rgb;
 	h += cover(w, m) * (1.0 - min(trodden(w) * 1.15, 1.0) * near);

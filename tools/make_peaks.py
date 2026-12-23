@@ -11,8 +11,6 @@ from scipy.ndimage import gaussian_filter
 OUT = Path(__file__).resolve().parent.parent / "game" / "assets" / "land"
 N, M = 1024, 16.0
 rng = np.random.default_rng(1648)
-x = (np.arange(N) - N / 2) * M
-X, Z = np.meshgrid(x, x)
 
 
 def value(X, Z, cell, seed):
@@ -27,10 +25,10 @@ def value(X, Z, cell, seed):
     return p + (q - p) * a + (r - p) * b + (p - q - r + s) * a * b, da * ((q - p) + (p - q - r + s) * b), db * ((r - p) + (p - q - r + s) * a)
 
 
-def massif():
+def massif(X, Z, wide=2300.0):
     """Sharp crests between worn flanks: each finer layer fades where the ground is already steep."""
-    wx, wz = (value(X, Z, 1500, s)[0] * 700 for s in (1, 2))
-    h, w, amp, cell = 0, 1.0, 1.0, 2300.0
+    wx, wz = (value(X, Z, wide * .65, s)[0] * wide * .3 for s in (1, 2))
+    h, w, amp, cell = 0, 1.0, 1.0, wide
     sx = sz = 0
     for o in range(7):
         c, s = np.cos(o * .63), np.sin(o * .63)
@@ -63,18 +61,19 @@ def flow(h, rounds=110):
     return h
 
 
-h = massif()
-h = (h - h.min()) / (np.percentile(h, 99.7) - h.min())
-h = flow(h * 1500) * .66
-R = np.hypot(X, Z)
-t = np.clip((R - 800) / 2700, 0, 1)
-h = h * (.10 + .90 * t * t * (3 - 2 * t)) + 90 + 160 * t
-inner = np.clip((R - 640) / 200, 0, 1)
-h = h * inner - 60 * (1 - inner)
-h.astype("<f4").tofile(OUT / "peaks.bin")
-print("peaks", h.min(), h.max(), np.percentile(h[R > 1500], [10, 50, 90]))
-
 if __name__ == "__main__":
+    x = (np.arange(N) - N / 2) * M
+    X, Z = np.meshgrid(x, x)
+    h = massif(X, Z)
+    h = (h - h.min()) / (np.percentile(h, 99.7) - h.min())
+    h = flow(h * 1500) * .66
+    R = np.hypot(X, Z)
+    t = np.clip((R - 800) / 2700, 0, 1)
+    h = h * (.10 + .90 * t * t * (3 - 2 * t)) + 90 + 160 * t
+    inner = np.clip((R - 640) / 200, 0, 1)
+    h = h * inner - 60 * (1 - inner)
+    h.astype("<f4").tofile(OUT / "peaks.bin")
+    print("peaks", h.min(), h.max(), np.percentile(h[R > 1500], [10, 50, 90]))
     from PIL import Image
     gy, gx = np.gradient(h, M)
     l = np.clip((gx * .6 + gy * .4 + .6) / np.sqrt(1 + gx ** 2 + gy ** 2), 0, 1)

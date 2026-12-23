@@ -11,6 +11,8 @@ from PIL import Image
 from scipy.ndimage import distance_transform_edt, gaussian_filter, map_coordinates, zoom
 from scipy.spatial import cKDTree
 
+from make_peaks import flow, massif
+
 OUT = Path(__file__).resolve().parent.parent / "game/assets/land"
 OUT.mkdir(parents=True, exist_ok=True)
 N, HALF = 1537, 768
@@ -291,6 +293,32 @@ for g, prob, kinds, lo, hi in ((9, .055, [0, 1, 2, 3], .5, 1.5), (13, .5, [4, 5]
         rocks.append((x, h[v, u] - (.25 if g == 9 else 1.2), z, away if g > 9 else rng.uniform(0, 6.28), rng.uniform(lo, hi), rng.choice(kinds)))
 np.array(rocks, "<f4").tofile(OUT / "rocks.bin")
 
+# The walls of the valley, where nobody walks: real crests with gullies worn into them. Everything is in place by now, and what stands up there is set down again.
+wall = step(.38, .72, rim)
+for x, z, r, y in flat:
+    wall = wall * step(r + 14, r + 52, np.hypot(X - x, Z - z))
+wall = wall * step(8, 30, far_road)
+crest = massif(X[::2, ::2] + 9000, Z[::2, ::2] + 4000, 520.0)
+crest = (crest - crest.min()) / (np.percentile(crest, 99.5) - crest.min())
+crest = zoom(flow(crest * 190 * 8, 80) / 8, 2, order=3)[:N, :N]
+crest = np.pad(crest, ((0, N - crest.shape[0]), (0, N - crest.shape[1])), mode="edge") + ridged(74, 5, 70) * 17
+made = gaussian_filter(h, 62) * .88 + crest - np.median(crest[rim > .8])
+old, h = h, h + (made - h) * wall
+gz, gx = np.gradient(h)
+slope = np.hypot(gx, gz)
+stand = np.fromfile(OUT / "trees.bin", "<f4").reshape(-1, 6)
+i, j = np.clip((stand[:, 0] + HALF).astype(int), 0, N - 1), np.clip((stand[:, 2] + HALF).astype(int), 0, N - 1)
+stand[:, 1] = np.where(wall[j, i] > 0, h[j, i] - .15 - .4 * slope[j, i], stand[:, 1])
+stand[(wall[j, i] == 0) | ((slope[j, i] < 1.0) & (h[j, i] < 230))].tofile(OUT / "trees.bin")
+lie = []
+for r in rocks:
+    i, j = int(r[0] + HALF), int(r[2] + HALF)
+    if wall[j, i] > 0:
+        if r[5] > 3 and slope[j, i] < .8:
+            continue # a cliff needs a slope to stand out of
+        r = (r[0], r[1] + h[j, i] - old[j, i], r[2], math.atan2(-gx[j, i], -gz[j, i]) if r[5] > 3 else r[3], *r[4:])
+    lie.append(r)
+np.array(lie, "<f4").tofile(OUT / "rocks.bin")
 h.astype("<f4").tofile(OUT / "height.bin")
 trod = np.maximum(1 - step(1.2, 4.2, far_road), 0)
 for x, z, r in ((0, 300, 21), (40, 585, 12), (-470, -240, 15), (400, -430, 26), (-440, 455, 16)):
