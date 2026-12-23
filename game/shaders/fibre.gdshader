@@ -12,8 +12,11 @@ float hash(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
 void fragment() {
 	vec4 t = texture(albedo_tex, UV);
 	float lod = textureQueryLod(albedo_tex, UV).x;
-	float a = t.a * (1.0 + max(lod, 0.0) * 0.22);
-	ALPHA = clamp((a - cut) / max(fwidth(a), 0.0001) + 0.5, 0.0, 1.0);
+	float a = t.a * (1.0 + max(lod, 0.0) * mix(0.10, 0.22, fur));
+	// a lock of hair opens up towards its tip
+	float open = (1.0 - fur) * smoothstep(0.35, 1.0, UV.y);
+	a *= 1.0 - 0.45 * open * hash(floor(UV.x * 760.0) + 3.0);
+	ALPHA = clamp((a - cut - 0.10 * (1.0 - fur)) / max(fwidth(a), 0.0001) + 0.5, 0.0, 1.0);
 	ALPHA_SCISSOR_THRESHOLD = 0.2;
 	float strand = hash(floor(UV.x * 420.0)) * 0.6 + hash(floor(UV.x * 1100.0) + 7.0) * 0.4;
 	vec3 vc = COLOR.rgb;

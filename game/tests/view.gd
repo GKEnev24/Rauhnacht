@@ -28,7 +28,8 @@ func _ready() -> void:
 			"shadow": atm._moon.shadow_enabled = false
 			"trees": v.find_children("*", "MultiMeshInstance3D", true, false).map(func(m: Node) -> void: m.visible = false)
 	var cam := Camera3D.new()
-	cam.fov = 62
+	cam.fov = float(a.get("fov", "62"))
+	atm.film = float(a.get("film", "0"))
 	cam.far = 2500
 	add_child(cam)
 	if a.has("who"):

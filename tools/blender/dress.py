@@ -6,6 +6,7 @@ import bmesh
 import numpy as np
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
+from mathutils.kdtree import KDTree
 
 import skel
 
@@ -168,6 +169,16 @@ def sample(body, mask, count, rng):
     return A[i] * (1 - r1) + B[i] * r1 * (1 - r2) + C[i] * r1 * r2, N[i], T[i, 0]
 
 
+def rim(body, mask, points, wide):
+    """0 where the hair begins, 1 where it stands full: hair thins out towards bare skin."""
+    bare = np.array([v.co for v in body.data.vertices])[~mask]
+    kd = KDTree(len(bare))
+    for i, p in enumerate(bare):
+        kd.insert(Vector(p), i)
+    kd.balance()
+    return np.array([min(1, max(0, kd.find(Vector(p))[2] - .003) / wide) for p in points])
+
+
 def grow(style, tint, body, rig, scalp, solid, hat, rng, mat, new_mesh, frizz=1.0):
     """Hair for one head. scalp: which vertices bear hair; solid: everything a lock may lie on; hat: what covers it."""
     st = STYLES[style]
@@ -208,7 +219,7 @@ def grow(style, tint, body, rig, scalp, solid, hat, rng, mat, new_mesh, frizz=1.
             P[:len(pick)], N[:len(pick)], I[:len(pick)] = P[pick] + rng.normal(0, .003, (len(pick), 3)) * np.array([1, 1, 0]), N[pick], I[pick]
     cards = Cards()
     order = rng.random(st["n"])
-    for p0, n0, i, u in zip(P, N, I, order):
+    for p0, n0, i, u, full in zip(P, N, I, order, rim(body, scalp, P, .012)):
         if hat is not None and hat.ray_cast(Vector(p0) + Vector(n0) * .001, Vector(n0), .08)[0] is not None:
             continue
         if style == "tonsure" and np.linalg.norm((p0 - np.array([0, back - .07, top]))[:2]) < .062 and p0[2] > top - .06:
@@ -251,9 +262,9 @@ def grow(style, tint, body, rig, scalp, solid, hat, rng, mat, new_mesh, frizz=1.
             nor.append(nq)
         if len(pts) < 3:
             continue
-        lock = rng.integers(4) if u < .55 else rng.integers(4, 7) if u < .95 else 7
+        lock = rng.integers(4) if u < .55 * full else rng.integers(4, 7) if u < .95 else 7
         soft = [skel.unit((q - mid) * np.array([1, 1, .8]) if q[2] > chin else m) * .65 + m * .35 for q, m in zip(pts, nor)]
-        cards.add(pts, nor, st["w"] * rng.uniform(.75, 1.25), lock, rng.uniform(.68, 1.18) * (.72 + .30 * u), weights, i, soft, rng.normal(0, .22))
+        cards.add(pts, nor, st["w"] * rng.uniform(.75, 1.25) * (.55 + .45 * full), lock, rng.uniform(.68, 1.18) * (.72 + .30 * u), weights, i, soft, rng.normal(0, .22))
 
     def plait(path, r0, r1, turns):
         """Three ropes over and under each other along a path."""
@@ -328,10 +339,10 @@ def beard(kind, body, rig, mask, rng, mat, new_mesh, solid):
     P, N, I = sample(body, mask, count, rng)
     cards = Cards()
     ws = lambda p: [("head", 1.0)]
-    for p0, n0, i in zip(P, N, I):
+    for p0, n0, i, full in zip(P, N, I, rim(body, mask, P, .014)):
         d0 = np.array([math.copysign(1.0, p0[0]) * min(1, .25 + abs(p0[0]) * 25), .15, -.55]) if lip else np.array([p0[0] * 1.2, .10 if abs(p0[0]) > .04 else -.16, -1.0])
         front = max(0.0, 1 - abs(p0[0]) / .05) * (1 if p0[2] < head[2] + .02 else .3)
-        L = (a + (b - a) * front) * rng.uniform(.75, 1.2)
+        L = (a + (b - a) * front) * rng.uniform(.75, 1.2) * (.45 + .55 * full)
         p, d = p0.copy(), None
         pts, nor = [p], [n0]
         for k in range(4):
@@ -343,7 +354,7 @@ def beard(kind, body, rig, mask, rng, mat, new_mesh, solid):
                 p = np.array(q[0]) + np.array(q[1]) * .0015
             pts.append(p)
             nor.append(skel.unit(n0 * .7 + np.array([0, -.3, 0])))
-        cards.add(pts, nor, rng.uniform(.004, .009) * (1 + b * 6), rng.integers(3, 8), rng.uniform(.7, 1.15), ws, i, None, rng.normal(0, .3))
+        cards.add(pts, nor, rng.uniform(.004, .009) * (1 + b * 6) * (.5 + .5 * full), rng.integers(3 if full > .6 else 5, 8), rng.uniform(.7, 1.15), ws, i, None, rng.normal(0, .3))
     return cards.mesh("hair_beard", rig, mat, new_mesh, body)
 
 
@@ -482,7 +493,7 @@ def felt_hat(body, rig, scalp, new_mesh, mat, rng):
             for j in range(n):
                 a = j / n * math.tau
                 out = max(0, r - 1)
-                bend = droop * out ** 1.5 * (.030 * math.cos(2 * a) - .012 * math.sin(a) + .006 * math.sin(5 * a + 1))
+                bend = droop * out ** 1.5 * (.007 * math.cos(2 * a) + .010 * math.sin(a) + .010 * math.sin(a + 2.2) + .004 * math.sin(5 * a + 1) - .010)
                 dent = -.012 * math.exp(-(math.sin(a) / .35) ** 2) * (z > .06) * (r > .4)
                 V.append((math.cos(a) * rx * r if r <= 1 else math.cos(a) * (rx + (r - 1) * .085), cy + (math.sin(a) * ry * r if r <= 1 else math.sin(a) * (ry + (r - 1) * .085)), base + z + bend + dent))
         F.extend([(k + i * n + j, k + i * n + (j + 1) % n, k + (i + 1) * n + (j + 1) % n, k + (i + 1) * n + j) for i in range(len(rows) - 1) for j in range(n)])

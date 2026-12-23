@@ -632,7 +632,7 @@ def groom(c, b, rig, cap, guides, wear, rng, stains):
         style, t = c["hair"]
         cover = [o for o in wear if any(q in o.name.lower() for q in ("hat", "cap", "beanie", "veil"))]
         made = dress.grow(style, t, b, rig, scalp, solid, dress.tree(cover) if cover else None, rng, mat("hair_strands", t), new_mesh)
-        stain[scalp] = [*(np.array(t) ** 2.2 * .8), 0]
+        stain[scalp] = [*np.clip(np.array(t) ** 2.2 * 2, 0, 1), 0]
     for k, (kind, t, g) in enumerate(guides):
         m = dress.region(b, g, .03) & (co[:, 2] > head.z - .09)
         bpy.data.objects.remove(g, do_unlink=True)
@@ -640,8 +640,22 @@ def groom(c, b, rig, cap, guides, wear, rng, stains):
             print("no room for", kind)
             continue
         dress.beard(kind, b, rig, m, rng, mat(f"hair_beard{k}", t), new_mesh, solid)
-        stain[m, :3] *= np.clip(np.array(t) / base, 0, 1) * .45 + .5
-    stains[b] = stain
+        stubble = np.ones((n, 3), "f4")
+        stubble[m] = np.clip(np.array(t) / base, 0, 1) * .65 + .22
+        stain[:, :3] *= soften(b, stubble, 3)
+    stains[b] = soften(b, stain, 1)
+
+
+def soften(b, a, times):
+    """Spread values over neighbouring points, so that no edge follows the mesh."""
+    e = np.array([x.vertices[:] for x in b.data.edges])
+    for _ in range(times):
+        s, k = a.copy(), np.ones((len(a), 1), "f4")
+        for i, j in ((0, 1), (1, 0)):
+            np.add.at(s, e[:, i], a[e[:, j]])
+            np.add.at(k, e[:, i], 1)
+        a = s / k
+    return a
 
 
 def hoof(name, rig, b, W, split):

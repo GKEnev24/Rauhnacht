@@ -9,8 +9,8 @@ void fragment() {
 	// neighbours along the brow fill the gaps with a soft shadow of hair
 	vec2 d = vec2(4.0) / vec2(textureSize(albedo_tex, 0));
 	float soft = 0.25 * (textureLod(albedo_tex, UV + vec2(d.x, d.y), 2.5).a + textureLod(albedo_tex, UV + vec2(-d.x, d.y), 2.5).a + textureLod(albedo_tex, UV - vec2(d.x, d.y), 2.5).a + textureLod(albedo_tex, UV + vec2(d.x, -d.y), 2.5).a);
-	ALPHA = clamp(max(a * 0.85, soft * 0.9), 0.0, 1.0) * strength;
-	ALBEDO = min(texture(albedo_tex, UV).rgb, vec3(0.5));
+	ALPHA = clamp(max(a * 0.85, soft * 1.7), 0.0, 1.0) * strength;
+	ALBEDO = min(texture(albedo_tex, UV).rgb * 0.7, vec3(0.4));
 	ROUGHNESS = 0.7;
 	SPECULAR = 0.2;
 }

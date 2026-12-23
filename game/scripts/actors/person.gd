@@ -98,7 +98,7 @@ func material(src: Material) -> Material:
 			made = Mats.shader("brow", {"albedo_tex": b.albedo_texture, "strength": 0.95 if "brow" in n else 0.6})
 		else:
 			var pelt := n.begins_with("fur")
-			made = Mats.shader("fibre", {"albedo_tex": b.albedo_texture, "fur": 1.0 if pelt else 0.0, "gain": 2.3 if pelt else 1.25, "cut": 0.36 if pelt else 0.30, "frost": 0.42 if pelt else 0.10})
+			made = Mats.shader("fibre", {"albedo_tex": b.albedo_texture, "fur": 1.0 if pelt else 0.0, "gain": 2.3 if pelt else 1.9, "cut": 0.36 if pelt else 0.30, "frost": 0.42 if pelt else 0.10})
 		made.resource_name = n
 		_mats[key] = made
 		return made

@@ -7,7 +7,7 @@ const CELL := 12.0
 const KINDS := {
 	"grass_01": ["grass_medium_01", {"wither": 0.88, "tint": Vector3(1.35, 1.2, 1.0), "reach": 34.0, "snow": 0.35}, 34.0], "grass_02": ["grass_medium_02", {"wither": 0.80, "tint": Vector3(1.0, 0.9, 0.78), "reach": 34.0, "snow": 0.4}, 34.0],
 	"fern_02": ["fern_02", {"wither": 0.70, "tint": Vector3(0.95, 0.72, 0.5), "reach": 36.0, "snow": 0.7}, 36.0],
-	"dry_branches_01": ["dry_branches_medium_01", {"tint": Vector3(0.7, 0.66, 0.62), "bend": 0.0, "reach": 38.0, "snow": 0.7}, 38.0], "namaqualand_stones_01": ["namaqualand_stones_01", {"tint": Vector3(0.55, 0.57, 0.62), "bend": 0.0, "reach": 30.0, "snow": 0.9}, 30.0],
+	"dry_branches_01": ["dry_branches_medium_01", {"tint": Vector3(0.7, 0.66, 0.62), "bend": 0.0, "reach": 38.0, "snow": 0.7}, 38.0], "namaqualand_stones_01": ["namaqualand_stones_01", {"tint": Vector3(0.36, 0.50, 0.74), "bend": 0.0, "reach": 30.0, "snow": 0.9}, 30.0],
 }
 const DENSITY := [0.0, 0.5, 1.0, 1.35]
 

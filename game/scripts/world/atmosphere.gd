@@ -225,8 +225,8 @@ func _process(delta: float) -> void:
 	var side := cam.global_basis.x
 	var fwd := (-cam.global_basis.z * Vector3(1, 0, 1)).normalized()
 	var lift := clampf(_now.ambient_e / 0.4, 0.6, 1.15)
-	_fill.basis = Basis.looking_at(fwd + side * 0.7 + Vector3.DOWN * 0.55)
-	_fill.light_energy = (0.55 + 0.15 * film) * lift
+	_fill.basis = Basis.looking_at(fwd * 0.45 + side + Vector3.DOWN * 0.6)
+	_fill.light_energy = (0.50 + 0.25 * film) * lift
 	_rim.basis = Basis.looking_at(-fwd + side * 0.55 + Vector3.DOWN * 0.6)
 	_rim.light_energy = (0.75 + 0.5 * film) * lift
 	_rim.light_color = _now.moon_c

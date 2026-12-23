@@ -249,6 +249,8 @@ func _rocks() -> void:
 		var node := Mats.prop(r[0], r[2], r[1])
 		var m := _first_mesh(node)
 		var hull: Shape3D = m.mesh.create_convex_shape(true, true) if src.size() < 4 else m.mesh.create_trimesh_shape()
+		if r[0].begins_with("namaqualand"): # red desert rock, greyed for the Alps
+			(m.get_surface_override_material(0) as ShaderMaterial).set_shader_parameter("tint", Color(0.62, 0.76, 0.96))
 		src.append([m.mesh, m.get_surface_override_material(0), m.transform.basis, hull])
 		node.free()
 	for key: Array in groups:

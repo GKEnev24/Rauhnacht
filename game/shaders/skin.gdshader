@@ -20,7 +20,7 @@ void fragment() {
 	flush *= cold;
 	a = mix(a, a * vec3(1.10, 0.74, 0.72), clamp(flush, 0.0, 1.0) * 0.55);
 	// Baked into the points: shade where the skin meets cloth, and the roots of hair and beard
-	a = mix(COLOR.rgb, a * COLOR.rgb, COLOR.a);
+	a = mix(vec3(dot(a, vec3(0.33))), a, COLOR.a) * COLOR.rgb;
 	float shade = mix(0.6, clamp(dot(COLOR.rgb, vec3(0.4)) * 1.1, 0.0, 1.0), COLOR.a);
 	a = mix(a, a * vec3(0.42, 0.36, 0.31), grime * smoothstep(0.35, 0.75, texture(pores, UV * 2.3).b));
 	// Only the finest structure of the skin is relief; what the photograph shows is colour and stays colour
@@ -28,7 +28,7 @@ void fragment() {
 	vec2 n = ((p1.xy - 0.5) * 0.17 + (p3.xy - 0.5) * 0.12) * age;
 	NORMAL_MAP = vec3(clamp(n + 0.5, 0.0, 1.0), 1.0);
 	NORMAL_MAP_DEPTH = 0.8;
-	ALBEDO = a;
+	ALBEDO = a * 0.80;
 	float oil = spot(UV, vec2(0.868, 0.515), vec2(0.03, 0.02)) + spot(UV, vec2(0.80, 0.515), vec2(0.03, 0.05)) * 0.6;
 	ROUGHNESS = clamp(0.56 - oil * 0.15 - lips * 0.20 + (p1.b - 0.5) * 0.18 + grime * 0.15, 0.2, 1.0);
 	SPECULAR = 0.40 * mix(0.4, 1.0, shade);

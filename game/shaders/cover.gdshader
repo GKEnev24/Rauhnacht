@@ -34,6 +34,8 @@ void vertex() {
 void fragment() {
 	vec4 a = texture(albedo_tex, UV);
 	ALPHA = a.a * (1.0 + max(textureQueryLod(albedo_tex, UV).x, 0.0) * 0.25);
+	// a stalk against the lens dissolves
+	if (bend > 0.5) ALPHA *= smoothstep(0.5 + 0.5 * vnoise(UV * 180.0), 1.5, length(VERTEX));
 	ALPHA_SCISSOR_THRESHOLD = 0.4;
 	float g = dot(a.rgb, vec3(0.35, 0.55, 0.1));
 	vec3 c = mix(a.rgb, g * vec3(1.25, 0.98, 0.66), wither) * tint * (0.75 + 0.5 * seed);

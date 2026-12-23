@@ -30,10 +30,11 @@ The mine, the ice cave and the abbey are far below the valley, at y = -300.
 
 ## How enemies decide
 
-- **Attack tokens.** `foe.gd` hands out a turn to attack. `Rules.press()` says how many may attack at once and `Rules.pause()` how long the gap is; shooters share one token of their own. Everyone without a token circles at a distance (`_watch`), sidesteps and taunts.
+- **Attack tokens.** `foe.gd` hands out a turn to attack. `Rules.press()` says how many may attack at once and `Rules.pause()` how long the gap is; shooters share one token of their own. Everyone without a token makes a loose ring round the player (`_watch`): they share out the space, circle, taunt and back off. Whoever gets the turn cries out and steps in (`_step_in`). Nothing on screen marks it. `tests/arena.tscn -- ring=1 diff=1 foes=reaver,runner,runner` measures how many strike at once and how far off the rest stay.
 - **Paths.** `Paths` keeps a small grid round the player up to date and runs A* on it. Foes, companions and villagers all walk by it.
 - **Bosses** that are pinned, beaten without an answer, or cannot reach the player leap to open ground (`_cornered`, `_spring`). `tests/rooms.tscn` measures the open space in every indoor boss room. `tests/arena.tscn -- foes=krampus pin=closed` walls a boss in and counts its leaps.
 - `tests/leak.tscn` shows whether the path map leaks into houses, `tests/lens.tscn` whether the camera can leave a room, `tests/arena.tscn -- foes=runner roll=1` prints two rolls in a row, and `tests/lie.tscn` checks that a fallen character stays down.
+- **Warnings.** Before something bursts out of the ground, `Fx.warn` lays a decal of cracking, glowing earth on it (`tests/arena.tscn -- warn=1`).
 - **Arrivals.** `Director.foe()` never lets one appear in view: it moves the spot out of sight, or the foe digs itself out of the snow.
 - Difficulty is one table per setting at the top of `rules.gd`.
 
@@ -46,11 +47,16 @@ The generated files are committed, so this is only needed after changing a scrip
     python tools/make_land.py               the valley, roads, camps and map
     python tools/make_audio.py              music and sound effects
     python tools/make_voices.py ...         every spoken line; see the top of the file
+    blender -b -P tools/blender/build_anims.py
     blender -b -P tools/blender/people.py -- [names]
-    blender -b -P tools/blender/props.py
-    blender -b -P tools/blender/trees.py
+    blender -b -P tools/blender/props.py -- [only=name,name]
+    blender -b -P tools/blender/trees.py -- [keep]      keep: do not photograph the twigs again
+    blender -b -P tools/blender/fire.py -- torch        and again with pyre; then:
+    python tools/make_fx.py                 cracked ground, the sheet of flames
     blender -b -P tools/blender/buildings.py
     blender -b -P tools/blender/weapons.py
+
+`people.py` dresses a MakeHuman body; `dress.py` grows the hair and beards strand by strand, tucks each layer of clothing under the next, and bakes the shade between them into the vertex colours. Materials whose name ends in `_in` are under a roof and get no snow.
 
 A line of dialogue is found by a hash of the speaker and the words. After changing one, run `make_voices.py` again, or it will be silent. Speaking the lines needs a second Python with `qwen-tts`, a graphics card with 8 GB, and about 10 GB of free memory.
 
@@ -60,8 +66,9 @@ A line of dialogue is found by a hash of the speaker and the words. After changi
 
     godot --path game -- --sandbox --bot --mission=0                 plays from there to the end
     godot --path game -- --sandbox --bot --only --fast --mission=5   one mission, scenes shortened
+    godot --path game -- --sandbox --bot --talk --mission=5          talks to whoever the story waits for, checks that the marker moves on
     godot --path game -- --sandbox --flow                            new game, death, retry, title, continue
     godot --path game -- --sandbox --mission=6 --wild                shrines, camps, hunts, names, silver
     godot --path game -- --sandbox --mission=6 --ui=shots/a          every screen, with a check for overlapping text
 
-`tests/` has viewers for one fight, one character or one place.
+`tests/` has viewers for one fight, one character, one weapon in the hand (`grip.tscn`) or one place.
