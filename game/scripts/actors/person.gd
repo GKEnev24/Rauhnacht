@@ -229,6 +229,10 @@ func material(src: Material) -> Material:
 	if n.begins_with("mask"):
 		m.cull_mode = BaseMaterial3D.CULL_DISABLED
 		m.vertex_color_use_as_albedo = true
+	elif n == "teeth":
+		# They lie in the shade of the mouth, which is too small for the light to know about
+		m.albedo_color = Color(0.55, 0.53, 0.51)
+		m.metallic_specular = 0.2
 	elif n == "ember":
 		m.emission_enabled = true
 		m.emission = Color(1.0, 0.33, 0.06)

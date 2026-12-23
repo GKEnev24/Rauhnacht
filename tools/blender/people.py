@@ -68,7 +68,7 @@ HIDE = dict(gender=1, age=.5, muscle=.8, weight=.6, height=.65, proportions=.5)
 # clothes: name, tint (r, g, b), keep (how much of the original colour survives)
 CAST = {
     "matthias": dict(body={**MAN, "age": .57, "muscle": .74}, face={**GRIM, "nose-hump-incr": .30, "chin-width-incr": .55, "chin-prominent-incr": .45, **both("cheek-inner-decr", .30), **both("eye-bag-incr", .15)}, skin="middleage_caucasian_male",
-                     hair=("back", (.16, .11, .08)), brow=("eyebrow012", (.12, .08, .06)), beard=[("scruffy_beard1", (.17, .115, .08))], eyes="grey",
+                     hair=("back", (.16, .11, .08)), brow=("eyebrow012", (.12, .08, .06)), beard=[("scruffy_beard1", (.17, .115, .08)), ("grinsegold_moustache", (.17, .115, .08))], eyes="grey",
                      wear=[("viking_tunic", (.62, .56, .5), .75), ("wool_pants", (.17, .155, .15), .5), ("viking_boots", (.5, .42, .36), .7)], mantle=((.13, .10, .08), 900, .14)),
     "liesl": dict(body=dict(gender=0, age=.17, muscle=.4, weight=.45, height=.5, proportions=.6), skin="young_caucasian_female", hair=("braids", (.24, .16, .09)), brow=("eyebrow004", (.4, .28, .18)), eyes="grey",
                   wear=[("medieval_dress", (.62, .60, .55), .15), ("medieval_boots", (.4, .3, .24), .6)]),
@@ -104,7 +104,7 @@ CAST = {
     "krampus": dict(body=dict(gender=1, age=.72, muscle=1.0, weight=.62, height=1.0, proportions=.4), face=SNEER, skin="zombie_skin", skin_tint=(.23, .17, .16), eyes="brownlight", glow=True,
                     beard=[("beard_viking", (.04, .035, .035))], horns=("gazelle_horns_2", 1.3), horn_tint=(.10, .085, .075), fur=((.045, .036, .036), 3600, .30), fur_parts=("thigh", "calf", "pelvis", "spine_01", "clavicle", "upperarm", "neck"), hooves=True, bells=0, chain=True, hair=("long", (.035, .03, .03)), claws=True),
     "matthias_horned": dict(body={**MAN, "age": .74, "muscle": .8}, face={**GRIM, "nose-hump-incr": .5, "chin-width-incr": .4, "l-eye-bag-incr": 1, "r-eye-bag-incr": 1, "l-cheek-inner-decr": .7, "r-cheek-inner-decr": .7, "head-age-incr": .6}, skin="middleage_caucasian_male", skin_tint=(.75, .72, .72),
-                            hair=("back", (.10, .08, .07)), brow=("eyebrow012", (.12, .08, .06)), beard=[("full_beard", (.12, .09, .07))], eyes="grey", glow=True, horns=("gazelle_horns_2", 1.1), horn_tint=(.10, .085, .075),
+                            hair=("back", (.10, .08, .07)), brow=("eyebrow012", (.12, .08, .06)), beard=[("full_beard", (.12, .09, .07)), ("grinsegold_moustache", (.12, .09, .07))], eyes="grey", glow=True, horns=("gazelle_horns_2", 1.1), horn_tint=(.10, .085, .075),
                             wear=[("viking_tunic", (.35, .31, .28), .6), ("viking_pants", (.3, .27, .25), .6), ("viking_boots", (.35, .3, .26), .7)], mantle=((.045, .036, .036), 1700, .28)),
     "habergeiss": dict(body={**HIDE, "height": 1.0, "weight": .2, "muscle": .45}, percht=True, mask=GOAT, paint=(.55, .50, .42), horns=("gazelle_horns_1", 2.1), fur=((.42, .39, .35), 3400, .34), bells=2, claws=True),
     "overman": dict(body=dict(gender=0, age=.6, muscle=1.0, weight=.8, height=1.0, proportions=.4, cupsize=.3), percht=True, mask=BOAR, paint=(.20, .20, .21), metal=True, horns=("minotaur_horns", 1.45), fur=((.10, .075, .055), 3000, .22), bells=3, chain=True),
@@ -779,6 +779,8 @@ def groom(c, b, rig, cap, guides, brow, wear, rng, stains):
         bpy.data.objects.remove(brow, do_unlink=True)
     for k, (kind, t, g) in enumerate(guides):
         m = dress.region(b, g, .03) & (co[:, 2] > head.z - .09) & ~lips
+        if "moustache" not in kind and any("moustache" in q[0] for q in guides):
+            m &= ~((uv[:, 0] < .908) & near_uv(uv, (.895, .515), (.022, .036))) # the lip belongs to the moustache
         bpy.data.objects.remove(g, do_unlink=True)
         if m.sum() < 8:
             print("no room for", kind)

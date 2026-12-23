@@ -18,7 +18,7 @@ STYLES = {
     "crown": dict(L=(.10, .22), n=2000, thick=.008, w=.012), "braid": dict(L=(.10, .22), n=1900, thick=.008, w=.012), "braids": dict(L=(.10, .20), n=1900, thick=.008, w=.012),
 }
 BEARDS = {"scruffy_beard1": (.007, .015, 3600), "full_beard": (.014, .034, 3400), "beard_viking": (.040, .11, 3000), "beard_sigmund_wip": (.05, .11, 2400),
-          "moustache_viking": (.012, .024, 1000), "grinsegold_moustache": (.008, .014, 900)}
+          "moustache_viking": (.012, .024, 1500), "grinsegold_moustache": (.011, .017, 3000)}
 
 
 def tree(objs):
@@ -88,7 +88,7 @@ class Cards:
     def __init__(self):
         self.V, self.F, self.UV, self.C, self.N, self.W, self.root = [], [], [], [], [], [], []
 
-    def add(self, pts, nor, width, lock, shade, weights, root, soft=None, roll=0.0, dark=.42):
+    def add(self, pts, nor, width, lock, shade, weights, root, soft=None, roll=0.0, dark=.42, base=.75):
         n = len(pts)
         k = len(self.V)
         for i, p in enumerate(pts):
@@ -97,7 +97,7 @@ class Cards:
             side = skel.unit(np.cross(d, nor[i]))
             up = np.cross(side, d)
             side = side * math.cos(roll) + up * math.sin(roll)
-            w = width * (.75, 1.0)[i > 0] * (1 - .55 * t ** 2.5) / 2
+            w = width * (base, 1.0)[i > 0] * (1 - .55 * t ** 2.5) / 2
             self.V += [p - side * w, p + side * w]
             self.UV += [((lock + .03) / 8, .005 + .99 * t), ((lock + .97) / 8, .005 + .99 * t)]
             c = shade * (dark + (1.04 - dark) * min(1, t * 1.8))
@@ -412,6 +412,8 @@ def beard(kind, body, rig, mask, rng, mat, new_mesh, solid):
     for p0, n0, i, full in zip(P, N, I, rim(body, mask, P, .014)):
         d0 = np.array([math.copysign(1.0, p0[0]) * min(1, .25 + abs(p0[0]) * 25), .15, -.55]) if lip else np.array([p0[0] * 1.2, .10 if abs(p0[0]) > .04 else -.16, -1.0])
         front = max(0.0, 1 - abs(p0[0]) / .05) * (1 if p0[2] < head[2] + .02 else .3)
+        if kind == "grinsegold_moustache" and full < rng.random() * .45:
+            continue # it thins out towards the cheek
         L = (a + (b - a) * front) * rng.uniform(.75, 1.2) * (.45 + .55 * full)
         p, d = p0.copy(), None
         pts, nor = [p], [n0]
@@ -424,7 +426,7 @@ def beard(kind, body, rig, mask, rng, mat, new_mesh, solid):
                 p = np.array(q[0]) + np.array(q[1]) * .0015
             pts.append(p)
             nor.append(skel.unit(n0 * .7 + np.array([0, -.3, 0])))
-        cards.add(pts, nor, rng.uniform(.0030, .0055) * (1 + b * 9) * (.6 + .4 * full), rng.integers(4 if full > .6 else 6, 8), rng.uniform(.8, 1.12), ws, i, None, rng.normal(0, .5), .68)
+        cards.add(pts, nor, rng.uniform(.0030, .0055) * (1 + b * 9) * (.22 + .78 * full if kind == "grinsegold_moustache" else .5 + .5 * full), rng.integers(4 if full > .6 else 6, 8), rng.uniform(.8, 1.12), ws, i, None, rng.normal(0, .5), .68, .25)
     return cards.mesh("hair_beard", rig, mat, new_mesh, body)
 
 
