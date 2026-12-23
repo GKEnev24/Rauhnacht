@@ -12,7 +12,7 @@ static var _quad: QuadMesh
 
 static func make(parent: Node, at: Vector3, size := 0.4, energy_ := 3.0, reach := 11.0, shadow := false, embers := false, color := Color("ff9a4a")) -> Fire:
 	var f := Fire.new()
-	f.energy = energy_ * (1.15 if size > 1.2 else (2.0 if size > 0.55 else 1.4))
+	f.energy = energy_ * (1.15 if size > 1.2 else (2.0 if size > 0.55 else (0.62 if size < 0.1 else 1.05)))
 	parent.add_child(f)
 	f.position = at
 	if _quad == null:
@@ -76,11 +76,13 @@ static func make(parent: Node, at: Vector3, size := 0.4, energy_ := 3.0, reach :
 	if energy_ > 0.0:
 		var l := OmniLight3D.new()
 		l.omni_range = reach * (1.35 if big else 1.0)
-		l.omni_attenuation = 1.25
+		# A candle or a torch must not burn a white spot into the table or the snow beside it
+		l.omni_attenuation = 1.25 if big else (0.55 if size < 0.1 else 0.85)
 		# What a fire casts is paler than the flame itself; under a roof the air is thin enough to see across
 		l.light_color = color.lerp(Color.WHITE, 0.22)
 		l.light_size = 0.12
-		l.light_specular = 0.08
+		# A candle stands so close to the table that its shine would be a white blot
+		l.light_specular = 0.0 if size < 0.1 else 0.08
 		l.light_cull_mask = 0xFFFFF & ~LOGS
 		l.shadow_enabled = shadow
 		l.shadow_bias = 0.08

@@ -40,7 +40,7 @@ const HOME := Vector3(40.0, 15.5, 600.0)
 func _home() -> void:
 	_rooms_near = Node3D.new()
 	add_child(_rooms_near)
-	for q: Array in [["old_bed_frame", -2.6, 2.2, 0.0, 1.0], ["GothicCommode_01", -4.0, 0.3, PI / 2, 0.85], ["spinning_wheel_01", -3.4, -2.5, 0.8, 1.0],
+	for q: Array in [["GothicCommode_01", -4.0, 0.3, PI / 2, 0.85], ["spinning_wheel_01", -3.4, -2.5, 0.8, 1.0],
 			["scandinavian_masonry_heater", 1.7, 2.75, 0.0, 1.0], ["wicker_basket_01", 2.7, 2.6, 0.4, 1.0], ["wooden_bookshelf_worn", -0.82, 2.45, PI / 2, 0.95],
 			["WoodenTable_01", 2.95, -0.4, PI / 2, 1.36], ["painted_wooden_bench", 4.0, -0.4, -PI / 2, 1.05], ["wooden_stool_01", 2.2, -0.9, 0.5, 1.0], ["wooden_stool_01", 2.25, 0.35, 2.1, 1.0],
 			["wooden_bucket_01", 1.3, -3.0, 0.7, 1.0], ["wine_barrel_01", 3.9, -2.9, 0.2, 0.9]]:
@@ -49,11 +49,11 @@ func _home() -> void:
 		_put_on(q[0], HOME + Vector3(q[1], 0, q[2]), q[3])
 	_put_on("brass_pot_01", HOME + Vector3(-4.0, 0, 0.1), 0.9)
 	_put_on("wooden_candlestick", HOME + Vector3(-4.0, 0, 0.6), 1.0)
-	for q: Array in [["bedding", -2.6, 2.2, PI, 0.42], ["hide", 1.6, 1.2, 0.2, 0.0]]:
-		var b := Mats.building(q[0], 0.0)
-		b.position = HOME + Vector3(q[1], q[4], q[2])
-		b.rotation.y = q[3]
-		_rooms_near.add_child(b)
+	bed(_rooms_near, HOME + Vector3(-2.6, 0, 2.2), PI)
+	var hide := Mats.building("hide", 0.0)
+	hide.position = HOME + Vector3(1.6, 0, 1.2)
+	hide.rotation.y = 0.2
+	_rooms_near.add_child(hide)
 	for q: Array in [["wooden_bowl_01", 1.25, 2.15], ["jug_01", 1.25, 2.72], ["wooden_bowl_01", 0.85, 2.7], ["wicker_basket_01", 2.6, 2.45]]:
 		_put_on(q[0], HOME + Vector3(-0.80, 0, q[2]), 0.55 if q[0] == "wicker_basket_01" else 0.9, q[1])
 	# The glow of the stove's open door
@@ -62,7 +62,7 @@ func _home() -> void:
 	stove.light_energy = 2.6
 	stove.omni_range = 7.5
 	stove.light_size = 0.25
-	stove.light_specular = 0.15
+	stove.light_specular = 0.0
 	stove.shadow_enabled = true
 	stove.distance_fade_enabled = true
 	stove.distance_fade_begin = 40.0
@@ -84,7 +84,7 @@ func _home() -> void:
 ## What stands inside the house: brought in from the disk, in the background, when somebody comes near, and thrown out when they are far.
 var _rooms_near: Node3D
 var _asked := false
-const FURNITURE: Array[String] = ["old_bed_frame", "GothicCommode_01", "spinning_wheel_01", "scandinavian_masonry_heater", "wicker_basket_01", "wooden_bookshelf_worn", "WoodenTable_01", "painted_wooden_bench", "wooden_stool_01",
+const FURNITURE: Array[String] = ["GothicCommode_01", "spinning_wheel_01", "scandinavian_masonry_heater", "wicker_basket_01", "wooden_bookshelf_worn", "WoodenTable_01", "painted_wooden_bench", "wooden_stool_01",
 	"wooden_bowl_01", "jug_01", "carved_wooden_plate", "wooden_candlestick", "brass_pot_01"]
 
 
@@ -254,6 +254,18 @@ func tree_near(p: Vector3, within: float) -> Vector3:
 			within = l
 			best = b[0]
 	return best
+
+
+## A wooden bed, and what lies on it if somebody sleeps there.
+func bed(parent: Node3D, at: Vector3, rot: float, size := 1.0, made := true) -> void:
+	for part: String in ["bed", "bedding"] if made else ["bed"]:
+		var m := Mats.building(part, 0.0)
+		m.position = at + Vector3.UP * (0.42 * size if part == "bedding" else 0.0)
+		m.rotation.y = rot
+		m.scale = Vector3.ONE * size
+		parent.add_child(m)
+		if part == "bed":
+			Mats.solid(m)
 
 
 func _first_mesh(n: Node) -> MeshInstance3D:

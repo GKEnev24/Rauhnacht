@@ -1040,14 +1040,7 @@ func _build(room: String) -> void:
 			for i in 8:
 				var q := -1.0 if i < 4 else 1.0
 				var at := in_room(room, q * 7.3, -99.8 - (i % 4) * 2.7)
-				valley.place("old_bed_frame", at, q * PI / 2, 0.88, -1, 0.0)
-				if i == 3:
-					continue
-				var cover := Mats.building("bedding", 0.0)
-				cover.position = at + Vector3.UP * 0.42 * 0.88
-				cover.rotation.y = q * PI / 2 + PI
-				cover.scale = Vector3.ONE * 0.88
-				main.add_child(cover)
+				valley.bed(main, at, q * PI / 2 + PI, 0.88, i != 3)
 			_horses(o)
 			var bell := Mats.building("shrine", 0.6)
 			bell.position = in_room(room, 0, -80)
@@ -1058,8 +1051,9 @@ func _build(room: String) -> void:
 				stake.call(q[0], q[1], 1.6, 0.26, 2.8, 12.0, q[1] < -25)
 			for q: Array in [[-14, -76], [22, -76], [-13, -96], [21, -96]]:
 				pit.call(q[0], q[1], 0.8, 4.4, 21.0)
-			for q: Array in [["wooden_stool_01", -7, -35], ["wooden_crate_01", -13, -40], ["wine_barrel_01", 3, -40], ["wooden_crate_02", 5, -33], ["wooden_bucket_01", -8, -37], ["old_bed_frame", 18, -36]]:
+			for q: Array in [["wooden_stool_01", -7, -35], ["wooden_crate_01", -13, -40], ["wine_barrel_01", 3, -40], ["wooden_crate_02", 5, -33], ["wooden_bucket_01", -8, -37]]:
 				put.call(q[0], q[1], q[2], randf() * TAU)
+			valley.bed(main, in_room(room, 18, -36), 0.4)
 			_masks(o + Vector3(-5, 0, -36), 26)
 			_masks(o + Vector3(4, 0, -82), 34)
 		"salt":

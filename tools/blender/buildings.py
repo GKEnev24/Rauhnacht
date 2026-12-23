@@ -784,6 +784,22 @@ cave("burrow", balls, lambda x, y: 0.0, .5, .55, 21)
 balls = tube([(0, -4, 1.8), (0, 18, 1.8), (8, 30, 1.8)], [2.8, 2.6, 2.8]) + hall(12, 42, 0, 13, 10, 7) + tube([(12, 50, 1.8), (2, 62, 1.8), (-6, 72, 1.8)], [2.7, 2.5, 2.8]) + hall(-10, 94, 0, 24, 21, 13) + tube([(22, 44, 1.7), (32, 48, 1.7), (36, 56, 1.8)], [2.5, 2.4, 3.2])
 cave("salt", balls, lambda x, y: 0.0, .8, .6, 34)
 
+# A farmhouse bed of split boards between four posts, its head towards +y; the straw sack lies at .42
+k = Kit("bed")
+for x in (-1, 1):
+    for y, high in ((-.98, .74), (.98, 1.08)):
+        k.beam((x * .46, y, 0), (x * .46, y, high), .085, "beam_in")
+        k.lathe((x * .46, y, high), [(.030, 0), (.048, .03), (.045, .07), (.0, .095)], "beam_in", 10)
+    k.box((x * .465, 0, .36), (.045, 1.90, .22), "plank_old_in", bevel=.01)
+    k.box((x * .465, 0, .485), (.062, 1.90, .035), "beam_in", bevel=.01)
+for y, rows in ((-.98, (.34, .56)), (.98, (.34, .56, .78))):
+    for i, z in enumerate(rows):
+        k.box((0, y, z), (.86, .038, .205), "plank_old_in", tilt=(0, .012 * (-1) ** i), bevel=.008)
+    k.beam((-.46, y, rows[-1] + .135), (.46, y, rows[-1] + .135), .06, "beam_in")
+for i in range(9):
+    k.box((0, -.84 + i * .21, .395), (.88, .13, .025), "plank_old_in", bevel=0)
+k.done()
+
 for o in bpy.context.scene.objects:
     o.select_set(True)
 bpy.ops.export_scene.gltf(filepath=str(OUT / "buildings.glb"), export_animations=False, export_materials="EXPORT", export_apply=True)
