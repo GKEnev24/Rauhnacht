@@ -212,7 +212,7 @@ func remember() -> void:
 	Game.state.pos = [p.x, p.y, p.z]
 	Game.state.inside = inside
 	Game.save()
-	hud.gain("Saved", Look.FAINT)
+	hud.gain("Saved", Look.FAINT, "done")
 
 
 # ---- Staging ----

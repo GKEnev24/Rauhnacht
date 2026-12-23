@@ -238,31 +238,55 @@ static func cap(words: String, size := 18) -> PanelContainer:
 	return p
 
 
-## The four ability signs and a flask, drawn as lines so they stay sharp at any size.
+## The icons are white and take the colour they are given. tools/make_icons.py draws them.
+static func icon(id: String) -> Texture2D:
+	# Held here: a picture that only a drawing uses would be let go before it is shown
+	var k := "icon_" + id
+	if not _f.has(k):
+		_f[k] = load("res://assets/icons/%s.png" % id)
+	return _f[k]
+
+
 static func sign(c: CanvasItem, id: String, at: Vector2, r: float, color: Color) -> void:
-	var w := maxf(r * 0.10, 1.5)
-	match id:
-		"chain":
-			for i in 3:
-				var o := at + Vector2(-0.5 + i * 0.5, 0.5 - i * 0.5) * r
-				c.draw_arc(o, r * 0.30, 0, TAU, 20, color, w, true)
-		"ember":
-			var pts := PackedVector2Array()
-			for q: Vector2 in [Vector2(0, -0.9), Vector2(0.28, -0.38), Vector2(0.55, 0.02), Vector2(0.50, 0.50), Vector2(0.0, 0.85), Vector2(-0.50, 0.50), Vector2(-0.52, 0.08), Vector2(-0.26, -0.18), Vector2(-0.20, -0.50), Vector2(0, -0.9)]:
-				pts.append(at + q * r)
-			c.draw_polyline(pts, color, w, true)
-			c.draw_polyline(PackedVector2Array([at + Vector2(0.0, 0.05) * r, at + Vector2(0.22, 0.42) * r, at + Vector2(0, 0.66) * r, at + Vector2(-0.2, 0.42) * r, at + Vector2(0, 0.05) * r]), color, w * 0.8, true)
-		"frost":
-			for i in 3:
-				var d := Vector2.UP.rotated(i * PI / 3.0) * r * 0.85
-				c.draw_line(at - d, at + d, color, w, true)
-				for q: float in [-1.0, 1.0]:
-					for a: float in [-0.6, 0.6]:
-						c.draw_line(at + d * q * 0.55, at + d * q * 0.55 + d.normalized().rotated(a) * q * r * 0.30, color, w * 0.8, true)
-		"hour":
-			c.draw_arc(at, r * 0.80, 0.6, TAU - 0.6, 32, color, w, true)
-			c.draw_arc(at + Vector2(r * 0.42, 0), r * 0.52, 1.05, TAU - 1.05, 24, color, w * 0.8, true)
-			c.draw_line(at, at + Vector2(0, -r * 0.45), color, w, true)
-		"flask":
-			c.draw_polyline(PackedVector2Array([at + Vector2(-0.2, -0.85) * r, at + Vector2(-0.2, -0.3) * r, at + Vector2(-0.55, 0.25) * r, at + Vector2(-0.45, 0.8) * r, at + Vector2(0.45, 0.8) * r, at + Vector2(0.55, 0.25) * r, at + Vector2(0.2, -0.3) * r, at + Vector2(0.2, -0.85) * r]), color, w, true)
-			c.draw_line(at + Vector2(-0.5, 0.3) * r, at + Vector2(0.5, 0.3) * r, color, w, true)
+	c.draw_texture_rect(icon(id), Rect2(at - Vector2(r, r), Vector2(r, r) * 2.0), false, color)
+
+
+static func pic(id: String, size: float, color := BONE) -> TextureRect:
+	var t := TextureRect.new()
+	t.texture = icon(id)
+	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	t.custom_minimum_size = Vector2(size, size)
+	t.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	t.self_modulate = color
+	return t
+
+
+## An icon in a ring of brass, for the head of a page.
+static func medal(id: String, size := 104.0, color := BONE) -> Control:
+	var c := Control.new()
+	c.custom_minimum_size = Vector2(size, size)
+	c.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.draw.connect(func() -> void:
+		var m := c.size / 2.0
+		c.draw_circle(m, size / 2 - 1, Color(0.07, 0.06, 0.05), true, -1, true)
+		c.draw_arc(m, size / 2 - 2, 0, TAU, 64, BRASS, 2.0, true)
+		c.draw_arc(m, size / 2 - 7, 0, TAU, 64, Color(BRASS, 0.35), 1.0, true)
+		Look.sign(c, id, m, size * 0.31, color))
+	return c
+
+
+## Puts an icon before the words of a button.
+static func mark(b: Button, id: String, size := 30, color := BRASS) -> Button:
+	b.icon = icon(id)
+	b.add_theme_constant_override("icon_max_width", size)
+	b.add_theme_constant_override("h_separation", 16)
+	b.add_theme_color_override("icon_normal_color", color)
+	for st: String in ["hover", "focus", "pressed", "hover_pressed"]:
+		b.add_theme_color_override("icon_%s_color" % st, BONE)
+	b.add_theme_color_override("icon_disabled_color", Color(FAINT, 0.6))
+	return b
+
+

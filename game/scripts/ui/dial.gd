@@ -15,24 +15,25 @@ var _by_mouse := false
 var _held := 0.0
 
 
-static func words(title: String, options: Array, now: int) -> Dial:
+static func words(id: String, title: String, options: Array, now: int) -> Dial:
 	var d := Dial.new()
 	d.names = options
 	d.value = now
-	return d._dress(title)
+	return d._dress(id, title)
 
 
-static func share(title: String, from: float, to: float, now: float) -> Dial:
+static func share(id: String, title: String, from: float, to: float, now: float) -> Dial:
 	var d := Dial.new()
 	d.low = from
 	d.high = to
 	d.value = now
-	return d._dress(title)
+	return d._dress(id, title)
 
 
-func _dress(title: String) -> Dial:
+func _dress(id: String, title: String) -> Dial:
 	text = title
 	Look.dress(self, 26, false, "text")
+	Look.mark(self, id, 28)
 	custom_minimum_size.y = 44
 	pressed.connect(func() -> void:
 		# A click is answered where it falls; a key or a pad goes on to the next word

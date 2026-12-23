@@ -4,6 +4,7 @@ extends CanvasLayer
 ## top left objective, top middle compass or boss, top right gains, centre banners, lower middle prompt then subtitles,
 ## bottom left vitals, bottom right abilities.
 
+const PIP := {"shrine": "bell", "camp": "camp", "hunt": "board", "name": "names", "smith": "sfx", "talk": "subtitles"}
 const MARK := {"goal": Look.BLOOD, "shrine": Look.BRASS, "camp": Color("c9583a"), "hunt": Color("d8d2c4"), "name": Look.FROST, "smith": Look.BRASS, "talk": Look.BONE}
 
 var player: Player
@@ -161,6 +162,8 @@ func _behind_words() -> void:
 		var w := l.get_theme_font("font").get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 25).x
 		var r := l.get_global_rect()
 		_behind(Rect2(r.end.x - w, r.position.y, w, r.size.y), l.modulate.a * _vitals * 0.75, 0.3, 0.6)
+		if l.has_meta("icon"):
+			Look.sign(_paint, l.get_meta("icon"), Vector2(r.end.x - w - 24, r.get_center().y), 14.0, Color(l.get_theme_color("font_color"), l.modulate.a * _vitals))
 	for c: Control in _banner.get_children():
 		if c is Label and not c.is_queued_for_deletion():
 			var w: float = c.get_theme_font("font").get_string_size(c.text, HORIZONTAL_ALIGNMENT_LEFT, -1, c.get_theme_font_size("font_size")).x
@@ -187,13 +190,15 @@ func _draw_play() -> void:
 	var a := _vitals
 	_behind_words()
 	if _task != "" and _objective.get_child_count() > 0:
-		Look.diamond(_paint, Vector2(44, 66), 6.0, Color(Look.BLOOD, a))
+		Look.sign(_paint, "story", Vector2(40, 67), 15.0, Color(Color("e0402f"), a))
 	# Vitals
 	var o := Vector2(64, s.y - 118)
 	_bar(o, 2.7 * player.max_hp, 15, player.hp / player.max_hp, Color("a3201a"), _ghost / player.max_hp)
+	Look.sign(_paint, "r6" if player.hp < player.max_hp * 0.35 else "heart", o + Vector2(-22, 7), 13.0, Color(Color("d8392c"), a))
 	if player.stamina < player.max_stamina() - 1.0:
 		_bar(o + Vector2(0, -20), 1.6 * player.max_stamina(), 5, player.stamina / player.max_stamina(), Color("b9ad8c"))
 	if not Game.state.abilities.is_empty():
+		Look.sign(_paint, "winter", o + Vector2(-22, 32), 10.0, Color(Color("7db8dc"), a))
 		_bar(o + Vector2(0, 28), 230, 8, player.wrath / 100.0, Color("5f9fc9"))
 	# Flasks and abilities
 	var r := Vector2(s.x - 92, s.y - 84)
@@ -223,7 +228,7 @@ func _round(at: Vector2, r: float, id: String, key: String, ready_: bool, k: flo
 		_paint.draw_circle(at, r - 3, Color(Look.BRASS, 0.16 * a), true, -1, true)
 	_paint.draw_arc(at, r, 0, TAU, 48, Color(Look.BONE, 0.16 * a), 2.0, true)
 	_paint.draw_arc(at, r, -PI / 2, -PI / 2 + TAU * k, 48, Color(Look.BRASS if ready_ else Look.FROST.darkened(0.35), a), 3.0, true)
-	Look.sign(_paint, id, at, r * 0.60, Color(Look.BONE if ready_ else Color("8b8579"), a))
+	Look.sign(_paint, id, at, r * 0.66, Color(Look.BONE if ready_ else Color("8b8579"), a))
 	# The key stands on the rim, on a cap of its own
 	var f := Look.font("text", 600)
 	var w := maxf(f.get_string_size(key, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x + 14.0, 25.0)
@@ -273,22 +278,24 @@ func _draw_compass(s: Vector2) -> void:
 	for m: Array in marks:
 		var v: Vector3 = m[1] - player.global_position
 		if v.length() < m[2]:
-			_pip(c, w, head, v, MARK[m[0]], 4.5, a)
+			_pip(c, w, head, v, MARK[m[0]], PIP[m[0]], 9.0, a)
 	if goal != Vector3.INF:
 		var v := goal - player.global_position
-		_pip(c, w, head, v, Look.BLOOD, 7.0, a, true)
+		_pip(c, w, head, v, Color("e0402f"), "story", 12.0, a, true)
 		if v.length() > 7.0:
 			var d := clampf(angle_difference(head, atan2(v.x, v.z)), -1.15, 1.15)
-			_text(Vector2(c.x - d / 1.2 * w / 2, c.y + 50), "%d m" % int(v.length()), 19, Color(Look.BONE, 0.85 * a), "text", 1)
+			_behind(Rect2(c.x - d / 1.2 * w / 2 - 30, c.y + 42, 60, 22), a, 0.5, 0.6)
+			_text(Vector2(c.x - d / 1.2 * w / 2, c.y + 58), "%d m" % int(v.length()), 19, Color(Look.BONE, 0.85 * a), "text", 1)
 
 
-func _pip(c: Vector2, w: float, head: float, v: Vector3, color: Color, r: float, a: float, clamp_ := false) -> void:
+func _pip(c: Vector2, w: float, head: float, v: Vector3, color: Color, id: String, r: float, a: float, clamp_ := false) -> void:
 	var d := angle_difference(head, atan2(v.x, v.z))
 	if clamp_:
 		d = clampf(d, -1.15, 1.15)
 	if absf(d) < 1.2:
-		var p := Vector2(c.x - d / 1.2 * w / 2, c.y + 22)
-		_paint.draw_colored_polygon(PackedVector2Array([p + Vector2(0, -r), p + Vector2(r, 0), p + Vector2(0, r), p + Vector2(-r, 0)]), Color(color, a))
+		var p := Vector2(c.x - d / 1.2 * w / 2, c.y + 26)
+		_paint.draw_circle(p, r + 3.0, Color(0.02, 0.02, 0.025, 0.75 * a), true, -1, true)
+		Look.sign(_paint, id, p, r, Color(color, a))
 
 
 func _draw_world(s: Vector2, a: float) -> void:
@@ -436,6 +443,7 @@ func fade(to: float, secs := 0.8) -> void:
 func _on_gain(what: String, n: int) -> void:
 	var words := ""
 	var color := Look.DIM
+	var id := what
 	match what:
 		"xp": words = "+%d experience" % n
 		"ore":
@@ -446,19 +454,22 @@ func _on_gain(what: String, n: int) -> void:
 			color = Look.BRASS
 			Sound.play("level", -4.0)
 		"ability":
+			id = Rules.ABILITY_ORDER[n]
 			words = "Learned: " + Rules.ABILITIES[Rules.ABILITY_ORDER[n]].name
 			color = Look.BRASS
 	if words != "":
-		gain(words, color)
+		gain(words, color, id)
 
 
-func gain(words: String, color := Look.DIM) -> void:
+func gain(words: String, color := Look.DIM, id := "") -> void:
 	while _gains.get_child_count() > 6:
 		var c := _gains.get_child(0)
 		_gains.remove_child(c)
 		c.queue_free()
 	var l := Look.para(words, 25, color)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	if id != "":
+		l.set_meta("icon", id)
 	_gains.add_child(l)
 	var t := l.create_tween()
 	t.tween_interval(3.4)

@@ -26,13 +26,13 @@ const QUESTS := [
 
 # Kept things: the mission after which it is carried, name, what it is
 const KEEPSAKES := [
-	[1, "Birch rod", "It lay on Liesl's pillow. That is what he leaves the wicked ones."],
-	[3, "Broken chain", "From the neck of the Habergeiss. Somebody had chained it there."],
-	[4, "Marta's mask", "Limewood, cut green, boiled in linseed. There is a strap at the back."],
-	[6, "Mask of a father", "Father of Liesl. Reaver. 1641. It would fit you."],
-	[9, "Half a page", "Received of M. Rauch, being dead. Whatever first. The rest is burnt."],
-	[10, "The ledger", "Every winter, one name. The first of them is Liesl's."],
-	[17, "The bishop's ring", "It was buried with the three children. It is the part of him that is sorry."],
+	[1, "Birch rod", "It lay on Liesl's pillow. That is what he leaves the wicked ones.", "rod"],
+	[3, "Broken chain", "From the neck of the Habergeiss. Somebody had chained it there.", "broken"],
+	[4, "Marta's mask", "Limewood, cut green, boiled in linseed. There is a strap at the back.", "marta"],
+	[6, "Mask of a father", "Father of Liesl. Reaver. 1641. It would fit you.", "father"],
+	[9, "Half a page", "Received of M. Rauch, being dead. Whatever first. The rest is burnt.", "half"],
+	[10, "The ledger", "Every winter, one name. The first of them is Liesl's.", "ledger"],
+	[17, "The bishop's ring", "It was buried with the three children. It is the part of him that is sorry.", "bishop"],
 ]
 
 # name, line, x, z

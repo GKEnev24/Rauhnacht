@@ -259,7 +259,7 @@ func _carver() -> void:
 		uncine()
 		Game.add_ore(6)
 		Game.state.points += 1
-		hud.gain("A skill point", Look.BRASS)
+		hud.gain("A skill point", Look.BRASS, "points")
 		await use(in_room("burrow", 0, -82), "Take the mask that was made for you", 5.0)
 		Game.set_flag("mask")
 		Sound.play("name", 0.0, 0.7)
@@ -409,7 +409,7 @@ func _procession() -> void:
 		await say("matthias", "One hour in that thing. Marta wore hers a year.", "anger", false)
 		uncine()
 		Game.state.points += 1
-		hud.gain("A skill point", Look.BRASS)
+		hud.gain("A skill point", Look.BRASS, "points")
 		busy = false
 		_outside("wander")
 		_trap(g(96, -62), [["reaver", 104, -40], ["marksman", 108, -28], ["runner", 100, -36]], 26.0)
@@ -554,7 +554,7 @@ func _grave() -> void:
 		uncine()
 		Game.add_ore(5)
 		Game.state.points += 1
-		hud.gain("A skill point", Look.BRASS)
+		hud.gain("A skill point", Look.BRASS, "points")
 		v.walk(g(field.x + 20, field.z - 10), 1.5)
 		_drop_later("veit")
 		_trap(g(150, 312), [["runner", 132, 306], ["reaver", 128, 314], ["gravekeeper", 124, 308]], 24.0)
@@ -735,7 +735,7 @@ func _magdeburg() -> void:
 		await say("ottilie", "No! No, I saw it! It had no horns. It was all in black, and it had a sack, and the sack was moving!", "fear")
 		uncine()
 		Game.state.points += 1
-		hud.gain("A skill point", Look.BRASS)
+		hud.gain("A skill point", Look.BRASS, "points")
 
 
 # ---- XI: The Other Servant ----
@@ -919,7 +919,7 @@ func _other_servant() -> void:
 		dismiss("benedikt")
 		Game.add_ore(8)
 		Game.state.points += 1
-		hud.gain("A skill point", Look.BRASS)
+		hud.gain("A skill point", Look.BRASS, "points")
 
 
 # ---- XIV: The Back Stair ----
@@ -1265,7 +1265,7 @@ func _crypt() -> void:
 		Game.set_flag("ring")
 		Game.add_ore(8)
 		Game.state.points += 1
-		hud.gain("The bishop's ring. The Saint can bleed", Look.BRASS)
+		hud.gain("The bishop's ring. The Saint can bleed", Look.BRASS, "bishop")
 		await wait(2.4)
 		await fade_out(1.2)
 		out_to(g(-3, 274), 0.2, "dread")
@@ -1425,7 +1425,7 @@ func _pilgrim_road() -> void:
 		uncine()
 		Game.add_ore(10)
 		Game.state.points += 2
-		hud.gain("Two skill points", Look.BRASS)
+		hud.gain("Two skill points", Look.BRASS, "points")
 		Game.state.flags.erase("no_rest")
 		player.rest()
 

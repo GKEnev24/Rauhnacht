@@ -1,0 +1,1066 @@
+"""Draws the icons of the menus and the display: white shapes cut like a woodblock, coloured by the game.
+Run: python tools/make_icons.py            writes game/assets/icons/*.png
+     python tools/make_icons.py sheet.png  also lays them all out on one picture
+Everything is drawn on a square of 64 units. A shape is added, or cut away with cut=True."""
+import math
+import sys
+from pathlib import Path
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter
+
+OUT = Path(__file__).resolve().parent.parent / "game/assets/icons"
+K, SIZE = 12, 128
+ICONS = {}
+
+
+class Ink:
+    def __init__(self):
+        self.im = Image.new("L", (64 * K, 64 * K), 0)
+        self.d = ImageDraw.Draw(self.im)
+        self.at = lambda x, y: (x, y)
+
+    def _p(self, pts):
+        return [tuple(c * K for c in self.at(*p)) for p in pts]
+
+    def poly(self, *pts, cut=False):
+        self.d.polygon(self._p(pts), fill=0 if cut else 255)
+
+    def line(self, *pts, w=3.0, cut=False, taper=None):
+        """A stroke with round ends; taper is its width at the far end."""
+        q, n = self._p(pts), 0
+        long = sum(math.dist(a, b) for a, b in zip(q, q[1:])) or 1
+        for a, b in zip(q, q[1:]):
+            m = max(int(math.dist(a, b) / 3), 1)
+            for i in range(m + 1):
+                x, y = a[0] + (b[0] - a[0]) * i / m, a[1] + (b[1] - a[1]) * i / m
+                t = (n + math.dist(a, (x, y))) / long
+                r = (w + ((w if taper is None else taper) - w) * t) * K / 2
+                self.d.ellipse((x - r, y - r, x + r, y + r), fill=0 if cut else 255)
+            n += math.dist(a, b)
+
+    def disc(self, x, y, r, ry=None, cut=False):
+        self.poly(*[(x + math.cos(a) * r, y + math.sin(a) * (ry or r)) for a in np.linspace(0, math.tau, 72)], cut=cut)
+
+    def arc(self, x, y, r, a=0, b=360, w=3.0, cut=False, ry=None, taper=None):
+        self.line(*[(x + math.cos(math.radians(t)) * r, y + math.sin(math.radians(t)) * (ry or r)) for t in np.linspace(a, b, 60)], w=w, cut=cut, taper=taper)
+
+    def turned(self, deg, x=32, y=32, k=1.0, dx=0, dy=0, flip=False):
+        """Draw what follows turned round a point, sized and moved."""
+        c, s = math.cos(math.radians(deg)), math.sin(math.radians(deg))
+
+        def at(px, py):
+            px, py = (px - x) * (-k if flip else k), (py - y) * k
+            return x + px * c - py * s + dx, y + px * s + py * c + dy
+        self.at = at
+        return self
+
+    def over(self, f, gap=2.2):
+        """Lays another drawing on top, with a thin gap cut round it."""
+        o = Ink()
+        f(o)
+        fat = o.im.filter(ImageFilter.GaussianBlur(gap * K * .55)).point(lambda v: 255 if v > 22 else 0)
+        self.im.paste(0, mask=fat)
+        self.im.paste(255, mask=o.im)
+
+    def straight(self):
+        self.at = lambda x, y: (x, y)
+        return self
+
+
+def curve(*p, n=14):
+    """A smooth line through the points."""
+    p = [np.array(q, float) for q in p]
+    p = [2 * p[0] - p[1]] + p + [2 * p[-1] - p[-2]]
+    out = []
+    for a, b, c, d in zip(p, p[1:], p[2:], p[3:]):
+        for t in np.linspace(0, 1, n, endpoint=False):
+            out.append(tuple(.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t ** 3)))
+    return out + [tuple(p[-2])]
+
+
+def loop(*p, n=10):
+    p = [np.array(q, float) for q in p]
+    m, out = len(p), []
+    for i in range(m):
+        a, b, c, d = p[i - 1], p[i], p[(i + 1) % m], p[(i + 2) % m]
+        for t in np.linspace(0, 1, n, endpoint=False):
+            out.append(tuple(.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t ** 3)))
+    return out
+
+
+def both(pts):
+    """The left half of an outline, from top to bottom, and its mirror."""
+    return list(pts) + [(64 - x, y) for x, y in reversed(pts)]
+
+
+def icon(f):
+    ICONS[f.__name__.strip("_")] = f
+    return f
+
+
+# ---- Parts that several icons share ----
+
+def axe(i, gleam=True):
+    """Upright, edge to the left."""
+    i.line((37, 6), (37, 60), w=4.6)
+    i.poly(*curve((41, 10), (33, 11), (24, 9), (13, 4)), *curve((13, 4), (7, 17), (13, 33)), *curve((13, 33), (24, 25), (33, 23), (41, 24)))
+    i.poly((41, 12), (47, 14), (47, 20), (41, 22))
+    if gleam:
+        i.line(*curve((18, 9), (13.6, 18), (17.5, 28)), w=1.7, cut=True)
+    i.line((34, 27.5), (40, 27.5), w=1.6, cut=True)
+    i.line((34, 52), (40, 54), w=1.6, cut=True)
+
+
+def flame(i, inner=True):
+    i.poly(*loop((33, 3), (38, 14), (47, 24), (53, 38), (48, 52), (36, 60), (24, 59), (13, 50), (12, 37), (18, 27), (21, 34), (26, 27), (27, 15)))
+    if inner:
+        i.poly(*loop((33, 30), (38, 40), (42, 47), (37, 55), (28, 55), (23, 47), (28, 41)), cut=True)
+
+
+def heart(i):
+    i.poly(*loop((32, 17), (39, 9), (50, 8), (58, 17), (56, 31), (45, 45), (32, 57), (19, 45), (8, 31), (6, 17), (14, 8), (25, 9)))
+
+
+def drop(i):
+    i.poly(*loop((32, 3), (38, 16), (47, 29), (50, 42), (43, 55), (32, 60), (21, 55), (14, 42), (17, 29), (26, 16)))
+
+
+def flake(i, w=3.4):
+    for a in range(6):
+        i.turned(a * 60)
+        i.line((32, 32), (32, 4), w=w)
+        for y, l in ((20, 7), (11, 5)):
+            i.line((32 - l, y - l * .75), (32, y), (32 + l, y - l * .75), w=w * .8)
+    i.straight()
+
+
+def horned(i, horns=True):
+    if horns:
+        for f in (False, True):
+            i.turned(0, flip=f).line(*curve((22, 22), (12, 18), (8, 9), (13, 2)), w=7.5, taper=1.6)
+            i.line((10.2, 17), (14.5, 12.4), w=1.4, cut=True)
+        i.straight()
+    i.poly(*loop(*both([(27, 13), (18, 18), (15, 28), (18, 42), (25, 55), (31, 61)])))
+    for f in (False, True):
+        i.turned(0, flip=f)
+        i.poly((18.5, 28), (29, 33), (27.5, 37), (20, 34.5), cut=True)
+        i.line((18, 24), (28.5, 28.5), w=1.7, cut=True)
+        i.line(*curve((25, 42), (21, 47), (24, 51)), w=1.4, cut=True)
+    i.straight()
+    i.line((32, 33), (30, 42), (34, 42), w=1.5, cut=True)
+    i.poly((25.5, 47), (38.5, 47), (36, 54), (28, 54), cut=True)
+    for x in (27.5, 32, 36.5):
+        i.poly((x - 1.9, 46.5), (x + 1.9, 46.5), (x, 51.5))
+
+
+def skull(i):
+    i.poly(*loop(*both([(28, 5), (16, 9), (9, 21), (11, 34), (18, 41)])))
+    i.poly((20, 36), (44, 36), (42, 56), (22, 56))
+    for x in (22.5, 41.5):
+        i.disc(x, 28, 6, 6.6, cut=True)
+    i.poly((32, 33), (28.5, 41), (35.5, 41), cut=True)
+    for x in (27, 32, 37):
+        i.line((x, 47), (x, 57), w=1.7, cut=True)
+
+
+def bell_(i):
+    i.arc(32, 8.5, 4.2, w=3)
+    i.poly(*curve((32, 11), (23, 14), (18, 25), (16, 40), (8, 50)), *curve((56, 50), (48, 40), (46, 25), (41, 14), (32, 11)))
+    i.line((9, 50), (55, 50), w=4)
+    i.disc(32, 55.5, 5.2)
+    i.line(*curve((14, 43.5), (32, 45), (50, 43.5)), w=1.8, cut=True)
+    i.line(*curve((25, 20), (22.5, 28), (22, 37)), w=1.8, cut=True)
+
+
+def flask_(i, level=True):
+    i.poly((25, 4), (39, 4), (39, 10), (25, 10))
+    i.poly(*curve((27, 9), (27, 21), (17, 32), (13, 46), (20, 59)), *curve((44, 59), (51, 46), (47, 32), (37, 21), (37, 9)))
+    i.line((25.5, 13), (38.5, 13), w=1.8, cut=True)
+    if level:
+        i.poly(*curve((26, 27), (20, 35), (17.5, 43)), *curve((17.5, 43), (25, 41), (33, 44), (46.5, 42)), *curve((46.5, 42), (44, 35), (38, 27)), cut=True)
+
+
+def link(i, x, y, deg, w=4.2, a=8.5, b=5.2):
+    c, s = math.cos(math.radians(deg)), math.sin(math.radians(deg))
+    i.line(*[(x + math.cos(t) * a * c - math.sin(t) * b * s, y + math.cos(t) * a * s + math.sin(t) * b * c) for t in np.linspace(0, math.tau, 50)], w=w)
+
+
+def shield_(i):
+    i.poly(*curve((32, 4), (22, 9), (9, 10)), *curve((9, 10), (10, 32), (18, 48), (32, 60)), *curve((32, 60), (46, 48), (54, 32), (55, 10)), *curve((55, 10), (42, 9), (32, 4)))
+
+
+def boot(i):
+    i.poly(*curve((23, 6), (24, 22), (22, 36), (19, 46)), (19, 54), (54, 54), *curve((54, 54), (54, 46), (46, 42), (40, 38), (39, 24), (41, 6)))
+    i.poly((19, 55), (54, 55), (54, 59), (19, 59))
+    i.line((22, 13), (41, 13), w=1.8, cut=True)
+    i.line((18, 54), (55, 54), w=1.5, cut=True)
+    for y in (24, 30, 36):
+        i.line((34, y), (40, y - 1), w=1.5, cut=True)
+
+
+def arrow(i, a, b, w=4, h=8):
+    a, b = np.array(a, float), np.array(b, float)
+    d = (b - a) / np.linalg.norm(b - a)
+    n = np.array([-d[1], d[0]])
+    i.line(a, b - d * h, w=w)
+    i.poly(b, b - d * h * 1.25 + n * h * .8, b - d * h * 1.25 - n * h * .8)
+
+
+def star(i, x, y, r, n=4, inner=.3, cut=False, turn=0):
+    i.poly(*[(x + math.sin(k * math.pi / n + turn) * r * (1 if k % 2 == 0 else inner), y - math.cos(k * math.pi / n + turn) * r * (1 if k % 2 == 0 else inner)) for k in range(2 * n)], cut=cut)
+
+
+def page(i, torn=False):
+    if torn:
+        i.poly((13, 5), (51, 5), (51, 34), (46, 38), (43, 33), (37, 41), (32, 36), (27, 44), (22, 38), (17, 45), (13, 41))
+    else:
+        i.poly((13, 5), (42, 5), (51, 14), (51, 59), (13, 59))
+        i.poly((42, 5), (42, 14), (51, 14), cut=True)
+        i.poly((44, 6.5), (44, 12), (49.5, 12))
+
+
+# ---- Blade ----
+
+@icon
+def b1(i):  # Keen Edge
+    i.turned(18, k=.92, dx=3, dy=3)
+    axe(i)
+    i.straight()
+    star(i, 12, 14, 11, inner=.2)
+
+
+@icon
+def b2(i):  # Long Arm
+    i.turned(0, dx=6, dy=3, k=.86)
+    shield_(i)
+    i.straight()
+
+    def spear(o):
+        o.line((3, 61), (48, 16), w=4.2)
+        o.poly((62, 2), (41, 8), (45, 19), (56, 23))
+    i.over(spear)
+
+
+@icon
+def b3(i):  # Wide Eyes
+    i.poly(*curve((2, 34), (15, 20), (32, 15), (49, 20), (62, 34)), *curve((62, 34), (49, 46), (32, 51), (15, 46), (2, 34)))
+    i.disc(32, 33, 14, cut=True)
+    i.disc(32, 33, 10.5)
+    i.disc(32, 33, 4.6, cut=True)
+    i.disc(36.5, 28.5, 2.6, cut=True)
+    for x, y, a, b in ((32, 9, 32, 3), (17, 13, 13, 7), (47, 13, 51, 7), (5, 23, 1, 18), (59, 23, 63, 18)):
+        i.line((x, y), (a, b), w=3, taper=1.4)
+
+
+@icon
+def b4(i):  # Mercy Stroke
+    heart(i)
+    i.poly((25, 0), (39, 0), (39, 32), (32, 48), (25, 32), cut=True)
+    i.poly((29, 13), (35, 13), (35, 31), (32, 43), (29, 31))
+    i.line((23, 12), (41, 12), w=3.6)
+    i.line((32, 3), (32, 12), w=3.8)
+
+
+@icon
+def b5(i):  # Splinter
+    shield_(i)
+    crack = [(38, 0), (30, 15), (37, 25), (26, 36), (34, 46), (29, 64)]
+    i.line(*crack, w=5, cut=True)
+    i.line((37, 25), (50, 20), (60, 24), w=3.4, taper=1.5, cut=True)
+    i.line((26, 36), (15, 33), (4, 38), w=3.4, taper=1.5, cut=True)
+    i.line((34, 46), (44, 47), w=3, taper=1.2, cut=True)
+    i.line((30, 15), (20, 17), w=3, taper=1.2, cut=True)
+
+
+@icon
+def b6(i):  # Headsman
+    i.poly((8, 45), (56, 45), (52, 61), (12, 61))
+    for x in (20, 33, 45):
+        i.line((x, 50), (x - 1, 60), w=1.6, cut=True)
+
+    def big(o):
+        o.turned(-112, k=.95, dx=-5, dy=-7)
+        axe(o)
+    i.over(big, 1.6)
+
+
+@icon
+def blade(i):
+    i.turned(-34, y=42, k=.92, dy=-1)
+    axe(i)
+
+    def other(o):
+        o.turned(34, y=42, k=.92, dy=-1, flip=True)
+        axe(o)
+    i.over(other, 1.6)
+    i.straight()
+
+
+# ---- Winter ----
+
+@icon
+def w1(i):  # Cold Anger
+    horned(i)
+    i.poly((18, 28), (29.5, 34), (27, 40), (19, 36), cut=True)
+    i.poly((46, 28), (34.5, 34), (37, 40), (45, 36), cut=True)
+    for x in (24, 40):
+        star(i, x, 34.4, 4.4, inner=.4)
+
+
+@icon
+def w2(i):  # Long Chain
+    for k in range(4):
+        link(i, 10 + k * 11.2, 54 - k * 11.2, -45, w=3.8, a=8.4, b=4.6)
+    i.line((44, 20), (51, 13), w=4)
+    i.line(*curve((50, 14), (59, 13), (60, 22), (53, 27), (47, 25)), w=4.6, taper=1.4)
+
+
+@icon
+def w3(i):  # White Fire
+    flame(i)
+    i.turned(0, y=52, k=.42, dy=3)
+    flame(i, False)
+    i.straight()
+    for x, y, r in ((8, 18, 7), (55, 14, 8)):
+        star(i, x, y, r, inner=.25)
+
+
+@icon
+def w4(i):  # Deep Frost
+    for x, top, w, lean in ((32, 3, 8, 0), (18, 19, 6.5, -5), (46, 15, 6.5, 5), (7, 35, 5, -5), (57, 33, 5, 5)):
+        i.poly((x + lean, top), (x + w + lean * .5, top + 12), (x + w * .7, 57), (x - w * .7, 57), (x - w + lean * .5, top + 12))
+        i.line((x + lean, top + 5), (x + lean * .5 - 1, top + 15), (x - 1, 52), w=1.6, cut=True)
+    i.line((3, 58), (61, 58), w=4)
+
+
+@icon
+def w5(i):  # Midnight
+    i.disc(32, 32, 29)
+    i.disc(32, 32, 24, cut=True)
+    for k in range(12):
+        a = k * math.pi / 6
+        r = 17.5 if k % 3 == 0 else 19.5
+        i.line((32 + math.sin(a) * r, 32 - math.cos(a) * r), (32 + math.sin(a) * 21.5, 32 - math.cos(a) * 21.5), w=2.6)
+    i.line((32, 34), (32, 12.5), w=4.4, taper=1.6)
+    i.line((30.2, 32), (30.2, 19), w=3)
+    i.disc(32, 33, 4)
+    i.arc(36, 41, 6.4, 60, 300, w=3, taper=2)
+
+
+@icon
+def w6(i):  # The Twelfth Night
+    star(i, 32, 32, 30, 12, .55)
+    i.disc(32, 32, 13.5, cut=True)
+    star(i, 32, 32, 11.5, 6, .5)
+
+
+@icon
+def winter(i):
+    flake(i, 3.8)
+
+
+# ---- Blood ----
+
+@icon
+def r1(i):  # Thick Hide
+    i.poly(*loop(*both([(27, 8), (24, 3), (20, 9), (8, 7), (4, 14), (14, 20), (17, 31), (14, 41), (4, 49), (9, 56), (20, 50), (27, 53), (31, 62)])))
+    for x, y in ((25, 18), (39, 18), (32, 25), (24, 31), (40, 31), (32, 38), (26, 44), (38, 44)):
+        i.line((x - 2.6, y - 2), (x, y + 2), (x + 2.6, y - 2), w=1.7, cut=True)
+
+
+@icon
+def r2(i):  # Deserter's Lungs
+    i.line((32, 3), (32, 23), w=5)
+    for y in (8, 13, 18):
+        i.line((28, y), (36, y), w=1.3, cut=True)
+    for f in (False, True):
+        i.turned(0, flip=f)
+        i.line((32, 22), (25, 29), w=4)
+        i.poly(*loop((24, 13), (28, 22), (28.5, 40), (25, 50), (14, 57), (6, 53), (6, 38), (13, 21)))
+        i.line(*curve((29, 25), (22, 32), (15, 42)), w=2.2, taper=1.2, cut=True)
+        i.line((21, 33), (22, 44), w=1.8, taper=1.1, cut=True)
+        i.line((18.5, 37), (12, 36), w=1.8, taper=1.1, cut=True)
+    i.straight()
+
+
+@icon
+def r3(i):  # Deep Flask
+    i.turned(0, k=.94, dx=-6, dy=1)
+    flask_(i)
+    i.straight()
+    i.disc(50, 17, 13.5, cut=True)
+    i.line((50, 8), (50, 26), w=5.4)
+    i.line((41, 17), (59, 17), w=5.4)
+
+
+@icon
+def r4(i):  # Light Feet
+    i.turned(0, k=.88, dx=8, dy=3)
+    boot(i)
+    i.straight()
+    for y, a in ((20, 6), (31, 2), (42, 7)):
+        i.line((a, y), (22, y), w=3.4, taper=2)
+
+
+@icon
+def r5(i):  # Blood Price
+    drop(i)
+    i.disc(32, 41, 11.5, cut=True)
+    i.disc(32, 41, 8.8)
+    i.line((32, 36.5), (32, 45.5), w=2.4, cut=True)
+    i.line((28.6, 39.4), (35.4, 39.4), w=2.4, cut=True)
+
+
+@icon
+def r6(i):  # Not Yet
+    heart(i)
+    i.line((35, 4), (29, 20), (38, 29), (27, 41), (33, 60), w=4.2, cut=True)
+    for x, y, s in ((17, 24, 1), (45, 35, 1)):
+        i.line((x - 5, y - 3), (x + 5, y + 3), w=1.8, cut=True)
+        i.line((x - 5, y + 3), (x + 5, y - 3), w=1.8, cut=True)
+    for y in (17, 34, 47):
+        i.line((23, y), (42, y + 1.5), w=2.6)
+
+
+@icon
+def _heart(i):
+    heart(i)
+    i.line(*curve((14, 24), (14.5, 17), (20, 14)), w=2.6, cut=True)
+
+
+@icon
+def blood(i):
+    drop(i)
+    i.line(*curve((21, 40), (23, 49), (30, 53)), w=2.6, cut=True)
+
+
+# ---- Powers and what is carried ----
+
+@icon
+def chain(i):
+    link(i, 13, 51, -45, w=4.6)
+    link(i, 25, 39, -45, w=4.6)
+    link(i, 37, 27, -45, w=4.6)
+    i.line(*curve((42, 22), (46, 10), (57, 8), (60, 19), (52, 27)), w=6, taper=1.5)
+
+
+@icon
+def ember(i):
+    i.turned(0, k=1.0, dx=-7, dy=-1)
+    flame(i, False)
+
+    def hot(o):
+        o.turned(24, k=.80, dx=10, dy=10)
+        axe(o)
+    i.straight().over(hot, 2)
+
+
+@icon
+def frost(i):
+    i.turned(0, k=.62, dy=-9)
+    flake(i, 4.6)
+    i.straight()
+    i.arc(32, 45, 27, 15, 165, w=4, ry=12)
+    i.arc(32, 45, 17, 25, 155, w=3, ry=7)
+
+
+@icon
+def hour(i):
+    i.disc(29, 32, 27)
+    i.disc(41, 27, 22, cut=True)
+    star(i, 46, 27, 13, inner=.22)
+
+
+@icon
+def flask(i):
+    flask_(i)
+
+
+@icon
+def ore(i):
+    i.poly((20, 11), (38, 7), (53, 19), (59, 38), (49, 54), (22, 57), (6, 44), (8, 25))
+    for a, b in (((20, 11), (27, 25)), ((27, 25), (43, 22)), ((43, 22), (53, 19)), ((27, 25), (20, 42)), ((20, 42), (6, 44)), ((20, 42), (40, 44)), ((40, 44), (43, 22)), ((40, 44), (49, 54))):
+        i.line(a, b, w=1.9, cut=True)
+    star(i, 51, 11, 11, inner=.2, cut=True)
+    star(i, 52, 10, 9.5, inner=.2)
+
+
+for n in range(1, 6):
+    def _axe(i, n=n):
+        i.turned(35, k=.98, dx=1, dy=1)
+        axe(i)
+        if n >= 2:
+            i.poly((46, 11), (58, 17), (46, 23)) if n >= 4 else None
+            for y in (34, 38, 42)[:n - 1]:
+                i.line((34, y), (40, y + 1), w=1.5, cut=True)
+        if n >= 3:
+            star(i, 24, 17, 5, inner=.3, cut=True)
+        i.straight()
+    ICONS["axe_%d" % n] = _axe
+
+
+# ---- Pages of the book, menus ----
+
+@icon
+def _map(i):
+    i.poly((4, 14), (22, 7), (22, 51), (4, 58))
+    i.poly((24, 7), (40, 14), (40, 58), (24, 51))
+    i.poly((42, 14), (60, 7), (60, 51), (42, 58))
+    i.line(*curve((9, 47), (15, 36), (24, 38), (31, 30), (36, 34)), w=2.2, cut=True)
+    i.line((46, 22), (54, 30), w=2.8, cut=True)
+    i.line((54, 20), (46, 32), w=2.8, cut=True)
+
+
+@icon
+def skills(i):
+    i.line((32, 61), (32, 24), w=5, taper=3.4)
+    i.line(*curve((32, 48), (18, 42), (13, 30)), w=3.6)
+    i.line(*curve((32, 48), (46, 42), (51, 30)), w=3.6)
+    for x, y, r in ((32, 13, 10), (12, 22, 8.4), (52, 22, 8.4)):
+        i.disc(x, y, r)
+        i.disc(x, y, r - 3.4, cut=True)
+        i.disc(x, y, r - 5.6)
+    i.line((22, 60), (42, 60), w=4)
+
+
+@icon
+def quests(i):
+    i.poly((15, 8), (47, 8), (47, 52), (15, 52))
+    i.disc(47, 12, 6.5)
+    i.disc(47, 12, 2.4, cut=True)
+    i.line((12, 53), (43, 53), w=9)
+    i.line((12, 53), (41, 53), w=2, cut=True)
+    for y, a in ((18, 38), (26, 41), (34, 36), (42, 40)):
+        i.line((21, y), (a, y), w=2.4, cut=True)
+
+
+@icon
+def inventory(i):  # a tied sack
+    i.poly(*loop(*both([(26, 21), (15, 29), (7, 44), (10, 57), (24, 61)])))
+    i.poly((20, 5), (27, 9), (32, 4), (37, 9), (44, 5), (39, 18), (25, 18))
+    i.line((23, 20), (41, 20), w=4.4)
+    i.line((22, 23.6), (42, 23.6), w=1.7, cut=True)
+    i.line((38, 21), (50, 25), (54, 34), w=2.6)
+    i.line(*curve((18, 40), (15, 47), (17, 54)), w=2, cut=True)
+    i.line(*curve((28, 29), (26, 36), (27, 41)), w=1.8, cut=True)
+
+
+@icon
+def settings(i):
+    for k in range(8):
+        i.turned(k * 45)
+        i.poly((26.5, 10), (28.5, 2), (35.5, 2), (37.5, 10))
+    i.straight()
+    i.disc(32, 32, 23)
+    i.disc(32, 32, 14.5, cut=True)
+    for k in range(4):
+        i.turned(k * 45 + 22)
+        i.line((32, 16), (32, 48), w=3)
+    i.straight()
+    i.disc(32, 32, 7)
+    i.disc(32, 32, 3, cut=True)
+
+
+@icon
+def resume(i):  # a lantern: on with the night
+    i.arc(32, 11, 7, 180, 360, w=3)
+    i.poly((22, 12), (42, 12), (47, 20), (17, 20))
+    i.poly((17, 53), (47, 53), (50, 60), (14, 60))
+    for x in (19, 45):
+        i.line((x, 20), (x, 53), w=3.2)
+    i.turned(0, k=.44, dy=5)
+    flame(i, False)
+    i.straight()
+
+
+@icon
+def reload(i):
+    i.arc(32, 33, 22, -50, 230, w=6)
+    i.poly((8, 2), (31, 10), (13, 26))
+
+
+@icon
+def quit(i):
+    i.poly((8, 4), (40, 4), (40, 18), (35, 18), (35, 9), (13, 9), (13, 55), (35, 55), (35, 46), (40, 46), (40, 60), (8, 60))
+    arrow(i, (22, 32), (61, 32), w=6, h=12)
+
+
+@icon
+def back(i):
+    arrow(i, (58, 32), (5, 32), w=7, h=17)
+
+
+@icon
+def new(i):  # a candle, just lit
+    i.turned(0, y=20, k=.40, dy=-6)
+    flame(i, False)
+    i.straight()
+    i.line((32, 21), (32, 28), w=2)
+    i.poly((24, 28), (40, 28), (40, 52), (24, 52))
+    i.line(*curve((28, 27), (28.5, 36), (28, 40)), w=1.7, cut=True)
+    i.poly((12, 52), (52, 52), (45, 60), (19, 60))
+    i.arc(54, 50, 5.4, w=2.8)
+
+
+@icon
+def credits(i):  # a quill
+    i.poly(*curve((60, 3), (38, 8), (22, 24), (18, 44)), *curve((18, 44), (38, 42), (52, 26), (60, 3)))
+    i.line((58, 5), (6, 60), w=2.4, cut=True)
+    i.line((44, 20), (5, 61), w=3, taper=1.8)
+    for a, b in (((40, 18), (33, 20)), ((34, 25), (27, 27)), ((46, 24), (45, 31)), ((38, 31), (37, 38))):
+        i.line(a, b, w=1.7, cut=True)
+
+
+@icon
+def level(i):
+    star(i, 32, 34, 31, 5, .42)
+    star(i, 32, 34, 14, 5, .42, cut=True)
+
+
+@icon
+def points(i):
+    star(i, 32, 32, 31, 4, .36)
+    i.disc(32, 32, 5, cut=True)
+
+
+@icon
+def xp(i):
+    i.poly(*curve((32, 16), (22, 9), (4, 9)), *curve((4, 52), (22, 51), (32, 58)))
+    i.poly(*curve((32, 16), (42, 9), (60, 9)), *curve((60, 52), (42, 51), (32, 58)))
+    i.line((32, 15), (32, 58), w=2.2, cut=True)
+    for y in (20, 29, 38):
+        for f in (False, True):
+            i.turned(0, flip=f).line(*curve((10, y), (19, y), (26, y + 4)), w=2, cut=True)
+    i.straight()
+
+
+@icon
+def lock(i):
+    i.arc(32, 25, 14, 180, 360, w=6)
+    i.line((18, 25), (18, 32), w=6)
+    i.line((46, 25), (46, 32), w=6)
+    i.poly((8, 30), (56, 30), (56, 60), (8, 60))
+    i.disc(32, 42, 5, cut=True)
+    i.line((32, 43), (32, 53), w=4, cut=True)
+
+
+# ---- Quests ----
+
+@icon
+def story(i):
+    horned(i)
+
+
+@icon
+def camp(i):
+    i.poly((32, 13), (60, 58), (4, 58))
+    i.poly((32, 32), (41, 58), (23, 58), cut=True)
+    i.line((32, 14), (22, 3), w=3.6, taper=1.8)
+    i.line((32, 14), (42, 3), w=3.6, taper=1.8)
+    i.line((24, 32), (15, 51), w=1.8, cut=True)
+    i.line((40, 32), (49, 51), w=1.8, cut=True)
+
+
+@icon
+def names(i):  # a small flame over a grave
+    i.poly(*curve((12, 60), (12, 38), (20, 26), (32, 23)), *curve((32, 23), (44, 26), (52, 38), (52, 60)))
+    i.line((32, 33), (32, 52), w=3.4, cut=True)
+    i.line((25, 39), (39, 39), w=3.4, cut=True)
+    i.turned(0, y=20, k=.34, dy=-10)
+    flame(i, False)
+    i.straight()
+
+
+@icon
+def board(i):
+    i.poly((8, 8), (56, 8), (56, 56), (8, 56))
+    i.poly((13, 13), (51, 13), (51, 51), (13, 51), cut=True)
+    i.turned(0, k=.58, dy=2)
+    horned(i)
+    i.straight()
+    i.disc(32, 9, 4.5)
+    i.disc(32, 9, 1.6, cut=True)
+
+
+@icon
+def bell(i):
+    bell_(i)
+
+
+@icon
+def done(i):
+    i.line((9, 35), (25, 51), w=7)
+    i.line((25, 51), (55, 13), w=7)
+
+
+# ---- Keepsakes ----
+
+@icon
+def rod(i):
+    for a, l in ((-16, 5), (-8, 2), (0, 0), (8, 2), (16, 5)):
+        i.turned(a + 28, y=44)
+        i.line((32, 62), *curve((32, 40), (32.5, 24), (31 + a * .12, 1 + l)), w=3.4, taper=1.2)
+        i.line((32, 20), (36, 13), w=1.6)
+    i.turned(28, y=44)
+    for y in (43, 48, 53):
+        i.line((25, y), (39, y - 1), w=3)
+    i.straight()
+
+
+@icon
+def broken(i):
+    link(i, 12, 52, -45, w=4.6)
+    link(i, 24, 40, -45, w=4.6)
+    link(i, 54, 10, -45, w=4.6)
+    i.arc(37, 27, 7, 100, 200, w=4.6)
+    i.arc(42, 22, 7, -70, 20, w=4.6)
+    for a, b in (((30, 17), (26, 9)), ((44, 35), (52, 40)), ((36, 14), (36, 6)), ((48, 30), (57, 31))):
+        i.line(a, b, w=2.4, taper=1.2)
+
+
+@icon
+def marta(i):
+    i.poly(*loop(*both([(27, 5), (14, 10), (9, 25), (13, 43), (24, 56), (31, 60)])))
+    for f in (False, True):
+        i.turned(0, flip=f)
+        i.poly(*loop((15.5, 27), (21, 23.5), (27, 27), (21, 30)), cut=True)
+        i.line(*curve((15, 19), (21, 16.5), (27, 19)), w=1.8, cut=True)
+        i.line((10, 27), (3, 24), w=3.4)
+    i.straight()
+    i.line(*curve((32, 26), (29.5, 36), (32, 38.5), (35, 37.5)), w=1.8, cut=True)
+    i.line(*curve((24, 45), (32, 48.5), (40, 45)), w=2.6, cut=True)
+    i.line(*curve((19, 33), (20.5, 38), (19.5, 43)), w=1.5, taper=.8, cut=True)
+
+
+@icon
+def father(i):
+    horned(i)
+    i.line((27, 17), (31, 26), w=1.7, cut=True)
+    i.line((37, 17), (33, 26), w=1.7, cut=True)
+
+
+@icon
+def half(i):
+    page(i, True)
+    for y, a, b in ((13, 19, 45), (20, 19, 41), (27, 19, 36)):
+        i.line((a, y), (b, y), w=2.3, cut=True)
+    for x, y in ((25, 52), (38, 49), (33, 59)):
+        i.poly((x, y - 3), (x + 3, y + 1), (x - 2, y + 2))
+
+
+@icon
+def ledger(i):
+    i.poly((12, 4), (52, 4), (52, 60), (12, 60), (8, 56), (8, 8))
+    i.line((16, 4), (16, 60), w=2, cut=True)
+    for y in (4, 47):
+        i.line((44, y + 4.5), (52, y + 4.5), w=0.1, cut=True)
+    i.poly((40, 27), (57, 27), (57, 37), (40, 37), cut=True)
+    i.poly((42, 29), (58, 29), (58, 35), (42, 35))
+    i.line((26, 12), (26, 24), w=2.6, cut=True)
+    i.line((21, 16), (31, 16), w=2.6, cut=True)
+    i.poly((45, 4), (52, 4), (52, 11), cut=True)
+    i.poly((45, 60), (52, 60), (52, 53), cut=True)
+
+
+@icon
+def bishop(i):
+    i.disc(32, 41, 20.5)
+    i.disc(32, 41, 14.5, cut=True)
+    i.poly((21, 13), (27, 5), (37, 5), (43, 13), (37, 25), (27, 25))
+    i.poly((25, 13.5), (28.5, 8.5), (35.5, 8.5), (39, 13.5), (35, 21), (29, 21), cut=True)
+    i.poly((28, 13.5), (30, 10.7), (34, 10.7), (36, 13.5), (32, 19))
+
+
+# ---- The twelve lost names, in the order of the story ----
+
+@icon
+def n0(i):  # a wooden top
+    i.line((32, 3), (32, 16), w=4.4)
+    i.poly(*loop((32, 13), (50, 17), (55, 26), (45, 41), (32, 53), (19, 41), (9, 26), (14, 17)))
+    i.line((32, 50), (32, 61), w=3.4, taper=1.4)
+    i.line(*curve((11, 25), (32, 30), (53, 25)), w=2, cut=True)
+    i.line(*curve((16, 34), (32, 38), (48, 34)), w=2, cut=True)
+
+
+@icon
+def n1(i):  # a ribbon
+    for f in (False, True):
+        i.turned(0, flip=f)
+        i.poly(*loop((32, 22), (20, 9), (6, 9), (4, 24), (14, 33)))
+        i.poly(*loop((25, 21), (17, 16), (12, 19), (14, 25)), cut=True)
+        i.poly((30, 25), (26, 24), (14, 58), (21, 54), (26, 60))
+    i.straight()
+    i.disc(32, 22, 7.6, cut=True)
+    i.disc(32, 22, 5.6)
+
+
+@icon
+def n2(i):  # a tin soldier with no head
+    i.poly((22, 16), (42, 16), (44, 38), (20, 38))
+    i.poly((22, 40), (30.5, 40), (30, 55), (22, 55))
+    i.poly((33.5, 40), (42, 40), (42, 55), (34, 55))
+    i.line((27, 14), (37, 14), w=2.4)
+    i.line((14, 59), (50, 59), w=5)
+    i.line((19, 19), (15, 35), w=5)
+    i.line((45, 19), (50, 32), w=5)
+    i.line((52, 5), (52, 56), w=2.8)
+    i.line((24, 19), (40, 36), w=2, cut=True)
+    i.line((40, 19), (24, 36), w=2, cut=True)
+
+
+@icon
+def n3(i):  # a comb with four teeth
+    i.poly(*curve((6, 28), (6, 14), (32, 8), (58, 14), (58, 28)))
+    for x in (9, 26, 32, 55):
+        i.line((x, 24), (x, 56), w=4, taper=2.4)
+    for x in (14.6, 20, 38, 43.6, 49):
+        i.line((x, 27), (x, 32), w=3.6)
+    i.line(*curve((13, 19), (32, 14.5), (51, 19)), w=2, cut=True)
+
+
+@icon
+def n4(i):  # one mitten
+    i.poly(*loop((24, 46), (20, 30), (22, 12), (33, 4), (45, 10), (49, 28), (46, 46)))
+    i.poly(*loop((24, 42), (10, 32), (6, 21), (13, 18), (23, 27)))
+    i.line((23, 54), (47, 54), w=8.6)
+    i.line((21, 48), (49, 48), w=1.8, cut=True)
+    for x in (27, 33, 39, 45):
+        i.line((x, 51), (x, 58), w=1.5, cut=True)
+    star(i, 35, 25, 7.5, 6, .3, cut=True)
+
+
+@icon
+def n5(i):  # a page of sums
+    page(i)
+    for y in (22, 34):
+        i.line((20, y), (28, y), w=2.3, cut=True)
+        i.line((24, y - 4), (24, y + 4), w=2.3, cut=True)
+        i.line((33, y - 1.8), (43, y - 1.8), w=2.1, cut=True)
+        i.line((33, y + 2.4), (43, y + 2.4), w=2.1, cut=True)
+    i.line((21, 48), (27, 53), (40, 44), w=2.8, cut=True)
+
+
+@icon
+def n6(i):  # a willow whistle
+    i.line((9, 55), (47, 17), w=12)
+    i.line((44, 20), (52, 12), w=8)
+    i.line((14, 46), (19, 51), w=1.6, cut=True)
+    i.poly((35, 21), (42, 28), (36, 28), cut=True)
+    for x in (30, 23):
+        i.disc(x, 64 - x, 2.3, cut=True)
+    i.arc(52, 12, 9, -120, -40, w=2.4)
+    i.arc(52, 12, 9, 10, 80, w=2.4)
+
+
+@icon
+def n7(i):  # a doll
+    i.disc(32, 14, 10.5)
+    i.poly((27, 25), (37, 25), (52, 56), (12, 56))
+    i.line((28, 28), (12, 39), w=4.6)
+    i.line((36, 28), (52, 39), w=4.6)
+    i.line((26, 56), (26, 61), w=4)
+    i.line((38, 56), (38, 61), w=4)
+    i.disc(28.4, 14, 1.5, cut=True)
+    i.disc(35.6, 14, 1.5, cut=True)
+    i.line(*curve((28.5, 18.5), (32, 20), (35.5, 18.5)), w=1.3, cut=True)
+    i.line((25, 35), (39, 35), w=1.8, cut=True)
+    i.line(*curve((16, 50), (32, 47), (48, 50)), w=1.8, cut=True)
+
+
+@icon
+def n8(i):  # a stone with a hole
+    i.poly(*loop((20, 9), (40, 6), (56, 20), (58, 40), (44, 56), (22, 57), (7, 43), (6, 24)))
+    i.poly(*loop((26, 24), (37, 22), (42, 31), (36, 40), (26, 39), (22, 31)), cut=True)
+    i.line(*curve((14, 26), (16, 19), (23, 14)), w=2, cut=True)
+    i.line(*curve((50, 38), (46, 46), (39, 49)), w=2, cut=True)
+
+
+@icon
+def n9(i):  # a horseshoe nail bent into a ring
+    i.arc(32, 37, 19, -70, 262, w=6, taper=3)
+    i.poly((31, 9), (45, 7), (47, 17), (36, 23))
+    i.line((36, 20), (46, 17), w=1.6, cut=True)
+
+
+@icon
+def n10(i):  # a boy's spade
+    i.turned(35)
+    i.line((32, 6), (32, 38), w=4)
+    i.line((25, 5), (39, 5), w=4.4)
+    i.poly(*curve((21, 34), (43, 34)), *curve((43, 34), (43, 50), (32, 63)), *curve((32, 63), (21, 50), (21, 34)))
+    i.line((32, 38), (32, 50), w=2, cut=True)
+    i.straight()
+
+
+@icon
+def n11(i):  # a bootlace with eleven knots
+    p = curve((5, 13), (28, 9), (50, 11), (58, 21), (48, 30), (28, 31), (9, 33), (6, 44), (18, 52), (38, 51), (59, 56))
+    i.line(*p, w=2.8)
+    for k in range(11):
+        x, y = p[int((k + .5) / 11 * len(p))]
+        i.disc(x, y, 4.3)
+        i.line((x - 1.6, y - 1.6), (x + 1.6, y + 1.6), w=1.2, cut=True)
+    for x, y in ((5, 13), (59, 56)):
+        i.line((x - 2, y), (x + 2, y), w=4)
+
+
+# ---- Settings ----
+
+@icon
+def difficulty(i):
+    skull(i)
+
+
+@icon
+def subtitles(i):
+    i.poly(*loop((10, 10), (54, 10), (60, 26), (54, 43), (10, 43), (4, 26)))
+    i.poly((16, 40), (34, 40), (15, 59))
+    i.line((15, 22), (49, 22), w=3, cut=True)
+    i.line((15, 31), (39, 31), w=3, cut=True)
+
+
+@icon
+def shake(i):
+    i.turned(-10)
+    i.poly((18, 20), (46, 20), (46, 44), (18, 44))
+    i.poly((26, 14), (38, 14), (38, 21), (26, 21))
+    i.disc(32, 32, 8.4, cut=True)
+    i.disc(32, 32, 5)
+    i.straight()
+    for f in (False, True):
+        i.turned(0, flip=f)
+        i.arc(26, 32, 17, 140, 220, w=3)
+        i.arc(26, 32, 24, 145, 215, w=3)
+    i.straight()
+
+
+@icon
+def sensitivity(i):
+    i.poly(*loop((32, 6), (46, 10), (49, 28), (46, 52), (32, 59), (18, 52), (15, 28), (18, 10)))
+    i.line((32, 5), (32, 27), w=2.2, cut=True)
+    i.line(*curve((14, 28), (32, 31), (50, 28)), w=2.2, cut=True)
+    i.line((32, 13), (32, 20), w=5.8, cut=True)
+    i.line((32, 13.5), (32, 19.5), w=3)
+    i.poly((3, 32), (10, 25), (10, 39))
+    i.poly((61, 32), (54, 25), (54, 39))
+
+
+@icon
+def invert_y(i):
+    arrow(i, (20, 58), (20, 5), w=6, h=13)
+    arrow(i, (44, 6), (44, 59), w=6, h=13)
+
+
+@icon
+def quality(i):
+    i.poly((3, 8), (61, 8), (61, 56), (3, 56))
+    i.poly((8, 13), (56, 13), (56, 51), (8, 51), cut=True)
+    i.poly((8, 51), (24, 24), (35, 41), (42, 33), (56, 51))
+    i.disc(45, 22, 5)
+
+
+@icon
+def fps(i):
+    i.arc(32, 40, 26, 180, 360, w=5)
+    for a in (205, 235, 270, 305, 335):
+        c, s = math.cos(math.radians(a)), math.sin(math.radians(a))
+        i.line((32 + c * 18, 40 + s * 18), (32 + c * 21, 40 + s * 21), w=2.8)
+    i.line((32, 41), (47, 24), w=5, taper=1.8)
+    i.disc(32, 41, 5.5)
+    i.line((8, 54), (56, 54), w=4)
+
+
+@icon
+def fullscreen(i):
+    for k in range(4):
+        i.turned(k * 90)
+        i.line((7, 22), (7, 7), (22, 7), w=5.4)
+        i.line((9, 9), (22, 22), w=4)
+    i.straight()
+
+
+@icon
+def vsync(i):
+    i.poly((3, 9), (61, 9), (61, 47), (3, 47))
+    i.poly((8, 14), (56, 14), (56, 42), (8, 42), cut=True)
+    i.line((14, 23), (34, 23), w=3.6)
+    i.line((30, 33), (50, 33), w=3.6)
+    i.line((32, 47), (32, 55), w=6)
+    i.line((19, 57), (45, 57), w=4)
+
+
+@icon
+def master(i):
+    i.poly((4, 23), (15, 23), (31, 8), (31, 56), (15, 41), (4, 41))
+    i.arc(31, 32, 11, -50, 50, w=4)
+    i.arc(31, 32, 19.5, -50, 50, w=4)
+    i.arc(31, 32, 28, -50, 50, w=4)
+
+
+@icon
+def music(i):
+    i.line((22, 50), (22, 12), w=4)
+    i.line((52, 43), (52, 6), w=4)
+    i.poly((20, 9), (54, 3), (54, 15), (20, 21))
+    for x, y in ((14.5, 51), (44.5, 44.5)):
+        i.turned(-18, x, y).disc(x, y, 9.5, 7)
+    i.straight()
+
+
+@icon
+def sfx(i):  # an anvil and sparks
+    i.poly((4, 27), (17, 27), (17, 24), (58, 24), (58, 33), (44, 38), (42, 47), (50, 55), (50, 60), (16, 60), (16, 55), (25, 47), (23, 39), (12, 37))
+    for a, b in (((36, 17), (36, 5)), ((27, 17), (20, 8)), ((45, 17), (52, 8))):
+        i.line(a, b, w=3.4, taper=1.6)
+
+
+@icon
+def voice(i):
+    i.poly(*curve((9, 60), (12, 47), (6, 36), (6, 20), (17, 7), (30, 6), (38, 13)), *curve((38, 13), (39, 24), (45, 33)), (40, 35), (40, 39), (36, 41), (40, 44), (38, 51), (28, 51), (28, 60))
+    i.arc(39, 41, 12, -40, 40, w=3.4)
+    i.arc(39, 41, 20, -40, 40, w=3.4)
+
+
+# ---- Cutting ----
+
+def finish(im, seed):
+    """The knife rounds every corner a little and never runs quite straight."""
+    rng = np.random.default_rng(seed)
+    n = im.width
+
+    def wave():
+        small = Image.fromarray(rng.normal(0, 1, (13, 13)).astype("f4"))
+        return np.asarray(small.resize((n, n), Image.BICUBIC))
+    a = np.asarray(im.filter(ImageFilter.GaussianBlur(K * .42)), "f4")
+    y, x = np.mgrid[0:n, 0:n]
+    a = a[np.clip(y + wave() * K * .26, 0, n - 1).astype(int), np.clip(x + wave() * K * .26, 0, n - 1).astype(int)]
+    im = Image.fromarray(np.where(a > 127, 255, 0).astype("u1"))
+    # A little air on every side
+    out = Image.new("L", (int(n * 1.06),) * 2, 0)
+    out.paste(im, (int(n * .03),) * 2)
+    return out.resize((SIZE, SIZE), Image.LANCZOS)
+
+
+def main():
+    OUT.mkdir(parents=True, exist_ok=True)
+    done_ = {}
+    for k, (name, f) in enumerate(ICONS.items()):
+        ink = Ink()
+        f(ink)
+        a = finish(ink.im, k)
+        done_[name] = a
+        Image.merge("RGBA", [Image.new("L", a.size, 255)] * 3 + [a]).save(OUT / (name + ".png"), optimize=True)
+    print(len(done_), "icons")
+    if len(sys.argv) > 1:
+        cols = 14
+        sheet = Image.new("RGB", (cols * 136, math.ceil(len(done_) / cols) * 152), (14, 15, 18))
+        d = ImageDraw.Draw(sheet)
+        for k, (name, a) in enumerate(done_.items()):
+            x, y = k % cols * 136 + 4, k // cols * 152 + 4
+            sheet.paste(Image.new("RGB", a.size, (230, 223, 208)), (x, y), a)
+            d.text((x + 4, y + 130), name, fill=(150, 130, 90))
+        sheet.save(sys.argv[1])
+
+
+main()

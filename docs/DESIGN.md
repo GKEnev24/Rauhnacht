@@ -97,7 +97,7 @@ A normal action-adventure, not a punishing one: easy to pick up, spectacular to 
 
 ## Screens
 
-A pause menu, and one book with four pages: map, skills, quests, inventory. Travel is on the map, forging in the inventory. The map is ink on old paper. Every setting says what it does while it is chosen. Behind an open menu the game goes dark and out of focus.
+A pause menu, and one book with four pages: map, skills, quests, inventory. Travel is on the map, forging in the inventory. The map is ink on old paper. The skills are a real tree with three limbs, and every skill, item, quest, setting and place has its own icon. Every setting says what it does while it is chosen. Behind an open menu the game goes dark and out of focus.
 
 ## Look
 

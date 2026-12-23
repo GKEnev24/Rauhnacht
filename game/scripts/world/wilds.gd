@@ -115,7 +115,7 @@ func _token(i: int) -> void:
 		player.person.play("pickup", 0.15, 1.2)
 		Sound.play("name", -4.0)
 		story.hud.banner(n[0], "A lost name", 4.0, Look.FROST)
-		story.hud.gain(n[1], Look.BONE)
+		story.hud.gain(n[1], Look.BONE, "names")
 		Game.add_xp(40)
 		_tokens[i].queue_free()
 		save(), 2.0, func() -> bool: return not i in Game.state.names)
@@ -123,7 +123,7 @@ func _token(i: int) -> void:
 
 func _chest(i: int, chest: Node3D) -> void:
 	if not i in Game.state.camps:
-		story.hud.gain("The camp still has teeth.", Look.DIM)
+		story.hud.gain("The camp still has teeth.", Look.DIM, "camp")
 		return
 	Game.state.chests.append(i)
 	Sound.play_at("chest", player, 0.0)

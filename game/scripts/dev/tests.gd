@@ -255,7 +255,7 @@ class Screens extends Node:
 			h.banner("The Kennels", "Percht camp", 60.0)
 			h.subtitle("Father Benedikt", "They drew lots in the famine winter, and I held the bowl, and every one of them looked at me and not at the paper. I have not slept a whole night since, Matthias.")
 			for i in 6:
-				h.gain("Level %d. One skill point" % i, Look.BRASS)
+				h.gain("Level %d. One skill point" % i, Look.BRASS, ["level", "xp", "ore", "points", "flask", "camp"][i])
 			await look("hud", 1.5)
 			var f := Foe.new()
 			f.kind = "krampus"
@@ -266,7 +266,7 @@ class Screens extends Node:
 			h._choice.visible = false
 			f.free()
 			Game.state.mission = 11
-			Game.state.names = range(12)
+			Game.state.names = range(9)
 			Game.state.shrines = range(main.valley.land.shrines.size())
 			Game.state.camps = [0, 2, 3]
 			Game.set_flag("board")
@@ -275,6 +275,7 @@ class Screens extends Node:
 			for i in 4:
 				m.journal(i)
 				await look("journal%d" % i, 1.2)
+			await _climb()
 			m.death()
 			await look("death", 1.8)
 		Game.leave()
@@ -353,6 +354,34 @@ class Screens extends Node:
 		await _press(music, Vector2(music.size.x - Dial.WIDE + 120, music.size.y / 2))
 		_tell("a click sets a bar", is_equal_approx(Game.settings.music, 0.5))
 		Game.set_setting("difficulty", 1)
+
+	## The skill tree by keyboard, then one page of each kind in the inventory.
+	func _climb() -> void:
+		var m := main.menu
+		Game.state.skills = ["b1", "b2", "w1", "r1", "r2", "r3"]
+		Game.state.points = 2
+		m._entry.erase("skills")
+		m.journal(1)
+		await look("learn", 1.0)
+		var press := func(act: String) -> void:
+			var e := InputEventAction.new()
+			e.action = act
+			e.pressed = true
+			await _send(e)
+		_tell("the tree opens on a skill that can be learned", m._entry.get("skills", "") == "b3")
+		await press.call("ui_accept")
+		_tell("a skill is learned for a point", Game.has("b3") and Game.state.points == 1)
+		_tell("and stays chosen", m._entry.get("skills", "") == "b3")
+		await press.call("ui_up")
+		_tell("up climbs the limb", m._entry.get("skills", "") == "b4")
+		await press.call("ui_right")
+		_tell("right goes to the next limb", m._entry.get("skills", "") == "w4")
+		await press.call("ui_accept")
+		_tell("a locked skill stays locked", not Game.has("w4") and Game.state.points == 1)
+		for q: String in ["ember", "The ledger", "n7"]:
+			m._entry["inventory"] = q
+			m.journal(3)
+			await look("page_" + q.get_slice(" ", 0) if q != "The ledger" else "page_ledger", 0.6)
 
 	func _tell(what: String, good: bool) -> void:
 		print("UI %s: %s" % ["ok" if good else "FAIL", what])

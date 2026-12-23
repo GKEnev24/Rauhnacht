@@ -117,10 +117,10 @@ func _talk_to(who: String) -> void:
 					Game.state.ore -= need
 					Game.state.flasks += 1
 					player.rest()
-					hud.gain("One more flask to carry", Look.BRASS)
+					hud.gain("One more flask to carry", Look.BRASS, "flask")
 					Sound.play("level", -4.0)
 				else:
-					hud.gain("Hanne needs %d silver ore for another flask" % need, Look.DIM)
+					hud.gain("Hanne needs %d silver ore for another flask" % need, Look.DIM, "ore")
 		"ottilie":
 			if m < 2:
 				await say("ottilie", "Everyone is drinking and nobody is singing. That is how you know.")
@@ -158,7 +158,7 @@ func _reforge() -> void:
 		Fx.sparks(player, player.center() + player.forward() * 0.6)
 		hud.banner(Rules.AXES[Game.state.axe - 1].name, "The axe is reforged", 3.4, Look.BRASS)
 	elif Game.state.axe < 5:
-		hud.gain("The next edge needs %d silver ore" % Rules.AXES[Game.state.axe].ore, Look.DIM)
+		hud.gain("The next edge needs %d silver ore" % Rules.AXES[Game.state.axe].ore, Look.DIM, "ore")
 
 
 # ---- Prologue: Christmas Eve ----
@@ -1378,7 +1378,7 @@ func _midwinter() -> void:
 		bark("ottilie", "The south lane! More of them in the south lane!")
 		await fight(around(c, ["shield", "reaver", "ringer", "runner", "marksman"], 28, PI, 2.4))
 		player.flasks = mini(player.flasks + 2, 5)
-		hud.gain("Hanne throws you two flasks", Look.BRASS)
+		hud.gain("Hanne throws you two flasks", Look.BRASS, "flask")
 		mark(3)
 		await fight(around(c, ["brute", "runner", "runner", "reaver", "reaver"], 28, -PI / 2, 2.4))
 		bark("korbinian", "I can do this all night! I would rather not!")
@@ -1447,7 +1447,7 @@ func _midwinter() -> void:
 		dismiss("child_1")
 		Game.add_ore(10)
 		Game.state.points += 2
-		hud.gain("Two skill points", Look.BRASS)
+		hud.gain("Two skill points", Look.BRASS, "points")
 		Game.state.flags.erase("no_rest")
 
 

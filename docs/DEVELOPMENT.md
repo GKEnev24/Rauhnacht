@@ -82,6 +82,7 @@ The generated files are committed, so this is only needed after changing a scrip
     blender -b -P tools/blender/trees.py -- [keep]      keep: do not photograph the twigs again
     blender -b -P tools/blender/fire.py -- torch        and again with pyre; then:
     python tools/make_fx.py                 cracked ground, the sheet of flames
+    python tools/make_icons.py              the icons of the menus and the display
     blender -b -P tools/blender/buildings.py
     blender -b -P tools/blender/weapons.py
     blender -b -P tools/blender/animals.py  crows and the hare
