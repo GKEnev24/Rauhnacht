@@ -68,9 +68,14 @@ void fragment() {
 	NORMAL = normalize(vn + vec3(nm.x, nm.y, 0.0) * 0.55);
 	if (picture > 0.5) {
 		// Cards have no boughs of their own: the shape, the light and the snow all come from the photographed normals
-		float fine = vnoise(UV * vec2(260.0, 170.0) + seed * 40.0);
-		lies = snow * smoothstep(0.30, 0.75, nm.y * 0.8 + (fine - 0.5) * 0.7);
-		ALBEDO = mix(a.rgb * mix(vec3(0.62, 0.68, 0.68), vec3(0.80, 0.74, 0.70), seed), vec3(0.62, 0.67, 0.74), lies * 0.34);
+		// (and since those blur to nothing far off, the boughs are drawn again in tiers: snow above, gloom beneath)
+		float near = 1.0 - smoothstep(3.0, 5.0, lod);
+		float tier = vnoise(vec2(UV.x * 150.0 + seed * 40.0, UV.y * 52.0 + seed * 9.0)) * 0.65 + vnoise(vec2(UV.x * 420.0, UV.y * 130.0) + seed * 40.0) * 0.35;
+		float fir = smoothstep(0.0, 0.03, a.g - a.r);
+		lies = snow * mix(0.24, smoothstep(0.40, 0.68, tier + (nm.y - 0.5) * 0.30), near) * mix(0.26, 0.60, fir);
+		float gloom = mix(0.66, 0.36 + 0.72 * smoothstep(0.22, 0.60, tier), near);
+		vec3 leafy = mix(vec3(dot(a.rgb, vec3(0.3, 0.6, 0.1))), a.rgb, 0.62) * mix(vec3(0.62, 0.68, 0.68), vec3(0.80, 0.74, 0.70), seed);
+		ALBEDO = mix(leafy * gloom, vec3(0.62, 0.67, 0.74), lies);
 		ROUGHNESS = 0.85;
 		BACKLIGHT = vec3(0.02, 0.03, 0.035);
 		AO = 0.75;
