@@ -226,7 +226,7 @@ w = Piece("crozier")
 haft(w, -1.05, .85, .021, "brass", None, (.0, .4, .8))
 pts = [(0, -.155 * (1 - t * .13) * math.sin(t) * (1 - t / 14) + 0, .95 + .16 * (1 - math.cos(t)) * (1 - t / 12)) for t in np.linspace(0, 6.6, 34)]
 w.rod([(0, 0, .85), (0, 0, .95), *pts[1:]], [.022, .024, *[.024 * (1 - i / 42) for i in range(33)]], "brass", 9)
-w.rod([(0, -.02, 1.09), (0, -.02, 1.125), (0, -.02, 1.16)], [.004, .032, .004], "holy", 8)
+w.rod([(0, -.02, 1.125 + .030 * math.cos(t)) for t in np.linspace(math.pi, 0, 9)], [.001 + .026 * math.sin(t) for t in np.linspace(0, math.pi, 9)], "holy", 14)
 w.done()
 
 w = Piece("pistol")

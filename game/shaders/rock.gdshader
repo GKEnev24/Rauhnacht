@@ -41,6 +41,8 @@ void fragment() {
 	a = mix(a, texture(floor_tex, wpos.xz * 0.33).rgb * floor_tint.rgb, fl * 0.85);
 	ALBEDO = a;
 	ROUGHNESS = clamp(o.g * rough, 0.05, 1.0);
+	ROUGHNESS = max(ROUGHNESS, 0.42 * deep);
+	SPECULAR = mix(0.5, 0.3, deep);
 	AO = o.r;
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 	float vein = smoothstep(0.035, 0.0, abs(fbm(wpos.xz * 0.35 + wpos.y * 0.5) - 0.5)) * (1.0 - fl);

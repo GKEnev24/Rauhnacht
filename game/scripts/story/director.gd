@@ -293,6 +293,7 @@ func cine(skippable := true) -> void:
 	player.velocity = Vector3.ZERO
 	hud.cinema(true, skippable)
 	air.film = 1.0
+	Person.close = true
 	hud.prompt("", "")
 	hud.tip("", "")
 	_beat = 0
@@ -301,6 +302,7 @@ func cine(skippable := true) -> void:
 
 func uncine() -> void:
 	air.film = 0.0
+	Person.close = false
 	hud.cinema(false)
 	hud.subtitle("", "")
 	_move = {}
@@ -374,8 +376,20 @@ func _frame(who: String) -> void:
 		pos = a + n.rotated(Vector3.UP, 0.42 * side) * 1.35 * size + Vector3.UP * 0.02
 		look = a + perp * -0.10 + Vector3.DOWN * 0.07
 		cam.fov = 33
+	# From under the brim of his hat
+	if who == "reiss":
+		low += 0.30
 	pos.y -= low
 	_beat += 1
+	# Somebody in the way? Try the other side, then step closer
+	if _hidden(pos, a, who):
+		for t: Vector3 in [a + n.rotated(Vector3.UP, -0.42 * side) * 1.35 * size, a + n.rotated(Vector3.UP, 1.1 * side) * 1.2 * size, a + n.rotated(Vector3.UP, -1.1 * side) * 1.2 * size, a + n * 0.75 * size]:
+			t.y -= low
+			if not _hidden(t, a, who):
+				pos = t
+				look = a + Vector3.DOWN * 0.07
+				cam.fov = 33
+				break
 	var q := PhysicsRayQueryParameters3D.create(a, pos, 1)
 	var hit := main.get_world_3d().direct_space_state.intersect_ray(q)
 	if not hit.is_empty():
@@ -391,6 +405,21 @@ func _frame(who: String) -> void:
 	_attr.dof_blur_far_distance = pos.distance_to(a) + 1.4
 	_attr.dof_blur_far_transition = 5.0
 	_attr.dof_blur_amount = 0.07
+
+
+## Whether a body stands between the lens and a face, or in the lens.
+func _hidden(from: Vector3, face: Vector3, who: String) -> bool:
+	var line := (face - from) * Vector3(1, 0, 1)
+	for k: String in cast.keys() + ["matthias"]:
+		var b := _body(k)
+		if k == who or b == null:
+			continue
+		var wide := 0.36 * b.global_basis.get_scale().x * b.skeleton.motion_scale
+		var p := (b.global_position - from) * Vector3(1, 0, 1)
+		var t := clampf(p.dot(line) / maxf(line.length_squared(), 0.01), 0.0, 1.0)
+		if (p - line * t).length() < wide and absf(b.global_position.y - from.y) < 3.0:
+			return true
+	return false
 
 
 func _id(who: String, text: String) -> String:
@@ -942,12 +971,25 @@ func _build(room: String) -> void:
 		"lair":
 			for q: Array in [[-17, -50], [17, -50], [-19, -74], [19, -74]]:
 				pit.call(q[0], q[1], 0.9, 4.0, 19.0, Color("7fb4ff"))
-			for q: Array in [[-5, -101], [5, -101], [0, -110]]:
+			for q: Array in [[-4.2, -100.4], [4.2, -100.4], [0, -110]]:
 				pit.call(q[0], q[1], 0.5, 3.5, 14.0)
 			for q: Array in [[1.6, -8], [2.6, -20], [3.4, -36]]:
 				stake.call(q[0], q[1], 1.6, 0.24, 2.0, 12.0, false, Color("7fb4ff"))
-			for q: Array in [["old_bed_frame", -5, -106], ["old_bed_frame", 5, -106], ["wicker_basket_01", 3, -104], ["wooden_stool_01", -2, -103], ["wooden_bowl_01", 1, -102]]:
+			for q: Array in [["wicker_basket_01", 3, -104], ["wooden_stool_01", -2, -103], ["wooden_bowl_01", 1, -102]]:
 				put.call(q[0], q[1], q[2], randf_range(-0.4, 0.4))
+			# Eight small beds along the walls; on the last nobody has slept
+			for i in 8:
+				var q := -1.0 if i < 4 else 1.0
+				var at := in_room(room, q * 7.3, -99.8 - (i % 4) * 2.7)
+				valley.place("old_bed_frame", at, q * PI / 2, 0.88, -1, 0.0)
+				if i == 3:
+					continue
+				var cover := Mats.building("bedding", 0.0)
+				cover.position = at + Vector3.UP * 0.42 * 0.88
+				cover.rotation.y = q * PI / 2 + PI
+				cover.scale = Vector3.ONE * 0.88
+				main.add_child(cover)
+			_horses(o)
 			var bell := Mats.building("shrine", 0.6)
 			bell.position = in_room(room, 0, -80)
 			main.add_child(bell)
@@ -1013,6 +1055,37 @@ func _build(room: String) -> void:
 					stake.call(q - signf(q) * 1.6, 20 - i * 10, 2.0, 0.34, 3.4, 17.0, i % 2 == 0)
 			for q: float in [-7.0, 7.0]:
 				pit.call(q, -25, 0.8, 4.4, 22.0)
+			# Moonlight falls in long shafts from the high windows
+			for i in 4:
+				var s := SpotLight3D.new()
+				s.light_color = Color(0.74, 0.80, 0.94)
+				s.light_energy = 14.0
+				s.light_specular = 0.2
+				s.light_volumetric_fog_energy = 9.0
+				s.spot_range = 30.0
+				s.spot_angle = 7.0
+				s.spot_attenuation = 0.5
+				s.shadow_enabled = i % 2 == 0
+				main.add_child(s)
+				s.look_at_from_position(o + Vector3(-21.2, 9.6, 15 - i * 10), o + Vector3(-2.0, 0, 13 - i * 10))
+
+
+## The horses the father scratched into the ice, one for every winter he was lonely.
+func _horses(o: Vector3) -> void:
+	var space := main.get_world_3d().direct_space_state
+	for i in 7:
+		var from := o + Vector3(-8.2 + i * 0.95, 1.75 + 0.12 * sin(i * 2.0), -106)
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + Vector3(0, 0, -9), 1))
+		if hit.is_empty():
+			continue
+		var d := Decal.new()
+		d.texture_albedo = load("res://assets/fx/horse.png")
+		d.modulate = Color(0.03, 0.05, 0.07)
+		d.size = Vector3(1.0, 1.6, 0.76) * (0.8 + i * 0.05)
+		d.cull_mask = 1
+		main.add_child(d)
+		var n: Vector3 = ((hit.normal as Vector3) * Vector3(1, 0, 1)).normalized()
+		d.global_transform = Transform3D(Basis(n.cross(Vector3.DOWN), n, Vector3.DOWN), hit.position)
 
 
 ## Rows of carved faces hung on the rock round a point.

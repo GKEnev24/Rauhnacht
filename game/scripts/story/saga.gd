@@ -938,7 +938,7 @@ func _back_stair() -> void:
 		await go("Find the children's way out", in_room("lair", 0, -98), 5.0)
 		await use(in_room("lair", 0, -105), "Look at the beds", 4.0)
 		cine()
-		shot(in_room("lair", 3.4, -101) + Vector3.UP * 1.9, in_room("lair", -3, -107) + Vector3.UP * 0.4, 48, 10.0, in_room("lair", 2.0, -102) + Vector3.UP * 1.5)
+		shot(in_room("lair", -1.2, -98.6) + Vector3.UP * 1.9, in_room("lair", -7.2, -106) + Vector3.UP * 0.7, 52, 16.0, in_room("lair", -3.0, -101.5) + Vector3.UP * 1.5, in_room("lair", -6.6, -109) + Vector3.UP * 1.1)
 		await say("matthias", "Eight beds. Seven, and one with the blanket folded.", "grief", false)
 		await say("matthias", "He has carved a row of horses along the wall. They get better as they go. Two hundred years of horses.", "grief", false)
 		Sound.play("bells_far", 0.0)

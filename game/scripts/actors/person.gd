@@ -41,6 +41,8 @@ var gore := 0.0
 var _glance := Glance.new()
 var _soles := Soles.new()
 var _breath: GPUParticles3D
+## A camera stands before the face: breath must not hide it.
+static var close := false
 var _lung := 0.0
 var _was := Vector3.INF
 var _lag := Vector3.ZERO
@@ -300,6 +302,7 @@ func _breathe(dt: float) -> void:
 		attach(_breath, "head", head.affine_inverse() * Transform3D(Basis.IDENTITY, head.origin + Vector3(0, 0.045, 0.13) * skeleton.motion_scale))
 	var pace := clampf(_lag.length() / 5.0, 0.0, 1.0)
 	_lung += dt * lerpf(0.27, 0.85, pace)
+	_breath.amount_ratio = 0.35 if close else 1.0
 	_breath.emitting = icy and fposmod(_lung, 1.0) < 0.34 and not current.begins_with("death")
 
 
