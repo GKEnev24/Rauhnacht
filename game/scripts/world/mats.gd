@@ -9,7 +9,7 @@ const SURFACES := {
 	"snow": ["snow", 2.4, Color(1.35, 1.40, 1.48)], "iron": ["iron", 1.2, Color(0.85, 0.85, 0.88), 0.85], "rust": ["rust", 1.4, Color(0.62, 0.55, 0.5), 0.6], "steel": ["steel", 1.0, Color(0.9, 0.92, 0.96), 1.0],
 	"brass": ["steel", 1.0, Color(0.78, 0.50, 0.20), 1.0], "flag": ["cobble", 3.4, Color(0.36, 0.38, 0.43)], "marble": ["marble", 3.0, Color(0.72, 0.70, 0.70)], "bark": ["bark", 1.6, Color(1.45, 1.42, 1.40)], "birch": ["bark", 1.6, Color(1.5, 1.46, 1.38)],
 	"rope": ["rope", 0.4, Color(0.7, 0.62, 0.5)], "cloth": ["cloth", 0.8, Color(0.6, 0.5, 0.42)], "hide": ["leather", 1.2, Color(2.6, 1.9, 1.4)], "leather": ["leather", 0.8, Color(1.6, 1.1, 0.8)], "charred": ["plank_old", 1.5, Color(0.09, 0.08, 0.08)],
-	"cutwood": ["beam", 0.6, Color(2.4, 2.3, 2.2)], "rock": ["cliff", 1.4, Color(1.0, 0.98, 1.0)], "wax": ["plaster", 3.0, Color(0.95, 0.85, 0.65)], "paving": ["paving", 2.4, Color(0.7, 0.7, 0.75)],
+	"cutwood": ["beam", 0.6, Color(2.6, 2.8, 3.0)], "rock": ["cliff", 1.4, Color(1.0, 0.98, 1.0)], "wax": ["plaster", 3.0, Color(0.95, 0.85, 0.65)], "paving": ["paving", 2.4, Color(0.7, 0.7, 0.75)],
 	"edge": ["steel", 0.3, Color(1.5, 1.55, 1.6), 1.0], "black_steel": ["iron", 0.5, Color(0.75, 0.75, 0.85), 0.95], "linen": ["cloth", 0.7, Color(1.5, 1.4, 1.2)], "wool": ["cloth", 0.35, Color(0.62, 0.22, 0.16)], "horn": ["bark", 0.5, Color(0.22, 0.18, 0.15)], "bone": ["plaster", 0.6, Color(0.72, 0.64, 0.48)],
 }
 static var _cache := {}

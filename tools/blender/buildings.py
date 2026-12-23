@@ -501,18 +501,31 @@ k.box((0, .75, .03), (.7, 1.6, .34), "snow", bevel=.12)
 k.done()
 
 k = Kit("woodpile")
-for r in range(5):
+# Round and split logs lying close, both ends sawn; the snow lies on top only
+for r in range(6):
     for c in range(12 - r % 2):
-        s = rng.uniform(.085, .115)
-        k.lathe((0, 0, 0), [], "bark")
-        x, z = -1.2 + c * .21 + (r % 2) * .1, .1 + r * .19
-        a, b = Vector((x, -.4 + rng.normal(0, .03), z)), Vector((x, .4, z))
-        for q in range(7):
-            t0, t1 = q / 7 * math.tau, (q + 1) / 7 * math.tau
-            o = [Vector((math.cos(t) * s, 0, math.sin(t) * s)) for t in (t0, t1)]
-            k.poly([a + o[1], a + o[0], b + o[0], b + o[1]], "bark", True)
-            k.poly([a, a + o[0], a + o[1]], "cutwood")
-k.box((0, 0, 1.06), (2.6, .9, .14), "snow", bevel=.05)
+        s, turn, flat = rng.uniform(.098, .112), rng.uniform(0, math.tau), rng.random() < .45
+        x, z = -1.18 + c * .212 + (r % 2) * .106, .10 + r * .178
+        y0, y1 = -.42 + rng.normal(0, .025), .42 + rng.normal(0, .025)
+        ring = [(math.cos(t + turn) * s, math.sin(t + turn) * s) for t in np.linspace(0, math.tau, 8, endpoint=False)]
+        if flat: # split down the middle once: one side is bare wood
+            ring = [(math.cos(t + turn) * s * 1.08, math.sin(t + turn) * s * 1.08) for t in np.linspace(-.35, math.pi + .35, 6)]
+        near, back = [Vector((x + a, y0, z + b)) for a, b in ring], [Vector((x + a, y1, z + b)) for a, b in ring]
+        for q in range(len(ring)):
+            p = (q + 1) % len(ring)
+            k.poly([near[p], near[q], back[q], back[p]], "cutwood_in" if flat and p == 0 else "bark_in", not flat)
+        k.poly(near, "cutwood_in")
+        k.poly(back[::-1], "cutwood_in")
+nx, ny = 14, 6
+top = [[Vector((-1.32 + 2.64 * a / nx + rng.normal(0, .012), -.47 + .94 * b / ny + rng.normal(0, .012), 1.10 + (.13 + rng.uniform(-.018, .018)) * min(1, 2.6 * min(a / nx, 1 - a / nx) * 2, 2.2 * min(b / ny, 1 - b / ny) * 2) ** .5)) for b in range(ny + 1)] for a in range(nx + 1)]
+for a in range(nx):
+    for b in range(ny):
+        k.poly([top[a][b], top[a + 1][b], top[a + 1][b + 1], top[a][b + 1]], "snow", True)
+rim = [top[a][0] for a in range(nx + 1)] + [top[nx][b] for b in range(1, ny + 1)] + [top[a][ny] for a in range(nx - 1, -1, -1)] + [top[0][b] for b in range(ny - 1, 0, -1)]
+low = [Vector((v.x * .97, v.y * .95, 1.03 + rng.uniform(-.02, .015))) for v in rim]
+for q in range(len(rim)):
+    p = (q + 1) % len(rim)
+    k.poly([rim[p], rim[q], low[q], low[p]], "snow", True)
 k.done()
 
 k = Kit("bridge")
