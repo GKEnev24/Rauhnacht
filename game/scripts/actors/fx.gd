@@ -131,16 +131,16 @@ static func snow(parent: Node3D, at: Vector3, n := 24, force := 1.0) -> void:
 ## Breath in the cold: a small cloud that leaves the mouth, slows and thins out.
 static func breath() -> GPUParticles3D:
 	var p := GPUParticles3D.new()
-	p.amount = 26
+	p.amount = 44
 	p.lifetime = 1.5
 	p.emitting = false
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if not _mat.has("breath"):
 		var m := ParticleProcessMaterial.new()
 		m.direction = Vector3(0, -0.12, 1)
-		m.spread = 9.0
-		m.initial_velocity_min = 0.45
-		m.initial_velocity_max = 0.75
+		m.spread = 15.0
+		m.initial_velocity_min = 0.30
+		m.initial_velocity_max = 0.80
 		m.damping_min = 0.4
 		m.damping_max = 0.6
 		m.gravity = Vector3(0.10, 0.16, 0.04)
@@ -152,11 +152,10 @@ static func breath() -> GPUParticles3D:
 		c.curve.add_point(Vector2(0, 0.16))
 		c.curve.add_point(Vector2(1, 1))
 		m.scale_curve = c
-		m.color_ramp = Mats.ramp([Color(0.55, 0.60, 0.68, 0.0), Color(0.50, 0.55, 0.62, 0.11), Color(0.50, 0.55, 0.62, 0.05), Color(0.55, 0.60, 0.68, 0.0)])
+		m.color_ramp = Mats.ramp([Color(0.55, 0.60, 0.68, 0.0), Color(0.42, 0.46, 0.52, 0.085), Color(0.42, 0.46, 0.52, 0.035), Color(0.55, 0.60, 0.68, 0.0)])
 		var q := QuadMesh.new()
 		q.size = Vector2(0.42, 0.42)
 		q.material = Mats.haze().duplicate()
-		q.material.albedo_texture = Mats.soft_dot()
 		q.material.proximity_fade_distance = 0.12
 		_mat["breath"] = [m, q]
 	p.process_material = _mat["breath"][0]
@@ -193,7 +192,7 @@ static func shed(parent: Node3D, at: Vector3) -> void:
 
 ## Powder thrown back by a running foot.
 static func kick(parent: Node3D, at: Vector3, dir: Vector3) -> void:
-	_burst(parent.get_tree().current_scene, at - dir * 0.1 + Vector3.UP * 0.05, "kick", 9, 0.55, func(m: ParticleProcessMaterial, q: QuadMesh) -> void:
+	_burst(parent.get_tree().current_scene, at - dir * 0.1 + Vector3.UP * 0.05, "kick", 16, 0.45, func(m: ParticleProcessMaterial, q: QuadMesh) -> void:
 		m.direction = Vector3.UP
 		m.spread = 55.0
 		m.initial_velocity_min = 0.6
@@ -202,7 +201,7 @@ static func kick(parent: Node3D, at: Vector3, dir: Vector3) -> void:
 		m.scale_min = 0.4
 		m.scale_max = 1.3
 		m.color_ramp = Mats.ramp([Color(0.45, 0.49, 0.57, 0.8), Color(0.45, 0.49, 0.57, 0.0)])
-		q.size = Vector2(0.045, 0.045)
+		q.size = Vector2(0.022, 0.022)
 		q.material = Mats.sprite(Color.WHITE))
 
 

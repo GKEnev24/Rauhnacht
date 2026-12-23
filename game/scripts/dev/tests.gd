@@ -158,6 +158,14 @@ class Runner extends Node:
 		var p := main.player
 		if get_tree().paused or main.hud.in_cinema():
 			return
+		if args.has("still"): # stands and watches the world go by
+			p.yaw += dt * 0.12
+			if int(_clock) % 8 == 0 and int(_clock - dt) % 8 != 0:
+				log_("FOLK %s calm %s" % [get_tree().get_nodes_in_group("actors").map(func(a: Actor) -> String: return "%s %s %.0f,%.0f" % [a.who, a.person.current, a.global_position.x, a.global_position.z]), Actor.calm])
+				for l: Node in main.get_children():
+					if l is Life:
+						log_("BEASTS crows %d (up %d) hare %s" % [l._crows.size(), l._crows.filter(func(c: Dictionary) -> bool: return c.up).size(), "none" if l._hare.is_empty() else ("runs" if l._hare.off else "sits")])
+			return
 		if not p.alive():
 			_deaths += 1
 			log_("DIED in front of %s" % [main.story.alive_foes().map(func(f: Foe) -> String: return "%s %.0f/%.0f" % [f.kind, f.hp, f.max_hp])])

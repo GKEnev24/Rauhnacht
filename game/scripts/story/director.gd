@@ -99,7 +99,7 @@ func _process(dt: float) -> void:
 func _physics_process(dt: float) -> void:
 	if player == null:
 		return
-	Actor.calm = not busy and not hud.in_cinema() and alive_foes().is_empty()
+	Actor.calm = not hud.in_cinema() and alive_foes().is_empty()
 	var p := player.global_position
 	# Nobody falls out of the world
 	if player.is_on_floor():
