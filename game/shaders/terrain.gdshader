@@ -50,7 +50,14 @@ vec3 mask(vec2 w) {
 	vec2 q = w + size * 0.5 - 0.5, i = floor(q), f = q - i;
 	return textureLod(mask_tex, (i + f * f * (3.0 - 2.0 * f) + 0.5) / size, 0.0).rgb;
 }
-vec3 tri(sampler2D t, vec3 p, vec3 b) { return texture(t, p.zy).rgb * b.x + texture(t, p.xz).rgb * b.y + texture(t, p.xy).rgb * b.z; }
+// Only the sides that a slope really shows are read
+vec3 tri(sampler2D t, vec3 p, vec3 b) {
+	vec3 c = vec3(0.0);
+	if (b.x > 0.0) c += texture(t, p.zy).rgb * b.x;
+	if (b.y > 0.0) c += texture(t, p.xz).rgb * b.y;
+	if (b.z > 0.0) c += texture(t, p.xy).rgb * b.z;
+	return c;
+}
 
 void fragment() {
 	vec2 w = wpos.xz;
@@ -80,21 +87,24 @@ void fragment() {
 	float rough_ = mix(0.62, 0.78, grain), ao = 1.0, bare = 0.0;
 
 	// Under the trees and in wind-scoured places the ground shows between the snow
-	vec3 fc = mix(texture(needles_c, w * 0.31).rgb, texture(needles_c, w.yx * 0.083).rgb, 0.35);
-	vec3 fr = texture(needles_r, w * 0.31).rgb;
 	float thin = m.g * 0.62 + smoothstep(0.56, 0.74, n0 * 0.5 + n1 * 0.5) * 0.45;
-	float litter = smoothstep(0.52, 0.74, thin * 0.72 + n2 * 0.42 + (fr.b - 0.5) * 0.30 - dn.x * 0.25);
-	vec3 fn = texture(needles_n, w * 0.31).xyz * 2.0 - 1.0;
-	alb = mix(alb, fc * vec3(0.62, 0.50, 0.40) * (0.7 + 0.5 * n1), litter * 0.92);
-	rough_ = mix(rough_, 0.9, litter);
-	n = normalize(mix(n, normalize(gn + vec3(fn.x, 0.0, fn.y) * 1.1), litter));
-	ao = mix(ao, fr.r, litter);
-	bare = litter;
+	float litter = thin * 0.72 + n2 * 0.42 - dn.x * 0.25;
+	if (litter > 0.37) { // less than that cannot come through, whatever the needles look like
+		vec3 fc = mix(texture(needles_c, w * 0.31).rgb, texture(needles_c, w.yx * 0.083).rgb, 0.35);
+		vec3 fr = texture(needles_r, w * 0.31).rgb;
+		litter = smoothstep(0.52, 0.74, litter + (fr.b - 0.5) * 0.30);
+		vec3 fn = texture(needles_n, w * 0.31).xyz * 2.0 - 1.0;
+		alb = mix(alb, fc * vec3(0.62, 0.50, 0.40) * (0.7 + 0.5 * n1), litter * 0.92);
+		rough_ = mix(rough_, 0.9, litter);
+		n = normalize(mix(n, normalize(gn + vec3(fn.x, 0.0, fn.y) * 1.1), litter));
+		ao = mix(ao, fr.r, litter);
+		bare = litter;
+	}
 
 	// Trodden ways: dark mud, stones, frozen puddles, slush pushed to the edges
-	vec3 mr = texture(mud_r, w * 0.38).rgb;
-	float road = smoothstep(0.34, 0.66, m.r * 0.74 + (mr.b - 0.5) * 0.5 + (n1 - 0.5) * 0.45 + (n2 - 0.5) * 0.25 - 0.05);
 	if (m.r > 0.02) {
+		vec3 mr = texture(mud_r, w * 0.38).rgb;
+		float road = smoothstep(0.34, 0.66, m.r * 0.74 + (mr.b - 0.5) * 0.5 + (n1 - 0.5) * 0.45 + (n2 - 0.5) * 0.25 - 0.05);
 		vec3 mc = mix(texture(mud_c, w * 0.38).rgb, texture(mud_c, w.yx * 0.11).rgb, 0.35);
 		vec3 mn = texture(mud_n, w * 0.38).xyz * 2.0 - 1.0;
 		float slush = smoothstep(0.10, 0.45, m.r) * (1.0 - road);
@@ -113,6 +123,7 @@ void fragment() {
 	float rk = smoothstep(0.17, 0.30, steep + (n1 - 0.5) * 0.16 + (n0 - 0.5) * 0.12 + (n2 - 0.5) * 0.05);
 	if (rk > 0.01) {
 		vec3 b = pow(abs(gn), vec3(5.0));
+		b = max(b / (b.x + b.y + b.z) - 0.08, 0.0);
 		b /= b.x + b.y + b.z;
 		vec3 q = wpos + vec3(n1, n0, n2) * 1.5;
 		vec3 rc = mix(tri(rock_c, q * 0.034, b), tri(rock_c, q * 0.16 + 0.37, b), mix(0.55, 0.15, far));
@@ -142,7 +153,7 @@ void fragment() {
 	}
 	alb = mix(alb, vec3(0.02), scorch * smoothstep(0.35, 0.6, n1 * 0.6 + n2 * 0.5));
 	// Loose snow smokes over the ground in long snakes, thickest in the gusts
-	if (dist < 90.0) {
+	if (dist < 90.0 && wind_strength > 0.26) {
 		vec2 q = vec2(dot(w, vec2(0.926, 0.377)), dot(w, vec2(-0.377, 0.926)));
 		float blow = TIME * (2.2 + 4.5 * wind_strength);
 		q.y += (vnoise(vec2(q.x * 0.16 - blow * 0.10, q.y * 0.21)) - 0.5) * 3.0;
@@ -163,5 +174,5 @@ void fragment() {
 	AO_LIGHT_AFFECT = 0.35;
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 	vec3 view = (INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz;
-	EMISSION = vec3(0.8, 0.9, 1.0) * glints(wpos, view, dist) * 0.6 * (1.0 - bare);
+	if (dist < 16.0 && bare < 1.0) EMISSION = vec3(0.8, 0.9, 1.0) * glints(wpos, view, dist) * 0.6 * (1.0 - bare);
 }

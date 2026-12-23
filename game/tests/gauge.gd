@@ -28,6 +28,13 @@ func _ready() -> void:
 	var info := {"video MB": RenderingServer.RENDERING_INFO_VIDEO_MEM_USED, "textures MB": RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED, "buffers MB": RenderingServer.RENDERING_INFO_BUFFER_MEM_USED}
 	for k: String in info:
 		print(k, " ", RenderingServer.get_rendering_info(info[k]) / 1048576)
+	if OS.get_cmdline_user_args().has("textures"):
+		_textures("res://assets")
+	for k: String in ["CANVAS", "MESH", "SURFACE", "DRAW", "SPECIALIZATION"]:
+		print("pipelines %s %d" % [k, Performance.get_monitor(ClassDB.class_get_integer_constant("Performance", "PIPELINE_COMPILATIONS_" + k))])
+	var out := []
+	OS.execute("powershell", ["-NoProfile", "-Command", "$p = Get-Process -Id %d; '{0:n0} MB in use, {1:n0} MB reserved' -f ($p.WorkingSet64/1MB), ($p.PrivateMemorySize64/1MB)" % OS.get_process_id()], out)
+	print("memory ", String(out[0]).strip_edges(), ", engine ", OS.get_static_memory_usage() / 1048576, " MB")
 	Game.leave()
 
 
@@ -45,12 +52,23 @@ func _read(vp: RID) -> String:
 func _parts(vp: RID) -> void:
 	var env: Environment = main.air.env
 	var v := get_viewport()
+	var only := []
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("only="):
+			only = Array(a.trim_prefix("only=").split(","))
 	var tests := {
 		"msaa": func(on: bool) -> void: v.msaa_3d = Viewport.MSAA_4X if on else Viewport.MSAA_DISABLED,
 		"ssao": func(on: bool) -> void: env.ssao_enabled = on,
 		"ssil": func(on: bool) -> void: env.ssil_enabled = on,
 		"ssr": func(on: bool) -> void: env.ssr_enabled = on,
 		"volumetric": func(on: bool) -> void: env.volumetric_fog_enabled = on,
+		"soft 2": func(on: bool) -> void: RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM if on else RenderingServer.SHADOW_QUALITY_SOFT_LOW),
+		"penumbra": func(on: bool) -> void: main.air._moon.light_angular_distance = 0.5 if on else 0.0,
+		"blend splits": func(on: bool) -> void: main.air._moon.directional_shadow_blend_splits = on,
+		"fill+rim+bounce": func(on: bool) -> void:
+			for l: Light3D in [main.air._fill, main.air._rim, main.air._bounce]:
+				l.visible = on,
+		"near trees": func(on: bool) -> void: main.valley.find_children("*", "Forest", true, false)[0]._reach = Forest.REACH[2] if on else [8.0, 60.0, 0.0, 95.0],
 		"moon shadow": func(on: bool) -> void: main.air._moon.shadow_enabled = on,
 		"glow": func(on: bool) -> void: env.glow_enabled = on,
 		"lens": func(on: bool) -> void: main.air._lens.visible = on,
@@ -65,6 +83,8 @@ func _parts(vp: RID) -> void:
 		"scale 0.77": func(on: bool) -> void: v.scaling_3d_scale = 1.0 if on else 0.77,
 	}
 	for k: String in tests:
+		if not only.is_empty() and not k in only:
+			continue
 		tests[k].call(false)
 		for i in 8:
 			await get_tree().process_frame
@@ -72,3 +92,15 @@ func _parts(vp: RID) -> void:
 		tests[k].call(true)
 		for i in 4:
 			await get_tree().process_frame
+
+
+## Every picture that is on the graphics card now.
+func _textures(dir: String) -> void:
+	for d in DirAccess.get_directories_at(dir):
+		_textures(dir.path_join(d))
+	for f in DirAccess.get_files_at(dir):
+		var path := dir.path_join(f)
+		if f.get_extension() in ["jpg", "png"] and ResourceLoader.has_cached(path):
+			var t: Texture2D = load(path)
+			if t is CompressedTexture2D:
+				print("tex %6d KB %5dx%-5d %2d %s" % [Image.create_empty(t.get_width(), t.get_height(), true, t.get_format()).get_data_size() / 1024, t.get_width(), t.get_height(), t.get_format(), path])

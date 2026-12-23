@@ -155,7 +155,7 @@ class Cards:
                 c = np.empty(n * 3, "f4")
                 k.data.foreach_get("co", c)
                 d = (c - base).reshape(-1, 3)[root]
-                if np.abs(d).max() < 5e-4:
+                if np.abs(d).max() < 1e-3:
                     continue
                 q = o.shape_key_add(name=k.name)
                 q.data.foreach_set("co", (V + d).ravel())
@@ -331,6 +331,7 @@ def grow(style, tint, body, rig, scalp, solid, hat, rng, mat, new_mesh, frizz=1.
                 p = p + d * L / 4
                 pts.append(p)
                 nor.append(n0)
+            pts, nor = pts[::2], nor[::2]
             cards.add(pts, nor, rng.uniform(.0025, .005), rng.integers(6, 8), rng.uniform(.85, 1.1), weights, i, [skel.unit((q - mid)) for q in pts], rng.normal(0, .3), .8)
 
     def plait(path, r0, r1, turns):
@@ -426,6 +427,8 @@ def beard(kind, body, rig, mask, rng, mat, new_mesh, solid):
                 p = np.array(q[0]) + np.array(q[1]) * .0015
             pts.append(p)
             nor.append(skel.unit(n0 * .7 + np.array([0, -.3, 0])))
+        if L < .035: # a short hair needs one bend, and every point is stored once for each expression
+            pts, nor = pts[::2], nor[::2]
         cards.add(pts, nor, rng.uniform(.0030, .0055) * (1 + b * 9) * (.22 + .78 * full if kind == "grinsegold_moustache" else .5 + .5 * full), rng.integers(4 if full > .6 else 6, 8), rng.uniform(.8, 1.12), ws, i, None, rng.normal(0, .5), .68, .25)
     return cards.mesh("hair_beard", rig, mat, new_mesh, body)
 

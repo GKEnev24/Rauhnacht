@@ -12,6 +12,10 @@ const REACH := [[12.0, 60.0, 0.0, 45.0], [16.0, 80.0, 16.0, 70.0], [22.0, 105.0,
 var _cells := {}
 var _sets := {}
 var _bands := []
+## Kind to its two shadow meshes; [square, kind] to the node that throws that shadow now, and nodes waiting to be used again.
+var _shades := {}
+var _thrown := {}
+var _spare: Array[MultiMeshInstance3D] = []
 var _seen := Transform3D(Basis(), Vector3.INF)
 var _shaded := Vector3.INF
 var _reach: Array = REACH[2]
@@ -37,10 +41,9 @@ func plant(at: Dictionary) -> void:
 	scene.free()
 	for k: String in KINDS:
 		var stem := func(part: String) -> Callable: return func(n: String) -> Material: return stems[part].get(n, stems[part].bark)
-		_add(k, _dress(mesh[k], stem.call("")), false)
-		_add(k + "_mid", _dress(mesh[k + "_mid"], stem.call("_mid")), false)
-		_add(k + "_shade", _dress(mesh[k + "_mid"], func(n: String) -> Material: return shade if n == "bough" else Mats.surface("bark", 0.0)), true)
-		_add(k + "_shade_far", _dress(mesh[k + "_far"], func(_n: String) -> Material: return shade_card), true)
+		_add(k, _dress(mesh[k], stem.call("")))
+		_add(k + "_mid", _dress(mesh[k + "_mid"], stem.call("_mid")))
+		_shades[k] = [_dress(mesh[k + "_mid"], func(n: String) -> Material: return shade if n == "bough" else Mats.surface("bark", 0.0)), _dress(mesh[k + "_far"], func(_n: String) -> Material: return shade_card)]
 		var far := _dress(mesh[k + "_far"], func(_n: String) -> Material: return card)
 		var squares := {}
 		for t: Transform3D in at.get(k, []):
@@ -83,11 +86,9 @@ func _instance(mesh: Mesh) -> MultiMeshInstance3D:
 	return i
 
 
-func _add(name_: String, mesh: Mesh, shadow: bool) -> void:
+func _add(name_: String, mesh: Mesh) -> void:
 	var i := _instance(mesh)
 	i.custom_aabb = AABB(Vector3(-800, -50, -800), Vector3(1600, 500, 1600))
-	if shadow:
-		i.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 	_sets[name_] = i
 
 
@@ -111,13 +112,13 @@ func _process(_dt: float) -> void:
 		return
 	if eye.distance_to(_shaded) > 3.0:
 		_shaded = eye
-		_gather(eye, [["_shade", 0.0, _reach[2]], ["_shade_far", _reach[2], _reach[3]]], [])
+		_shadow(eye)
 	if eye.distance_to(_seen.origin) > 0.6 or cam.global_basis.z.dot(_seen.basis.z) < 0.9994 or cam.global_basis.x.dot(_seen.basis.x) < 0.9994:
 		_seen = cam.global_transform
 		_gather(eye, [["", -1.0, _reach[0]], ["_mid", _reach[0], _reach[1]]], cam.get_frustum())
 
 
-## Fills the sets with the squares of forest that lie in their ring and, if planes are given, in the picture.
+## Fills the sets with the squares of forest that lie in their ring and in the picture.
 func _gather(eye: Vector3, rings: Array, planes: Array) -> void:
 	var out := {}
 	var far: float = rings[-1][2] + CELL
@@ -139,8 +140,8 @@ func _gather(eye: Vector3, rings: Array, planes: Array) -> void:
 			if hidden:
 				continue
 			for r: Array in rings:
-				# Shadows change over by whole squares, pictures tree by tree in the shader, which needs a little of both
-				if (d >= r[1] and d < r[2]) if planes.is_empty() else (d + half + 2.0 > r[1] * 0.88 and d - half - 2.0 < r[2]):
+				# The shader changes over tree by tree, so near the border it needs a little of both
+				if d + half + 2.0 > r[1] * 0.88 and d - half - 2.0 < r[2]:
 					for k: String in cell:
 						if k != "mid":
 							out.get_or_add(k + r[0], []).append(cell[k])
@@ -159,3 +160,38 @@ func _gather(eye: Vector3, rings: Array, planes: Array) -> void:
 			all.resize(i.multimesh.instance_count * 12)
 			i.multimesh.buffer = all
 			i.multimesh.visible_instance_count = n
+
+
+## Shadows stand square by square, each with its true bounds: every layer of the shadow map then draws only the trees that fall into it.
+func _shadow(eye: Vector3) -> void:
+	var want := {}
+	var far: float = _reach[3]
+	for x in range(floori((eye.x - far) / CELL), floori((eye.x + far) / CELL) + 1):
+		for z in range(floori((eye.z - far) / CELL), floori((eye.z + far) / CELL) + 1):
+			var c := Vector2i(x, z)
+			if not _cells.has(c):
+				continue
+			var d := Vector2(_cells[c].mid.x - eye.x, _cells[c].mid.z - eye.z).length()
+			if d < far:
+				for k: String in _cells[c]:
+					if k != "mid":
+						want[[c, k]] = 0 if d < _reach[2] else 1
+	for key: Array in _thrown.keys():
+		if not want.has(key):
+			_thrown[key].visible = false
+			_spare.append(_thrown[key])
+			_thrown.erase(key)
+	for key: Array in want:
+		var mesh: Mesh = _shades[key[1]][want[key]]
+		var i: MultiMeshInstance3D = _thrown.get(key)
+		if i == null:
+			i = _spare.pop_back() if not _spare.is_empty() else _instance(mesh)
+			i.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+			i.visible = true
+			_thrown[key] = i
+			i.multimesh.mesh = mesh
+			var rows: PackedFloat32Array = _cells[key[0]][key[1]]
+			i.multimesh.instance_count = rows.size() / 12
+			i.multimesh.buffer = rows
+		elif i.multimesh.mesh != mesh:
+			i.multimesh.mesh = mesh

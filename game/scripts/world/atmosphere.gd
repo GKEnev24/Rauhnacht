@@ -84,7 +84,6 @@ func _ready() -> void:
 	add_child(we)
 	_moon.basis = Basis.looking_at(-MOON, Vector3.UP)
 	_moon.shadow_enabled = true
-	_moon.light_angular_distance = 0.5
 	_moon.directional_shadow_blend_splits = true
 	_moon.light_volumetric_fog_energy = 0.7
 	_moon.light_specular = 0.22
@@ -201,10 +200,13 @@ func apply_quality() -> void:
 	env.ssao_radius = 1.6
 	env.ssao_intensity = 1.8
 	env.ssil_enabled = q >= 2
-	env.ssr_enabled = q >= 2
+	_mirror()
 	env.ssr_max_steps = 40
 	env.volumetric_fog_enabled = q >= 1
 	_moon.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if q >= 2 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	# Shadows that grow softer with distance cost a search at every pixel; below Ultra all are equally soft
+	_moon.light_angular_distance = 0.5 if q >= 3 else 0.0
+	_moon.shadow_blur = 1.0 if q >= 3 else 1.6
 	_moon.directional_shadow_max_distance = [45.0, 70.0, 100.0, 140.0][q]
 	RenderingServer.directional_shadow_atlas_set_size([1024, 2048, 4096, 8192][q], true)
 	var vp := get_viewport()
@@ -215,6 +217,11 @@ func apply_quality() -> void:
 	vp.scaling_3d_scale = [0.67, 0.85, 1.0, 1.0][q]
 	vp.mesh_lod_threshold = [5.0, 3.0, 1.6, 1.0][q]
 	vp.positional_shadow_atlas_size = [1024, 2048, 4096, 4096][q]
+
+
+## Snow mirrors nothing: reflections are only worked out over ice and on the floors under a roof.
+func _mirror() -> void:
+	env.ssr_enabled = Game.settings.quality >= 2 and (current == "lake" or current in INSIDE)
 
 
 func set_mood(name: String, seconds := 6.0) -> void:
@@ -229,6 +236,7 @@ func set_mood(name: String, seconds := 6.0) -> void:
 	if seconds <= 0.0 or cut:
 		_t = 1.0
 		_blend(1.0)
+	_mirror()
 	_moon.visible = not name in INSIDE
 	_peaks.visible = _moon.visible
 	# Under a roof it turns round and comes softly from above instead
