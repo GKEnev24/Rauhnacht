@@ -1004,9 +1004,9 @@ func _build(room: String) -> void:
 	main.add_child(b)
 	Mats.solid(b)
 	_rooms[room] = b
-	# Timber stands in the way, rubble along the walls does not
-	if room in ["mine", "burrow", "salt"]:
-		for part: String in ["_timber", "_loose"]:
+	# Timber stands in the way; rubble along the walls and what hangs overhead does not
+	for part: String in ["_timber", "_loose"]:
+		if Mats.has_building(room + part):
 			var made := Mats.building(room + part, 0.0)
 			b.add_child(made)
 			if part == "_timber":
@@ -1081,6 +1081,7 @@ func _build(room: String) -> void:
 				c.position = in_room(room, q[0], q[1])
 				main.add_child(c)
 		"crypt":
+			_dead(b)
 			for i in 5:
 				stake.call(1.9 if i % 2 else -1.9, -2 - i * 7.5, 1.7, 0.22, 2.4, 10.0, i % 2 == 0)
 			for q: Array in [[-5, -40], [5, -40], [-5, -50], [5, -50], [-14, -45], [14, -45]]:
@@ -1098,10 +1099,15 @@ func _build(room: String) -> void:
 			for i in 11:
 				for q: float in [-1.0, 1.0]:
 					var burnt := (i * 3 + int(q)) % 4 == 0
-					var h := Mats.building("ruin" if burnt else kinds[(i + int(q) + 1) % 4], 0.0)
+					var h := Mats.building("town_ruin" if burnt else kinds[(i + int(q) + 1) % 4], 0.0)
 					h.position = o + Vector3(q * 14.5, 0, 4 - i * 10.2)
 					_no_snow(h)
 					h.rotation.y = -q * PI / 2.0
+					if burnt or i % 3 == 1:
+						var fell := Mats.building("debris_%d" % (i % 2), 0.0)
+						main.add_child(fell)
+						fell.global_position = h.position + Vector3(-q * 4.6, 0, 2.2 - 4.0 * (i % 2))
+						fell.rotation.y = i * 1.7
 					main.add_child(h)
 					Mats.solid(h)
 					if (i + int(q) + 1) % 2 == 0 or burnt:
@@ -1111,6 +1117,9 @@ func _build(room: String) -> void:
 			_no_snow(ch)
 			main.add_child(ch)
 			Mats.solid(ch)
+			# Beyond the wall the rest of the town burns
+			for q: Array in [[-41, -20, 13], [40, -58, 15], [-40, -96, 14], [41, -140, 13], [-9, -199, 15]]:
+				Fire.make(main, o + Vector3(q[0], q[2], q[1]), 6.0, 0.0, 0.0, false, true)
 			for q: Array in [[-24, -128], [25, -132], [-26, -160], [26, -158]]:
 				Fire.make(main, o + Vector3(q[0], 0.2, q[1]), 3.0, 8.0, 30.0, true, true)
 			for q: Array in [["cannon_01", -5, -30], ["wooden_crate_01", 6, -18], ["wine_barrel_01", -7, -52], ["wooden_ladder", 8, -66], ["wooden_barrels_01", 7, -90], ["cannon_01", 9, -122], ["dead_tree_trunk", -6, -78]]:
@@ -1121,6 +1130,9 @@ func _build(room: String) -> void:
 					stake.call(q - signf(q) * 1.6, 20 - i * 10, 2.0, 0.34, 3.4, 17.0, i % 2 == 0)
 			for q: float in [-7.0, 7.0]:
 				pit.call(q, -25, 0.8, 4.4, 22.0)
+			for q: float in [-1.0, 1.0]:
+				valley.place("brass_candleholders", o + Vector3(q * 1.3, 1.97, -26), 0.0, 0.8, -1, 0.0, false)
+				valley.place("gothic_statue", in_room(room, q * 6.0, -27.6), PI, 2.6, -1, 0.0)
 			# Moonlight falls in long shafts from the high windows
 			for i in 4:
 				var s := SpotLight3D.new()
@@ -1134,6 +1146,69 @@ func _build(room: String) -> void:
 				s.shadow_enabled = i % 2 == 0
 				main.add_child(s)
 				s.look_at_from_position(o + Vector3(-21.2, 9.6, 15 - i * 10), o + Vector3(-2.0, 0, 13 - i * 10))
+
+
+## Skulls on bundles of thigh bones along the crypt's shelves. Every stretch of shelf is one drawing with its own detail for its distance, and none throws a shadow.
+func _dead(crypt: Node3D) -> void:
+	var dice := RandomNumberGenerator.new()
+	dice.seed = 1648
+	# [x, near end, far end, height of the lowest board, rows], as in tools/blender/buildings.py
+	var runs := []
+	for q: float in [-1.0, 1.0]:
+		for i in 7:
+			runs.append([q * 2.45, i * 5 - 1.6, i * 5 + 1.6, 0.5, 3])
+		for i in 3:
+			runs.append([q * 23.3, 39.5 + i * 3.5, 43.0 + i * 3.5, 0.5, 5])
+		for i in 9:
+			runs.append([q * 22.2, 83.0 + i * 31.0 / 9.0, 83.0 + (i + 1) * 31.0 / 9.0, -5.4, 7])
+	for name: String in ["skull", "thigh_bones"]:
+		var mesh := Mats.building_mesh(name)
+		for i in mesh.get_surface_count():
+			# Dressed already when the crypt is built a second time
+			if mesh.surface_get_material(i).resource_name:
+				mesh.surface_set_material(i, Mats.surface(mesh.surface_get_material(i).resource_name, 0.0))
+	for r: Array in runs:
+		var face := -signf(r[0])
+		var long: float = r[2] - r[1]
+		var turn := Basis(Vector3.UP, 0.0 if face > 0.0 else PI)
+		var at := {"skull": [], "thigh_bones": []}
+		for row: int in r[4]:
+			var y: float = r[3] + row * 0.46 - 0.012
+			var n := int(long)
+			for i in n:
+				at["thigh_bones"].append(Transform3D(turn.scaled(Vector3(1, 1, long / n)), Vector3(r[0], y, -r[1] - (i + 0.5) * long / n)))
+			var z := 0.10
+			while z < long - 0.08:
+				if dice.randf() < 0.93:
+					var b := Basis(Vector3.UP, dice.randfn(0.0, 0.22)) * Basis(Vector3.BACK, dice.randfn(0.0, 0.06)) * Basis(Vector3.RIGHT, dice.randfn(0.0, 0.10))
+					at["skull"].append(Transform3D((turn * b).scaled(Vector3.ONE * dice.randf_range(0.88, 1.06)), Vector3(r[0] + face * dice.randf_range(0.02, 0.10), y + 0.186, -r[1] - z)))
+				z += dice.randf_range(0.148, 0.175)
+		for name: String in at:
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.mesh = Mats.building_mesh(name)
+			mm.instance_count = at[name].size()
+			var c := Vector3(r[0], r[3], -r[1])
+			for i in mm.instance_count:
+				var t: Transform3D = at[name][i]
+				t.origin -= c
+				mm.set_instance_transform(i, t)
+			var m := MultiMeshInstance3D.new()
+			m.multimesh = mm
+			m.position = c
+			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			m.lod_bias = 0.5 if name == "skull" else 0.3
+			m.visibility_range_end = 48.0
+			crypt.add_child(m)
+		# One box keeps people and the camera out of the bones
+		var body := StaticBody3D.new()
+		var box := CollisionShape3D.new()
+		box.shape = BoxShape3D.new()
+		box.shape.size = Vector3(0.5, r[4] * 0.46, long)
+		body.position = Vector3(r[0], r[3] + r[4] * 0.23, -(r[1] + r[2]) / 2.0)
+		body.collision_mask = 0
+		body.add_child(box)
+		crypt.add_child(body)
 
 
 ## The horses the father scratched into the ice, one for every winter he was lonely.

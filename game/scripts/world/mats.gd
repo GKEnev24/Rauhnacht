@@ -9,6 +9,7 @@ const SURFACES := {
 	"snow": ["snow", 2.4, Color(1.35, 1.40, 1.48)], "iron": ["iron", 1.2, Color(0.85, 0.85, 0.88), 0.85], "rust": ["rust", 1.4, Color(0.62, 0.55, 0.5), 0.6], "steel": ["steel", 1.0, Color(0.9, 0.92, 0.96), 1.0],
 	"brass": ["steel", 1.0, Color(0.78, 0.50, 0.20), 1.0], "flag": ["cobble", 3.4, Color(0.36, 0.38, 0.43)], "marble": ["marble", 3.0, Color(0.72, 0.70, 0.70)], "ashlar": ["marble", 2.2, Color(0.74, 0.72, 0.67)], "bark": ["bark", 1.6, Color(1.45, 1.42, 1.40)], "birch": ["bark", 1.6, Color(1.5, 1.46, 1.38)],
 	"rope": ["rope", 0.4, Color(0.7, 0.62, 0.5)], "cloth": ["cloth", 0.8, Color(0.6, 0.5, 0.42)], "hide": ["leather", 1.2, Color(2.6, 1.9, 1.4)], "leather": ["leather", 0.8, Color(1.6, 1.1, 0.8)], "charred": ["plank_old", 1.5, Color(0.09, 0.08, 0.08)],
+	"masonry": ["marble", 2.6, Color(0.50, 0.47, 0.42)], "slab": ["marble", 2.8, Color(0.33, 0.32, 0.31)], "vault": ["plaster", 5.0, Color(0.56, 0.62, 0.76)], "old_bone": ["plaster", 0.8, Color(0.62, 0.68, 0.76)],
 	"pit_beam": ["plank_old", 1.5, Color(0.46, 0.50, 0.56)], "pit_plank": ["plank_old", 2.4, Color(0.52, 0.56, 0.62)],
 	"cutwood": ["beam", 0.6, Color(2.6, 2.8, 3.0)], "rock": ["cliff", 1.4, Color(1.0, 0.98, 1.0)], "wax": ["plaster", 3.0, Color(0.95, 0.85, 0.65)], "paving": ["paving", 2.4, Color(0.7, 0.7, 0.75)],
 	"edge": ["steel", 0.3, Color(1.5, 1.55, 1.6), 1.0], "black_steel": ["iron", 0.5, Color(0.75, 0.75, 0.85), 0.95], "linen": ["cloth", 0.7, Color(1.5, 1.4, 1.2)], "wool": ["cloth", 0.35, Color(0.62, 0.22, 0.16)], "horn": ["bark", 0.5, Color(0.22, 0.18, 0.15)], "bone": ["plaster", 0.6, Color(0.72, 0.64, 0.48)],
@@ -88,7 +89,7 @@ static func surface(name: String, snow := 0.0) -> Material:
 			m = shader("rock", {"albedo_tex": tex("ice"), "normal_tex": tex("rock", "n"), "orm_tex": tex("ice", "r"), "floor_tex": tex("snow"), "tint": Color(0.72, 0.86, 1.0), "floor_tint": Color(0.40, 0.47, 0.56), "rough": 0.75, "scale": 0.13, "glow": Color(0.03, 0.12, 0.22), "deep": 1.0})
 		_:
 			var s: Array = SURFACES.get(name, SURFACES["rock"])
-			m = shader("surface", {"albedo_tex": tex(s[0]), "normal_tex": tex(s[0], "n"), "orm_tex": tex(s[0], "r"), "snow_n": tex("snow", "n"), "tint": s[2], "uv_scale": 1.0 / s[1], "metal": s[3] if s.size() > 3 else 0.0, "snow": snow if name != "snow" else 0.0, "worn": 1.0 if name in ["flag", "paving"] else 0.0, "wall": {"stone": 1.0, "plaster": 0.6, "slate": 0.5}.get(name, 0.0)})
+			m = shader("surface", {"albedo_tex": tex(s[0]), "normal_tex": tex(s[0], "n"), "orm_tex": tex(s[0], "r"), "snow_n": tex("snow", "n"), "tint": s[2], "uv_scale": 1.0 / s[1], "metal": s[3] if s.size() > 3 else 0.0, "snow": snow if name != "snow" else 0.0, "worn": 1.0 if name in ["flag", "paving", "slab"] else 0.0, "rough": {"ashlar": 11.0, "masonry": 12.0, "slab": 5.5}.get(name, 1.0), "blocks": {"masonry": Vector2(0.95, 0.42), "slab": Vector2(1.15, 0.80)}.get(name, Vector2.ZERO), "wall": {"stone": 1.0, "plaster": 0.6, "slate": 0.5, "masonry": 0.7, "vault": 0.6}.get(name, 0.0)})
 	_cache[key] = m
 	return m
 
@@ -145,6 +146,14 @@ static func prop(name: String, snow := 0.0, child := -1) -> Node3D:
 
 
 static func building_mesh(name: String) -> Mesh:
+	return _buildings()[name]
+
+
+static func has_building(name: String) -> bool:
+	return _buildings().has(name)
+
+
+static func _buildings() -> Dictionary:
 	if not _scenes.has("_b"):
 		var s: Node = load("res://assets/buildings/buildings.glb").instantiate()
 		var d := {}
@@ -152,7 +161,7 @@ static func building_mesh(name: String) -> Mesh:
 			d[String(m.name)] = m.mesh
 		_scenes["_b"] = d
 		s.free()
-	return _scenes["_b"][name]
+	return _scenes["_b"]
 
 
 static func building(name: String, snow := 0.9) -> MeshInstance3D:
@@ -211,12 +220,12 @@ static func solid(m: MeshInstance3D, layer := 1) -> StaticBody3D:
 	return b
 
 
-## Icicles hang at head height under low eaves and must not stop anyone at a door. Skulls on shelves are too many to be worth it.
+## Icicles hang at head height under low eaves and must not stop anyone at a door.
 static func _solid_parts(mesh: Mesh) -> Mesh:
 	var keep := ArrayMesh.new()
 	for i in mesh.get_surface_count():
 		var mat := mesh.surface_get_material(i)
-		if mat == null or not mat.resource_name in ["ice_clear", "bone", "void"]:
+		if mat == null or not mat.resource_name in ["ice_clear", "void"]:
 			keep.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, mesh.surface_get_arrays(i))
 	return keep
 

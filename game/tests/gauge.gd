@@ -35,7 +35,7 @@ func _ready() -> void:
 		main.player.yaw = p.z + PI
 		print("%-10s %s" % [n, await _read(vp)])
 		if OS.get_cmdline_user_args().has("shots"):
-			get_viewport().get_texture().get_image().save_jpg("res://../.tools/v5/gauge_%s.jpg" % n)
+			get_viewport().get_texture().get_image().save_jpg("res://../.tools/v5/gauge_%s.jpg" % (room + n))
 		if parts:
 			await _parts(vp)
 	var info := {"video MB": RenderingServer.RENDERING_INFO_VIDEO_MEM_USED, "textures MB": RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED, "buffers MB": RenderingServer.RENDERING_INFO_BUFFER_MEM_USED}

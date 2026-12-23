@@ -16,6 +16,7 @@ uniform float normal_depth = 1.0;
 uniform float snow = 0.0;
 uniform float wall = 0.0; // 1 for old masonry and plaster
 uniform float worn = 0.0; // 1 for paved ground: trodden, stained, wet in the hollows
+uniform vec2 blocks = vec2(0.0); // length and height in metres of cut stones laid in courses
 varying vec3 wpos;
 
 void vertex() {
@@ -28,10 +29,26 @@ void vertex() {
 }
 
 void fragment() {
-	vec3 a = texture(albedo_tex, UV).rgb * tint.rgb;
-	vec3 orm = texture(orm_tex, UV).rgb;
-	vec3 nm = texture(normal_tex, UV).xyz;
-	nm.xy = (nm.xy * 2.0 - 1.0) * normal_depth;
+	vec2 uv = UV, dx = dFdx(UV), dy = dFdy(UV), lip = vec2(0.0);
+	float joint = 0.0, own = 1.0;
+	if (blocks.x > 0.0) {
+		// Every stone is cut from another place of the picture, and the mortar between them lies deeper
+		vec2 m = UV / uv_scale, c = m / blocks;
+		float row = floor(c.y);
+		c.x += 0.5 * mod(row, 2.0) + 0.3 * hash12(vec2(row, 3.7));
+		vec2 id = floor(c), f = c - id, e = min(f, 1.0 - f) * blocks;
+		float px = length(fwidth(m)), seen = clamp(0.022 / px, 0.0, 1.0);
+		joint = (1.0 - smoothstep(0.004, 0.011 + px, min(e.x, e.y))) * seen;
+		lip = sign(f - 0.5) * (1.0 - smoothstep(vec2(0.006), vec2(0.028), e)) * seen * vec2(1.0, 1.0);
+		own = 0.72 + 0.50 * hash12(id + 17.3);
+		uv += vec2(hash12(id), hash12(id + 5.1)) * 7.0;
+	}
+	vec3 a = textureGrad(albedo_tex, uv, dx, dy).rgb * tint.rgb * own;
+	vec3 orm = textureGrad(orm_tex, uv, dx, dy).rgb;
+	vec3 nm = textureGrad(normal_tex, uv, dx, dy).xyz;
+	nm.xy = (nm.xy * 2.0 - 1.0) * normal_depth + lip * mix(0.5, 0.25, worn);
+	a *= 1.0 - 0.62 * joint;
+	orm.g = mix(orm.g, 1.0, joint);
 	vec3 vn = normalize(NORMAL + TANGENT * nm.x + BINORMAL * nm.y);
 	float macro = 0.82 + 0.36 * fbm(wpos.xz * 0.35 + wpos.y * 0.41);
 	a *= macro;
@@ -59,7 +76,7 @@ void fragment() {
 		float big = fbm(wpos.xz * 0.13 + 3.0), mid = fbm(wpos.xz * 0.62 + 11.0);
 		a *= mix(1.0, 0.55 + 0.9 * big, worn);
 		a = mix(a, vec3(dot(a, vec3(0.33))) * vec3(0.62, 0.58, 0.52), worn * smoothstep(0.50, 0.70, mid) * 0.7);
-		pool = worn * smoothstep(0.50, 0.56, big * 0.7 + mid * 0.3 + (0.6 - dot(a, vec3(0.8))) * 0.10) * smoothstep(0.9, 0.99, (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y);
+		pool = (1.0 - joint) * worn * smoothstep(0.50, 0.56, big * 0.7 + mid * 0.3 + (0.6 - dot(a, vec3(0.8))) * 0.10) * smoothstep(0.9, 0.99, (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y);
 		float damp = worn * smoothstep(0.42, 0.54, big * 0.7 + mid * 0.3);
 		a *= 1.0 - 0.45 * damp;
 		orm.g *= 1.0 - 0.35 * damp;

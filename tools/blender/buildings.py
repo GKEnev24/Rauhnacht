@@ -610,53 +610,269 @@ k.done()
 
 # The abbey inside: the last fight happens here
 k = Kit("nave")
+up = Kit("nave_loose")   # what hangs under the vault: nobody walks into it and it throws no shadow
 W, L, H, P = 22, 30, 21, 17   # P: how far out the pillars stand, clear of the fight
-k.box((0, 0, -.3), (W * 2 + 2, L * 2 + 2, .6), "flag")
+
+
+def sweep(kit, pts, w, m, h=None):
+    for a, b in zip(pts, pts[1:]):
+        kit.beam(a, b, w, m, h)
+
+
+k.box((0, 0, -.3), (W * 2 + 2, L * 2 + 2, .6), "slab")
 for q in (-1, 1):
-    k.wall((q * W, -L), (q * W, L), 0, 13, 1.0, "stone", [(5 + j * 10, 4, 2.4, 7) for j in range(6)])
+    k.wall((q * W, -L), (q * W, L), 0, 13, 1.0, "masonry", [(5 + j * 10, 4, 2.4, 7) for j in range(6)])
+    for z, h, d in ((.25, .5, .28), (3.45, .22, .22), (12.55, .34, .34)):
+        k.box((q * (W - .5 - d / 2), 0, z), (d, L * 2, h), "ashlar", bevel=.05)
     for j in range(6):
         y = -25 + j * 10
         k.box((q * (W + .2), y, 7.5), (.1, 2.4, 7), "glass_lit")
-        for z in (5.5, 7.5, 9.5):
-            k.box((q * (W + .1), y, z), (.2, 2.4, .12), "iron")
-        k.box((q * (W + .1), y, 7.5), (.2, .12, 7), "iron")
+        for z in np.arange(4.7, 11, .7):
+            k.box((q * (W + .1), y, z), (.05, 2.4, .035), "iron")
+        x = q * (W - .52)
+        # A pointed head in cut stone, jambs, a sill, and a mullion that forks under the point
+        arch = [(math.copysign(1.2 - (t / 6) ** 2 * 1.2, e), 9.0 + 2.0 * math.sin(t / 6 * math.pi / 2)) for e in (-1, 1) for t in range(7)]
+        for side in (arch[:7], arch[7:]):
+            e = math.copysign(1, side[0][0])
+            for (u0, z0), (u1, z1) in zip(side, side[1:]):
+                f = [(x, y + u0, z0), (x, y + u1, z1), (x, y + e * 1.25, z1), (x, y + e * 1.25, z0)]
+                k.poly(f if e * q > 0 else f[::-1], "ashlar")
+            sweep(k, [(x - q * .04, y + u, z) for u, z in side], .24, "ashlar")
+            k.box((x - q * .04, y + e * 1.2, 6.5), (.30, .26, 5.0), "ashlar", bevel=.05)
+            sweep(k, [(q * (W + .05), y + e * u, z) for u, z in ((0, 8.4), (.28, 8.95), (.55, 9.6), (.62, 10.2))], .12, "ashlar")
+        k.box((x - q * .10, y, 3.98), (.5, 2.9, .24), "ashlar", bevel=.05)
+        k.box((q * (W + .05), y, 6.3), (.16, .13, 4.6), "ashlar", bevel=.03)
+        # A dead abbot under each window
+        k.box((q * (W - .60), y, 1.9), (.2, 1.5, 2.4), "ashlar", bevel=.05)
+        k.box((q * (W - .74), y, 1.95), (.10, .15, 1.6), "marble", bevel=.02)
+        k.box((q * (W - .74), y, 2.32), (.10, .85, .15), "marble", bevel=.02)
     for j in range(7):
         y = -30 + j * 10
-        k.lathe((q * P, y, 0), [(1.15, 0), (1.15, .5), (.85, .8), (.75, 1.2), (.72, 9), (.95, 9.5), (1.15, 10), (1.15, 10.4)], "stone", 12)
+        # Four shafts round a core, bound by rings, under one capital
+        k.lathe((q * P, y, 0), [(1.25, 0), (1.25, .35), (1.05, .5), (1.05, .8), (.72, 1.05), (.70, 9.1), (.80, 9.2), (.90, 9.7), (1.22, 10.15), (1.22, 10.5), (0, 10.5)], "ashlar", 8, False)
+        for i in range(4):
+            a = i * math.pi / 2
+            k.lathe((q * P + math.cos(a) * .70, y + math.sin(a) * .70, 0), [(.36, .7), (.36, .9), (.21, 1.1), (.21, 4.9), (.29, 5.0), (.29, 5.15), (.21, 5.25), (.21, 8.9), (.36, 9.4), (.40, 9.8)], "ashlar", 10)
+        k.box((q * (W - .75), y, 6.2), (.5, .9, 12.4), "ashlar", bevel=.06)
         for s in range(10):
             t0, t1 = s / 10 * math.pi / 2, (s + 1) / 10 * math.pi / 2
-            k.beam((q * P * math.cos(t0), y, 10.2 + math.sin(t0) * (H - 10.2)), (q * P * math.cos(t1), y, 10.2 + math.sin(t1) * (H - 10.2)), .5, "stone")
-            k.beam((q * (P + 5 * s / 10), y, 10.2 + math.sin(t0) * 2.4), (q * (P + 5 * (s + 1) / 10), y, 10.2 + math.sin(t1) * 2.4), .4, "stone") if s < 10 else None
+            k.beam((q * P * math.cos(t0), y, 10.2 + math.sin(t0) * (H - 10.2)), (q * P * math.cos(t1), y, 10.2 + math.sin(t1) * (H - 10.2)), .55, "ashlar")
+            k.beam((q * (P + 5 * s / 10), y, 10.2 + math.sin(t0) * 2.4), (q * (P + 5 * (s + 1) / 10), y, 10.2 + math.sin(t1) * 2.4), .42, "ashlar")
     for s in range(10):
         t0, t1 = s / 10 * math.pi / 2, (s + 1) / 10 * math.pi / 2
         a, b = (q * (P + .2) * math.cos(t0), 10.4 + math.sin(t0) * (H - 10.2)), (q * (P + .2) * math.cos(t1), 10.4 + math.sin(t1) * (H - 10.2))
         f = [(a[0], -L, a[1]), (a[0], L, a[1]), (b[0], L, b[1]), (b[0], -L, b[1])]
-        k.poly(f if q < 0 else f[::-1], "plaster", True)
+        k.poly(f if q < 0 else f[::-1], "vault", True)
     f = [(q * P, -L, 12.8), (q * W, -L, 12.8), (q * W, L, 12.8), (q * P, L, 12.8)]
-    k.poly(f if q < 0 else f[::-1], "plaster")
-k.wall((-W, L), (W, L), 0, H + 1, 1, "stone", [(W, 4, 5, 9)])
-k.wall((-W, -L), (W, -L), 0, H + 1, 1, "stone")
-k.box((0, L + .2, 8.5), (5, .1, 9), "glass_lit")
+    k.poly(f if q < 0 else f[::-1], "vault")
+    # Pews stand in the aisles; some were thrown over in the hurry to get out
+    for i, y in enumerate(np.arange(-26, 15, 1.55)):
+        if min(abs(y - (-30 + j * 10)) for j in range(7)) < .75:
+            continue
+        x, fallen = q * 19.35, rng.random() < .22
+        t = Matrix.Translation((x + rng.normal(0, .08), y, 0)) @ Matrix.Rotation(rng.normal(0, .05 if not fallen else .3), 4, "Z") @ (Matrix.Translation((0, 0, .26)) @ Matrix.Rotation(-math.pi / 2 + rng.uniform(-.1, .1), 4, "X") if fallen else Matrix.Identity(4))
+        for at, size in [((0, 0, .46), (2.7, .36, .05)), ((0, -.20, .80), (2.7, .045, .34)), ((0, -.23, 1.0), (2.75, .10, .05))] + [((e * 1.36, -.06, .5), (.06, .50, 1.0)) for e in (-1, 1)]:
+            b = bmesh.new()
+            bmesh.ops.create_cube(b, size=1)
+            for v in b.verts:
+                v.co = Vector((v.co.x * size[0], v.co.y * size[1], v.co.z * size[2])) + Vector(at)
+            k.take(b, t, "pit_plank")
+    # Stalls of the monks on both sides of the choir
+    for i in range(8):
+        y = 19.6 + i * 1.02
+        k.box((q * 12.6, y, .5), (.62, .92, .08), "pit_plank")
+        k.box((q * 12.95, y, 1.55), (.07, 1.0, 2.9), "pit_plank")
+        k.box((q * 12.6, y - .51, .75), (.72, .08, 1.5), "pit_beam", bevel=.02)
+        k.beam((q * 12.88, y - .5, 2.7), (q * 12.88, y, 3.5), .09, "pit_beam")
+        k.beam((q * 12.88, y + .5, 2.7), (q * 12.88, y, 3.5), .09, "pit_beam")
+    k.box((q * 12.6, 27.25, .75), (.72, .08, 1.5), "pit_beam", bevel=.02)
+    k.box((q * 12.7, 23.2, 3.05), (.9, 8.3, .10), "pit_beam", bevel=.02)
+    # Long cloths down the pillars, rotten at the hem
+    for j in range(1, 6):
+        y, n = -30 + j * 10, 6
+        x = q * (P - 1.28)
+        hem = [3.4 + rng.uniform(-.5, .7) for _ in range(n + 1)]
+        put = lambda i, z: (x + q * (.10 * math.sin(i * 1.9 + j) + .05 * math.sin(z * 1.3 + i)), y + (i / n - .5) * 1.25 * (1 - .12 * (z < 5)), z)
+        for i in range(n):
+            zs = [np.linspace(8.9, h, 7) for h in (hem[i], hem[i + 1])]
+            for r in range(6):
+                f = [put(i, zs[0][r]), put(i + 1, zs[1][r]), put(i + 1, zs[1][r + 1]), put(i, zs[0][r + 1])]
+                up.poly(f if q > 0 else f[::-1], "wool", True)
+        up.beam((x, y - .75, 8.95), (x, y + .75, 8.95), .07, "iron")
+k.wall((-W, L), (W, L), 0, H + 1, 1, "masonry", [(W, 5.4, 5, 8.6)])
+k.wall((-W, -L), (W, -L), 0, H + 1, 1, "masonry")
+for y in (-L + .62, L - .62):
+    for z in (.25, 12.55):
+        for x0, x1 in ((-W, -2.1), (2.1, W)) if z < 1 else ((-W, W),) if y < 0 else ((-W, -2.6), (2.6, W)):
+            k.box(((x0 + x1) / 2, y, z), (x1 - x0, .3, .5 if z < 1 else .34), "ashlar", bevel=.05)
+k.box((0, L + .2, 9.7), (5, .1, 8.6), "glass_lit")
+for z in np.arange(6.1, 14, .7):
+    k.box((0, L + .1, z), (5, .05, .035), "iron")
 for x in (-1.25, 0, 1.25):
-    k.box((x, L + .1, 8.5), (.12, .2, 9), "iron")
-for z in (6, 8, 10, 12):
-    k.box((0, L + .1, z), (5, .2, .12), "iron")
+    k.box((x, L + .02, 8.4), (.18, .2, 6.0), "ashlar", bevel=.03)
+for e in (-1, 1):
+    side = [(e * 2.5 * (1 - (t / 8) ** 2), 10.4 + 3.6 * math.sin(t / 8 * math.pi / 2)) for t in range(9)]
+    for (u0, z0), (u1, z1) in zip(side, side[1:]):
+        f = [(u0, L - .52, z0), (u1, L - .52, z1), (e * 2.55, L - .52, z1), (e * 2.55, L - .52, z0)]
+        k.poly(f if e < 0 else f[::-1], "ashlar")
+    sweep(k, [(u, L - .55, z) for u, z in side], .34, "ashlar")
+    k.box((e * 2.55, L - .55, 7.9), (.36, .36, 5.2), "ashlar", bevel=.05)
+    for x0 in (-1.25, 1.25):
+        sweep(k, [(x0 + e * 1.25 * (1 - (t / 5) ** 2), L + .02, 10.9 + 1.5 * math.sin(t / 5 * math.pi / 2)) for t in range(6)], .14, "ashlar")
+k.box((0, L - .6, 5.35), (5.6, .6, .26), "ashlar", bevel=.05)
 k.door((0, -L + .5, 0), math.pi, 3.4, 5.2)
+for e in (-1, 1):
+    sweep(k, [(e * 2.25, -L + .6, 0), (e * 2.25, -L + .6, 5.4)] + [(e * 2.25 * (1 - (t / 6) ** 2), -L + .6, 5.4 + 2.2 * math.sin(t / 6 * math.pi / 2)) for t in range(1, 7)], .5, "ashlar")
 for i in range(3):
-    k.box((0, 24.5 + i * .5, .1 + i * .2), (14 - i, 11 - i, .22), "marble")
-k.box((0, 26, 1.3), (3.4, 1.3, 1.1), "marble")
-k.box((0, 26, 1.9), (3.8, 1.6, .14), "marble")
+    k.box((0, 24.5 + i * .5, .1 + i * .2), (14 - i, 11 - i, .22), "marble", bevel=.02)
+k.box((0, 26, 1.3), (3.4, 1.3, 1.1), "marble", bevel=.03)
+k.box((0, 26, 1.9), (3.8, 1.6, .14), "marble", bevel=.03)
+# The winged altarpiece behind the altar, black wood and tarnished gilt
+for x, w, turn in ((0, 3.0, 0), (-2.25, 1.6, .35), (2.25, 1.6, -.35)):
+    k.box((x, 28.1 - abs(x) * .12, 3.0), (w, .16, 3.2), "pit_plank", turn)
+    for e in (-1, 1):
+        k.box((x + e * (w / 2) * math.cos(turn), 28.1 - abs(x) * .12 - .06 + e * (w / 2) * math.sin(turn), 3.0), (.13, .26, 3.3), "brass", turn, bevel=.02)
+    for z in (1.4, 2.95, 4.6):
+        k.box((x, 28.1 - abs(x) * .12 - .08, z), (w, .2, .10), "brass", turn, bevel=.02)
+    for e in (-1, 1):
+        k.beam((x + e * w / 2, 28.05 - abs(x) * .12, 4.65), (x, 28.05 - abs(x) * .12, 4.65 + w * .42), .12, "brass")
+k.box((0, 28.2, .95), (4.4, .7, .9), "pit_beam", bevel=.03)
+# The rood on its chains, and three iron wheels of dead candles
+up.box((0, 16, 10.2), (.34, .26, 4.4), "pit_beam", bevel=.03)
+up.box((0, 16, 11.2), (2.9, .24, .32), "pit_beam", bevel=.03)
+for e in (-1, 1):
+    up.beam((e * 1.2, 16, 11.4), (e * 2.0, 16, 20.4), .045, "iron")
+for y in (-18, -6, 6):
+    ring = [(1.5 * math.cos(i / 16 * math.tau), y + 1.5 * math.sin(i / 16 * math.tau), 7.6) for i in range(17)]
+    sweep(up, ring, .06, "iron", .16)
+    for i in range(0, 16, 2):
+        up.lathe((ring[i][0], ring[i][1], 7.68), [(.10, 0), (.10, .03), (.035, .04), (.035, .12 + .04 * (i % 3)), (0, .13 + .04 * (i % 3))], "wax", 6)
+    for i in range(0, 16, 4):
+        up.beam(ring[i], (0, y, 9.6), .03, "iron")
+        up.beam(ring[i], ring[(i + 8) % 16], .05, "iron")
+    up.beam((0, y, 9.6), (0, y, 20.8), .05, "iron")
 k.done()
+up.done()
 
 
 # Magdeburg, 1631: only the paving and the city wall; the game sets the houses on it
 k = Kit("city")
+far = Kit("city_loose")
 k.box((0, 88, -.4), (70, 200, .8), "paving")
 for q in (-1, 1):
     k.box((q * 34, 88, 5), (2, 200, 10.5), "stone")
-for y in (-11, 187):
+    far.box((q * 32.9, 88, 9.6), (.35, 198, .3), "ashlar", bevel=.05)
+    for i, y in enumerate(np.arange(-9, 187, 2.6)):
+        if rng.random() < .9:
+            far.box((q * 33.5, y, 10.85), (.9, 1.5, 1.3 * rng.uniform(.75, 1)), "stone")
+    for y in range(4, 187, 16):
+        k.box((q * 32.6, y, 3.6), (1.0, 1.6, 7.2), "stone")
+        k.box((q * 32.65, y, 7.3), (.95, 1.7, .25), "ashlar", bevel=.05)
+for y, d in ((-11, 1), (187, -1)):
     k.box((0, y, 5), (70, 2, 10.5), "stone")
+    far.box((0, y + d * 1.1, 9.6), (66, .35, .3), "ashlar", bevel=.05)
+    for x in np.arange(-32, 33, 2.6):
+        far.box((x, y + d * .5, 10.85), (1.5, .9, 1.3 * rng.uniform(.75, 1)), "stone")
+    # A gate tower, shut
+    k.box((0, y, 7.5), (9, 5, 15.5), "stone")
+    far.box((0, y, 15.3), (9.6, 5.6, .4), "ashlar", bevel=.05)
+    for x in np.arange(-4.2, 4.3, 1.68):
+        far.box((x, y + d * 2.3, 16.1), (.9, .6, 1.2), "stone")
+    k.box((0, y + d * 2.5, 2.4), (4.2, .16, 4.8), "pit_plank")
+    for z in (.9, 2.4, 3.9):
+        k.box((0, y + d * 2.62, z), (4.1, .06, .16), "iron")
+    for e in (-1, 1):
+        k.box((e * 2.35, y + d * 2.6, 2.3), (.55, .5, 4.6), "ashlar", bevel=.05)
+        sweep(k, [(e * 2.35 * (1 - (t / 6) ** 2), y + d * 2.6, 4.6 + 2.0 * math.sin(t / 6 * math.pi / 2)) for t in range(7)], .5, "ashlar")
+
+
+def town_house(x, y, rot, w, d, h):
+    """Seen only over the wall: a tall gable with a few panes, half of them burnt out."""
+    r = Matrix.Translation((x, y, 0)) @ Matrix.Rotation(rot, 4, "Z")
+    V = lambda a, b, c: tuple(r @ Vector((a, b, c)))
+    rise, burnt = w * rng.uniform(.75, 1.05), rng.random() < .4
+    m = ("plaster", "stone", "charred")[rng.integers(0, 3) if not burnt else 2]
+    far.poly([V(-w / 2, 0, 0), V(w / 2, 0, 0), V(w / 2, 0, h), V(0, 0, h + rise), V(-w / 2, 0, h)], m)
+    for e in (-1, 1):
+        f = [V(e * w / 2, 0, 0), V(e * w / 2, d, 0), V(e * w / 2, d, h), V(e * w / 2, 0, h)]
+        far.poly(f if e > 0 else f[::-1], m)
+        f = [V(e * (w / 2 + .3), -.3, h - .3), V(e * (w / 2 + .3), d, h - .3), V(0, d, h + rise), V(0, -.3, h + rise)]
+        if not burnt:
+            far.poly(f if e > 0 else f[::-1], "slate")
+        else:
+            for i in range(6):
+                far.beam(V(e * w / 2, i * d / 5, h), V(0, i * d / 5, h + rise), .22, "charred")
+    for z in np.arange(10.6, h + rise * .5, 2.6):
+        n = 3 if z < h else 1
+        for i in range(n):
+            a = (i - (n - 1) / 2) * w / 3.4
+            far.poly([V(a - .45, -.06, z), V(a + .45, -.06, z), V(a + .45, -.06, z + 1.4), V(a - .45, -.06, z + 1.4)], "void" if burnt or rng.random() < .5 else "glass_lit")
+
+
+for q in (-1, 1):
+    y = -8.0
+    while y < 186:
+        w = rng.uniform(6.5, 10)
+        town_house(q * rng.uniform(39, 47), y + w / 2, -q * math.pi / 2, w, 11, rng.uniform(12.5, 18))
+        y += w + rng.uniform(.3, 5)
+for y, rot in ((-17, math.pi), (193, 0)):
+    x = -30.0
+    while x < 30:
+        w = rng.uniform(6.5, 10)
+        town_house(x + w / 2, y + rng.uniform(0, 5) * (1 if rot == 0 else -1), rot, w, 11, rng.uniform(12.5, 18))
+        x += w + rng.uniform(.3, 3)
+for x, y, high in ((-58, 60, 30), (-55, 72, 30), (62, 130, 36)):
+    far.box((x, y, high / 2), (6, 6, high), "stone")
+    far.lathe((x, y, high), [(4.4, 0), (3.2, 1.5), (1.0, 9), (0, 15)], "slate", 8, False)
 k.done()
+far.done()
+
+# A town house burnt to its walls: broken tops, empty windows, one gable left standing, the roof lying inside
+k = Kit("town_ruin")
+for a, b, h, holes in (((-4, -3), (4, -3), 5.6, [(4, 1, 1.4, 2.4), (1.5, 1.9, .9, 1.4), (6.5, 1.9, .9, 1.4), (1.5, 4.4, .9, 1.5), (4, 4.4, .9, 1.5), (6.5, 4.4, .9, 1.5)]), ((4, -3), (4, 3), 5.0, [(3, 1.9, .9, 1.4)]), ((4, 3), (-4, 3), 3.4, []), ((-4, 3), (-4, -3), 5.2, [(3, 1.9, .9, 1.4)])):
+    L_ = math.dist(a, b)
+    d = Vector(((b[0] - a[0]) / L_, (b[1] - a[1]) / L_, 0))
+    for c, z, w, g_ in holes:
+        p = Vector((*a, 0)) + d * c
+        for e in (-1, 1):
+            k.box((p.x + d.x * e * (w / 2 + .08), p.y + d.y * e * (w / 2 + .08), z - 1 + g_ / 2), (.18, .56, g_), "ashlar", math.atan2(d.y, d.x), bevel=.03)
+        k.box((p.x, p.y, z - 1 + g_ + .1), (w + .5, .56, .2), "ashlar", math.atan2(d.y, d.x), bevel=.03)
+    # Two storeys of holes: the wall is laid in two bands
+    for z0, z1 in ((-1, 3.0), (3.0, h)):
+        hs = [(c, z - 1 - z0, w, g_) for c, z, w, g_ in holes if z0 <= z - 1 < z1 and z - 1 + g_ <= z1 + .01]
+        k.wall(a, b, z0, z1, .45, "stone", hs)
+    for i in range(int(L_ / .7)):
+        p = Vector((*a, 0)) + d * (i + .5) * .7
+        t = 1 - abs((i + .5) * .7 / L_ * 2 - 1)
+        k.box((p.x, p.y, h + (.1 + (2.3 * t if a[1] == b[1] == -3 else .4)) / 2), (.7, .44, .1 + (2.3 * t if a[1] == b[1] == -3 else .4) + rng.uniform(0, .5)), "stone", math.atan2(d.y, d.x), bevel=0)
+# The doorway is choked: a chase must not end among the beams inside
+for i in range(16):
+    q = rng.uniform(.35, .6)
+    k.box((rng.uniform(-.55, .55), -3 + rng.uniform(-.25, .5), .12 + i * .075), (q * 1.4, q, q * .8), "stone" if i % 3 else "ashlar", rng.uniform(0, 3), (rng.uniform(-.3, .3), rng.uniform(-.3, .3)), bevel=.04, jitter=.02)
+for x0, z0, x1, z1 in ((-.75, .1, .7, 2.3), (.75, .3, -.6, 1.9), (-.8, 1.45, .8, 1.6)):
+    k.beam((x0, -3.18, z0), (x1, -3.12, z1), .17, "charred")
+for i in range(13):
+    x, y = rng.uniform(-3, 3), rng.uniform(-2, 2)
+    a = rng.uniform(0, 6.3)
+    k.beam((x, y, .1), (x + math.cos(a) * 2.2, y + math.sin(a) * 1.4, rng.uniform(.3, 4.2)), .2, "charred")
+for x in (-2.6, -.9, .9, 2.6):
+    k.beam((x, -3.1, 3.05), (x + rng.uniform(-.3, .3), rng.uniform(-1, 3), rng.uniform(1.5, 3.05)), .2, "charred")
+k.done()
+
+# What fell out of the houses into the street
+for n in range(2):
+    k = Kit("debris_%d" % n)
+    for i in range(46):
+        a, r = rng.uniform(0, 6.3), abs(rng.normal(0, 1.0))
+        q = .30 * rng.uniform(.25, 1) ** 1.5
+        x, y = math.cos(a) * r * 1.5, math.sin(a) * r * .8
+        k.box((x, y, max(0, .55 - r * .38) + q * .3), (q * 1.7, q * 1.2, q), "masonry" if i % 3 else "slate", a * 3, (rng.uniform(-.5, .5), rng.uniform(-.5, .5)), bevel=q * .18, jitter=q * .10)
+    for i in range(6):
+        a = rng.uniform(0, 6.3)
+        c = Vector((rng.uniform(-1, 1), rng.uniform(-.5, .5), rng.uniform(.1, .4)))
+        t = Vector((math.cos(a), math.sin(a), rng.uniform(-.05, .30))) * rng.uniform(.7, 1.6)
+        k.beam(c - t * .5, c + t, .14, "charred")
+    k.done()
 
 # The crypt under Kaltental: a stair, a gallery of the dead, a hall with two chapels, and the first church at the bottom
 k = Kit("crypt")
@@ -664,7 +880,7 @@ k = Kit("crypt")
 
 def chamber(x0, x1, y0, y1, h, z=0.0, holes=((), (), (), ())):
     """Four walls, floor and ribbed ceiling. holes: doorways in the south, north, west and east walls."""
-    k.box(((x0 + x1) / 2, (y0 + y1) / 2, z - .3), (x1 - x0 + 1, y1 - y0 + 1, .6), "flag")
+    k.box(((x0 + x1) / 2, (y0 + y1) / 2, z - .3), (x1 - x0 + 1, y1 - y0 + 1, .6), "slab" if x1 - x0 > 7 else "flag")
     k.box(((x0 + x1) / 2, (y0 + y1) / 2, z + h + .3), (x1 - x0 + 1, y1 - y0 + 1, .6), "stone")
     for a, b, g in (((x0, y0), (x1, y0), holes[0]), ((x0, y1), (x1, y1), holes[1]), ((x0, y0), (x0, y1), holes[2]), ((x1, y0), (x1, y1), holes[3])):
         k.wall(a, b, z, z + h, .7, "stone", g)
@@ -672,34 +888,31 @@ def chamber(x0, x1, y0, y1, h, z=0.0, holes=((), (), (), ())):
         for s in range(8):
             t0, t1 = s / 8 * math.pi, (s + 1) / 8 * math.pi
             r = (x1 - x0) / 2 - .3
-            k.beam(((x0 + x1) / 2 - r * math.cos(t0), y, z + h - 1.8 + 1.7 * math.sin(t0)), ((x0 + x1) / 2 - r * math.cos(t1), y, z + h - 1.8 + 1.7 * math.sin(t1)), .42, "stone")
+            k.beam(((x0 + x1) / 2 - r * math.cos(t0), y, z + h - 1.8 + 1.7 * math.sin(t0)), ((x0 + x1) / 2 - r * math.cos(t1), y, z + h - 1.8 + 1.7 * math.sin(t1)), .42, "ashlar")
+        for q in (-1, 1):
+            k.box(((x0 + x1) / 2 + q * (r + .02), y, z + h - 1.95), (.62, .58, .34), "ashlar", bevel=.06)
 
 
-def skulls(x, y0, y1, z, face, rows=3):
-    """Shelves of the dead along a wall."""
+def shelves(x, y0, y1, z, face, rows=3):
+    """Shelves along a wall. The game lays the dead on them (Director._dead holds the same places)."""
     for r in range(rows):
-        k.box((x, (y0 + y1) / 2, z + r * .46 - .05), (.5, y1 - y0, .07), "plank_old")
-        for y in np.arange(y0 + .2, y1 - .1, .27):
-            if rng.random() < .86:
-                q = rng.uniform(.105, .125)
-                at = (x + rng.normal(0, .02), y + rng.normal(0, .02), z + r * .46)
-                k.lathe(at, [(0, 0), (q * .55, .02), (q * .7, q * .7), (q, q * 1.2), (q * .85, q * 1.8), (0, q * 2.1)], "bone", 8)
-                for e in (-1, 1):
-                    k.box((at[0] + face * q * .86, at[1] + e * q * .38, at[2] + q * 1.0), (q * .35, q * .42, q * .45), "void")
+        k.box((x, (y0 + y1) / 2, z + r * .46 - .05), (.5, y1 - y0, .07), "pit_plank")
+        for y in np.linspace(y0 + .15, y1 - .15, max(2, round((y1 - y0) / 2.6) + 1)):
+            k.box((x + face * .02, y, z + r * .46 - .25), (.44, .09, .36), "pit_beam")
 
 
 chamber(-3, 3, -4, 34, 4.4, 0, ((), [(3, 0, 2.6, 3.0)], (), ()))
 for q in (-1, 1):
     for y in range(0, 32, 5):
-        skulls(q * 2.45, y - 1.6, y + 1.6, .5, -q)
+        shelves(q * 2.45, y - 1.6, y + 1.6, .5, -q)
 chamber(-10, 10, 34.7, 56, 6.2, 0, ([(10, 0, 2.6, 3.0)], [(10, 0, 3.0, 3.4)], [(10, 0, 2.6, 3.0)], [(10, 0, 2.6, 3.0)]))
 for x in (-5, 5):
     for y in (40, 50):
-        k.lathe((x, y, 0), [(.95, 0), (.95, .5), (.65, .8), (.6, 4.6), (1.0, 5.4), (1.0, 6.2)], "stone", 12)
+        k.lathe((x, y, 0), [(.95, 0), (.95, .5), (.65, .8), (.6, 4.6), (1.0, 5.4), (1.0, 6.2)], "ashlar", 8, False)
 for q in (-1, 1):
     a, b = sorted((q * 10.7, q * 24))
     chamber(a, b, 38, 51.5, 5.0, 0, ((), (), [(6.7, 0, 2.6, 3.0)] if q > 0 else (), [(6.7, 0, 2.6, 3.0)] if q < 0 else ()))
-    skulls(q * 23.3, 39.5, 50, .5, -q, 5)
+    shelves(q * 23.3, 39.5, 50, .5, -q, 5)
     k.box((q * 20.5, 44.7, .45), (1.2, 2.6, .9), "marble")
     k.box((q * 20.5, 44.7, .95), (1.4, 2.8, .14), "marble")
 # A long ramp down
@@ -711,9 +924,9 @@ k.box((0, 69, 4.2), (6, 25, .5), "stone", tilt=(-.10, 0))
 chamber(-23, 23, 80.8, 116, 11, -6, ([(23, 0, 3.6, 5.0)], (), (), ()))
 for q in (-1, 1):
     for y in range(84, 115, 6):
-        k.lathe((q * 19, y, -6), [(1.2, 0), (1.2, .6), (.8, 1.0), (.75, 8.4), (1.3, 9.4), (1.3, 11)], "stone", 12)
+        k.lathe((q * 19, y, -6), [(1.2, 0), (1.2, .6), (.8, 1.0), (.75, 8.4), (1.3, 9.4), (1.3, 11)], "ashlar", 8, False)
 for q in (-1, 1):
-    skulls(q * 22.2, 83, 114, -5.4, -q, 7)
+    shelves(q * 22.2, 83, 114, -5.4, -q, 7)
 # Along the bare walls of the great chamber: pillars that carry blind arches, a ledge above, tombs of the abbots between
 def arcade(y, face, bays, z, w=4.6, skip=()):
     """face: which way the wall looks, -1 or 1."""
@@ -752,6 +965,75 @@ for z in (.35, 1.1, 1.8):
 for i in range(3):
     k.box((0, 112, -5.9 - i * .001), (5.4 - i, 4.4 - i, .3 + i * .1), "marble")
 k.done()
+
+# The dead themselves: a skull without its jaw, looking along +x, and an arm's length of thigh bones stacked with their knuckles out
+k = Kit("skull")
+
+
+def skull_at(p):
+    def ell(c, r):
+        d = [(p[i] - c[i]) / r[i] for i in range(3)]
+        k0 = math.sqrt(sum(v * v for v in d))
+        k1 = math.sqrt(sum((v / r[i]) ** 2 for i, v in enumerate(d))) or 1e-6
+        return k0 * (k0 - 1) / k1
+
+    def join(a, b, w):
+        t = max(w - abs(a - b), 0) / w
+        return min(a, b) - t * t * w / 4
+
+    x, y, z = p
+    m = (x, abs(y), z)
+    ball = lambda c, r: math.dist(m, c) - r
+    d = join(ell((-.012, 0, .094), (.092, .070, .066)), ell((.045, 0, .046), (.036, .046, .052)), .03)
+    d = join(d, ball((.050, .054, .046), .013), .022)
+    d = join(d, ball((.074, .026, .086), .012), .016)
+    d = join(d, ell((.056, 0, .014), (.030, .029, .024)), .014)
+    d = -join(-d, ball((.020, .092, .052), .030), .012)
+    d = -join(-d, ball((.088, .0305, .063), .0195), .005)
+    return -join(-d, ell((.088, 0, .036), (.018, .0095, .017)), .004)
+
+
+b = bmesh.new()
+bmesh.ops.create_icosphere(b, subdivisions=5, radius=1)
+for v in b.verts:
+    d, t, c = v.co.copy(), .16, Vector((.012, 0, .066))
+    for _ in range(70):
+        t -= skull_at(c + d * t) * .7
+    v.co = c + d * t
+    v.co.z = max(v.co.z, -.006)
+me = bpy.data.meshes.new("s")
+b.to_mesh(me)
+b.free()
+o = bpy.data.objects.new("s", me)
+bpy.context.scene.collection.objects.link(o)
+m = o.modifiers.new("d", "DECIMATE")
+m.ratio = .15
+with bpy.context.temp_override(object=o, active_object=o):
+    bpy.ops.object.modifier_apply(modifier="d")
+b = bmesh.new()
+b.from_mesh(o.data)
+bpy.data.objects.remove(o)
+hollow = lambda c: math.dist((c.x, abs(c.y), c.z), (.082, .0305, .063)) < .0195 or (abs(c.y) < .0085 and c.x < .078 and c.x > .05 and .024 < c.z < .050)
+vs = [k.bm.verts.new(v.co) for v in b.verts]
+for f in b.faces:
+    g = k.bm.faces.new([vs[v.index] for v in f.verts])
+    g.smooth, g.material_index = True, k.mat("void" if hollow(f.calc_center_median()) else "old_bone")
+b.free()
+for i in range(8):
+    a = (i - 3.5) * .30
+    k.box((.057 + .029 * math.cos(a), .027 * math.sin(a), -.008), (.007, .0075, .017), "old_bone", a, bevel=0)
+k.done()
+k = Kit("thigh_bones")
+for r in range(3):
+    for i in range(14):
+        y, z, x = (i + .5 * (r % 2) + .25) / 14 - .5 + rng.normal(0, .004), .031 + r * .057, rng.uniform(.10, .16)
+        for e in (-1, 1):
+            b = bmesh.new()
+            bmesh.ops.create_icosphere(b, subdivisions=1, radius=.027)
+            k.take(b, Matrix.Translation((x, y + e * .015, z + e * rng.uniform(-.008, .008))) @ Matrix.Diagonal((1.25, .85, 1.1, 1)), "old_bone", True)
+k.box((-.02, 0, .085), (.22, 1.0, .165), "void")
+k.done()
+
 
 
 def cave(name, balls, floor, rough=.55, size=.55, seed=0.0):

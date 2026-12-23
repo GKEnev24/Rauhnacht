@@ -590,6 +590,8 @@ func _magdeburg() -> void:
 		busy = true
 		player.rest()
 		await into("city", 0, 0, PI)
+		# She is behind her door from the start, or she would come walking up to it
+		actor("agnes", in_room("city", -7.2, -57), 1.5, "crouch")
 		Sound.music("memory", 0.5)
 		remember()
 		cine()

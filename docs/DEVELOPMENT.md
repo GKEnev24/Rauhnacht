@@ -34,6 +34,7 @@ The mine, the ice cave and the abbey are far below the valley, at y = -300.
 - **Occlusion.** Hills, houses, the inn and the manor are occluders, so what stands behind them is not drawn. Distant shadows come from the terrain alone.
 - **Streaming.** People and the inside of the house are loaded in the background when the player comes near and given back when he leaves (`Person.expect`, `Person._forget`, `Mats.forget`, `Valley._process`).
 - `tests/gauge.tscn -- --sandbox --mission=1 --step=1` prints the milliseconds, triangles and memory of four places; `at=x,z,yaw` (several with `;`, and `room=mine` for an indoor place) measures one place of your choice, `parts` switches one thing off at a time, `textures` lists what is loaded.
+- Cut stone (`masonry`, `slab`) has no texture of its own: `blocks` in `surface.gdshader` lays marble in courses. The skulls and bones in the crypt are MultiMeshes placed by `Director._dead`; they throw no shadow and end at 48 m, or they would be drawn through the walls.
 - `tests/ram.tscn` shows what each effect costs in memory.
 - Screen reflections run only over the lake and under a roof; soft shadow edges that widen with distance only on Ultra.
 
