@@ -1,12 +1,12 @@
 class_name Cover
 extends Node3D
-## Grass, ferns, brush, branches and stones on the open ground, grown in squares around the camera.
+## Grass, ferns, branches and stones on the open ground, grown in squares around the camera.
 
 const CELL := 12.0
 ## file, how it looks, how far it shows
 const KINDS := {
 	"grass_01": ["grass_medium_01", {"wither": 0.88, "tint": Vector3(1.35, 1.2, 1.0), "reach": 34.0, "snow": 0.35}, 34.0], "grass_02": ["grass_medium_02", {"wither": 0.80, "tint": Vector3(1.0, 0.9, 0.78), "reach": 34.0, "snow": 0.4}, 34.0],
-	"fern_02": ["fern_02", {"wither": 0.70, "tint": Vector3(0.95, 0.72, 0.5), "reach": 36.0, "snow": 0.7}, 36.0], "shrub_02": ["shrub_02", {"wither": 0.55, "tint": Vector3(0.55, 0.46, 0.38), "reach": 44.0, "bend": 0.35, "snow": 0.8}, 44.0],
+	"fern_02": ["fern_02", {"wither": 0.70, "tint": Vector3(0.95, 0.72, 0.5), "reach": 36.0, "snow": 0.7}, 36.0],
 	"dry_branches_01": ["dry_branches_medium_01", {"tint": Vector3(0.7, 0.66, 0.62), "bend": 0.0, "reach": 38.0, "snow": 0.7}, 38.0], "namaqualand_stones_01": ["namaqualand_stones_01", {"tint": Vector3(0.55, 0.57, 0.62), "bend": 0.0, "reach": 30.0, "snow": 0.9}, 30.0],
 }
 const DENSITY := [0.0, 0.5, 1.0, 1.35]
@@ -119,12 +119,12 @@ func _grow(c: Vector2i) -> void:
 			if rng.randf() < 0.55:
 				continue
 		else:
-			kind = "shrub_02" if hub[2] == 0 and roll < 0.05 else ("grass_02" if hub[2] < 4 else ("namaqualand_stones_01" if roll < 0.06 else "grass_01"))
+			kind = "grass_02" if hub[2] < 4 else ("namaqualand_stones_01" if roll < 0.06 else "grass_01")
 		var p := Vector3(q.x, y, q.y)
 		if not _free_at(c, p):
 			continue
 		var list: Array = _meshes[kind]
-		var size := rng.randf_range(0.7, 1.35)
+		var size := rng.randf_range(0.7, 1.35) * (0.55 if kind == "fern_02" else 1.0)
 		var lean := Basis(Vector3(rng.randfn(0, 0.12), 1, rng.randfn(0, 0.12)).normalized(), rng.randf() * TAU)
 		if kind == "dry_branches_01":
 			lean = Basis(Vector3.UP, rng.randf() * TAU)
@@ -144,5 +144,5 @@ func _grow(c: Vector2i) -> void:
 		var n := MultiMeshInstance3D.new()
 		n.multimesh = mm
 		n.visibility_range_end = KINDS[key[0]][2] + CELL
-		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if key[0] in ["shrub_02", "fern_02"] and Game.settings.quality >= 2 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if key[0] == "fern_02" and Game.settings.quality >= 2 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(n)

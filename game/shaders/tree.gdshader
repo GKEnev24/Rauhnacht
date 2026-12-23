@@ -38,25 +38,30 @@ void fragment() {
 	if (length(to) < 9.0 && along < 0.98) ALPHA *= smoothstep(0.55 + 0.7 * vnoise(UV * 220.0), 1.5, off);
 	ALPHA_SCISSOR_THRESHOLD = cut;
 	vec3 vn = normalize(NORMAL);
-	vec3 up = (INV_VIEW_MATRIX * vec4(vn, 0.0)).xyz;
-	vec3 nm = texture(normal_tex, UV).xyz * 2.0 - 1.0;
-	float deep = mix(0.38, 1.0, COLOR.r);
-	vec3 c = a.rgb * mix(vec3(0.66, 0.70, 0.68), vec3(0.84, 0.76, 0.70), seed) * deep;
-	// Snow lies along the tops of the boughs in clumps; needles poke through its edge
-	float clump = fbm(wpos.xz * 2.3 + wpos.y * 1.7 + seed * 9.0);
-	float s = snow * smoothstep(0.44, 0.60, up.y * 0.42 + clump * 0.62 + (a.g - 0.13) * 0.9 - (1.0 - COLOR.r) * 0.22);
-	ALBEDO = mix(c, vec3(0.80, 0.85, 0.92) * mix(0.8, 1.0, COLOR.r), s);
-	ROUGHNESS = mix(0.62, 0.85, s);
-	SPECULAR = 0.3;
-	BACKLIGHT = mix(c * 0.5, vec3(0.16, 0.19, 0.24), s);
+	// Which way the twig itself lies, whatever way the crown is lit
+	vec3 flat_n = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
+	flat_n *= sign(dot(flat_n, -VERTEX));
+	float up = (INV_VIEW_MATRIX * vec4(flat_n, 0.0)).y;
+	vec3 nm = texture(normal_tex, UV).xyz;
+	float lies = nm.z;
+	nm.xy = nm.xy * 2.0 - 1.0;
+	float deep = mix(0.30, 1.0, COLOR.r);
+	float tone = vnoise(wpos.xz * 0.9 + wpos.y * 0.7);
+	vec3 c = a.rgb * mix(vec3(0.74, 0.80, 0.80), vec3(1.05, 0.92, 0.78), seed) * (0.70 + 0.55 * tone) * deep;
+	// Snow only on what faces the sky, thickest where the needles stand close
+	float s = snow * smoothstep(0.52, 0.80, lies + (tone - 0.5) * 0.35 + up * 0.42 - 0.22) * smoothstep(0.05, 0.45, up) * smoothstep(0.35, 0.75, COLOR.r);
+	ALBEDO = mix(c, vec3(0.66, 0.71, 0.78), s);
+	ROUGHNESS = mix(0.60, 0.85, s);
+	SPECULAR = 0.25;
+	BACKLIGHT = mix(c * 0.9, vec3(0.10, 0.12, 0.15), s);
 	AO = deep;
-	AO_LIGHT_AFFECT = 0.55;
+	AO_LIGHT_AFFECT = 0.45;
 	NORMAL = normalize(vn + vec3(nm.x, nm.y, 0.0) * 0.55);
 	if (picture > 0.5) {
 		// Cards have no boughs of their own: the shape, the light and the snow all come from the photographed normals
 		float fine = vnoise(UV * vec2(260.0, 170.0) + seed * 40.0);
-		float lies = snow * smoothstep(0.30, 0.75, nm.y * 0.75 + (fine - 0.5) * 0.45 + a.g * 0.8);
-		ALBEDO = mix(a.rgb * mix(vec3(0.62, 0.68, 0.68), vec3(0.80, 0.74, 0.70), seed), vec3(0.62, 0.67, 0.74), lies * 0.8);
+		lies = snow * smoothstep(0.30, 0.75, nm.y * 0.8 + (fine - 0.5) * 0.7);
+		ALBEDO = mix(a.rgb * mix(vec3(0.62, 0.68, 0.68), vec3(0.80, 0.74, 0.70), seed), vec3(0.62, 0.67, 0.74), lies * 0.55);
 		ROUGHNESS = 0.85;
 		BACKLIGHT = vec3(0.02, 0.03, 0.035);
 		AO = 0.75;

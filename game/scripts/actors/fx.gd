@@ -150,7 +150,7 @@ static func ring(parent: Node3D, at: Vector3, radius: float, color: Color, life 
 	var s := ShaderMaterial.new()
 	if not _mat.has("ring"):
 		var sh := Shader.new()
-		sh.code = "shader_type spatial;\nrender_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled;\nuniform vec3 color;\nuniform float k = 0.0;\nvoid fragment() { float r = length(UV * 2.0 - 1.0); float a = atan(UV.y - 0.5, UV.x - 0.5); float torn = 0.8 + 0.12 * sin(a * 3.0 + k * 3.0) + 0.08 * sin(a * 8.0 - k * 5.0); float w = smoothstep(k - 0.10 - 0.10 * torn, k, r) * smoothstep(k + 0.02, k - 0.02, r); ALBEDO = color * w * w * torn * (1.0 - k) * (1.0 - k) * 0.35; }"
+		sh.code = "shader_type spatial;\nrender_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;\nuniform vec3 color;\nuniform float k = 0.0;\nvoid fragment() { float r = length(UV * 2.0 - 1.0); float a = atan(UV.y - 0.5, UV.x - 0.5); float torn = 0.8 + 0.12 * sin(a * 3.0 + k * 3.0) + 0.08 * sin(a * 8.0 - k * 5.0); float w = smoothstep(k - 0.10 - 0.10 * torn, k, r) * smoothstep(k + 0.02, k - 0.02, r); ALBEDO = color * w * w * torn * (1.0 - k) * (1.0 - k) * 0.35; }"
 		_mat["ring"] = sh
 	s.shader = _mat["ring"]
 	s.set_shader_parameter("color", Vector3(color.r, color.g, color.b))
@@ -239,26 +239,57 @@ static func spikes(parent: Node3D, at: Vector3, radius: float, n := 14, mat := "
 		t.tween_callback(m.queue_free)
 
 
-## Marks the ground where something is about to land.
-static func warn(parent: Node3D, at: Vector3, radius: float, life: float, color := Color(1.0, 0.12, 0.05)) -> void:
-	var m := MeshInstance3D.new()
-	var q := PlaneMesh.new()
-	q.size = Vector2(2, 2)
-	m.mesh = q
-	if not _mat.has("warn"):
-		var sh := Shader.new()
-		sh.code = "shader_type spatial;\nrender_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled;\nuniform vec3 color;\nuniform float k = 0.0;\nvoid fragment() { float r = length(UV * 2.0 - 1.0); float edge = smoothstep(0.86, 0.95, r) * smoothstep(1.0, 0.96, r); float fill = smoothstep(k, k - 0.25, r) * 0.10 * smoothstep(0.0, 1.0, r); ALBEDO = color * (edge + fill); }"
-		_mat["warn"] = sh
-	var s := ShaderMaterial.new()
-	s.shader = _mat["warn"]
-	s.set_shader_parameter("color", Vector3(color.r, color.g, color.b))
-	m.material_override = s
-	m.scale = Vector3.ONE * radius
-	parent.get_tree().current_scene.add_child(m)
-	m.global_position = at + Vector3.UP * 0.12
-	var t := m.create_tween()
-	t.tween_method(func(k: float) -> void: s.set_shader_parameter("k", k), 0.0, 1.0, life)
-	t.tween_callback(m.queue_free)
+## The ground where something is about to come down or burst up: it cracks open from the middle, spits grit, and glows through the cracks.
+## It is laid on the ground itself, whatever its shape. By the time it is full size the blow falls.
+static func warn(parent: Node3D, at: Vector3, radius: float, life: float, color := Color(1.0, 0.30, 0.08)) -> void:
+	var root := parent.get_tree().current_scene
+	var d := Decal.new()
+	d.texture_albedo = load("res://assets/fx/burst_c.png")
+	d.texture_emission = load("res://assets/fx/burst_e.png")
+	d.modulate = Color(color.r, color.g, color.b).lerp(Color.WHITE, 0.15)
+	d.emission_energy = 0.0
+	d.albedo_mix = 0.0
+	d.cull_mask = 1
+	d.upper_fade = 0.4
+	d.lower_fade = 0.4
+	d.size = Vector3(radius * 0.9, 3.0, radius * 0.9)
+	root.add_child(d)
+	d.global_position = at
+	d.rotation.y = randf() * TAU
+	var full := Vector3(radius * 2.2, 3.0, radius * 2.2)
+	var t := d.create_tween().set_parallel()
+	t.tween_property(d, "size", full, life * 0.75).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	t.tween_property(d, "albedo_mix", 1.0, life * 0.3)
+	t.tween_property(d, "emission_energy", 3.2, life).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+	# The scar stays a moment after the glow has gone
+	t.chain().tween_property(d, "emission_energy", 0.0, 0.35)
+	t.chain().tween_interval(1.2)
+	t.chain().tween_property(d, "albedo_mix", 0.0, 1.0)
+	t.chain().tween_callback(d.queue_free)
+	for i in 3:
+		root.get_tree().create_timer(life * (0.1 + i * 0.28), false).timeout.connect(func() -> void:
+			if is_instance_valid(d):
+				_grit(root, at, radius))
+
+
+## Snow and pebbles jumping on shaking ground.
+static func _grit(root: Node, at: Vector3, radius: float) -> void:
+	_burst(root, at + Vector3.UP * 0.05, "grit%.1f" % radius, 22, 0.55, func(m: ParticleProcessMaterial, q: QuadMesh) -> void:
+		m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_RING
+		m.emission_ring_axis = Vector3.UP
+		m.emission_ring_height = 0.02
+		m.emission_ring_radius = radius * 0.95
+		m.emission_ring_inner_radius = radius * 0.2
+		m.direction = Vector3.UP
+		m.spread = 22.0
+		m.initial_velocity_min = 0.8
+		m.initial_velocity_max = 2.6
+		m.gravity = Vector3(0, -9.8, 0)
+		m.scale_min = 0.4
+		m.scale_max = 1.6
+		m.color_ramp = Mats.ramp([Color(0.40, 0.42, 0.46, 0.9), Color(0.30, 0.30, 0.32, 0.8), Color(0.3, 0.3, 0.32, 0.0)])
+		q.size = Vector2(0.030, 0.030)
+		q.material = Mats.sprite(Color.WHITE))
 
 
 ## The arc a blade leaves in the air, rebuilt from its last few positions.

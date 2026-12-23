@@ -16,19 +16,27 @@ static func make(parent: Node, at: Vector3, size := 0.4, energy_ := 3.0, reach :
 	f.position = at
 	if _quad == null:
 		_quad = QuadMesh.new()
-		_quad.center_offset = Vector3(0, 0.5, 0)
-		_quad.material = Mats.shader("flame")
-	for i in (3 if size > 0.6 else 1):
+		_quad.size = Vector2(1, 2)
+		_quad.center_offset = Vector3(0, 0.94, 0)
+	# A small fire is one clean flame, a large one several that burn into each other
+	var big := size > 0.55
+	for i in (3 if size > 0.75 else 1):
 		var m := MeshInstance3D.new()
 		m.mesh = _quad
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		m.scale = Vector3(size, size * 1.7, size) * (1.0 - i * 0.18)
-		m.position = Vector3(randf_range(-0.3, 0.3), 0, randf_range(-0.3, 0.3)) * size * (1.0 if i > 0 else 0.0)
+		m.scale = Vector3.ONE * size * (1.7 if big else 2.1) * (1.0 - i * 0.2)
+		m.position = Vector3(randf_range(-0.35, 0.35), 0, randf_range(-0.35, 0.35)) * size * (1.0 if i > 0 else 0.0)
 		m.visibility_range_end = 220.0
-		if color.b > color.r:
-			m.material_override = Mats.shader("flame", {"hot": Color(0.55, 0.8, 1.0), "cool": Color(0.05, 0.25, 1.0)})
+		m.material_override = _look(big, color, size < 0.1)
 		f.add_child(m)
 		f._cards.append(m)
+	# A fire on the ground needs something to burn
+	if embers and size > 0.45 and size < 1.6:
+		var wood := Mats.weapon("firewood")
+		wood.scale = Vector3.ONE * maxf(size, 0.6)
+		wood.position.y = -0.1
+		wood.rotation.y = randf() * TAU
+		f.add_child(wood)
 	if energy_ > 0.0:
 		var l := OmniLight3D.new()
 		l.omni_range = reach
@@ -50,6 +58,17 @@ static func make(parent: Node, at: Vector3, size := 0.4, energy_ := 3.0, reach :
 		f.add_child(_embers(size))
 		f.add_child(_smoke(size))
 	return f
+
+
+static var _looks := {}
+
+
+static func _look(big: bool, color: Color, still: bool) -> ShaderMaterial:
+	var strange := color.b > color.r or color.g > color.r
+	var key := "%s%s%s" % [big, still, color if strange else ""]
+	if not _looks.has(key):
+		_looks[key] = Mats.shader("flame", {"film": load("res://assets/fx/fire.png"), "pyre": 1.0 if big else 0.0, "cold": 1.0 if strange else 0.0, "tint": color, "still": 1.0 if still else 0.0})
+	return _looks[key]
 
 
 static func _embers(size: float) -> GPUParticles3D:

@@ -153,17 +153,17 @@ static func cost(ability: String) -> float:
 
 ## How hard enemies hit.
 static func hurt() -> float:
-	return [0.28, 0.55, 1.0][Game.settings.difficulty]
+	return [0.52, 0.64, 0.74][Game.settings.difficulty]
 
 
 ## How much they can take.
 static func tough(boss: bool) -> float:
-	return ([0.75, 1.05, 1.3] if boss else [0.55, 0.72, 1.0])[Game.settings.difficulty]
+	return ([1.05, 1.18, 1.3] if boss else [0.72, 0.90, 1.05])[Game.settings.difficulty]
 
 
 ## How quickly their guard gives way.
 static func crack() -> float:
-	return [1.5, 1.25, 1.0][Game.settings.difficulty]
+	return [1.25, 1.1, 1.0][Game.settings.difficulty]
 
 
 ## How many may attack the player at the same time.
@@ -173,19 +173,19 @@ static func press() -> int:
 
 ## Seconds between one attacker finishing and the next stepping in.
 static func pause() -> float:
-	return [1.5, 0.9, 0.4][Game.settings.difficulty]
+	return [0.95, 0.5, 0.35][Game.settings.difficulty]
 
 
 ## Rest between one enemy's own attacks.
 static func calm() -> float:
-	return [1.7, 1.3, 1.0][Game.settings.difficulty]
+	return [1.3, 1.1, 1.0][Game.settings.difficulty]
 
 
 ## How long a blow is announced: lower is slower.
 static func slow() -> float:
-	return [0.80, 0.90, 1.0][Game.settings.difficulty]
+	return [0.90, 0.95, 1.0][Game.settings.difficulty]
 
 
 ## Health that each kill gives back.
 static func spoils() -> float:
-	return [12.0, 7.0, 0.0][Game.settings.difficulty]
+	return [7.0, 3.0, 0.0][Game.settings.difficulty]

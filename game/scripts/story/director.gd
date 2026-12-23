@@ -152,7 +152,10 @@ func _near_spot(p: Vector3) -> void:
 	if player.control and player.alive() and not hud.in_cinema() and not chasing and not player.fighting():
 		for s: Dictionary in spots:
 			var d := p.distance_to(s.at.global_position if s.at is Node3D else s.at)
-			if d < s.r and d < near and (not s.has("on") or s.on.call()):
+			# What the story waits for comes before small talk with the same person
+			if s.get("story", false):
+				d -= 100.0
+			if d < s.r - (100.0 if s.get("story", false) else 0.0) and d < near and (not s.has("on") or s.on.call()):
 				best = s
 				near = d
 	if best != _spot:
@@ -169,12 +172,15 @@ func spot(at: Variant, words: String, what: Callable, r := 2.4, on := Callable()
 	return s
 
 
-## Waits until the player uses something.
+## Waits until the player uses something. The words are also the objective, so that the screen never shows an old one.
 func use(at: Variant, words: String, r := 2.4) -> void:
 	var done := [false]
 	var s := spot(at, words, func() -> void: done[0] = true, r)
-	hud.goal = at.global_position if at is Node3D else at
+	s.story = true
+	objective(words, at.global_position if at is Node3D else at)
 	while not done[0]:
+		if at is Node3D and is_instance_valid(at):
+			hud.goal = at.global_position
 		await get_tree().physics_frame
 	spots.erase(s)
 	hud.goal = Vector3.INF

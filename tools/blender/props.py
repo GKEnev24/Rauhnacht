@@ -1,6 +1,6 @@
 """Turns the scanned Poly Haven models into game props: fewer triangles, 1K textures, one glTF each.
 
-blender -b -P tools/blender/props.py -- [part/parts]
+blender -b -P tools/blender/props.py -- [part/parts] or [only=name,name]
 """
 import sys
 from pathlib import Path
@@ -47,11 +47,16 @@ def prop(name):
     f = OUT / f"{name}.gltf"
     bpy.ops.export_scene.gltf(filepath=str(f), export_format="GLTF_SEPARATE", export_texture_dir="tex", export_image_format="JPEG", export_jpeg_quality=88, export_animations=False)
     print(f"PROP {name}: {total} -> {sum(map(tris, objs))} tris, {[o.name for o in objs][:8]}")
+    c = np.array([o.matrix_world @ v.co for o in objs for v in o.data.vertices])
+    print(f"SIZE {name}: x {c[:, 0].min():.2f}..{c[:, 0].max():.2f}  y {c[:, 1].min():.2f}..{c[:, 1].max():.2f}  z {c[:, 2].min():.2f}..{c[:, 2].max():.2f}")
 
 
 # Only what the game places
-USED = """boulder_01 brass_candleholders cannon_01 dead_tree_trunk gothic_statue kite_shield modular_fort_01 mountainside namaqualand_boulder_04 namaqualand_cliff_02 old_bed_frame picke_dirty_01 rock_face_01 rock_face_02 rock_moss_set_01 rock_moss_set_02 stone_fire_pit treasure_chest wicker_basket_01 wine_barrel_01 wooden_barrels_01 wooden_bowl_01 wooden_bucket_01 wooden_bucket_02 wooden_crate_01 wooden_crate_02 wooden_handle_saber wooden_ladder wooden_lantern_01 wooden_stool_01""".split()
+USED = """boulder_01 brass_candleholders cannon_01 dead_tree_trunk gothic_statue kite_shield modular_fort_01 mountainside namaqualand_boulder_04 namaqualand_cliff_02 old_bed_frame picke_dirty_01 rock_face_01 rock_face_02 rock_moss_set_01 rock_moss_set_02 stone_fire_pit treasure_chest wicker_basket_01 wine_barrel_01 wooden_barrels_01 wooden_bowl_01 wooden_bucket_01 wooden_bucket_02 wooden_crate_01 wooden_crate_02 wooden_handle_saber wooden_ladder wooden_lantern_01 wooden_stool_01
+WoodenTable_01 brass_pot_01 carved_wooden_plate jug_01 painted_wooden_bench scandinavian_masonry_heater spinning_wheel_01 wooden_bookshelf_worn wooden_candlestick GothicCommode_01""".split()
 names = sorted(d.name for d in SRC.iterdir() if d.name in USED)
+only = [a[5:].split(",") for a in sys.argv if a.startswith("only=")]
+names = only[0] if only else names
 part, parts = (map(int, sys.argv[-1].split("/"))) if "/" in sys.argv[-1] else (0, 1)
 for n in names[part::parts]:
     try:

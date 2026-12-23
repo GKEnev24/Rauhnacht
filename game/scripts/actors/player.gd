@@ -382,7 +382,7 @@ func _act(w: Vector3) -> void:
 					Fx.snow(self, global_position, 12, 0.7)
 		"parry":
 			enter("parry")
-			_parry_t = [0.42, 0.34, 0.24][Game.settings.difficulty] * (1.5 if Game.has("b3") else 1.0)
+			_parry_t = [0.34, 0.28, 0.24][Game.settings.difficulty] * (1.5 if Game.has("b3") else 1.0)
 			person.play("parry", 0.04, 1.0)
 			Sound.play_at("swing", self, -12.0, 1.5)
 		"heal":
@@ -567,7 +567,7 @@ func take(from: Fighter, dmg: float, m: Dictionary) -> String:
 			enter("hit")
 			person.player.speed_scale = 1.0
 			person.play(["hit_f", "hit_l", "hit_r"][randi() % 3], 0.05)
-			_iframes = [1.1, 0.8, 0.45][Game.settings.difficulty]
+			_iframes = [0.8, 0.6, 0.45][Game.settings.difficulty]
 	return "hit"
 
 

@@ -34,11 +34,17 @@ func _ready() -> void:
 		f.arena_r = 24.0
 		f.wake()
 		i += 1
+	if a.has("warn"):
+		await _warn(c)
+		return
 	if a.has("roll"):
 		await _roll()
 		return
 	if a.has("pin"):
 		await _pin(c)
+		return
+	if a.has("ring"):
+		await _circle()
 		return
 	var bot := Bot.new()
 	bot.p = p
@@ -57,6 +63,57 @@ func _ready() -> void:
 		if left.is_empty() or not p.alive():
 			break
 	print("fps ", Engine.get_frames_per_second(), " ", bot.stats)
+	get_tree().quit()
+
+
+## The ground that gives warning, seen as the player sees it: early, half way, about to burst, after.
+func _warn(c: Vector3) -> void:
+	for f: Node in get_tree().get_nodes_in_group("fighters"):
+		if f is Foe:
+			f.queue_free()
+	for i in 60:
+		await get_tree().physics_frame
+	var to := -get_viewport().get_camera_3d().global_basis.z
+	to = Vector3(to.x, 0, to.z).normalized()
+	Fx.warn(p, v.terrain.ground(p.global_position + to * 3.6 + to.cross(Vector3.UP) * 1.4), 1.9, 1.2, Color(1, 0.2, 0.08))
+	Fx.warn(p, v.terrain.ground(p.global_position + to * 5.5 - to.cross(Vector3.UP) * 3.0), 2.4, 1.2, Color(0.3, 0.7, 1.4))
+	for i in 4:
+		await get_tree().create_timer([0.3, 0.4, 0.4, 0.6][i]).timeout
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_jpg("%s%d.jpg" % [a.out, i], 0.9)
+	get_tree().quit()
+
+
+## A man who only stands there: how many come at once, and what the others do meanwhile.
+func _circle() -> void:
+	var most := 0
+	var gap := 0.0
+	var wide := 0.0
+	var n := 0
+	var turns := {}
+	for i in 1500:
+		await get_tree().physics_frame
+		p.hp = p.max_hp
+		if i < 240:
+			continue
+		var at := []
+		var out := []
+		for f: Node in get_tree().get_nodes_in_group("fighters"):
+			if f is Foe and f.alive():
+				if f.state == "attack":
+					at.append(f)
+					turns[f.get_instance_id()] = true
+				elif not Foe._tokens.has(f):
+					out.append(f)
+		most = maxi(most, at.size())
+		for f: Foe in out:
+			gap += f.flat_to(p)
+			wide += Vector2(f.velocity.x, f.velocity.z).length()
+			n += 1
+		if i % 250 == 0:
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_jpg("%s%d.jpg" % [a.out, i / 250 - 1], 0.88)
+	print("RING difficulty %d: at most %d struck at once, %d took turns; the rest stood %.1f m off, moving %.1f m/s" % [Game.settings.difficulty, most, turns.size(), gap / maxi(n, 1), wide / maxi(n, 1)])
 	get_tree().quit()
 
 

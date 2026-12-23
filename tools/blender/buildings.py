@@ -180,7 +180,7 @@ class Kit:
         bm = self.bm
         uv = bm.loops.layers.uv.new("UVMap")
         bm.normal_update()
-        wood = {i for i, m in enumerate(self.mats) if m in ("beam", "plank", "plank_old", "siding")}
+        wood = {i for i, m in enumerate(self.mats) if m.removesuffix("_in") in ("beam", "plank", "plank_old", "siding")}
         for f in bm.faces:
             n = f.normal
             ax = max(range(3), key=lambda i: abs(n[i]))
@@ -214,7 +214,7 @@ def house(name, w, d, h1, h2, rise, base="stone", upper="siding", balcony=False,
     fl = .45
     sides = [((-X, -Y), (X, -Y), 0), ((X, -Y), (X, Y), math.pi / 2), ((X, Y), (-X, Y), math.pi), ((-X, Y), (-X, -Y), -math.pi / 2)]
     k.box((0, 0, fl / 2 - 1.2), (w + .5, d + .5, fl + 2.4), "stone")
-    k.box((0, 0, fl + .02), (w - .1, d - .1, .06), "plank")
+    k.box((0, 0, fl + .02), (w - .1, d - .1, .06), "plank_in" if open_door else "plank")
     for i, (a, b, rot) in enumerate(sides):
         L = math.dist(a, b)
         dirv = np.array([(b[0] - a[0]) / L, (b[1] - a[1]) / L])
@@ -275,10 +275,28 @@ house("house_d", 7, 7.5, 2.6, 2.3, 2.9, "plaster", "siding", False, lit=.3).done
 house("inn", 13, 9, 3.0, 2.7, 3.6, "plaster", "siding", True, lit=.95).done()
 house("manor", 15, 10, 3.6, 3.4, 4.2, "stone", "stone", True, lit=.8, roof="slate").done()
 k = house("farm", 9, 7, 2.7, 0, 3.2, "plaster", "siding", open_door=True, lit=0)
-k.box((0, 0, 3.17), (8.7, 6.7, .12), "plank_old")
+# Whatever ends in _in is under a roof: no snow lies on it
+k.box((0, 0, 3.17), (8.7, 6.7, .12), "plank_old_in")
 for x in (-3, -1, 1, 3):
-    k.beam((x, -3.4, 3.02), (x, 3.4, 3.02), .2)
-k.wall((1.2, -.2), (1.2, 3.35), .45, 3.15, .16, "siding", [(1.4, 0, 1.0, 2.05)])
+    k.beam((x, -3.4, 3.02), (x, 3.4, 3.02), .2, "beam_in")
+k.wall((1.2, -.2), (1.2, 3.35), .45, 3.15, .16, "siding_in", [(1.4, 0, 1.0, 2.05)])
+k.done()
+
+# What lies on Liesl's bed (0.86 by 1.9, on the slats), its head towards +y
+k = Kit("bedding")
+k.box((0, 0, .07), (.82, 1.84, .16), "linen_in", bevel=.05, jitter=.006)
+k.box((0, .72, .20), (.62, .36, .13), "linen_in", rot=.05, bevel=.055, jitter=.008)
+for i in range(3):
+    k.box((.01 * i, -.55 + .008 * i, .18 + i * .05), (.70 - .015 * i, .46 - .01 * i, .052), "wool_in", rot=.03 * (i - 1), bevel=.022, jitter=.004)
+k.done()
+
+# A goat's hide before the stove
+k = Kit("hide")
+pts = [(math.cos(a) * (.82 + .16 * math.cos(4 * a + .4) + rng.uniform(-.03, .03)), math.sin(a) * (.60 + .12 * math.cos(4 * a + .4) + rng.uniform(-.03, .03))) for a in np.linspace(0, math.tau, 40, endpoint=False)]
+for i in range(40):
+    p, q = pts[i], pts[(i + 1) % 40]
+    k.poly([(0, 0, .022), (p[0] * .9, p[1] * .9, .020), (q[0] * .9, q[1] * .9, .020)], "hide_in", True)
+    k.poly([(p[0] * .9, p[1] * .9, .020), (*p, .002), (*q, .002), (q[0] * .9, q[1] * .9, .020)], "hide_in", True)
 k.done()
 
 k = Kit("ruin")

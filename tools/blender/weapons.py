@@ -252,6 +252,50 @@ for k in range(9):
 w.rod([p, p + d * .05, p + d * .12, p + d * .17], [.02, .062, .062, .02], "rust", 8)
 w.done()
 
+# A standing torch: a hewn post one metre high (the game stretches it), and on it an iron fire basket full of burning pitch pine
+w = Piece("torch_post")
+k = np.linspace(0, 1, 9)
+w.rod([(.010 * math.sin(t * 5), .012 * math.sin(t * 4 + 1), t) for t in k], [.056 - .016 * t + .004 * math.sin(t * 23) for t in k], "beam", 9, .92)
+for a in (.6, 2.7, 4.6):
+    c, d = math.cos(a), math.sin(a)
+    w.rod([(c * .30, d * .30, -.12), (c * .13, d * .13, .10), (c * .035, d * .035, .26)], [.026, .024, .018], "beam", 7)
+w.done()
+
+w = Piece("torch_head")
+w.rod([(0, 0, -.16), (0, 0, -.02)], [.050, .056], "iron", 12)
+w.rod([(0, 0, -.13), (0, 0, -.115)], [.060, .060], "rust", 12)
+w.rod([(0, 0, -.045), (0, 0, -.03)], [.066, .066], "rust", 12)
+for i in range(8):
+    a = i / 8 * math.tau
+    c, d = math.cos(a), math.sin(a)
+    w.rod([(c * r, d * r, z) for r, z in ((.040, -.03), (.098, .015), (.128, .09), (.140, .18), (.158, .235))], [.0085, .0085, .008, .0075, .003], "iron", 6)
+for r, z, t in ((.118, .055, .0085), (.140, .165, .0095)):
+    w.rod([(math.cos(a) * r, math.sin(a) * r, z) for a in np.linspace(0, math.tau, 25)], [t] * 25, "iron", 6)
+for i in range(11):
+    a, t = rng.uniform(0, math.tau), rng.uniform(.0, .075)
+    b = a + math.pi + rng.normal(0, .5)
+    z = .03 + i * .012
+    p, q = np.array([math.cos(a) * .095, math.sin(a) * .095, z]), np.array([math.cos(b) * .10, math.sin(b) * .10, z + rng.uniform(.02, .10)])
+    m = p + (q - p) * .55
+    w.rod([p, p + (q - p) * .3 + rng.normal(0, .006, 3), m, q], [.020, .024, .022, .015], "charred" if i % 3 else "coals", 6, .8, False)
+w.rod([(0, 0, .0), (0, 0, .05), (0, 0, .10)], [.07, .10, .05], "coals", 9, 1, False)
+w.done()
+
+# The wood of a camp fire: split logs leaning together over a bed of embers
+w = Piece("firewood")
+w.rod([(0, 0, -.06), (0, 0, .02), (0, 0, .07)], [.46, .42, .16], "coals", 14, 1, False)
+for i in range(9):
+    a = i / 9 * math.tau + rng.normal(0, .12)
+    low = i % 3 == 0
+    p = np.array([math.cos(a) * rng.uniform(.52, .66), math.sin(a) * rng.uniform(.52, .66), .03])
+    q = np.array([-math.cos(a) * .10, -math.sin(a) * .10, .10 if low else rng.uniform(.34, .50)])
+    k = [p + (q - p) * t + rng.normal(0, .008, 3) for t in np.linspace(0, 1, 6)]
+    r = rng.uniform(.050, .075)
+    w.rod(k[:3], [r, r * 1.04, r], "bark", 7, .85, False)
+    w.rod(k[2:5], [r, r * .97, r * .9], "charred", 7, .85, False)
+    w.rod(k[4:], [r * .9, r * .6], "coals", 7, .85, False)
+w.done()
+
 for o in bpy.context.scene.objects:
     o.select_set(True)
 bpy.ops.export_scene.gltf(filepath=str(OUT / "weapons.glb"), export_animations=False, export_materials="EXPORT")

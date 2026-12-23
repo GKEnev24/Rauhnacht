@@ -310,14 +310,11 @@ func _empty_bed() -> void:
 		player.person.play("broken", 0.0)
 		uncine()
 		await fade_in(2.0)
-		var bed := g(37.6, 602.0) + Vector3.UP * 0.5
-		bed = Vector3(37.4, 15.55, 602.0)
+		var bed := Valley.HOME + Vector3(-2.6, 0.05, 2.2)
 		var rod := Mats.weapon("birch_rod")
 		main.add_child(rod)
 		rod.global_position = bed + Vector3(0.2, 0.75, 0)
 		rod.rotation = Vector3(PI / 2, 0.4, 0)
-		var frame := valley.place("old_bed_frame", bed - Vector3.UP * 0.02, PI, 1.0, -1, 0.0)
-		Fire.make(main, Vector3(41.5, 16.4, 602.2), 0.12, 1.6, 7.0)
 		objective("Look for Liesl in the house", Vector3(40, 15.5, 598))
 		await go("Look for Liesl in the house", Vector3(40, 15.5, 600), 2.6)
 		await use(Vector3(38.6, 15.5, 600.6), "Look at the bed", 2.6)
@@ -327,7 +324,6 @@ func _empty_bed() -> void:
 		await say("matthias", "A birch rod on the pillow. That is what he leaves the wicked ones.", "grief", false)
 		await say("matthias", "She is eight years old.", "anger", false)
 		uncine()
-		frame.set_meta("keep", true)
 		mark(1)
 	if at(1):
 		busy = false

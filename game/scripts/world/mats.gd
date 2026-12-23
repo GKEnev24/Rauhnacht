@@ -7,12 +7,11 @@ const SURFACES := {
 	"stone": ["stone", 2.6, Color(0.80, 0.80, 0.84)], "plaster": ["plaster", 3.0, Color(0.74, 0.69, 0.60)], "siding": ["siding", 2.2, Color(0.62, 0.52, 0.45)], "plank": ["plank", 2.4, Color(0.75, 0.68, 0.62)],
 	"plank_old": ["plank_old", 2.4, Color(0.6, 0.56, 0.53)], "beam": ["plank_old", 1.5, Color(0.42, 0.34, 0.28)], "shake": ["shake", 2.6, Color(0.62, 0.56, 0.5)], "slate": ["slate", 2.0, Color(0.8, 0.82, 0.9)],
 	"snow": ["snow", 2.4, Color(1.35, 1.40, 1.48)], "iron": ["iron", 1.2, Color(0.85, 0.85, 0.88), 0.85], "rust": ["rust", 1.4, Color(0.62, 0.55, 0.5), 0.6], "steel": ["steel", 1.0, Color(0.9, 0.92, 0.96), 1.0],
-	"brass": ["steel", 1.0, Color(0.78, 0.50, 0.20), 1.0], "flag": ["flag", 3.0, Color(1.1, 1.05, 1.0)], "marble": ["marble", 3.0, Color(0.72, 0.70, 0.70)], "bark": ["bark", 1.6, Color(0.30, 0.25, 0.21)],
+	"brass": ["steel", 1.0, Color(0.78, 0.50, 0.20), 1.0], "flag": ["flag", 3.0, Color(1.1, 1.05, 1.0)], "marble": ["marble", 3.0, Color(0.72, 0.70, 0.70)], "bark": ["bark", 1.6, Color(0.50, 0.43, 0.36)], "birch": ["bark", 1.6, Color(1.5, 1.46, 1.38)],
 	"rope": ["rope", 0.4, Color(0.7, 0.62, 0.5)], "cloth": ["cloth", 0.8, Color(0.6, 0.5, 0.42)], "hide": ["leather", 1.2, Color(2.6, 1.9, 1.4)], "leather": ["leather", 0.8, Color(1.6, 1.1, 0.8)], "charred": ["plank_old", 1.5, Color(0.09, 0.08, 0.08)],
 	"cutwood": ["beam", 0.6, Color(2.4, 2.3, 2.2)], "rock": ["cliff", 1.4, Color(1.0, 0.98, 1.0)], "wax": ["plaster", 3.0, Color(0.95, 0.85, 0.65)], "paving": ["paving", 2.4, Color(0.7, 0.7, 0.75)],
-	"edge": ["steel", 0.3, Color(1.5, 1.55, 1.6), 1.0], "black_steel": ["iron", 0.5, Color(0.75, 0.75, 0.85), 0.95], "horn": ["bark", 0.5, Color(0.22, 0.18, 0.15)], "bone": ["plaster", 0.6, Color(0.72, 0.64, 0.48)],
+	"edge": ["steel", 0.3, Color(1.5, 1.55, 1.6), 1.0], "black_steel": ["iron", 0.5, Color(0.75, 0.75, 0.85), 0.95], "linen": ["cloth", 0.7, Color(1.5, 1.4, 1.2)], "wool": ["cloth", 0.35, Color(0.62, 0.22, 0.16)], "horn": ["bark", 0.5, Color(0.22, 0.18, 0.15)], "bone": ["plaster", 0.6, Color(0.72, 0.64, 0.48)],
 }
-const INDOOR := ["wax", "coals"]
 static var _cache := {}
 static var _scenes := {}
 
@@ -29,7 +28,10 @@ static func shader(name: String, params := {}) -> ShaderMaterial:
 	return m
 
 
+## A name that ends in "_in" is the same stuff under a roof, where no snow falls.
 static func surface(name: String, snow := 0.0) -> Material:
+	if name.ends_with("_in"):
+		return surface(name.trim_suffix("_in"), 0.0)
 	var key := "%s%.1f" % [name, snow]
 	if _cache.has(key):
 		return _cache[key]
@@ -208,6 +210,8 @@ static func sprite(color: Color, add := false, tex_: Texture2D = null) -> Standa
 	m.albedo_texture = tex_ if tex_ else soft_dot()
 	m.proximity_fade_enabled = true
 	m.proximity_fade_distance = 0.3
+	# Fog adds its colour to the whole square of a card that only adds light
+	m.disable_fog = add
 	return m
 
 

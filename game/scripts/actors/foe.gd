@@ -84,7 +84,7 @@ func _ready() -> void:
 		pivot.add_child(s)
 		person.attach(pivot, "lowerarm_l", person.skeleton.get_bone_global_rest(person.skeleton.find_bone("lowerarm_l")).affine_inverse() * Transform3D(Basis(Vector3.UP, 0.7), person.skeleton.get_bone_global_rest(person.skeleton.find_bone("lowerarm_l")).origin + Vector3(0.12, -0.12, 0.06)))
 	_side = 1.0 if randf() < 0.5 else -1.0
-	_ring = randf_range(4.4, 6.8)
+	_ring = randf_range(4.6, 6.0)
 	_last = global_position
 	person.loop(data.idle, 0.0)
 	person.player.seek(randf() * 1.5)
@@ -267,7 +267,7 @@ static func _deal_turns(tree: SceneTree) -> void:
 			far_n += 1
 		else:
 			near_n += 1
-	var near_max := 1 if lord else Rules.press() + (1 if crowd >= 5 else 0)
+	var near_max := 1 if lord else Rules.press() + (1 if crowd >= 4 and Game.settings.difficulty == 1 else 0)
 	var best: Foe = null
 	var score := 1e9
 	for f in waiting:
@@ -284,6 +284,7 @@ static func _deal_turns(tree: SceneTree) -> void:
 	if best:
 		_tokens[best] = now
 		best._last_go = now
+		best._step_in()
 		_next_token = now + Rules.pause() * randf_range(0.7, 1.3)
 
 
@@ -350,34 +351,72 @@ func _hunt(dt: float) -> Vector3:
 	return _approach(dt, d, near)
 
 
-## Waiting for a turn: mostly standing and staring, now and then a few steps round, a threat, a shuffle back when crowded.
+## The turn is given: it throws itself forward with a cry, so that the player knows which one is coming.
+func _step_in() -> void:
+	_wait = 0.0
+	if keeps_off():
+		return
+	if data.get("human", kind in ["guard", "reiss"]):
+		Sound.play_at("grunt", self, -1.0, randf_range(0.9, 1.1), 35.0)
+	else:
+		Sound.play_at("percht_%d" % (randi() % 3), self, -1.0, randf_range(1.05, 1.25), 40.0)
+
+
+func keeps_off() -> bool:
+	return data.get("keep", 0.0) > 0.0
+
+
+## Waiting for a turn. The ones without a token make a loose ring about the player: they share out the space, circle, feint and shout,
+## fall back when he comes at them, and keep to where he can see them.
 func _watch(dt: float, d: float, ring: float) -> Vector3:
-	turn_to(target.global_position, 5.0, dt)
+	turn_to(target.global_position, 6.0, dt)
 	_idle_t -= dt
 	_taunt -= dt
-	if d < ring - 1.8:
-		person.loop("walk_b", 0.25, 1.1)
-		return _apart(_steer(target.global_position - global_position, -1.0)) * 1.7
-	if _taunt <= 0.0 and randf() < 0.3:
-		_taunt = randf_range(7.0, 16.0)
-		_idle_t = 1.4
-		if not data.get("human", kind in ["guard", "reiss"]) and not data.get("shield", false):
+	var f := forward()
+	var right := Vector3(f.z, 0, -f.x)
+	if d < ring - 1.0:
+		# Its blow is struck, or he is coming: out of reach first
+		person.loop("walk_b", 0.2, 1.7 if d < ring - 1.8 else 1.1)
+		return _apart(_steer(-f + right * _side * 0.35)) * (3.1 if d < ring - 1.8 else 1.6)
+	if _taunt <= 0.0:
+		_taunt = randf_range(5.0, 11.0)
+		if not data.get("shield", false) and not data.get("human", kind in ["guard", "reiss"]):
+			_idle_t = 1.4
 			person.play("roar", 0.25, 1.7)
 			person.current = "taunt"
 			Sound.play_at("percht_%d" % (randi() % 3), self, -3.0, randf_range(0.9, 1.15), 40.0)
 	if person.current == "taunt" and _idle_t > 0.0:
 		return Vector3.ZERO
-	if _idle_t <= 0.0:
-		_idle_t = randf_range(1.6, 4.0)
-	# The last part of each spell is a step to the side
-	var f := forward()
-	var gap := _apart(Vector3.ZERO)
-	if _idle_t < 0.9 and _side_t > 0.6 or gap.length() > 0.5:
-		var way := (Vector3(f.z, 0, -f.x) * _side + gap).normalized()
-		person.loop("walk_l" if way.dot(Vector3(f.z, 0, -f.x)) > 0 else "walk_r", 0.3, 0.9)
-		return _steer(way) * 1.15
-	person.loop(data.idle, 0.35)
-	return Vector3.ZERO
+	# Round to the side with the most room; and out from behind his back
+	var mine := atan2(-f.x, -f.z)
+	var push := 0.0
+	for o: Node in get_tree().get_nodes_in_group("fighters"):
+		var q := o as Foe
+		if q == null or q == self or q.team != team or not q.alive() or q.target != target or q.flat_to(target) > ring + 4.0:
+			continue
+		var v := q.global_position - target.global_position
+		var a := angle_difference(atan2(v.x, v.z), mine)
+		if absf(a) < 1.0:
+			push += (1.0 - absf(a)) * (signf(a) if absf(a) > 0.01 else _side)
+	var cam := get_viewport().get_camera_3d()
+	if cam and target is Player:
+		var look := -cam.global_basis.z
+		var a := angle_difference(atan2(look.x, look.z), mine)
+		if absf(a) > 1.0:
+			push -= signf(a) * 0.5
+	if absf(push) > 0.12:
+		_side = signf(push)
+		_idle_t = maxf(_idle_t, 0.4)
+	elif _idle_t <= 0.0:
+		_idle_t = randf_range(2.2, 4.4)
+		_side = -_side if randf() < 0.4 else _side
+	if absf(push) > 0.12 or _idle_t > 1.5:
+		# Walking right round him: a positive turn is to its own left
+		var way := _apart(_steer(right * -_side + f * clampf((d - ring) * 0.5, -0.4, 0.4)))
+		person.loop("walk_l" if way.dot(right) > 0 else "walk_r", 0.3, 1.15)
+		return way * 1.75
+	person.loop("stance" if data.weapon != "" and data.weapon not in ["musket", "scythe", "great_hammer"] else data.idle, 0.35)
+	return _apart(Vector3.ZERO) * 1.2
 
 
 ## Goes to the target by the way that is open.

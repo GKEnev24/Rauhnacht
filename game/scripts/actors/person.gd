@@ -166,19 +166,15 @@ func wear(who: String) -> Array[Node]:
 	return on
 
 
-## Puts a weapon in a hand so that it runs across the palm, edge towards the knuckles. up slides it along the haft.
+## Puts a weapon in a hand: the fingers close round the haft and stay closed, edge towards the knuckles. up slides it along the haft.
 func hold(node: Node3D, side := "r", up := 0.2, size := 1.0) -> BoneAttachment3D:
-	var at := func(b: String) -> Vector3: return skeleton.get_bone_global_rest(skeleton.find_bone(b % side)).origin
-	var hand := skeleton.get_bone_global_rest(skeleton.find_bone("hand_" + side))
-	var k := skeleton.motion_scale
-	var haft: Vector3 = (at.call("index_01_%s") - at.call("pinky_01_%s")).normalized()
-	var fingers: Vector3 = (at.call("middle_01_%s") - hand.origin).normalized()
-	var palm := haft.cross(fingers).normalized() * (1.0 if side == "r" else -1.0)
-	var grip: Vector3 = (at.call("middle_01_%s") + at.call("index_01_%s") + at.call("ring_01_%s")) / 3.0
-	var f := (fingers - haft * fingers.dot(haft)).normalized()
-	var m := Transform3D(Basis(haft.cross(f).normalized(), haft, f).orthonormalized(), grip + (f * 0.02 + palm * 0.035) * k + haft * up * size)
-	m.basis = Basis(m.basis.y.cross(m.basis.z), m.basis.y, m.basis.z).scaled(Vector3.ONE * size)
-	return attach(node, "hand_" + side, hand.affine_inverse() * m)
+	var grip := skeleton.get_node_or_null("Grip_" + side) as Grip
+	if grip == null:
+		grip = Grip.new()
+		grip.name = "Grip_" + side
+		skeleton.add_child(grip)
+		grip.close(skeleton, side)
+	return attach(node, "hand_" + side, grip.haft * Transform3D(Basis.from_scale(Vector3.ONE * size), Vector3.UP * up * size))
 
 
 func bone_position(bone: String) -> Vector3:
@@ -216,3 +212,46 @@ func _process(dt: float) -> void:
 ## Mouth shapes for speech: name to weight, set by the dialogue player each frame.
 func say(shapes: Dictionary) -> void:
 	_mouth = shapes
+
+
+## Keeps the fingers of one hand shut round what it carries, whatever the animation does with them.
+class Grip extends SkeletonModifier3D:
+	## Where a haft lies in the closed hand, seen from the hand bone: Y up the haft, Z towards the knuckles.
+	var haft := Transform3D.IDENTITY
+	var _bend := {}
+
+	func close(sk: Skeleton3D, side: String) -> void:
+		var lib := Person.library().get_animation("stance")
+		var tube := Vector3.ZERO
+		var from := Vector3.ZERO
+		var to := Vector3.ZERO
+		var knuckles := Vector3.ZERO
+		for f: String in ["thumb", "index", "middle", "ring", "pinky"]:
+			var pose := Transform3D.IDENTITY
+			for i in range(1, 4):
+				var b := sk.find_bone("%s_0%d_%s" % [f, i, side])
+				var track := lib.find_track(NodePath("Skeleton3D:" + sk.get_bone_name(b)), Animation.TYPE_ROTATION_3D)
+				var rest := sk.get_bone_rest(b)
+				var q := rest.basis.get_rotation_quaternion()
+				if track >= 0:
+					q = lib.rotation_track_interpolate(track, 0.35)
+				_bend[b] = q
+				pose = pose * Transform3D(Basis(q), rest.origin)
+				if f != "thumb":
+					tube += pose.origin / 12.0
+					if i == 1:
+						knuckles += pose.origin / 4.0
+				if f == "index":
+					to += pose.origin / 3.0
+				elif f == "pinky":
+					from += pose.origin / 3.0
+		var y := (to - from).normalized()
+		var z := knuckles - tube
+		z = (z - y * z.dot(y)).normalized()
+		# The edge leads the way the second knuckles point, a quarter turn from the back of the hand (measured by tests/axe.tscn)
+		haft = Transform3D(Basis(y.cross(z), y, z) * Basis(Vector3.UP, deg_to_rad(83.0 if side == "r" else -83.0)), tube)
+
+	func _process_modification_with_delta(_dt: float) -> void:
+		var sk := get_skeleton()
+		for b: int in _bend:
+			sk.set_bone_pose_rotation(b, _bend[b])
