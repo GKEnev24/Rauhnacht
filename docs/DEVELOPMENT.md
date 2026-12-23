@@ -30,10 +30,14 @@ The mine, the ice cave and the abbey are far below the valley, at y = -300.
 
 ## What the graphics card holds and draws
 
-- **Forest** (`world/forest.gd`): every frame it gathers only the trees near the camera and inside the picture. Far ones are flat cards, and the two forms dissolve into each other.
+- **Forest** (`world/forest.gd`): every frame it gathers only the trees near the camera and inside the picture. Far ones are flat cards, and the two forms dissolve into each other. Their snow and the gloom between their boughs are drawn by the shader, because photographed normals blur to nothing at that size. Tree shadows are thrown square by square, so the shadow maps draw only the squares they show.
 - **Occlusion.** Hills, houses, the inn and the manor are occluders, so what stands behind them is not drawn. Distant shadows come from the terrain alone.
 - **Streaming.** People and the inside of the house are loaded in the background when the player comes near and given back when he leaves (`Person.expect`, `Person._forget`, `Mats.forget`, `Valley._process`).
-- `tests/gauge.tscn -- --sandbox --mission=1 --step=1` prints the milliseconds, triangles and memory of four places.
+- `tests/gauge.tscn -- --sandbox --mission=1 --step=1` prints the milliseconds, triangles and memory of four places; `at=x,z,yaw` measures one place of your choice, `parts` switches one thing off at a time, `textures` lists what is loaded.
+- `tests/ram.tscn` shows what each effect costs in memory.
+- Screen reflections run only over the lake and under a roof; soft shadow edges that widen with distance only on Ultra.
+
+Use `terrain.ground()` for where feet stand: it knows the ice of the lake. `terrain.height()` is the bare ground, the lake's bed included.
 
 ## How bodies move
 
@@ -97,6 +101,6 @@ A line of dialogue is found by a hash of the speaker and the words. After changi
     godot --path game -- --sandbox --mission=6 --wild                shrines, camps, hunts, names, silver
     godot --path game -- --sandbox --mission=6 --ui=shots/a          every screen, with a check for overlapping text
 
-`tests/clip.tscn` lists buildings, props and trees that stand in one another. `tests/alive.tscn` and `tests/effects.tscn` take pictures of what moves (`-- out=prefix`). `--bot --still` stands in one place and prints what the villagers and animals do.
+`tests/clip.tscn` lists buildings, props and trees that stand in one another. `tests/edge.tscn` runs out of the valley on every side and must be stopped by its walls. `tests/alive.tscn` and `tests/effects.tscn` take pictures of what moves (`-- out=prefix`). `--bot --still` stands in one place and prints what the villagers and animals do.
 
 `tests/` has viewers for one fight, one character, one weapon in the hand (`grip.tscn`) or one place.
