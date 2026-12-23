@@ -26,6 +26,8 @@ func _ready() -> void:
 	layer = 10
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_dim.color = Color(0.01, 0.012, 0.016, 0.86)
+	_dim.material = ShaderMaterial.new()
+	_dim.material.shader = load("res://shaders/backdrop.gdshader")
 	add_child(Look.fill(_dim))
 	add_child(Look.fill(_root))
 	hide_all()
@@ -55,8 +57,12 @@ func close() -> void:
 func _show(what: String, dim := 0.86) -> void:
 	_clear()
 	visible = true
+	if open != what:
+		_root.modulate.a = 0.0
+		create_tween().tween_property(_root, "modulate:a", 1.0, 0.18)
 	open = what
 	_dim.color.a = dim
+	_dim.visible = dim > 0.0 or what == "death"
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if what != "title":
 		get_tree().paused = true
@@ -114,14 +120,7 @@ var _from_title := false
 func title() -> void:
 	_from_title = true
 	_show("title", 0.0)
-	var g := TextureRect.new()
-	var gt := GradientTexture2D.new()
-	gt.gradient = Gradient.new()
-	gt.gradient.colors = PackedColorArray([Color(0, 0, 0, 0.88), Color(0, 0, 0, 0.0)])
-	gt.fill_to = Vector2(0.72, 0)
-	g.texture = gt
-	g.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_root.add_child(Look.fill(g))
+	_shade_left()
 	var v := _column(700)
 	v.add_child(Look.label("Rauhnacht", 150, Look.BONE, "black"))
 	v.add_child(Look.label("Kaltental, Christmas Eve 1648", 30, Look.BRASS, "caps"))
@@ -137,6 +136,18 @@ func title() -> void:
 	_add(v, "Credits", func() -> void: credits(false))
 	_add(v, "Quit", func() -> void: Game.leave())
 	_focus_first(v)
+
+
+## Night behind a column of words on the left.
+func _shade_left() -> void:
+	var g := TextureRect.new()
+	var gt := GradientTexture2D.new()
+	gt.gradient = Gradient.new()
+	gt.gradient.colors = PackedColorArray([Color(0, 0, 0, 0.88), Color(0, 0, 0, 0.0)])
+	gt.fill_to = Vector2(0.72, 0)
+	g.texture = gt
+	g.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(Look.fill(g))
 
 
 func _add(v: Control, text: String, what: Callable, size := 34) -> Button:
@@ -162,9 +173,16 @@ func _confirm() -> void:
 func pause() -> void:
 	_from_title = false
 	_show("pause", 0.72)
-	var v := _column(560)
+	_shade_left()
+	var v := _column(620)
 	v.add_child(Look.label("Paused", 72, Look.BONE, "caps"))
-	v.add_child(Look.gap(24))
+	var m: int = Game.state.mission
+	if m < Saga.MISSIONS.size():
+		v.add_child(Look.label("%s   %s" % [Saga.MISSIONS[m][1], Saga.MISSIONS[m][0]], 28, Look.BRASS, "caps"))
+		var now: String = story.hud.objective_text() if story else ""
+		if now != "":
+			v.add_child(Look.para(now, 25, Look.DIM))
+	v.add_child(Look.gap(22))
 	_add(v, "Resume", close)
 	for i in TABS.size():
 		_add(v, TABS[i], func() -> void: journal(i))
@@ -172,107 +190,100 @@ func pause() -> void:
 	_add(v, "Reload checkpoint", func() -> void: retry.emit())
 	_add(v, "Quit to title", func() -> void: to_title.emit())
 	_focus_first(v)
-	var c := _column(620, 1.0, -760.0)
-	c.add_child(Look.label("Controls", 34, Look.BRASS, "caps"))
-	c.add_child(Look.gap(8))
-	for k: Array in [["move", "Walk"], ["sprint", "Sprint"], ["light", "Light attack, execute a broken enemy"], ["heavy", "Heavy attack, hold to charge"], ["dodge", "Dodge"], ["parry", "Parry"], ["lock", "Lock on to an enemy"], ["heal", "Drink a flask"], ["interact", "Use, talk, rest"], ["map", "Map"], ["skills", "Skills"], ["quests", "Quests"], ["inventory", "Inventory"]]:
-		c.add_child(Look.hint(k[0], k[1], 22))
+	var c := _column(640, 1.0, -780.0)
+	var p := Look.panel(30)
+	c.add_child(p)
+	var in_ := VBoxContainer.new()
+	in_.add_theme_constant_override("separation", 10)
+	p.add_child(in_)
+	in_.add_child(Look.label("Controls", 34, Look.BRASS, "caps"))
+	var g := GridContainer.new()
+	g.columns = 2
+	g.add_theme_constant_override("h_separation", 20)
+	g.add_theme_constant_override("v_separation", 7)
+	in_.add_child(g)
+	var books := [["map", "Map, skills, quests, inventory"]] if Game.gamepad else [["map", "Map"], ["skills", "Skills"], ["quests", "Quests"], ["inventory", "Inventory"]]
+	for k: Array in [["move", "Walk"], ["sprint", "Sprint"], ["light", "Light attack, execute a broken enemy"], ["heavy", "Heavy attack, hold to charge"], ["dodge", "Dodge"], ["parry", "Parry"], ["lock", "Lock on to an enemy"], ["heal", "Drink a flask"], ["interact", "Use, talk, rest"]] + books:
+		var cap := Look.cap(Look.key(k[0]))
+		cap.size_flags_horizontal = Control.SIZE_SHRINK_END
+		g.add_child(cap)
+		g.add_child(Look.label(k[1], 23))
 
 
 # ---- Settings ----
 
-func settings(keep := "") -> void:
-	_show("settings", 0.9 if not _from_title else 0.78)
-	var v := _column(900, 0.5, -450.0)
-	v.add_child(Look.label("Settings", 64, Look.BONE, "caps"))
-	v.add_child(Look.gap(16))
-	_pick(v, "Difficulty", "difficulty", ["Story", "Adventure", "Hard"], keep)
-	_pick(v, "Graphics", "quality", ["Low", "Medium", "High", "Ultra"], keep)
-	_pick(v, "Pictures a second", "fps", ["30", "60", "120", "No limit"], keep)
-	_tick(v, "Full screen", "fullscreen")
-	_tick(v, "Vertical sync", "vsync")
-	_slide(v, "Master volume", "master", 0.0, 1.0)
-	_slide(v, "Music", "music", 0.0, 1.0)
-	_slide(v, "Effects", "sfx", 0.0, 1.0)
-	_slide(v, "Voices", "voice", 0.0, 1.0)
-	_slide(v, "Camera speed", "sensitivity", 0.2, 3.0)
-	_tick(v, "Invert camera height", "invert_y")
-	_tick(v, "Subtitles", "subtitles")
-	_tick(v, "Camera shake", "shake")
-	v.add_child(Look.gap(14))
-	_add(v, "Back", func() -> void: title() if _from_title else pause())
-	if keep == "":
-		_focus_first(v)
+## [heading], or [kind, words, key, choices or range, what it does]
+const SETTINGS := [
+	["Game"],
+	["words", "Difficulty", "difficulty", ["Story", "Adventure", "Hard"], ["For the story. Enemies hit softly, wait longer and leave wide openings to parry.", "The way the game is meant to be played. Fights ask for attention, not for perfection.", "Enemies hit harder and press you in pairs. Parries and dodges must be exact."]],
+	["words", "Subtitles", "subtitles", ["Off", "On"], "Shows what people say."],
+	["words", "Camera shake", "shake", ["Off", "On"], "The picture trembles under heavy blows. Turn it off if it bothers you."],
+	["share", "Camera speed", "sensitivity", [0.2, 3.0], "How fast the view follows the mouse or the right stick."],
+	["words", "Invert camera height", "invert_y", ["Off", "On"], "Pushing up looks down, as in a cockpit."],
+	["Picture"],
+	["words", "Graphics", "quality", ["Low", "Medium", "High", "Ultra"], ["For older graphics cards. Short sight for trees and shadows.", "Fewer trees close by and simpler shadows.", "The best picture for its price. Start here.", "Everything at once, with the softest shadows and the smoothest edges. It asks much more of the graphics card."]],
+	["words", "Frame limit", "fps", ["30", "60", "120", "None"], "The most pictures the game draws in a second. A lower limit keeps the graphics card cooler and quieter."],
+	["words", "Full screen", "fullscreen", ["Off", "On"], "Off puts the game in a window."],
+	["words", "Vertical sync", "vsync", ["Off", "On"], "Stops the picture from tearing when the view turns."],
+	["Sound"],
+	["share", "Master volume", "master", [0.0, 1.0], "Everything you hear."],
+	["share", "Music", "music", [0.0, 1.0], "Strings, bells and drums."],
+	["share", "Effects", "sfx", [0.0, 1.0], "Steps, steel, wind and fire."],
+	["share", "Voices", "voice", [0.0, 1.0], "What people say."],
+]
 
 
-func _row(v: Control, words: String) -> HBoxContainer:
+func settings() -> void:
+	_show("settings", 0.9 if not _from_title else 0.84)
 	var h := HBoxContainer.new()
-	h.custom_minimum_size.y = 46
-	var l := Look.label(words, 26, Look.BONE)
-	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	h.add_child(l)
-	v.add_child(h)
-	return h
-
-
-func _change(k: String, val: Variant) -> void:
-	Game.set_setting(k, val)
-
-
-func _pick(v: Control, words: String, k: String, names: Array, keep: String) -> void:
-	var h := _row(v, words)
-	for i in names.size():
-		var b := Look.button(names[i], 23, true)
-		b.modulate = Color.WHITE if Game.settings[k] == i else Color(1, 1, 1, 0.5)
-		if Game.settings[k] == i:
-			b.add_theme_color_override("font_color", Look.BRASS)
-			b.add_theme_color_override("font_focus_color", Look.BRASS)
-		b.pressed.connect(func() -> void:
-			_change(k, i)
-			settings(k))
-		h.add_child(b)
-		if keep == k and Game.settings[k] == i:
-			b.grab_focus.call_deferred()
-
-
-func _tick(v: Control, words: String, k: String) -> void:
-	var h := _row(v, words)
-	var b := Look.button("On" if Game.settings[k] else "Off", 23, true)
-	b.custom_minimum_size.x = 100
-	b.pressed.connect(func() -> void:
-		_change(k, not Game.settings[k])
-		b.text = "On" if Game.settings[k] else "Off")
-	h.add_child(b)
-
-
-func _slide(v: Control, words: String, k: String, lo: float, hi: float) -> void:
-	var h := _row(v, words)
-	var s := HSlider.new()
-	s.min_value = lo
-	s.max_value = hi
-	s.step = 0.05
-	s.value = Game.settings[k]
-	s.custom_minimum_size = Vector2(330, 30)
-	s.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var groove := Look.box(Color(1, 1, 1, 0.12), 0, Color(0, 0, 0, 0))
-	groove.content_margin_top = 2
-	groove.content_margin_bottom = 2
-	var done := Look.box(Look.BLOOD, 0, Color(0, 0, 0, 0))
-	done.content_margin_top = 2
-	done.content_margin_bottom = 2
-	s.add_theme_stylebox_override("slider", groove)
-	s.add_theme_stylebox_override("grabber_area", done)
-	s.add_theme_stylebox_override("grabber_area_highlight", done)
-	var n := Look.label("", 23, Look.DIM)
-	n.custom_minimum_size.x = 74
-	n.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	var show_value := func(x: float) -> void: n.text = "%d%%" % roundi(x * 100)
-	show_value.call(s.value)
-	s.value_changed.connect(func(x: float) -> void:
-		_change(k, x)
-		show_value.call(x))
-	h.add_child(s)
-	h.add_child(n)
+	h.anchor_left = 0.5
+	h.anchor_right = 0.5
+	h.anchor_bottom = 1.0
+	h.offset_left = -720
+	h.offset_right = 720
+	h.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_theme_constant_override("separation", 56)
+	_root.add_child(h)
+	var v := VBoxContainer.new()
+	v.custom_minimum_size.x = 900
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", 0)
+	h.add_child(v)
+	v.add_child(Look.label("Settings", 64, Look.BONE, "caps"))
+	var about := Look.panel(30)
+	about.custom_minimum_size = Vector2(440, 300)
+	about.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(about)
+	var side := VBoxContainer.new()
+	side.add_theme_constant_override("separation", 10)
+	about.add_child(side)
+	var name_ := Look.para("", 36, Look.BONE, "caps")
+	var words := Look.para("", 26, Look.DIM)
+	side.add_child(name_)
+	side.add_child(Look.rule())
+	side.add_child(words)
+	for q: Array in SETTINGS:
+		if q.size() == 1:
+			v.add_child(Look.gap(14))
+			v.add_child(Look.label(q[0], 25, Look.BRASS, "caps"))
+			v.add_child(Look.rule())
+			continue
+		var k: String = q[2]
+		var on_off: bool = Game.settings[k] is bool
+		var d := Dial.words(q[1], q[3], int(Game.settings[k])) if q[0] == "words" else Dial.share(q[1], q[3][0], q[3][1], Game.settings[k])
+		var tell := func() -> void:
+			name_.text = q[1]
+			words.text = q[4][d.value] if q[4] is Array else q[4]
+		d.focus_entered.connect(tell)
+		d.changed.connect(func(to: Variant) -> void:
+			Game.set_setting(k, bool(to) if on_off else to)
+			tell.call())
+		v.add_child(d)
+	v.add_child(Look.gap(16))
+	_add(v, "Back", func() -> void: title() if _from_title else pause()).focus_entered.connect(func() -> void:
+		name_.text = "Back"
+		words.text = "Everything you change here is kept at once.")
+	_focus_first(v)
 
 
 # ---- Journal ----
@@ -295,14 +306,21 @@ func journal(tab := 0) -> void:
 	for i in TABS.size():
 		var b := Look.button(TABS[i], 34, true)
 		if i == tab:
-			b.add_theme_color_override("font_color", Look.BRASS)
-			b.add_theme_color_override("font_focus_color", Look.BRASS)
+			for st: String in ["font_color", "font_focus_color", "font_hover_color"]:
+				b.add_theme_color_override(st, Look.BRASS)
+			b.draw.connect(func() -> void: Look.diamond(b, Vector2(b.size.x / 2, b.size.y + 14), 7.0, Look.BRASS))
 		b.pressed.connect(func() -> void: journal(i))
+		if not Game.gamepad:
+			top.add_child(Look.cap(Look.key(TABS[i].to_lower()), 17))
 		top.add_child(b)
+		top.add_child(Look.wide(14))
 	var sp := Control.new()
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(sp)
-	top.add_child(Look.label("Level %d     %d skill points     %d silver ore" % [Game.state.level, Game.state.points, Game.state.ore], 24, Look.DIM))
+	for q: Array in [["Level", Game.state.level, Look.BONE], ["Skill points", Game.state.points, Look.BRASS if Game.state.points > 0 else Look.BONE], ["Silver ore", Game.state.ore, Look.FROST]]:
+		top.add_child(Look.wide(16))
+		top.add_child(Look.label(q[0], 22, Look.DIM))
+		top.add_child(Look.label(str(q[1]), 32, q[2], "text", 600))
 	v.add_child(top)
 	v.add_child(Look.rule())
 	var body := HBoxContainer.new()
@@ -316,7 +334,14 @@ func journal(tab := 0) -> void:
 		3: _inventory(body)
 	v.add_child(Look.rule())
 	var foot := HBoxContainer.new()
-	foot.alignment = BoxContainer.ALIGNMENT_END
+	foot.add_theme_constant_override("separation", 34)
+	if Game.gamepad:
+		foot.add_child(Look.hint("parry", "", 21))
+		foot.add_child(Look.hint("light", "Turn the page", 21))
+	foot.add_child(Look.hint("pause", "Back to the game", 21))
+	var push := Control.new()
+	push.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	foot.add_child(push)
 	var back := _add(foot, "Leave", close, 28)
 	v.add_child(foot)
 	if tab == 0:
@@ -356,18 +381,35 @@ func _skills(body: HBoxContainer) -> void:
 				var c := CenterContainer.new()
 				var ln := ColorRect.new()
 				ln.color = Look.BRASS if own else Color(Look.FAINT, 0.5)
-				ln.custom_minimum_size = Vector2(2, 30)
+				ln.custom_minimum_size = Vector2(2, 16)
 				c.add_child(ln)
 				col.add_child(c)
-			var b := Look.button(Rules.SKILLS[id][1], 27, true)
-			var st := Look.box(Color(Look.BRASS, 0.20) if own else Color(1, 1, 1, 0.035), 20, Look.BRASS if own else (Color(Look.BONE, 0.5) if can else Color(Look.FAINT, 0.35)))
+			var b := Look.button("", 27)
+			b.custom_minimum_size.y = 100
+			var st := Look.box(Color(Look.BRASS, 0.17) if own else Color(0.03, 0.032, 0.038, 0.72 if can else 0.45), 0, Look.BRASS if own else (Color(Look.BONE, 0.55) if can else Color(Look.FAINT, 0.35)))
 			b.add_theme_stylebox_override("normal", st)
-			b.add_theme_color_override("font_color", Look.BONE if own or can else Look.FAINT)
 			var lit := st.duplicate() as StyleBoxFlat
-			lit.border_color = Look.BLOOD
+			lit.bg_color = Color(Look.BLOOD, 0.30)
+			lit.border_color = Look.BONE
 			lit.set_border_width_all(2)
 			for s: String in ["hover", "focus", "pressed", "hover_pressed"]:
 				b.add_theme_stylebox_override(s, lit)
+			var inner := VBoxContainer.new()
+			inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			inner.alignment = BoxContainer.ALIGNMENT_CENTER
+			inner.add_theme_constant_override("separation", -2)
+			b.add_child(Look.fill(inner))
+			inner.offset_left = 50
+			inner.offset_right = -14
+			inner.add_child(Look.label(Rules.SKILLS[id][1], 27, Look.BONE if own or can else Look.FAINT, "caps"))
+			var says := Look.para(Rules.SKILLS[id][2], 20, Look.DIM if own or can else Look.FAINT)
+			says.add_theme_constant_override("line_spacing", -4)
+			inner.add_child(says)
+			b.draw.connect(func() -> void:
+				var at := Vector2(26, b.size.y / 2)
+				Look.diamond(b, at, 10.0, Look.BRASS if own or can else Look.FAINT)
+				if not own:
+					Look.diamond(b, at, 7.5, Look.INK))
 			b.focus_entered.connect(func() -> void: _skill_side(side, id, own, can))
 			b.pressed.connect(func() -> void: _learn(id, can))
 			col.add_child(b)
@@ -397,7 +439,14 @@ func _skill_side(side: VBoxContainer, id: String, own: bool, can: bool) -> void:
 	else:
 		side.add_child(Look.hint("light", "Learn for one skill point", 23))
 	side.add_child(Look.gap(10))
-	side.add_child(Look.para("Next level: %d of %d" % [Game.state.xp, Game.xp_needed()], 21, Look.FAINT))
+	side.add_child(Look.label("Next level", 22, Look.BRASS, "caps"))
+	var bar := Control.new()
+	bar.custom_minimum_size.y = 8
+	bar.draw.connect(func() -> void:
+		bar.draw_rect(Rect2(Vector2.ZERO, bar.size), Color(Look.BONE, 0.14))
+		bar.draw_rect(Rect2(0, 0, bar.size.x * clampf(Game.state.xp / float(Game.xp_needed()), 0, 1), bar.size.y), Look.BRASS))
+	side.add_child(bar)
+	side.add_child(Look.para("%d of %d experience" % [Game.state.xp, Game.xp_needed()], 22, Look.DIM))
 
 
 func _learn(id: String, can: bool) -> void:
@@ -458,30 +507,49 @@ func _map(body: HBoxContainer) -> void:
 	pic.texture = load("res://assets/land/map.jpg")
 	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	pic.stretch_mode = TextureRect.STRETCH_SCALE
+	pic.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	pic.material = Mats.shader("map")
 	holder.add_child(pic)
 	var side := _side(body)
 	var over := Control.new()
 	over.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pic.add_child(Look.fill(over))
+	# The bell the pointer rests on in the list
+	var chosen := [-1]
+	var ink := Color(0.15, 0.09, 0.05)
+	var paper := Color(0.84, 0.76, 0.60, 0.85)
 	var at := func(x: float, z: float) -> Vector2: return Vector2((x + 768.0) / 1536.0, (z + 768.0) / 1536.0) * over.size
 	over.draw.connect(func() -> void:
 		var f := Look.font("caps")
-		over.draw_rect(Rect2(Vector2.ZERO, over.size), Color(0.78, 0.6, 0.33, 0.35), false, 1.0)
+		for q: float in [10.0, 16.0]:
+			over.draw_rect(Rect2(Vector2.ZERO, over.size).grow(-q), Color(ink, 0.55), false, 1.5)
+		# A rose for the four winds
+		var c := over.size * Vector2(0.90, 0.885)
+		over.draw_arc(c, 30, 0, TAU, 48, Color(ink, 0.7), 1.5, true)
+		for i in 8:
+			var d := Vector2.UP.rotated(i * TAU / 8)
+			var n := d.orthogonal()
+			var long := 44.0 if i % 2 == 0 else 24.0
+			over.draw_colored_polygon(PackedVector2Array([c + d * long, c + n * 6, c]), ink)
+			over.draw_colored_polygon(PackedVector2Array([c + d * long, c, c - n * 6]), paper)
+		over.draw_string(f, c + Vector2(-20, -48), "N", HORIZONTAL_ALIGNMENT_CENTER, 40, 24, ink)
 		var dia := func(p: Vector2, r: float, c: Color) -> void:
-			over.draw_circle(p, r + 3, Color(0, 0, 0, 0.55), true, -1, true)
+			Look.diamond(over, p, r + 4.0, ink)
 			over.draw_colored_polygon(PackedVector2Array([p + Vector2(0, -r), p + Vector2(r, 0), p + Vector2(0, r), p + Vector2(-r, 0)]), c)
 		for i in valley.land.camps.size():
 			var q: Array = valley.land.camps[i]
-			dia.call(at.call(q[1], q[3]), 6.0, Look.FAINT if i in Game.state.camps else Color("c9583a"))
+			dia.call(at.call(q[1], q[3]), 6.0, Color("a08a68") if i in Game.state.camps else Color("c9432a"))
 		for i in valley.land.shrines.size():
 			var q: Array = valley.land.shrines[i]
 			if i in Game.state.shrines:
 				var p: Vector2 = at.call(q[1], q[3])
-				dia.call(p, 8.0, Look.BRASS)
-				var w := f.get_string_size(q[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x
+				dia.call(p, 8.0, Color("e8b45e"))
+				if chosen[0] == i:
+					over.draw_arc(p, 20, 0, TAU, 40, Look.BLOOD, 3.0, true)
+				var w := f.get_string_size(q[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
 				p.x = clampf(p.x, w / 2 + 8, over.size.x - w / 2 - 8)
-				over.draw_string_outline(f, p + Vector2(-w / 2, 28), q[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 19, 6, Color(0, 0, 0, 0.8))
-				over.draw_string(f, p + Vector2(-w / 2, 28), q[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Look.BONE)
+				over.draw_string_outline(f, p + Vector2(-w / 2, 31), q[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 22, 7, paper)
+				over.draw_string(f, p + Vector2(-w / 2, 31), q[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 22, ink)
 		var g: Vector3 = get_tree().get_first_node_in_group("director").goal_on_map()
 		if g != Vector3.INF:
 			dia.call(at.call(g.x, g.z), 9.0, Look.BLOOD)
@@ -489,14 +557,16 @@ func _map(body: HBoxContainer) -> void:
 			var p: Vector2 = at.call(player.global_position.x, player.global_position.z)
 			var d := Vector2(sin(player.facing), cos(player.facing))
 			var n := Vector2(-d.y, d.x)
-			over.draw_colored_polygon(PackedVector2Array([p + d * 13, p - d * 8 + n * 8, p - d * 4, p - d * 8 - n * 8]), Color.WHITE))
+			for q: Array in [[1.45, ink], [1.0, Color.WHITE]]:
+				var z: float = q[0]
+				over.draw_colored_polygon(PackedVector2Array([p + d * 16 * z, p - d * 10 * z + n * 10 * z, p - d * 5 * z, p - d * 10 * z - n * 10 * z]), q[1]))
 	side.add_child(Look.label("Kaltental", 42, Look.BONE, "caps"))
-	for k: Array in [[Color.WHITE, "You"], [Look.BLOOD, "Where the story leads"], [Look.BRASS, "Bell shrine"], [Color("c9583a"), "Percht camp"]]:
+	for k: Array in [[Color.WHITE, "You"], [Look.BLOOD, "Where the story leads"], [Color("e8b45e"), "Bell shrine"], [Color("c9432a"), "Percht camp"], [Color("a08a68"), "Camp you have cleared"]]:
 		var h := HBoxContainer.new()
 		h.add_theme_constant_override("separation", 12)
-		var dot := ColorRect.new()
-		dot.color = k[0]
-		dot.custom_minimum_size = Vector2(12, 12)
+		var dot := Control.new()
+		dot.draw.connect(func() -> void: Look.diamond(dot, dot.size / 2, 8.0, k[0]))
+		dot.custom_minimum_size = Vector2(16, 16)
 		dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		h.add_child(dot)
 		h.add_child(Look.label(k[1], 22, Look.DIM))
@@ -511,9 +581,15 @@ func _map(body: HBoxContainer) -> void:
 	else:
 		for i in valley.land.shrines.size():
 			if i in Game.state.shrines:
-				_add(side, valley.land.shrines[i][0], func() -> void:
+				var b := _add(side, valley.land.shrines[i][0], func() -> void:
 					close()
 					travel.emit(i), 25)
+				b.focus_entered.connect(func() -> void:
+					chosen[0] = i
+					over.queue_redraw())
+				b.focus_exited.connect(func() -> void:
+					chosen[0] = -1
+					over.queue_redraw())
 
 
 func _may_travel() -> bool:
@@ -529,6 +605,7 @@ func _book(body: HBoxContainer, page: String, rows: Array) -> void:
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	sc.follow_focus = true
 	body.add_child(sc)
+	Look.scroll(sc)
 	var list := VBoxContainer.new()
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	list.add_theme_constant_override("separation", 2)
@@ -541,17 +618,16 @@ func _book(body: HBoxContainer, page: String, rows: Array) -> void:
 			list.add_child(Look.gap(10))
 			list.add_child(Look.label(q[0], 24, Look.BRASS, "caps"))
 			continue
-		var h := HBoxContainer.new()
 		var b := Look.button(q[1], 28)
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.add_theme_color_override("font_color", q[3])
-		h.add_child(b)
-		var n := Look.label(q[2], 22, Look.DIM)
-		n.custom_minimum_size.x = 130
+		var n := Look.label(q[2], 23, Look.DIM)
 		n.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		h.add_child(n)
-		h.add_child(Look.gap(1))
-		list.add_child(h)
+		n.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		b.add_child(n)
+		n.set_anchors_and_offsets_preset(Control.PRESET_RIGHT_WIDE)
+		n.offset_left = -170
+		n.offset_right = -22
+		list.add_child(b)
 		b.focus_entered.connect(func() -> void:
 			_entry[page] = q[0]
 			for c in side.get_children():
@@ -567,6 +643,7 @@ func _book(body: HBoxContainer, page: String, rows: Array) -> void:
 func _page(side: Control, kind: String, title_: String, words: String) -> void:
 	side.add_child(Look.label(kind, 22, Look.BRASS, "caps"))
 	side.add_child(Look.para(title_, 42, Look.BONE, "caps"))
+	side.add_child(Look.rule())
 	side.add_child(Look.para(words, 27))
 
 
@@ -607,9 +684,19 @@ func _quests(body: HBoxContainer) -> void:
 	_book(body, "quests", rows)
 
 
-func _tally(words: String, done: bool) -> Label:
-	var l := Look.label(("Done   " if done else "Open   ") + words, 23, Look.DIM if done else Look.BONE)
-	return l
+func _tally(words: String, done: bool) -> Control:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 14)
+	var mark := Control.new()
+	mark.custom_minimum_size = Vector2(18, 18)
+	mark.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	mark.draw.connect(func() -> void:
+		Look.diamond(mark, mark.size / 2, 8.0, Look.BRASS)
+		if not done:
+			Look.diamond(mark, mark.size / 2, 5.5, Look.INK))
+	h.add_child(mark)
+	h.add_child(Look.label(words, 25, Look.DIM if done else Look.BONE))
+	return h
 
 
 func _inventory(body: HBoxContainer) -> void:
@@ -675,6 +762,7 @@ func death() -> void:
 	var l := Look.label("The snow keeps you", 92, Look.BLOOD, "black")
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(l)
+	v.add_child(Look.ornament(620))
 	var s := Look.label(Lore.DEATHS[randi() % Lore.DEATHS.size()], 27, Look.DIM, "italic")
 	s.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(s)

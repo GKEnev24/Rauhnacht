@@ -16,13 +16,14 @@ static func font(kind := "text", weight := 450) -> Font:
 	var k := "%s%d" % [kind, weight]
 	if not _f.has(k):
 		var file: FontFile = load("res://assets/fonts/%s.ttf" % {"text": "EBGaramond", "italic": "EBGaramond-Italic", "caps": "CormorantSC", "black": "UnifrakturCook"}[kind])
+		var v := FontVariation.new()
+		v.base_font = file
 		if kind in ["text", "italic"]:
-			var v := FontVariation.new()
-			v.base_font = file
 			v.variation_opentype = {"wght": weight}
-			_f[k] = v
-		else:
-			_f[k] = file
+		if kind != "black":
+			# Figures as tall as capitals, all of them
+			v.opentype_features = {TextServerManager.get_primary_interface().name_to_tag("lnum"): 1}
+		_f[k] = v
 	return _f[k]
 
 
@@ -50,41 +51,92 @@ static func box(color := Color(0.03, 0.032, 0.038, 0.88), margin := 28, line := 
 	var s := StyleBoxFlat.new()
 	s.bg_color = color
 	s.border_color = line
-	s.set_border_width_all(1)
+	s.set_border_width_all(hair())
 	s.set_content_margin_all(margin)
 	return s
+
+
+## The thinnest line that a small window still shows: one of its own pixels.
+static func hair() -> int:
+	var tree := Engine.get_main_loop() as SceneTree
+	var k := tree.root.get_screen_transform().get_scale().y if tree else 1.0
+	return clampi(ceili(1.0 / maxf(k, 0.1) - 0.05), 1, 3)
 
 
 static func panel(margin := 28) -> PanelContainer:
 	var p := PanelContainer.new()
 	p.add_theme_stylebox_override("panel", box(Color(0.03, 0.032, 0.038, 0.88), margin))
+	p.draw.connect(corners.bind(p))
 	return p
+
+
+## Brass at the four corners of a panel.
+static func corners(c: Control) -> void:
+	for x: float in [0.0, 1.0]:
+		for y: float in [0.0, 1.0]:
+			var at := Vector2(x, y) * c.size
+			var into := Vector2(1.0 - 2.0 * x, 1.0 - 2.0 * y)
+			c.draw_line(at, at + Vector2(18 * into.x, 0), BRASS, 2.0)
+			c.draw_line(at, at + Vector2(0, 18 * into.y), BRASS, 2.0)
+
+
+static func diamond(c: CanvasItem, at: Vector2, r: float, color: Color) -> void:
+	c.draw_colored_polygon(PackedVector2Array([at + Vector2(0, -r), at + Vector2(r, 0), at + Vector2(0, r), at + Vector2(-r, 0)]), color)
+
+
+## A dark breath behind words that stand on the open picture, so that they can be read on snow.
+static func soft() -> Texture2D:
+	if not _f.has("soft"):
+		var t := GradientTexture2D.new()
+		t.width = 128
+		t.height = 128
+		t.fill = GradientTexture2D.FILL_RADIAL
+		t.fill_from = Vector2(0.5, 0.5)
+		t.fill_to = Vector2(0.5, 0.0)
+		t.gradient = Gradient.new()
+		t.gradient.offsets = PackedFloat32Array([0.0, 0.35, 0.7, 1.0])
+		t.gradient.colors = PackedColorArray([Color(0, 0, 0, 0.80), Color(0, 0, 0, 0.68), Color(0, 0, 0, 0.26), Color(0, 0, 0, 0.0)])
+		_f["soft"] = t
+	return _f["soft"]
+
+
+## The light on a chosen line: strong at its beginning and gone at its end, or strongest in the middle.
+static func glow(center := false) -> StyleBoxTexture:
+	var s := StyleBoxTexture.new()
+	var k := "glow%s" % center
+	if not _f.has(k):
+		var t := GradientTexture2D.new()
+		t.width = 512
+		t.height = 4
+		t.gradient = Gradient.new()
+		t.gradient.offsets = PackedFloat32Array([0.0, 0.5, 1.0] if center else [0.0, 0.008, 0.009, 1.0])
+		t.gradient.colors = PackedColorArray([Color(BLOOD, 0.0), Color(BLOOD, 0.55), Color(BLOOD, 0.0)] if center else [BLOOD, BLOOD, Color(BLOOD, 0.50), Color(BLOOD, 0.0)])
+		_f[k] = t
+	s.texture = _f[k]
+	return s
 
 
 static func button(text: String, size := 30, center := false) -> Button:
 	var b := Button.new()
 	b.text = text
-	b.add_theme_font_override("font", font("caps"))
+	return dress(b, size, center)
+
+
+static func dress(b: Button, size: int, center := false, kind := "caps") -> Button:
+	b.add_theme_font_override("font", font(kind))
 	b.add_theme_font_size_override("font_size", size)
-	for st: String in ["font_color"]:
-		b.add_theme_color_override(st, DIM)
+	b.add_theme_color_override("font_color", Color("bdb5a5"))
 	for st: String in ["font_hover_color", "font_focus_color", "font_pressed_color", "font_hover_pressed_color"]:
 		b.add_theme_color_override(st, BONE)
 	b.add_theme_color_override("font_disabled_color", Color(FAINT, 0.6))
 	b.alignment = HORIZONTAL_ALIGNMENT_CENTER if center else HORIZONTAL_ALIGNMENT_LEFT
 	var off := StyleBoxEmpty.new()
-	off.content_margin_left = 20
-	off.content_margin_right = 20
-	off.content_margin_top = 7
-	off.content_margin_bottom = 7
-	var on := StyleBoxFlat.new()
-	on.bg_color = Color(BLOOD, 0.20)
-	on.border_color = BLOOD
-	on.border_width_left = 3
-	on.content_margin_left = 20
-	on.content_margin_right = 20
-	on.content_margin_top = 7
-	on.content_margin_bottom = 7
+	var on := glow(center)
+	for st: StyleBox in [off, on]:
+		st.content_margin_left = 20
+		st.content_margin_right = 20
+		st.content_margin_top = 7
+		st.content_margin_bottom = 7
 	for st: String in ["normal", "disabled"]:
 		b.add_theme_stylebox_override(st, off)
 	for st: String in ["hover", "focus", "pressed", "hover_pressed"]:
@@ -97,6 +149,31 @@ static func button(text: String, size := 30, center := false) -> Button:
 	return b
 
 
+## A thin bar in place of the grey one.
+static func scroll(c: ScrollContainer) -> void:
+	var bar := c.get_v_scroll_bar()
+	for st: Array in [["scroll", Color(BONE, 0.07)], ["grabber", Color(BRASS, 0.55)], ["grabber_highlight", BRASS], ["grabber_pressed", BRASS]]:
+		var b := StyleBoxFlat.new()
+		b.bg_color = st[1]
+		b.content_margin_left = 2
+		b.content_margin_right = 2
+		bar.add_theme_stylebox_override(st[0], b)
+
+
+## A line that ends in nothing on both sides, with a diamond in its middle.
+static func ornament(wide := 420.0) -> Control:
+	var c := Control.new()
+	c.custom_minimum_size = Vector2(wide, 16)
+	c.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.draw.connect(func() -> void:
+		var m := c.size / 2.0
+		for q: float in [-1.0, 1.0]:
+			c.draw_polyline_colors(PackedVector2Array([m + Vector2(q * 14, 0), m + Vector2(q * wide / 2, 0)]), PackedColorArray([Color(BRASS, 0.9), Color(BRASS, 0.0)]), 1.5, true)
+		diamond(c, m, 5.0, BRASS))
+	return c
+
+
 static func gap(h: float) -> Control:
 	var c := Control.new()
 	c.custom_minimum_size = Vector2(0, h)
@@ -104,10 +181,16 @@ static func gap(h: float) -> Control:
 	return c
 
 
+static func wide(w: float) -> Control:
+	var c := gap(0)
+	c.custom_minimum_size.x = w
+	return c
+
+
 static func rule(color := Color(0.78, 0.6, 0.33, 0.35)) -> ColorRect:
 	var r := ColorRect.new()
 	r.color = color
-	r.custom_minimum_size = Vector2(0, 1)
+	r.custom_minimum_size = Vector2(0, hair())
 	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return r
 
@@ -130,18 +213,29 @@ static func hint(action: String, words: String, size := 22) -> HBoxContainer:
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 12)
 	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var p := PanelContainer.new()
-	var s := box(Color(0.05, 0.05, 0.06, 0.9), 0, Color(BONE, 0.7))
-	s.content_margin_left = 10
-	s.content_margin_right = 10
-	s.set_corner_radius_all(4)
-	p.add_theme_stylebox_override("panel", s)
-	p.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	p.add_child(label(key(action), size - 4, BONE, "text", 600))
-	h.add_child(p)
+	h.add_child(cap(key(action), size - 4))
 	h.add_child(label(words, size))
 	return h
+
+
+static func cap_box() -> StyleBoxFlat:
+	var s := box(Color(0.05, 0.05, 0.06, 0.92), 0, Color(BONE, 0.65))
+	s.border_width_bottom = 3
+	s.content_margin_left = 10
+	s.content_margin_right = 10
+	s.set_corner_radius_all(5)
+	return s
+
+
+static func cap(words: String, size := 18) -> PanelContainer:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", cap_box())
+	p.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var l := label(words, size, BONE, "text", 600)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	p.add_child(l)
+	return p
 
 
 ## The four ability signs and a flask, drawn as lines so they stay sharp at any size.

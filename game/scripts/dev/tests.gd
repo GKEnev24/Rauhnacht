@@ -236,9 +236,12 @@ class Screens extends Node:
 	func _ready() -> void:
 		process_mode = Node.PROCESS_MODE_ALWAYS
 		await get_tree().create_timer(3.0).timeout
+		Game.gamepad = args.has("pad")
 		var m := main.menu
 		if main.hud == null:
 			await look("title")
+			if not args.has("pad"):
+				await _operate()
 			for s: Array in [["settings", m.settings], ["confirm", m._confirm], ["credits", m.credits.bind(false)]]:
 				s[1].call()
 				await look(s[0], 9.0 if s[0] == "credits" else 0.5)
@@ -305,10 +308,77 @@ class Screens extends Node:
 			if not size.grow(1).encloses(r):
 				print("UI %s OFF SCREEN %s %s" % [name_, c.text.left(40), r])
 			for q: Array in found:
-				if r.grow(-2).intersects(q[0]) and c.get_canvas_layer_node() == q[2]:
+				# Words that are part of a button lie on it
+				if r.grow(-2).intersects(q[0]) and c.get_canvas_layer_node() == q[2] and not (q[3] as Node).is_ancestor_of(c) and not c.is_ancestor_of(q[3]):
 					print("UI %s OVERLAP '%s' and '%s'" % [name_, c.text.left(30), q[1].left(30)])
-			found.append([r, c.text, c.get_canvas_layer_node()])
+			found.append([r, c.text, c.get_canvas_layer_node(), c])
 		print("UI %s checked %d texts" % [name_, found.size()])
+
+
+	## The settings, worked by keys, by a leaning stick and by the mouse.
+	func _operate() -> void:
+		main.menu.settings()
+		await _frames()
+		var dial := func(name_: String) -> Dial:
+			for d: Dial in main.menu.find_children("*", "Dial", true, false):
+				if d.text == name_:
+					return d
+			return null
+		var right := InputEventAction.new()
+		right.action = "ui_right"
+		right.pressed = true
+		await _send(right)
+		_tell("a key changes a word", Game.settings.difficulty == 2)
+		await _send(right)
+		_tell("the last word is the last", Game.settings.difficulty == 2)
+		var music: Dial = dial.call("Music")
+		music.grab_focus()
+		var before: float = Game.settings.music
+		for x: float in [0.6, 0.7, 0.8, 0.9]:
+			var stick := InputEventJoypadMotion.new()
+			stick.axis = JOY_AXIS_LEFT_X
+			stick.axis_value = -x
+			Input.parse_input_event(stick)
+		await _frames()
+		_tell("a leaning stick counts once", is_equal_approx(Game.settings.music, before - 0.05))
+		var still := InputEventJoypadMotion.new()
+		still.axis = JOY_AXIS_LEFT_X
+		await _send(still)
+		Game.gamepad = false
+		var subs: Dial = dial.call("Subtitles")
+		await _press(subs, Vector2(subs.size.x - 20, subs.size.y / 2))
+		_tell("a click turns subtitles off, still a yes or no", Game.settings.subtitles is bool and not Game.settings.subtitles)
+		await _press(subs, Vector2(subs.size.x - 20, subs.size.y / 2))
+		_tell("and on again", Game.settings.subtitles == true)
+		await _press(music, Vector2(music.size.x - Dial.WIDE + 120, music.size.y / 2))
+		_tell("a click sets a bar", is_equal_approx(Game.settings.music, 0.5))
+		Game.set_setting("difficulty", 1)
+
+	func _tell(what: String, good: bool) -> void:
+		print("UI %s: %s" % ["ok" if good else "FAIL", what])
+
+	func _frames() -> void:
+		for i in 4:
+			await get_tree().process_frame
+
+	func _send(e: InputEvent) -> void:
+		Input.parse_input_event(e)
+		await _frames()
+		if e is InputEventAction:
+			var up := e.duplicate() as InputEventAction
+			up.pressed = false
+			Input.parse_input_event(up)
+			await _frames()
+
+	func _press(c: Control, at: Vector2) -> void:
+		for down: bool in [true, false]:
+			var e := InputEventMouseButton.new()
+			e.button_index = MOUSE_BUTTON_LEFT
+			e.pressed = down
+			e.position = c.get_viewport().get_screen_transform() * (c.get_global_transform_with_canvas() * at)
+			e.global_position = e.position
+			Input.parse_input_event(e)
+			await _frames()
 
 
 ## New game, death, retry, title, continue: the whole life of a save file, in a file of its own.

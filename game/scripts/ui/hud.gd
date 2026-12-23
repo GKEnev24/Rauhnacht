@@ -37,6 +37,7 @@ var _bars := 0.0
 var _cine := false
 var _xp_shown := 0.0
 var _vitals := 1.0
+var _cap := Look.cap_box()
 
 
 func _ready() -> void:
@@ -56,7 +57,7 @@ func _ready() -> void:
 	_objective.add_theme_constant_override("separation", 4)
 	_place(_gains, Vector2(1, 0), Vector2(-424, 46), Vector2(360, 330))
 	_gains.add_theme_constant_override("separation", 6)
-	_place(_banner, Vector2(0.5, 0), Vector2(-600, 230), Vector2(1200, 230))
+	_place(_banner, Vector2(0.5, 0), Vector2(-530, 230), Vector2(1060, 230))
 	_banner.alignment = BoxContainer.ALIGNMENT_CENTER
 	_place(_tip, Vector2(0.5, 1), Vector2(-700, -396), Vector2(1400, 64))
 	_place(_prompt, Vector2(0.5, 1), Vector2(-480, -318), Vector2(960, 54))
@@ -83,6 +84,7 @@ func _ready() -> void:
 	move_child(_subs, -1)
 	add_child(Look.fill(_choice))
 	_choice.visible = false
+	_choice.draw.connect(func() -> void: _choice.draw_rect(Rect2(Vector2.ZERO, _choice.size), Color(0, 0, 0, 0.5)))
 	Game.gained.connect(_on_gain)
 
 
@@ -130,11 +132,44 @@ func _draw_bars() -> void:
 
 func _bar(at: Vector2, w: float, h: float, k: float, color: Color, ghost := -1.0) -> void:
 	var a := _vitals
-	_paint.draw_rect(Rect2(at - Vector2(2, 2), Vector2(w + 4, h + 4)), Color(0, 0, 0, 0.62 * a))
+	var frame := Rect2(at - Vector2(3, 3), Vector2(w + 6, h + 6))
+	_paint.draw_rect(frame, Color(0.02, 0.02, 0.025, 0.74 * a))
+	if h > 7.0:
+		_paint.draw_rect(frame, Color(Look.BRASS, 0.42 * a), false, 1.0)
 	if ghost > k:
 		_paint.draw_rect(Rect2(at, Vector2(w * clampf(ghost, 0, 1), h)), Color(0.85, 0.72, 0.5, 0.65 * a))
-	_paint.draw_rect(Rect2(at, Vector2(w * clampf(k, 0, 1), h)), Color(color, a))
-	_paint.draw_rect(Rect2(at, Vector2(w * clampf(k, 0, 1), maxf(h * 0.3, 1.0))), Color(1, 1, 1, 0.13 * a))
+	var f := w * clampf(k, 0, 1)
+	if f > 0.5:
+		var dark := Color(color.darkened(0.45), a)
+		var lit := Color(color.lightened(0.10), a)
+		_paint.draw_polygon(PackedVector2Array([at, at + Vector2(f, 0), at + Vector2(f, h), at + Vector2(0, h)]), PackedColorArray([dark, lit, Color(color.darkened(0.15), a), dark]))
+		_paint.draw_rect(Rect2(at, Vector2(f, maxf(h * 0.22, 1.0))), Color(1, 1, 1, 0.14 * a))
+
+
+## Darkens the picture softly behind something that must be read.
+func _behind(r: Rect2, a: float, wide := 0.35, high := 0.9) -> void:
+	if a > 0.01 and r.size.x > 1.0:
+		_paint.draw_texture_rect(Look.soft(), r.grow_individual(r.size.x * wide, r.size.y * high, r.size.x * wide, r.size.y * high), false, Color(1, 1, 1, a))
+
+
+func _behind_words() -> void:
+	for box: Control in [_objective, _prompt]:
+		for c: Control in box.get_children():
+			if not c.is_queued_for_deletion():
+				_behind(c.get_global_rect(), c.modulate.a * _vitals * (1.0 if box == _prompt else 0.8), 0.25, 0.8)
+	for l: Label in _gains.get_children():
+		var w := l.get_theme_font("font").get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 25).x
+		var r := l.get_global_rect()
+		_behind(Rect2(r.end.x - w, r.position.y, w, r.size.y), l.modulate.a * _vitals * 0.75, 0.3, 0.6)
+	for c: Control in _banner.get_children():
+		if c is Label and not c.is_queued_for_deletion():
+			var w: float = c.get_theme_font("font").get_string_size(c.text, HORIZONTAL_ALIGNMENT_LEFT, -1, c.get_theme_font_size("font_size")).x
+			var r := c.get_global_rect()
+			_behind(Rect2(r.get_center().x - w / 2, r.position.y, w, r.size.y), c.modulate.a * 0.6, 0.35, 0.7)
+	if _subs.modulate.a > 0.01 and _line.text != "":
+		var r := _line.get_global_rect()
+		var w := minf(_line.get_theme_font("font").get_string_size(_line.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 33).x, r.size.x)
+		_behind(Rect2(r.get_center().x - w / 2, r.position.y, w, r.size.y), _subs.modulate.a * 0.85, 0.12, 0.75)
 
 
 func _text(at: Vector2, s: String, size: int, color: Color, kind := "text", align := 0) -> void:
@@ -150,6 +185,9 @@ func _draw_play() -> void:
 		return
 	var s := _paint.size
 	var a := _vitals
+	_behind_words()
+	if _task != "" and _objective.get_child_count() > 0:
+		Look.diamond(_paint, Vector2(44, 66), 6.0, Color(Look.BLOOD, a))
 	# Vitals
 	var o := Vector2(64, s.y - 118)
 	_bar(o, 2.7 * player.max_hp, 15, player.hp / player.max_hp, Color("a3201a"), _ghost / player.max_hp)
@@ -180,12 +218,23 @@ func _draw_play() -> void:
 
 func _round(at: Vector2, r: float, id: String, key: String, ready_: bool, k: float, n: String) -> void:
 	var a := _vitals
-	_paint.draw_circle(at, r, Color(0.03, 0.03, 0.035, 0.72 * a), true, -1, true)
-	_paint.draw_arc(at, r, -PI / 2, -PI / 2 + TAU * k, 48, Color(Look.BRASS if ready_ else Look.FAINT, a), 2.0, true)
-	Look.sign(_paint, id, at, r * 0.58, Color(Look.BONE if ready_ else Look.FAINT, a))
-	_text(at + Vector2(0, r + 22), key, 19, Color(Look.DIM, a), "text", 1)
+	_paint.draw_circle(at, r + 3, Color(0.02, 0.02, 0.025, 0.80 * a), true, -1, true)
+	if ready_:
+		_paint.draw_circle(at, r - 3, Color(Look.BRASS, 0.16 * a), true, -1, true)
+	_paint.draw_arc(at, r, 0, TAU, 48, Color(Look.BONE, 0.16 * a), 2.0, true)
+	_paint.draw_arc(at, r, -PI / 2, -PI / 2 + TAU * k, 48, Color(Look.BRASS if ready_ else Look.FROST.darkened(0.35), a), 3.0, true)
+	Look.sign(_paint, id, at, r * 0.60, Color(Look.BONE if ready_ else Color("8b8579"), a))
+	# The key stands on the rim, on a cap of its own
+	var f := Look.font("text", 600)
+	var w := maxf(f.get_string_size(key, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x + 14.0, 25.0)
+	var c := at + Vector2(0, r + 9)
+	_paint.draw_style_box(_cap, Rect2(c - Vector2(w / 2, 12), Vector2(w, 25)))
+	_paint.draw_string(f, c + Vector2(-w / 2, 6), key, HORIZONTAL_ALIGNMENT_CENTER, w, 18, Color(Look.BONE, a))
 	if n != "":
-		_text(at + Vector2(r * 0.80, -r * 0.55), n, 24, Color(Look.BONE, a), "text", 1)
+		var p := at + Vector2(r, -r) * 0.78
+		_paint.draw_circle(p, 14, Color(0.02, 0.02, 0.025, 0.95 * a), true, -1, true)
+		_paint.draw_arc(p, 14, 0, TAU, 28, Color(Look.BRASS if ready_ else Look.BLOOD, a), 1.5, true)
+		_paint.draw_string(f, p + Vector2(-14, 7), n, HORIZONTAL_ALIGNMENT_CENTER, 28, 21, Color(Look.BONE, a))
 
 
 func _draw_boss(s: Vector2) -> void:
@@ -193,6 +242,7 @@ func _draw_boss(s: Vector2) -> void:
 	var k := boss.hp / boss.max_hp
 	_boss_ghost = maxf(move_toward(_boss_ghost, k, get_process_delta_time() * 0.12), k)
 	var at := Vector2(s.x / 2 - w / 2, 92)
+	_behind(Rect2(s.x / 2 - 200, 30, 400, 40), _vitals * 0.8, 0.4, 0.8)
 	_text(Vector2(s.x / 2, 62), boss.data.name, 34, Color(Look.BONE, _vitals), "caps", 1)
 	_bar(at, w, 11, k, Color("8f1a15"), _boss_ghost)
 	var n: int = boss.data.get("phases", []).size()
@@ -209,6 +259,7 @@ func _draw_compass(s: Vector2) -> void:
 	var c := Vector2(s.x / 2, 62)
 	var a := _vitals * 0.95
 	var head := player.yaw + PI
+	_behind(Rect2(c + Vector2(-w / 2, -12), Vector2(w, 34)), a * 0.8, 0.08, 0.9)
 	_paint.draw_line(c + Vector2(-w / 2, 12), c + Vector2(w / 2, 12), Color(Look.BONE, 0.30 * a), 1.0)
 	for i in 24:
 		var d := angle_difference(head, i * TAU / 24.0)
@@ -226,6 +277,9 @@ func _draw_compass(s: Vector2) -> void:
 	if goal != Vector3.INF:
 		var v := goal - player.global_position
 		_pip(c, w, head, v, Look.BLOOD, 7.0, a, true)
+		if v.length() > 7.0:
+			var d := clampf(angle_difference(head, atan2(v.x, v.z)), -1.15, 1.15)
+			_text(Vector2(c.x - d / 1.2 * w / 2, c.y + 50), "%d m" % int(v.length()), 19, Color(Look.BONE, 0.85 * a), "text", 1)
 
 
 func _pip(c: Vector2, w: float, head: float, v: Vector3, color: Color, r: float, a: float, clamp_ := false) -> void:
@@ -250,7 +304,6 @@ func _draw_world(s: Vector2, a: float) -> void:
 				var r := 7.0
 				var k := clampf((d - 7.0) / 6.0, 0.0, 0.85) * a
 				_paint.draw_polyline(PackedVector2Array([q + Vector2(0, -r), q + Vector2(r, 0), q + Vector2(0, r), q + Vector2(-r, 0), q + Vector2(0, -r)]), Color(Look.BONE, k), 2.0, true)
-				_text(q + Vector2(0, 26), "%d m" % int(d), 20, Color(Look.BONE, k * 0.8), "text", 1)
 	for o: Node in get_tree().get_nodes_in_group("fighters"):
 		var f := o as Foe
 		if f == null or f.team == 0 or not f.alive() or not f.visible or f == boss:
@@ -330,8 +383,10 @@ func banner(big: String, small := "", secs := 3.6, color := Look.BONE) -> void:
 		parts.append(u)
 	var b := Look.label(big, 68, color, "caps")
 	parts.append(b)
+	parts.append(Look.ornament())
 	for p in parts:
-		(p as Label).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		if p is Label:
+			(p as Label).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_banner.add_child(p)
 		p.modulate.a = 0.0
 		var t := p.create_tween()
@@ -428,7 +483,8 @@ func choose(question: String, options: Array) -> int:
 	var q := Look.para(question, 40, Look.BONE, "caps")
 	q.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(q)
-	v.add_child(Look.gap(20))
+	v.add_child(Look.ornament(560))
+	v.add_child(Look.gap(8))
 	var picked := [-1]
 	for i in options.size():
 		var p := Look.panel(16)
