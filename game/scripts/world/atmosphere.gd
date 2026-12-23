@@ -10,13 +10,13 @@ const MOODS := {
 	"lake": {"zenith": Color("061022"), "horizon": Color("2a4058"), "stars": 1.1, "cloud": 0.25, "moon": 1.44, "moon_c": Color("b5cdf8"), "ambient": Color("5d7698"), "ambient_e": 0.5, "fog": Color("1b2a3a"), "fog_d": 0.0016, "vol": 0.005, "snow": 0.2, "gust": 0.35, "sat": 0.86},
 	"blizzard": {"zenith": Color("141c2c"), "horizon": Color("3a4658"), "stars": 0.0, "cloud": 1.0, "moon": 0.59, "moon_c": Color("a8b8d4"), "ambient": Color("66758e"), "ambient_e": 1.0, "fog": Color("3f4c60"), "fog_d": 0.030, "vol": 0.040, "snow": 1.0, "gust": 1.0, "sat": 0.72},
 	"dread": {"zenith": Color("0a0508"), "horizon": Color("3a1a18"), "stars": 0.0, "cloud": 1.0, "moon": 1.23, "moon_c": Color("d08a78"), "ambient": Color("5c4a50"), "ambient_e": 0.95, "fog": Color("33201f"), "fog_d": 0.0034, "vol": 0.011, "snow": 0.55, "gust": 0.5, "sat": 0.88},
-	"cave": {"zenith": Color("000000"), "horizon": Color("020304"), "stars": 0.0, "cloud": 1.0, "moon": 0.0, "moon_c": Color("a8c0f0"), "ambient": Color("50586a"), "ambient_e": 0.85, "fog": Color("07090c"), "fog_d": 0.018, "vol": 0.034, "snow": 0.0, "gust": 0.0, "sat": 0.88},
-	"ice_cave": {"zenith": Color("000000"), "horizon": Color("04121c"), "stars": 0.0, "cloud": 1.0, "moon": 0.0, "moon_c": Color("a8c0f0"), "ambient": Color("5a86b0"), "ambient_e": 0.62, "fog": Color("0c2030"), "fog_d": 0.010, "vol": 0.024, "snow": 0.05, "gust": 0.0, "sat": 0.88},
-	"nave": {"zenith": Color("000000"), "horizon": Color("060404"), "stars": 0.0, "cloud": 1.0, "moon": 0.0, "moon_c": Color("a8c0f0"), "ambient": Color("705c50"), "ambient_e": 0.55, "fog": Color("140e0b"), "fog_d": 0.006, "vol": 0.022, "snow": 0.0, "gust": 0.0, "sat": 0.94},
-	"burrow": {"zenith": Color("000000"), "horizon": Color("060403"), "stars": 0.0, "cloud": 1.0, "moon": 0.0, "moon_c": Color("ffd0a0"), "ambient": Color("8a7460"), "ambient_e": 0.45, "fog": Color("120c07"), "fog_d": 0.010, "vol": 0.022, "snow": 0.0, "gust": 0.0, "sat": 0.88},
-	"crypt": {"zenith": Color("000000"), "horizon": Color("030303"), "stars": 0.0, "cloud": 1.0, "moon": 0.0, "moon_c": Color("a8c0f0"), "ambient": Color("6a7868"), "ambient_e": 0.9, "fog": Color("0a0d0a"), "fog_d": 0.016, "vol": 0.032, "snow": 0.0, "gust": 0.0, "sat": 0.80},
-	"salt": {"zenith": Color("000000"), "horizon": Color("060404"), "stars": 0.0, "cloud": 1.0, "moon": 0.0, "moon_c": Color("ffd0c0"), "ambient": Color("7a6460"), "ambient_e": 0.6, "fog": Color("150f0e"), "fog_d": 0.012, "vol": 0.026, "snow": 0.0, "gust": 0.0, "sat": 0.82},
-	"city": {"zenith": Color("0a0606"), "horizon": Color("7a3214"), "stars": 0.0, "cloud": 1.0, "moon": 0.98, "moon_c": Color("f09058"), "ambient": Color("6a4c42"), "ambient_e": 1.05, "fog": Color("4a2414"), "fog_d": 0.010, "vol": 0.020, "snow": 0.6, "gust": 0.35, "sat": 0.86},
+	"cave": {"zenith": Color("000000"), "horizon": Color("020304"), "stars": 0.0, "cloud": 1.0, "moon": 0.0, "moon_c": Color("a8c0f0"), "ambient": Color("4c5c78"), "ambient_e": 0.85, "fog": Color("07090c"), "fog_d": 0.018, "vol": 0.016, "snow": 0.0, "gust": 0.0, "sat": 0.88},
+	"ice_cave": {"zenith": Color("000000"), "horizon": Color("04121c"), "stars": 0.0, "cloud": 1.0, "moon": 0.0, "moon_c": Color("a8c0f0"), "ambient": Color("5a86b0"), "ambient_e": 0.62, "fog": Color("0c2030"), "fog_d": 0.010, "vol": 0.015, "snow": 0.05, "gust": 0.0, "sat": 0.88},
+	"nave": {"zenith": Color("000000"), "horizon": Color("060404"), "stars": 0.0, "cloud": 1.0, "moon": 0.0, "moon_c": Color("a8c0f0"), "ambient": Color("586072"), "ambient_e": 0.7, "fog": Color("140e0b"), "fog_d": 0.006, "vol": 0.011, "snow": 0.0, "gust": 0.0, "sat": 0.94},
+	"burrow": {"zenith": Color("000000"), "horizon": Color("060403"), "stars": 0.0, "cloud": 1.0, "moon": 0.0, "moon_c": Color("ffd0a0"), "ambient": Color("667084"), "ambient_e": 0.6, "fog": Color("120c07"), "fog_d": 0.010, "vol": 0.012, "snow": 0.0, "gust": 0.0, "sat": 0.88},
+	"crypt": {"zenith": Color("000000"), "horizon": Color("030303"), "stars": 0.0, "cloud": 1.0, "moon": 0.0, "moon_c": Color("a8c0f0"), "ambient": Color("6a7868"), "ambient_e": 0.9, "fog": Color("0a0d0a"), "fog_d": 0.016, "vol": 0.017, "snow": 0.0, "gust": 0.0, "sat": 0.80},
+	"salt": {"zenith": Color("000000"), "horizon": Color("060404"), "stars": 0.0, "cloud": 1.0, "moon": 0.0, "moon_c": Color("ffd0c0"), "ambient": Color("6a7086"), "ambient_e": 0.7, "fog": Color("150f0e"), "fog_d": 0.012, "vol": 0.013, "snow": 0.0, "gust": 0.0, "sat": 0.82},
+	"city": {"zenith": Color("0a0606"), "horizon": Color("7a3214"), "stars": 0.0, "cloud": 1.0, "moon": 0.98, "moon_c": Color("f09058"), "ambient": Color("5a5058"), "ambient_e": 1.05, "fog": Color("4a2414"), "fog_d": 0.006, "vol": 0.011, "snow": 0.6, "gust": 0.35, "sat": 0.86},
 	"dawn": {"zenith": Color("23344f"), "horizon": Color("c08a68"), "stars": 0.08, "cloud": 0.35, "moon": 1.88, "moon_c": Color("ffc79a"), "ambient": Color("8c94ac"), "ambient_e": 0.85, "fog": Color("927c78"), "fog_d": 0.0016, "vol": 0.007, "snow": 0.12, "gust": 0.05, "sat": 1.0},
 }
 const INSIDE := ["cave", "ice_cave", "nave", "crypt", "salt", "burrow"]
@@ -69,13 +69,13 @@ func _ready() -> void:
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_DEPTH
 	env.fog_depth_begin = 0.0
-	env.fog_depth_curve = 0.75
+	env.fog_depth_curve = 1.0
 	env.fog_sky_affect = 0.2
 	env.fog_aerial_perspective = 0.25
 	env.volumetric_fog_length = 80.0
 	env.volumetric_fog_gi_inject = 0.0
 	env.volumetric_fog_anisotropy = 0.45
-	env.volumetric_fog_albedo = Color(0.72, 0.79, 0.92)
+	env.volumetric_fog_albedo = Color(0.62, 0.66, 0.74)
 	env.adjustment_enabled = true
 	env.adjustment_contrast = 1.10
 	var we := WorldEnvironment.new()

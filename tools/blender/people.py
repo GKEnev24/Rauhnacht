@@ -49,7 +49,7 @@ HIDE = dict(gender=1, age=.5, muscle=.8, weight=.6, height=.65, proportions=.5)
 CAST = {
     "matthias": dict(body={**MAN, "age": .66, "muscle": .74}, face={**GRIM, "nose-hump-incr": .5, "chin-width-incr": .4, "l-eye-bag-incr": .8, "r-eye-bag-incr": .8, "l-cheek-inner-decr": .5, "r-cheek-inner-decr": .5, "head-age-incr": .5}, skin="middleage_caucasian_male",
                      hair=("back", (.16, .11, .08)), brow=("eyebrow012", (.12, .08, .06)), beard=[("scruffy_beard1", (.17, .115, .08))], eyes="grey",
-                     wear=[("viking_tunic", (.62, .56, .5), .75), ("viking_pants", (.55, .5, .46), .6), ("viking_boots", (.5, .42, .36), .7)], mantle=((.13, .10, .08), 900, .14)),
+                     wear=[("viking_tunic", (.62, .56, .5), .75), ("wool_pants", (.17, .155, .15), .5), ("viking_boots", (.5, .42, .36), .7)], mantle=((.13, .10, .08), 900, .14)),
     "liesl": dict(body=dict(gender=0, age=.17, muscle=.4, weight=.45, height=.5, proportions=.6), skin="young_caucasian_female", hair=("braids", (.24, .16, .09)), brow=("eyebrow004", (.4, .28, .18)), eyes="grey",
                   wear=[("medieval_dress", (.62, .60, .55), .15), ("medieval_boots", (.4, .3, .24), .6)]),
     "benedikt": dict(body={**MAN, "age": .97, "muscle": .4, "height": .6}, face={"mouth-angles-up": .4, "nose-hump-incr": .4, "l-eye-bag-incr": .8, "r-eye-bag-incr": .8}, skin="old_caucasian_male", hair=("tonsure", (.62, .61, .58)), brow=("eyebrow009", (.6, .6, .57)),

@@ -125,7 +125,7 @@ static func snow(parent: Node3D, at: Vector3, n := 24, force := 1.0) -> void:
 		m.angle_max = 360.0
 		m.color_ramp = Mats.ramp([Color(0.40, 0.44, 0.52, 0.0), Color(0.40, 0.44, 0.52, 0.16), Color(0.40, 0.44, 0.52, 0.0)])
 		q.size = Vector2(0.9, 0.9) * sqrt(force)
-		q.material = Mats.sprite(Color.WHITE, false, Mats.wisp()))
+		q.material = Mats.haze())
 
 
 static func glow(parent: Node3D, at: Vector3, color: Color, energy: float, life: float, reach := 8.0) -> void:
@@ -219,13 +219,24 @@ static func spikes(parent: Node3D, at: Vector3, radius: float, n := 14, mat := "
 			var wide := h * randf_range(0.45, 0.7)
 			stone.scale = Vector3(wide / box.size.x, h / box.size.y, wide / box.size.z)
 			stone.position = -box.get_center() * stone.scale
+			body.material_override = Mats.surface("cave_mine")
 			m.add_child(stone)
 		else:
 			var ice := MeshInstance3D.new()
 			ice.mesh = _shard(i % 6)
-			ice.material_override = Mats.surface(mat)
+			ice.material_override = Mats.surface("shard_ice" if mat == "ice_clear" else mat)
 			ice.scale = Vector3(h * randf_range(0.8, 1.3), h, h * randf_range(0.8, 1.3))
 			m.add_child(ice)
+			# Every tooth breaks the ground open round its foot
+			for c in 3:
+				var small := MeshInstance3D.new()
+				small.mesh = _shard((i + c + 1) % 6)
+				small.material_override = ice.material_override
+				var b := c * 2.1 + randf()
+				small.scale = Vector3.ONE * h * randf_range(0.3, 0.6)
+				small.position = Vector3(cos(b), -0.32, sin(b)) * h * Vector3(0.24, 1, 0.24)
+				small.rotation = Vector3(sin(b) * 0.55, randf() * TAU, -cos(b) * 0.55)
+				m.add_child(small)
 		root.add_child(m)
 		var a := randf() * TAU
 		var r := radius * sqrt(randf_range(0.08, 1.0))

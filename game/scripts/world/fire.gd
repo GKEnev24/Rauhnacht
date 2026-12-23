@@ -11,7 +11,7 @@ static var _quad: QuadMesh
 
 static func make(parent: Node, at: Vector3, size := 0.4, energy_ := 3.0, reach := 11.0, shadow := false, embers := false, color := Color("ff9a4a")) -> Fire:
 	var f := Fire.new()
-	f.energy = energy_ * (2.2 if size > 0.55 else 1.4)
+	f.energy = energy_ * (2.0 if size > 0.55 else 1.4)
 	parent.add_child(f)
 	f.position = at
 	if _quad == null:
@@ -41,7 +41,8 @@ static func make(parent: Node, at: Vector3, size := 0.4, energy_ := 3.0, reach :
 		var l := OmniLight3D.new()
 		l.omni_range = reach * (1.35 if big else 1.0)
 		l.omni_attenuation = 1.25
-		l.light_color = color
+		# What a fire casts is paler than the flame itself; under a roof the air is thin enough to see across
+		l.light_color = color.lerp(Color.WHITE, 0.22)
 		l.light_size = 0.12
 		l.light_specular = 0.08
 		l.shadow_enabled = shadow
@@ -50,7 +51,7 @@ static func make(parent: Node, at: Vector3, size := 0.4, energy_ := 3.0, reach :
 		l.distance_fade_begin = 75.0
 		l.distance_fade_length = 25.0
 		l.distance_fade_shadow = 32.0
-		l.light_volumetric_fog_energy = 1.3
+		l.light_volumetric_fog_energy = 0.55 if parent.is_inside_tree() and f.global_position.y < -150.0 else 1.2
 		l.position.y = size * 0.9
 		f.add_child(l)
 		f._light = l

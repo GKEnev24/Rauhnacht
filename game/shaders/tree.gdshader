@@ -53,6 +53,8 @@ void fragment() {
 	vec3 c = a.rgb * mix(vec3(0.74, 0.80, 0.80), vec3(1.05, 0.92, 0.78), seed) * (0.70 + 0.55 * tone) * deep;
 	// Snow only on what faces the sky, thickest where the needles stand close
 	float s = snow * smoothstep(0.52, 0.80, lies + (tone - 0.5) * 0.35 + up * 0.42 - 0.22) * smoothstep(0.05, 0.45, up) * smoothstep(0.35, 0.75, COLOR.r);
+	// Bits of snow smaller than a pixel melt into the tone of the crown instead of glittering
+	s = mix(s, min(s, 0.42), smoothstep(1.2, 2.6, lod));
 	ALBEDO = mix(c, vec3(0.66, 0.71, 0.78), s);
 	ROUGHNESS = mix(0.60, 0.85, s);
 	SPECULAR = 0.25;

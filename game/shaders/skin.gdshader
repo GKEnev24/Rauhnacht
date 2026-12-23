@@ -27,7 +27,7 @@ void fragment() {
 	vec3 p3 = texture(pores, UV * 74.0 + 0.37).rgb;
 	vec2 n = ((p1.xy - 0.5) * 0.17 + (p3.xy - 0.5) * 0.12) * age;
 	NORMAL_MAP = vec3(clamp(n + 0.5, 0.0, 1.0), 1.0);
-	NORMAL_MAP_DEPTH = 0.8;
+	NORMAL_MAP_DEPTH = 1.25;
 	ALBEDO = a * 0.80;
 	float oil = spot(UV, vec2(0.868, 0.515), vec2(0.03, 0.02)) + spot(UV, vec2(0.80, 0.515), vec2(0.03, 0.05)) * 0.6;
 	ROUGHNESS = clamp(0.56 - oil * 0.15 - lips * 0.20 + (p1.b - 0.5) * 0.18 + grime * 0.15, 0.2, 1.0);

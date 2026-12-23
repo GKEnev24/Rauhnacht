@@ -298,31 +298,32 @@ def spruce(rng, bare):
     main = shoot_line((0, 0, 0), (rng.normal(0, .05), 1, 0), .92, 14, rng, .035)
     t.stick(main, .0085, .0028, wood)
     shoots = [(main, 1.0)]
-    for i in range(1, 13):
+    # Few long side shoots with air between them: packed close they melt into a paddle as soon as one steps back
+    for i in range(1, 13, 2):
         k = i / 13
         for e in (-1, 1):
-            if rng.random() < .10:
+            if rng.random() < .06:
                 continue
-            l = (.40 * (1 - k) ** .75 + .07) * rng.uniform(.75, 1.15)
-            q = shoot_line(main[i], (e * rng.uniform(.85, 1.1), rng.uniform(.65, 1.0), rng.normal(0, .12)), l, 8, rng, .05, (0, .05, 0))
+            l = (.50 * (1 - k) ** .7 + .08) * rng.uniform(.62, 1.12)
+            q = shoot_line(main[i + (e > 0)], (e * rng.uniform(.8, 1.15), rng.uniform(.55, .95), rng.normal(0, .16)), l, 8, rng, .06, (0, .06, 0))
             t.stick(q, .0045, .0018, wood * 1.1, 4)
-            shoots.append((q, .9))
-            if l > .24:
-                for j in (3, 5):
-                    for f in (-1, 1):
-                        r = shoot_line(q[j], unit(q[j + 1] - q[j]) + np.array([f * .5, .75, 0]), l * .34, 5, rng, .05)
-                        t.stick(r, .003, .0015, wood * 1.2, 4)
-                        shoots.append((r, .85))
+            shoots.append((q, .95))
+            if l > .16:
+                for j, f in ((2, 1), (3, -1), (5, 1), (6, -1)):
+                    r = shoot_line(q[j], unit(q[j + 1] - q[j]) + np.array([f * .75, .55, rng.normal(0, .2)]), l * rng.uniform(.26, .42), 5, rng, .06)
+                    t.stick(r, .003, .0015, wood * 1.2, 4)
+                    shoots.append((r, .85))
     if bare:
         return t
     for line, s in shoots:
-        for a, b in zip(line, line[1:]):
+        for m, (a, b) in enumerate(zip(line, line[1:])):
             d, l = unit(b - a), np.linalg.norm(b - a)
-            for i in range(int(l * 1900)):
+            young = 1 + .55 * (m / (len(line) - 1)) ** 2
+            for i in range(int(l * 2300)):
                 n = unit(turn(unit(np.cross(d, (0, 0, 1))), d, rng.random() * math.tau))
-                g = rng.uniform(.75, 1.25)
-                c = np.array([.050, .072, .040]) * g + np.array([.02, .018, 0]) * (rng.random() < .15)
-                t.needle(a + d * l * rng.random(), unit(d * rng.uniform(.75, 1.2) + n + np.array([0, 0, .15])), n, .036 * s * rng.uniform(.75, 1.2), .0046, c)
+                g = rng.uniform(.65, 1.3) * young
+                c = np.array([.043, .066, .038]) * g + np.array([.02, .018, 0]) * (rng.random() < .15)
+                t.needle(a + d * l * rng.random(), unit(d * rng.uniform(.75, 1.2) + n + np.array([0, 0, .15])), n, .025 * s * rng.uniform(.7, 1.25), .0042, c)
     return t
 
 

@@ -858,7 +858,7 @@ func _fall(s: String, p: Vector3, r: float, m: Dictionary) -> void:
 			Sound.play_at("ice_break", self, 0.0, randf_range(0.9, 1.2))
 		"light":
 			Fx.ring(self, p, r * 1.5, Color(3, 2.1, 0.9), 0.4)
-			Fx.glow(self, p + Vector3.UP * 2, Color(1, 0.8, 0.45), 12.0, 0.4, 10.0)
+			Fx.glow(self, p + Vector3.UP * 2, Color(1, 0.8, 0.45), 5.0, 0.45, 9.0)
 			_pillar(p, r)
 			Sound.play_at("holy", self, 0.0, randf_range(0.9, 1.15))
 	_quake(0.25)
@@ -877,19 +877,14 @@ func _pillar(p: Vector3, r: float) -> void:
 	c.cap_top = false
 	c.cap_bottom = false
 	m.mesh = c
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mat.albedo_color = Color(1.6, 1.1, 0.5, 0.55)
-	mat.rim_enabled = true
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://shaders/pillar.gdshader")
 	m.material_override = mat
 	get_tree().current_scene.add_child(m)
 	m.global_position = p + Vector3.UP * 8.0
 	var tw := m.create_tween()
-	tw.tween_property(mat, "albedo_color:a", 0.0, 0.45)
-	tw.parallel().tween_property(m, "scale", Vector3(0.2, 1, 0.2), 0.45)
+	tw.tween_property(mat, "shader_parameter/k", 1.0, 0.55).from(0.0)
+	tw.parallel().tween_property(m, "scale", Vector3(0.45, 1, 0.45), 0.55)
 	tw.tween_callback(m.queue_free)
 
 
