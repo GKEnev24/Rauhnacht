@@ -45,6 +45,8 @@ The generated files are committed, so this is only needed after changing a scrip
     python tools/fetch_assets.py            Poly Haven and ambientCG sources
     python tools/make_materials.py
     python tools/make_land.py               the valley, roads, camps and map
+    python tools/make_face.py               pores, creases, freckles and stubble for every face
+    python tools/make_peaks.py              the far mountains around it
     python tools/make_audio.py              music and sound effects
     python tools/make_voices.py ...         every spoken line; see the top of the file
     blender -b -P tools/blender/build_anims.py
@@ -56,7 +58,7 @@ The generated files are committed, so this is only needed after changing a scrip
     blender -b -P tools/blender/buildings.py
     blender -b -P tools/blender/weapons.py
 
-`people.py` dresses a MakeHuman body; `dress.py` grows the hair and beards strand by strand, tucks each layer of clothing under the next, and bakes the shade between them into the vertex colours. Materials whose name ends in `_in` are under a roof and get no snow.
+`people.py` dresses a MakeHuman body; `dress.py` grows the hair, brows and beards strand by strand, drapes shawls, winds scarves and ties aprons, tucks each layer of clothing under the next, and bakes the shade between them into the vertex colours. Materials whose name ends in `_in` are under a roof and get no snow.
 
 A line of dialogue is found by a hash of the speaker and the words. After changing one, run `make_voices.py` again, or it will be silent. Speaking the lines needs a second Python with `qwen-tts`, a graphics card with 8 GB, and about 10 GB of free memory.
 

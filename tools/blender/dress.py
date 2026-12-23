@@ -4,7 +4,7 @@ import math
 import bpy
 import bmesh
 import numpy as np
-from mathutils import Vector
+from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 from mathutils.kdtree import KDTree
 
@@ -12,13 +12,13 @@ import skel
 
 # How a head is combed: lengths in metres, cards, how thick the hair lies
 STYLES = {
-    "back": dict(L=(.07, .12), n=1662, thick=.016, w=.015), "tonsure": dict(L=(.03, .05), n=980, thick=.012, w=.013),
-    "messy": dict(L=(.030, .052), n=2012, thick=.022, w=.013), "crop": dict(L=(.016, .028), n=2012, thick=.010, w=.011),
-    "long": dict(L=(.30, .44), n=1575, thick=.024, w=.019), "bun": dict(L=(.10, .22), n=1330, thick=.010, w=.016),
-    "crown": dict(L=(.10, .22), n=1330, thick=.010, w=.016), "braid": dict(L=(.10, .22), n=1225, thick=.010, w=.016), "braids": dict(L=(.10, .20), n=1225, thick=.010, w=.015),
+    "back": dict(L=(.08, .15), n=2300, thick=.013, w=.012), "tonsure": dict(L=(.03, .05), n=1500, thick=.010, w=.010),
+    "messy": dict(L=(.045, .085), n=2500, thick=.020, w=.010), "crop": dict(L=(.016, .028), n=2600, thick=.008, w=.008),
+    "long": dict(L=(.30, .44), n=2000, thick=.022, w=.015), "bun": dict(L=(.10, .22), n=2000, thick=.008, w=.012),
+    "crown": dict(L=(.10, .22), n=2000, thick=.008, w=.012), "braid": dict(L=(.10, .22), n=1900, thick=.008, w=.012), "braids": dict(L=(.10, .20), n=1900, thick=.008, w=.012),
 }
-BEARDS = {"scruffy_beard1": (.008, .017, 1300), "full_beard": (.016, .036, 1300), "beard_viking": (.045, .12, 1200), "beard_sigmund_wip": (.05, .11, 900),
-          "moustache_viking": (.012, .022, 420), "grinsegold_moustache": (.008, .014, 380)}
+BEARDS = {"scruffy_beard1": (.007, .015, 3600), "full_beard": (.014, .034, 3400), "beard_viking": (.040, .11, 3000), "beard_sigmund_wip": (.05, .11, 2400),
+          "moustache_viking": (.012, .024, 1000), "grinsegold_moustache": (.008, .014, 900)}
 
 
 def tree(objs):
@@ -37,7 +37,7 @@ def strands(picture, rng):
     s = np.zeros((H, W), "f4")
     y = np.arange(H)
     for lock in range(8):
-        n = (84, 78, 72, 66, 40, 34, 26, 8)[lock]
+        n = (150, 135, 120, 105, 60, 44, 26, 9)[lock]
         cx, half = (lock + .5) * W / 8, W / 16 - 5
         for k in range(n):
             top = rng.uniform(.72, 1.0) * H
@@ -45,9 +45,9 @@ def strands(picture, rng):
             x1 = x0 * rng.uniform(.25, .95) + rng.normal(0, 5)
             t = np.clip(y / top, 0, 1)
             x = cx + np.clip(x0 + (x1 - x0) * t ** 1.5 + np.sin(t * rng.uniform(2, 6) + k) * 3.0 * t, -half, half)
-            w = rng.uniform(.55, 1.15) * (1 - t ** 3 * .75)
+            w = rng.uniform(.45, .85) * (1 - t ** 3 * .75)
             low = abs(rng.normal(0, .045)) * H
-            v = rng.uniform(.34, 1.0)
+            v = rng.uniform(.62, 1.0)
             for d in range(-2, 3):
                 xi = np.floor(x).astype(int) + d
                 c = np.clip(w + .5 - np.abs(xi + .5 - x), 0, 1) * (y < top) * np.clip((y - low) / 30, 0, 1)
@@ -213,24 +213,26 @@ def grow(style, tint, body, rig, scalp, solid, hat, rng, mat, new_mesh, frizz=1.
     P, N, I = sample(body, scalp, st["n"], rng)
     if style in ("long", "braids"):
         # Along the parting it grows as thick as anywhere, though it falls to both sides
-        near = np.where((np.abs(P[:, 0]) < .014) & (P[:, 2] > top - .07))[0]
+        near = np.where((np.abs(P[:, 0]) < .016) & (P[:, 2] > top - .10))[0]
         if len(near):
-            pick = rng.choice(near, st["n"] // 7)
+            pick = rng.choice(near, st["n"] // 5)
             P[:len(pick)], N[:len(pick)], I[:len(pick)] = P[pick] + rng.normal(0, .003, (len(pick), 3)) * np.array([1, 1, 0]), N[pick], I[pick]
     cards = Cards()
     order = rng.random(st["n"])
-    for p0, n0, i, u, full in zip(P, N, I, order, rim(body, scalp, P, .012)):
+    for p0, n0, i, u, full in zip(P, N, I, order, rim(body, scalp, P, .014)):
         if hat is not None and hat.ray_cast(Vector(p0) + Vector(n0) * .001, Vector(n0), .08)[0] is not None:
             continue
         if style == "tonsure" and np.linalg.norm((p0 - np.array([0, back - .07, top]))[:2]) < .062 and p0[2] > top - .06:
             continue
         L = rng.uniform(*st["L"])
         clear = .0015 + st["thick"] * u ** 1.6
-        steps = 11 if style == "long" else 6
+        steps = 11 if style == "long" else 8 if L > .06 else 6
         seg = L / steps
         x0 = p0[0] + rng.normal(0, .004)
-        lift = {"messy": .6, "crop": .8}.get(style, .15)
-        jitter = skel.unit(rng.normal(0, 1, 3)) * (.34 if style == "messy" else .16) * frizz
+        lift = {"messy": .45, "crop": .8}.get(style, .15)
+        # Neighbours fall alike: waves run through the whole head of hair, and only a little is left to the single lock
+        wave = np.array([math.sin(p0[2] * 95 + p0[1] * 60 + 1), math.sin(p0[0] * 90 + p0[2] * 70), math.sin(p0[1] * 85 + p0[0] * 75 + 2)])
+        jitter = (skel.unit(rng.normal(0, 1, 3)) * (.13 if style == "messy" else .09) + wave * (.34 if style == "messy" else .07)) * frizz
         d = None
         p = p0 + n0 * .0005
         pts, nor = [p], [n0]
@@ -247,6 +249,9 @@ def grow(style, tint, body, rig, scalp, solid, hat, rng, mat, new_mesh, frizz=1.
             if goal is not None and np.linalg.norm(goal - p) < .018:
                 break
             p = p + d * seg
+            # No lock hangs over the eyes or the cheeks
+            if abs(p[0]) < .056 and p[1] < S[:, 1].min() + .035 and p[2] < head[2] + .088:
+                break
             q = solid.find_nearest(Vector(p))
             if q[0] is not None:
                 a, m = np.array(q[0]), np.array(q[1])
@@ -264,7 +269,26 @@ def grow(style, tint, body, rig, scalp, solid, hat, rng, mat, new_mesh, frizz=1.
             continue
         lock = rng.integers(4) if u < .55 * full else rng.integers(4, 7) if u < .95 else 7
         soft = [skel.unit((q - mid) * np.array([1, 1, .8]) if q[2] > chin else m) * .65 + m * .35 for q, m in zip(pts, nor)]
-        cards.add(pts, nor, st["w"] * rng.uniform(.75, 1.25) * (.55 + .45 * full), lock, rng.uniform(.68, 1.18) * (.72 + .30 * u), weights, i, soft, rng.normal(0, .22))
+        cards.add(pts, nor, st["w"] * rng.uniform(.75, 1.25) * (.55 + .45 * full), lock, rng.uniform(.80, 1.12) * (.72 + .30 * u), weights, i, soft, rng.normal(0, .15))
+
+    # The hairline: thin short hairs in front of the first locks, so that the skin does not simply end
+    if hat is None:
+        E, M, J = sample(body, scalp, 2600, rng)
+        edge = rim(body, scalp, E, .010)
+        for p0, n0, i, full in zip(E, M, J, edge):
+            if full > .8 or p0[2] < chin + .02:
+                continue
+            p, d = p0 + n0 * .0003, None
+            pts, nor = [p], [n0]
+            L = rng.uniform(.010, .026) * (.5 + full)
+            for k in range(4):
+                f = flow(p, p0[0])
+                f = skel.unit(f / (np.linalg.norm(f) + 1e-6) - n0 * (f @ n0) / (np.linalg.norm(f) + 1e-6) + rng.normal(0, .16, 3) + n0 * (.10, .04, 0, -.03)[k])
+                d = f if d is None else skel.unit(d * .5 + f * .5)
+                p = p + d * L / 4
+                pts.append(p)
+                nor.append(n0)
+            cards.add(pts, nor, rng.uniform(.003, .006), rng.integers(6, 8), rng.uniform(.85, 1.1), weights, i, [skel.unit((q - mid)) for q in pts], rng.normal(0, .3))
 
     def plait(path, r0, r1, turns):
         """Three ropes over and under each other along a path."""
@@ -312,8 +336,10 @@ def grow(style, tint, body, rig, scalp, solid, hat, rng, mat, new_mesh, frizz=1.
     elif style == "crown":
         path = []
         for a in np.linspace(0, math.tau, 58):
-            p = mid + np.array([math.sin(a) * .16, -math.cos(a) * .19, .072 - .012 * math.cos(a)])
-            h = solid.ray_cast(Vector(p), Vector(mid + np.array([0, 0, .055]) - p), .3)
+            # A wreath round the crown, from behind the hairline down to the back of the head
+            e = .046 + .030 * math.cos(a)
+            p = mid + np.array([math.sin(a) * .16, -math.cos(a) * .19, e])
+            h = solid.ray_cast(Vector(p), Vector(mid + np.array([0, 0, e]) - p), .3)
             path.append(np.array(h[0]) + np.array(h[1]) * .011 if h[0] is not None else p)
         plait(path, .0135, .0130, 17)
     elif style in ("braid", "braids"):
@@ -333,9 +359,6 @@ def beard(kind, body, rig, mask, rng, mat, new_mesh, solid):
     a, b, count = BEARDS[kind]
     lip = "moustache" in kind
     head = np.array(rig.data.bones["head"].head_local)
-    co = np.array([v.co for v in body.data.vertices])[mask]
-    # What the asset covers of the upper lip and what of the chin
-    low = co[:, 2].min()
     P, N, I = sample(body, mask, count, rng)
     cards = Cards()
     ws = lambda p: [("head", 1.0)]
@@ -354,8 +377,50 @@ def beard(kind, body, rig, mask, rng, mat, new_mesh, solid):
                 p = np.array(q[0]) + np.array(q[1]) * .0015
             pts.append(p)
             nor.append(skel.unit(n0 * .7 + np.array([0, -.3, 0])))
-        cards.add(pts, nor, rng.uniform(.004, .009) * (1 + b * 6) * (.5 + .5 * full), rng.integers(3 if full > .6 else 5, 8), rng.uniform(.7, 1.15), ws, i, None, rng.normal(0, .3))
+        cards.add(pts, nor, rng.uniform(.0030, .0055) * (1 + b * 9) * (.6 + .4 * full), rng.integers(4 if full > .6 else 6, 8), rng.uniform(.8, 1.12), ws, i, None, rng.normal(0, .5))
     return cards.mesh("hair_beard", rig, mat, new_mesh, body)
+
+
+def brows(asset, alpha, body, rig, rng, mat, new_mesh, count=620):
+    """Single hairs where the ready-made brow is painted: up at the root of the nose, then out along the arch."""
+    me = asset.data
+    me.calc_loop_triangles()
+    co = np.array([v.co for v in me.vertices])
+    uv = np.empty(len(me.loops) * 2, "f4")
+    me.uv_layers[0].data.foreach_get("uv", uv)
+    uv = uv.reshape(-1, 2)
+    T, Q = np.array([t.vertices for t in me.loop_triangles]), np.array([t.loops for t in me.loop_triangles])
+    ar = np.linalg.norm(np.cross(co[T[:, 1]] - co[T[:, 0]], co[T[:, 2]] - co[T[:, 0]]), axis=1)
+    i = rng.choice(len(T), count * 12, p=ar / ar.sum())
+    r1, r2 = np.sqrt(rng.random(len(i)))[:, None], rng.random(len(i))[:, None]
+    w = (1 - r1, r1 * (1 - r2), r1 * r2)
+    P, U = (sum(a[k[i, j]] * w[j] for j in range(3)) for a, k in ((co, T), (uv, Q)))
+    h, n = alpha.shape
+    keep = alpha[(U[:, 1] % 1 * (h - 1)).astype(int), (U[:, 0] % 1 * (n - 1)).astype(int)] > rng.uniform(.25, .9, len(U))
+    P = P[keep][:count]
+    if not len(P):
+        return None
+    skin = tree([body])
+    near = KDTree(len(body.data.vertices))
+    for v in body.data.vertices:
+        near.insert(v.co, v.index)
+    near.balance()
+    inner, outer = np.abs(P[:, 0]).min(), np.abs(P[:, 0]).max()
+    cards = Cards()
+    for p in P:
+        q = skin.find_nearest(Vector(p))
+        p, m = np.array(q[0]), np.array(q[1])
+        s = math.copysign(1, p[0])
+        t = (abs(p[0]) - inner) / (outer - inner)
+        d = np.array([s * (.25 + 1.1 * min(1, t * 2.2)), 0, .95 - 1.35 * t]) + rng.normal(0, .16, 3)
+        L = rng.uniform(.006, .0095) * (1 - .3 * t)
+        pts, nor = [p - m * .0004], [m]
+        for k in range(3):
+            f = skel.unit(d - m * (d @ m) + m * (.34, .12, -.05)[k])
+            pts.append(pts[-1] + f * L / 3)
+            nor.append(m)
+        cards.add(pts, nor, rng.uniform(.0016, .0028), rng.integers(6, 8), rng.uniform(.8, 1.1), lambda _: [("head", 1.0)], near.find(Vector(p))[1], None, rng.normal(0, .4))
+    return cards.mesh("hair_arch", rig, mat, new_mesh, body)
 
 
 def layers(body, wear, closed=()):
@@ -373,13 +438,13 @@ def layers(body, wear, closed=()):
             t = m.orthogonal().normalized()
             u = m.cross(t)
             out = over.ray_cast(c + m * .0005, m, .45)
-            inn = over.ray_cast(c, -m, .022)
+            inn = over.ray_cast(c, -m, .022 if k == 0 else .05)
             if out[0] is None:
                 # It stands out through what should cover it
                 if inn[0] is not None and inn[1].dot(m) > .3 and k == 0:
                     if over.ray_cast(inn[0] - m * .001, -m, .03)[0] is None or inn[3] < .010:
                         move[v.index] = -m * (inn[3] + .004)
-                elif inn[0] is not None and inn[1].dot(m) > .3 and inn[3] < .014:
+                elif inn[0] is not None and inn[1].dot(m) > .3:
                     move[v.index] = -m * (inn[3] + .003)
                 continue
             if out[3] < .012:
@@ -476,6 +541,202 @@ def metric(o):
     l = me.uv_layers.new(name="metric", do_init=False)
     l.data.foreach_set("uv", (uv * (np.median(r) if r else 1.0)).ravel())
     me.uv_layers[0].active_render = True
+
+
+def drape(name, body, wear, rig, new_mesh, mat, rng, low=.30, thick=.022, seg=84, rows=20, W=None):
+    """A heavy cloth laid over the shoulders: it follows whatever carries it, then hangs. low: how far below the neck it ends."""
+    B = rig.data.bones
+    # The figure is modelled with its arms held out; a shawl is laid on with the arms down
+    M = {x.name: np.eye(4) for x in B}
+    for s, q in (("l", 1), ("r", -1)):
+        arm = B[f"upperarm_{s}"]
+        d = (B[f"lowerarm_{s}"].head_local - arm.head_local).normalized()
+        turn = d.rotation_difference(Vector((q * .20, d.y * .5, -1)).normalized()).to_matrix().to_4x4()
+        T = np.array(Matrix.Translation(arm.head_local) @ turn @ Matrix.Translation(-arm.head_local))
+        for x in [arm] + arm.children_recursive:
+            M[x.name] = T
+
+    def lowered(co, ws):
+        return np.array([sum((w * (M[b] @ np.r_[p, 1])[:3] for b, w in l), np.zeros(3)) / max(sum(w for _, w in l), 1e-6) if l else p for p, l in zip(co, ws)])
+    VV, FF = [], []
+    for o in [body] + wear:
+        ws = W if o is body else [[(o.vertex_groups[g.group].name, g.weight) for g in v.groups if o.vertex_groups[g.group].name in M] for v in o.data.vertices]
+        off = [bool(l) and max(l, key=lambda e: e[1])[0].startswith(("head", "hand", "thumb", "index", "middle", "ring", "pinky", "lowerarm", "thigh", "calf")) for l in ws]
+        i0 = len(VV)
+        VV += list(lowered(np.array([v.co for v in o.data.vertices]), ws))
+        FF += [tuple(i + i0 for i in f.vertices) for f in o.data.polygons if not any(off[i] for i in f.vertices)]
+    down = VV[:len(body.data.vertices)]
+    solid = BVHTree.FromPolygons([tuple(v) for v in VV], FF)
+    n = np.array(B["neck_01"].head_local)
+    k = n[2] / 1.55
+    c = n + np.array([0, .012, -.16]) * k
+    kd = KDTree(len(body.data.vertices))
+    for i, v in enumerate(down):
+        kd.insert(Vector(v), i)
+    kd.balance()
+    R, D = np.zeros((rows, seg)), np.zeros((rows, seg, 3))
+    for i in range(rows):
+        f = .30 + (math.pi * .5 + math.atan2(low - .16, .24) - .30) * i / (rows - 1)
+        for j in range(seg):
+            a = j / seg * math.tau
+            # it hangs lower in front and behind than over the arms
+            g = f + (.16 + .10 * math.cos(a) ** 2) * (i / (rows - 1)) ** 2 * math.cos(2 * a)
+            d = np.array([math.sin(a) * math.sin(g), -math.cos(a) * math.sin(g), math.cos(g)])
+            D[i, j] = d
+            h = solid.ray_cast(Vector(c + d * .75), Vector(-d), .74)
+            R[i, j] = .75 - h[3] if h[0] is not None else 0
+    R = np.maximum(R, .06 * k)
+    # What hangs free does not go back in under what holds it up
+    out = R * np.linalg.norm(D[..., :2], axis=2)
+    out = np.maximum.accumulate(out - .010 * np.arange(rows)[:, None] * k, axis=0)
+    R = np.maximum(R, np.minimum(out / np.maximum(np.linalg.norm(D[..., :2], axis=2), .2), R + .10))
+    for _ in range(3):
+        S = (R + np.roll(R, 1, 1) + np.roll(R, -1, 1) + np.vstack([R[:1], R[:-1]]) + np.vstack([R[1:], R[-1:]])) / 5
+        R = np.maximum(R - .004, S)
+    a = np.arange(seg) / seg * math.tau
+    ph = rng.uniform(0, 6, 5)
+    fold = .5 * np.sin(a * 9 + ph[0] + .8 * np.sin(a * 2 + ph[1])) + .3 * np.sin(a * 17 + ph[2]) + .3 * np.sin(a * 5 + ph[3])
+    t = np.linspace(0, 1, rows)[:, None]
+    R = R + thick + fold[None] * .020 * t ** 1.3 + .008 * np.sin(t * 16 + 2 * np.sin(a * 3 + ph[4])[None]) * (1 - t) ** 1.5
+    V = (c + D * R[..., None])
+    # rolled at the neck, turned in at the hem
+    V = np.concatenate([V[:1] * np.array([.90, .90, 1]) + np.array([0, .1 * c[1], -.020]), V[:1] * np.array([.97, .97, 1]) + np.array([0, .03 * c[1], .008]), V, V[-1:] - D[-1:] * .012 + np.array([0, 0, .004])])
+    m = len(V)
+    F = [(i * seg + j, i * seg + (j + 1) % seg, (i + 1) * seg + (j + 1) % seg, (i + 1) * seg + j) for i in range(m - 1) for j in range(seg)]
+    P = V.reshape(-1, 3)
+    path = np.concatenate([np.zeros((1, seg)), np.cumsum(np.linalg.norm(np.diff(V, axis=0), axis=2), axis=0)])
+    UV = np.stack([np.repeat((np.arange(seg) / seg * 1.5)[None], m, 0), np.repeat(path.mean(1)[:, None], seg, 1)], -1).reshape(-1, 2)
+    # The strip that closes the ring would run the layout backwards; mirror it instead
+    UV[:, 0] = np.where(UV[:, 0] > .75, 1.5 - UV[:, 0], UV[:, 0])
+    o = new_mesh(name, P, F, rig, [mat], UV)
+    groups, back = {}, []
+    for i, p in enumerate(P):
+        acc = {}
+        for _, v, dist in kd.find_n(Vector(p - (p - c) / np.linalg.norm(p - c) * .03), 10):
+            for b, w in W[v]:
+                # the forearm does not pull a shawl along, and it follows the arm only half
+                b2, q = (b, 1.0) if not b.startswith(("lowerarm", "hand", "head")) else ("spine_03", 1.0)
+                acc[b2] = acc.get(b2, 0) + w * q / (dist + .01)
+        for b in list(acc):
+            if b.startswith("upperarm"):
+                acc["spine_03"] = acc.get("spine_03", 0) + acc[b] * .35
+                acc[b] *= .65
+        z = sum(acc.values())
+        for b, w in acc.items():
+            groups.setdefault(b, []).append((i, w / z))
+        # and back into the pose of the model
+        back.append((np.linalg.inv(sum(M[b] * (w / z) for b, w in acc.items())) @ np.r_[p, 1])[:3])
+    o.data.vertices.foreach_set("co", np.array(back, "f4").ravel())
+    o.data.update()
+    V = np.array(back).reshape(V.shape)
+    for b, l in groups.items():
+        g = o.vertex_groups.new(name=b)
+        for i, w in l:
+            g.add([i], w, "REPLACE")
+    return o, V
+
+
+def fringe(edge, o, rig, mat, new_mesh, rng, L=.055):
+    """Knotted threads along the hem of a shawl."""
+    cards = Cards()
+    names = [g.name for g in o.vertex_groups]
+    seg = len(edge)
+    first = len(o.data.vertices) - seg
+    for j in range(seg):
+        ws = [(names[g.group], g.weight) for g in o.data.vertices[first + j].groups]
+        a, b = edge[j], edge[(j + 1) % seg]
+        for k in range(3):
+            p = a + (b - a) * (k + rng.uniform(.2, .8)) / 3
+            out = skel.unit((p - edge.mean(0)) * np.array([1, 1, 0]))
+            d = np.array([0, 0, -1.0]) + rng.normal(0, .10, 3)
+            l = L * rng.uniform(.8, 1.15)
+            cards.add([p + np.array([0, 0, .006]), p + d * l * .5, p + d * l], [out] * 3, .013, rng.integers(5, 7), rng.uniform(.75, 1.1), lambda _, w=ws: w, 0, None, rng.normal(0, .3))
+    return cards.mesh("fur_fringe", rig, mat, new_mesh)
+
+
+def scarf(body, wear, rig, new_mesh, mat, rng):
+    """Wound twice round the neck, one end hanging in front."""
+    n, h = np.array(rig.data.bones["neck_01"].head_local), np.array(rig.data.bones["head"].head_local)
+    k = n[2] / 1.55
+    solid = tree([body] + wear)
+    V, F, UV, bone = [], [], [], []
+    turns, seg, m = 2.15, 96, 12
+    base = n + np.array([0, -.004, -.006]) * k
+    for i in range(seg + 1):
+        t = i / seg
+        a = t * turns * math.tau + .5
+        d = np.array([math.sin(a), -math.cos(a) * 1.05, 0])
+        z = (-.012 + .040 * t + .010 * math.sin(a * 1.0 + 1)) * k - .018 * max(0, math.cos(a)) * k
+        o = base + np.array([0, 0, z])
+        q = solid.ray_cast(Vector(o + d * .30), Vector(-d), .29)
+        r = min(.30 - q[3] if q[0] is not None else .06, .105 * k) + .017 + .010 * t
+        p = o + d * r
+        for j in range(m):
+            b = j / m * math.tau
+            w = 1 + .16 * math.sin(3 * b + a * 2.3) + .10 * math.sin(5 * b - a * 3.1)
+            V.append(p + d * math.cos(b) * .017 * w + np.array([0, 0, 1]) * math.sin(b) * .034 * w * k)
+            UV.append((abs(j / m - .5) * .18, t * 1.5))
+            bone.append(.5)
+    F += [(i * m + j, i * m + (j + 1) % m, (i + 1) * m + (j + 1) % m, (i + 1) * m + j) for i in range(seg) for j in range(m)]
+    k0 = len(V)
+    top = np.array([.045, 0, n[2] - .005])
+    for i in range(15):
+        z = top[2] - i * .024
+        q = solid.ray_cast(Vector((top[0], -.6, z)), Vector((0, 1, 0)), .9)
+        y = (q[0].y if q[0] is not None else V[k0 - 1][1]) - .016 - .012 * (i < 3)
+        for j in range(5):
+            u = (j - 2) / 2
+            V.append(np.array([top[0] + u * .042 + .006 * math.sin(i * .5), y - .007 * math.cos(u * 5 + i * .35), z]))
+            UV.append((.09 + u * .045, i * .024))
+            bone.append(0)
+    F += [(k0 + i * 5 + j, k0 + (i + 1) * 5 + j, k0 + (i + 1) * 5 + j + 1, k0 + i * 5 + j + 1) for i in range(14) for j in range(4)]
+    o = new_mesh("scarf", V, F, rig, [mat], UV)
+    a, b = o.vertex_groups.new(name="spine_03"), o.vertex_groups.new(name="neck_01")
+    for i, w in enumerate(bone):
+        a.add([i], 1 - w, "REPLACE")
+        b.add([i], w, "REPLACE")
+    return o
+
+
+def apron(skirt, rig, new_mesh, mat, band):
+    """Linen tied round the waist: cut from the front of the skirt itself, a finger's breadth above it, so it moves as the skirt does.
+    Its outline is drawn in the picture of mat, laid out by the angle round the body and the height."""
+    me = skirt.data
+    co, no = np.array([v.co for v in me.vertices]), np.array([v.normal for v in me.vertices])
+    top, low, cy = co[:, 2].max(), co[:, 2].min(), co[:, 1].mean()
+    out = (co - np.array([0, cy, 0])) * np.array([1, 1, 0])
+    out /= np.maximum(np.linalg.norm(out, axis=1), 1e-6)[:, None]
+    no = no * np.sign(np.einsum("ij,ij->i", no, out) + 1e-9)[:, None]
+    t = (top - co[:, 2]) / (top - low)
+    # The angle, evened out over the pleats
+    e = np.array([x.vertices[:] for x in me.edges])
+    way = out.copy()
+    for _ in range(25):
+        q, k = way.copy(), np.ones((len(co), 1))
+        for i, j in ((0, 1), (1, 0)):
+            np.add.at(q, e[:, i], way[e[:, j]])
+            np.add.at(k, e[:, i], 1)
+        way = q / k
+    ang = np.arctan2(way[:, 0], -way[:, 1])
+    made = []
+    for ok, lift, m, uv in ((np.abs(ang) < 1.25, .006, mat, np.stack([.5 + ang / 3, 1 - t], 1)), (t < .06, .010, band, np.stack([ang / 6.3 + .5, t], 1))):
+        faces = [p.vertices[:] for p in me.polygons if all(ok[i] for i in p.vertices) and np.ptp(ang[list(p.vertices)]) < 2]
+        use = sorted({i for f in faces for i in f})
+        new = {i: k for k, i in enumerate(use)}
+        o = new_mesh("apron", (co + no * .003 + out * lift)[use], [tuple(new[i] for i in f) for f in faces], rig, [m], uv[use])
+        groups = {g.index: o.vertex_groups.new(name=g.name) for g in skirt.vertex_groups}
+        for i in use:
+            for g in me.vertices[i].groups:
+                groups[g.group].add([new[i]], g.weight, "REPLACE")
+        made.append(o)
+    # What lies under it is never seen, and could only show through in a stride
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    gone = [f for f in bm.faces if all(abs(ang[v.index]) < .74 and t[v.index] < .73 for v in f.verts)]
+    bmesh.ops.delete(bm, geom=gone, context="FACES")
+    bm.to_mesh(me)
+    bm.free()
+    return made
 
 
 def felt_hat(body, rig, scalp, new_mesh, mat, rng):

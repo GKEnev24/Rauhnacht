@@ -54,21 +54,21 @@ CAST = {
                   wear=[("medieval_dress", (.62, .60, .55), .15), ("medieval_boots", (.4, .3, .24), .6)]),
     "benedikt": dict(body={**MAN, "age": .97, "muscle": .4, "height": .6}, face={"mouth-angles-up": .4, "nose-hump-incr": .4, "l-eye-bag-incr": .8, "r-eye-bag-incr": .8}, skin="old_caucasian_male", hair=("tonsure", (.62, .61, .58)), brow=("eyebrow009", (.6, .6, .57)),
                      beard=[("beard_sigmund_wip", (.62, .61, .58))], eyes="lightblue", wear=[("monk_robe", (.62, .55, .48), .8), ("monk_robe_hood_off", (.62, .55, .48), .8), ("medieval_boots", (.35, .28, .24), .6)]),
-    "hanne": dict(body={**WOMAN, "age": .72}, face={**GRIM, "nose-hump-incr": .3}, skin="middleage_caucasian_female", hair=("bun", (.34, .22, .14)), brow=("eyebrow004", (.25, .16, .1)), eyes="green",
+    "hanne": dict(shawl=((.30, .26, .23), (.56, .47, .34), .34), apron=(.42, .39, .34), body={**WOMAN, "age": .72}, face={**GRIM, "nose-hump-incr": .3}, skin="middleage_caucasian_female", hair=("bun", (.34, .22, .14)), brow=("eyebrow004", (.25, .16, .1)), eyes="green",
                   wear=[("knitted_sweater_01", (.20, .21, .17), .3), ("long_full_skirt", (.17, .16, .15), .05), ("medieval_boots", (.4, .3, .24), .6)]),
-    "korbinian": dict(body={**MAN, "age": .7, "muscle": .95, "weight": .72, "height": .75}, face={"nose-scale-horiz-incr": .8, "chin-width-incr": .8, **GRIM}, skin="middleage_caucasian_male", hair=("messy", (.17, .09, .05)), brow=("eyebrow009", (.3, .15, .08)),
+    "korbinian": dict(mantle=((.17, .115, .075), 800, .09), body={**MAN, "age": .7, "muscle": .95, "weight": .72, "height": .64}, face={"nose-scale-horiz-incr": .8, "chin-width-incr": .8, **GRIM}, skin="middleage_caucasian_male", hair=("messy", (.17, .09, .05)), brow=("eyebrow009", (.3, .15, .08)),
                       beard=[("beard_viking", (.24, .12, .065)), ("moustache_viking", (.24, .12, .065))], eyes="brown", wear=[("viking_tunic", (.42, .33, .27), .5), ("wool_pants", (.32, .28, .25), .5), ("viking_boots", (.4, .34, .3), .7), ("gloves_long", (.34, .22, .15), .4)]),
     "voss": dict(body={**MAN, "age": .82, "muscle": .35, "weight": .85, "height": .45}, face={"nose-point-down": .5, "head-fat-incr": .8}, skin="old_caucasian_male", hair=("back", (.45, .43, .4)), brow=("eyebrow012", (.35, .33, .3)), beard=[("moustache_viking", (.45, .43, .4))], eyes="brownlight",
                  wear=[("kimono", (.24, .07, .08), .08), ("wool_pants", (.15, .14, .14), .5), ("riding_boots", (.2, .18, .17), .7)], mantle=((.32, .24, .16), 700, .07)),
-    "reiss": dict(body={**MAN, "age": .58, "muscle": .75, "height": .72}, face={"nose-hump-incr": .9, "chin-prominent-incr": .5, "l-cheek-inner-decr": .8, "r-cheek-inner-decr": .8, "l-cheek-bones-incr": .6, "r-cheek-bones-incr": .6}, skin="middleage_caucasian_male", hair=("crop", (.05, .045, .04)), brow=("eyebrow008", (.05, .04, .04)),
+    "reiss": dict(body={**MAN, "age": .58, "muscle": .72, "height": .62}, face={"nose-hump-incr": .9, "chin-prominent-incr": .5, "l-cheek-inner-decr": .8, "r-cheek-inner-decr": .8, "l-cheek-bones-incr": .6, "r-cheek-bones-incr": .6}, skin="middleage_caucasian_male", hair=("crop", (.05, .045, .04)), brow=("eyebrow008", (.05, .04, .04)),
                   beard=[("grinsegold_moustache", (.05, .045, .04))], eyes="ice", wear=[("viking_tunic", (.30, .27, .29), .35), ("male_trousers_2", (.18, .17, .18), .6), ("riding_boots", (.2, .18, .17), .8), ("gloves_medium", (.14, .12, .11), .5)], hat=(.05, .045, .045), mantle=((.05, .045, .05), 700, .1)),
-    "ottilie": dict(body={**WOMAN, "age": .55, "weight": .68}, face={"mouth-angles-up": .5, "head-fat-incr": .4}, skin="young_caucasian_female", hair=("crown", (.36, .19, .10)), brow=("eyebrow004", (.35, .15, .08)), eyes="bluegreen",
+    "ottilie": dict(shawl=((.44, .37, .28), (.48, .15, .11), .30), apron=(.52, .49, .43), body={**WOMAN, "age": .55, "weight": .68}, face={"mouth-angles-up": .5, "head-fat-incr": .4}, skin="young_caucasian_female", hair=("crown", (.36, .19, .10)), brow=("eyebrow004", (.35, .15, .08)), eyes="bluegreen",
                     wear=[("knitted_sweater_02", (.40, .17, .12), .3), ("long_full_skirt", (.26, .13, .10), .1), ("medieval_boots", (.35, .27, .2), .6)]),
-    "veit": dict(body={**MAN, "age": 1.0, "muscle": .25, "weight": .3, "height": .42}, face={**GRIM, "nose-point-down": .8, "l-cheek-inner-decr": 1, "r-cheek-inner-decr": 1, "chin-prognathism-incr": .6}, skin="old_caucasian_male", brow=("eyebrow009", (.7, .7, .68)), beard=[("scruffy_beard1", (.62, .6, .56))], eyes="grey",
+    "veit": dict(scarf=((.23, .20, .15),), body={**MAN, "age": 1.0, "muscle": .25, "weight": .3, "height": .42}, face={**GRIM, "nose-point-down": .8, "l-cheek-inner-decr": 1, "r-cheek-inner-decr": 1, "chin-prognathism-incr": .6}, skin="old_caucasian_male", brow=("eyebrow009", (.7, .7, .68)), beard=[("scruffy_beard1", (.62, .6, .56))], eyes="grey",
                  wear=[("knitted_sweater_01", (.30, .27, .24), .3), ("wool_pants", (.24, .22, .2), .5), ("medieval_boots", (.3, .24, .2), .6), ("slouchy_beanie1", (.26, .22, .2), .5)]),
-    "man_1": dict(body={**MAN, "age": .5}, face={"nose-hump-incr": .5}, skin="young_caucasian_male", hair=("messy", (.3, .2, .1)), brow=("eyebrow008", (.28, .19, .1)), beard=[("full_beard", (.3, .2, .1))], wear=[("fisherman_sweater", (.34, .30, .25), .1), ("wool_pants", (.28, .25, .22), .5), ("viking_boots", (.4, .34, .3), .7), ("male_flat_cap1", (.3, .27, .24), .4)]),
+    "man_1": dict(scarf=((.22, .29, .25),), body={**MAN, "age": .5}, face={"nose-hump-incr": .5}, skin="young_caucasian_male", hair=("messy", (.3, .2, .1)), brow=("eyebrow008", (.28, .19, .1)), beard=[("full_beard", (.3, .2, .1))], wear=[("fisherman_sweater", (.34, .30, .25), .1), ("wool_pants", (.28, .25, .22), .5), ("viking_boots", (.4, .34, .3), .7), ("male_flat_cap1", (.3, .27, .24), .4)]),
     "man_2": dict(body={**MAN, "age": .85, "weight": .7, "height": .4}, face={"head-fat-incr": .5}, skin="old_caucasian_male", hair=("messy", (.55, .53, .5)), brow=("eyebrow009", (.5, .48, .45)), beard=[("moustache_viking", (.55, .53, .5))], wear=[("monk_robe", (.40, .42, .40), .5), ("viking_boots", (.4, .34, .3), .7), ("sherpa_hat", (.4, .34, .3), .5)]),
-    "woman_1": dict(body={**WOMAN, "age": .5}, skin="young_caucasian_female", hair=("crown", (.22, .14, .08)), brow=("eyebrow004", (.3, .2, .1)), wear=[("knitted_sweater_02", (.22, .24, .28), .3), ("long_full_skirt", (.13, .12, .12), .05), ("charity_veil1", (.42, .38, .34), .25), ("medieval_boots", (.35, .27, .2), .6)]),
+    "woman_1": dict(shawl=((.24, .29, .35), (.52, .50, .46), .34), apron=(.36, .34, .31), body={**WOMAN, "age": .5}, skin="young_caucasian_female", hair=("crown", (.22, .14, .08)), brow=("eyebrow004", (.3, .2, .1)), wear=[("knitted_sweater_02", (.22, .24, .28), .3), ("long_full_skirt", (.13, .12, .12), .05), ("charity_veil1", (.42, .38, .34), .25), ("medieval_boots", (.35, .27, .2), .6)]),
     "marta": dict(body={**WOMAN, "age": .62, "muscle": .8}, face={**GRIM, "l-eye-bag-incr": 1, "r-eye-bag-incr": 1, "l-cheek-inner-decr": .5, "r-cheek-inner-decr": .5}, skin="middleage_caucasian_female", hair=("long", (.30, .17, .09)), brow=("eyebrow004", (.25, .15, .1)), eyes="brown",
                   wear=[("viking_tunic", (.22, .19, .17), .5), ("viking_pants", (.2, .18, .16), .5), ("viking_boots", (.3, .25, .2), .6)], mantle=((.10, .075, .055), 1300, .2)),
     "child_1": dict(body=dict(gender=1, age=.20, muscle=.4, weight=.4, height=.5, proportions=.6), skin="young_caucasian_male", hair=("messy", (.16, .10, .06)), brow=("eyebrow004", (.25, .16, .1)), eyes="brown", wear=[("monk_robe", (.36, .32, .27), .6), ("medieval_boots", (.35, .27, .2), .6)]),
@@ -98,14 +98,14 @@ CAST = {
     "carver": dict(body={**HIDE, "height": .8, "weight": .25, "muscle": .4}, percht=True, mask={**GRIN, "size": 1.15}, paint=(.66, .58, .44), horns=("deer_antlers_1", 1.0), fur=((.20, .16, .12), 1500, .16), bells=0, wear=[("monk_robe", (.30, .22, .16), .5)], claws=True),
     "carver_man": dict(body={**MAN, "age": .95, "muscle": .3, "weight": .25, "height": .8}, face={**HAG}, skin="old_caucasian_male", hair=("long", (.55, .53, .5)), brow=("eyebrow008", (.6, .58, .55)), eyes="lightblue", wear=[("monk_robe", (.30, .22, .16), .5), ("medieval_boots", (.3, .24, .2), .6)]),
     "sexton": dict(body={**HIDE, "height": .95, "weight": .3}, percht=True, mask={**HOWL, "size": 1.1}, paint=(.50, .52, .50), fur=((.13, .13, .13), 1300, .13), bells=0, wear=[("monk_robe", (.09, .10, .10), .3), ("monk_robe_hood", (.09, .10, .10), .3)]),
-    "soldier": dict(body={**MAN, "age": .52, "muscle": .7}, face={**GRIM, "nose-hump-incr": .6}, skin="young_caucasian_male", hair=("messy", (.2, .14, .09)), brow=("eyebrow008", (.2, .14, .09)), beard=[("moustache_viking", (.22, .15, .1))], eyes="brown",
+    "soldier": dict(scarf=((.32, .29, .24),), body={**MAN, "age": .52, "muscle": .7}, face={**GRIM, "nose-hump-incr": .6}, skin="young_caucasian_male", hair=("messy", (.2, .14, .09)), brow=("eyebrow008", (.2, .14, .09)), beard=[("moustache_viking", (.22, .15, .1))], eyes="brown",
                     wear=[("viking_tunic", (.38, .16, .12), .3), ("male_trousers_2", (.26, .23, .2), .5), ("riding_boots", (.2, .17, .15), .7), ("gloves_medium", (.2, .15, .11), .5)], hat=(.12, .10, .09)),
-    "agnes": dict(body={**WOMAN, "age": .48, "weight": .35}, face={"l-eye-bag-incr": .4, "r-eye-bag-incr": .4}, skin="young_caucasian_female", hair=("bun", (.22, .14, .08)), brow=("eyebrow004", (.2, .13, .08)), eyes="grey", wear=[("knitted_sweater_02", (.30, .28, .25), .3), ("long_full_skirt", (.20, .16, .13), .1), ("medieval_boots", (.35, .27, .2), .6)]),
+    "agnes": dict(shawl=((.38, .35, .31), (.20, .17, .15), .32), body={**WOMAN, "age": .48, "weight": .35}, face={"l-eye-bag-incr": .4, "r-eye-bag-incr": .4}, skin="young_caucasian_female", hair=("bun", (.22, .14, .08)), brow=("eyebrow004", (.2, .13, .08)), eyes="grey", wear=[("knitted_sweater_02", (.30, .28, .25), .3), ("long_full_skirt", (.20, .16, .13), .1), ("medieval_boots", (.35, .27, .2), .6)]),
     "ruprecht": dict(body={**HIDE, "height": 1.0, "weight": .45}, percht=True, mask={**HOWL, "size": 1.12}, paint=(.10, .10, .11), metal=True, fur=((.035, .033, .035), 2000, .2), bells=2, chain=True, wear=[("monk_robe", (.05, .045, .05), .2), ("monk_robe_hood", (.05, .045, .05), .2)], claws=True),
     "jost": dict(body={**MAN, "age": .6, "height": 1.0, "weight": .3}, face={**GRIM, "l-eye-bag-incr": 1, "r-eye-bag-incr": 1, "l-cheek-inner-decr": 1, "r-cheek-inner-decr": 1}, skin="middleage_caucasian_male", skin_tint=(.86, .86, .92), hair=("back", (.42, .41, .40)), brow=("eyebrow008", (.3, .28, .26)), eyes="lightblue",
                  wear=[("monk_robe", (.05, .045, .05), .2), ("monk_robe_hood_off", (.05, .045, .05), .2), ("medieval_boots", (.2, .17, .15), .6)], mantle=((.035, .033, .035), 1100, .18)),
     "butcher": dict(body=dict(gender=1, age=.72, muscle=.95, weight=1.0, height=1.0, proportions=.35), face={**SNEER, "head-fat-incr": 1}, skin="zombie_skin", skin_tint=(.95, .85, .82), eyes="ice", glow=True, wear=[("wool_pants", (.16, .12, .11), .4), ("viking_boots", (.2, .15, .13), .6), ("gloves_long", (.26, .06, .05), .3)], chain=True, mantle=((.09, .06, .05), 1300, .2)),
-    "korbinian_masked": dict(body={**MAN, "age": .7, "muscle": .95, "weight": .72, "height": .75}, percht=True, mask={**BOAR, "tongue": .1}, paint=(.55, .48, .16), metal=True, horns=("minotaur_horns", 1.2), fur=((.10, .06, .045), 2300, .2), bells=3, wear=[("viking_tunic", (.42, .33, .27), .5)]),
+    "korbinian_masked": dict(body={**MAN, "age": .7, "muscle": .95, "weight": .72, "height": .64}, percht=True, mask={**BOAR, "tongue": .1}, paint=(.55, .48, .16), metal=True, horns=("minotaur_horns", 1.2), fur=((.10, .06, .045), 2300, .2), bells=3, wear=[("viking_tunic", (.42, .33, .27), .5)]),
     "child_3": dict(body=dict(gender=0, age=.18, muscle=.4, weight=.4, height=.55, proportions=.6), skin="young_caucasian_female", hair=("braid", (.12, .08, .05)), brow=("eyebrow004", (.15, .1, .07)), eyes="brown", wear=[("medieval_dress", (.20, .24, .34), .3), ("medieval_boots", (.35, .27, .2), .6)]),
     "brine": dict(body=dict(gender=1, age=.17, muscle=.3, weight=.25, height=.5, proportions=.6), skin="young_caucasian_male", skin_tint=(.62, .72, .74), hair=("messy", (.20, .22, .21)), brow=("eyebrow004", (.2, .2, .2)), eyes="ice", glow=True, wear=[("monk_robe", (.30, .33, .32), .4)]),
 }
@@ -245,18 +245,20 @@ def fur(name, body, rig, tint, count, length, parts, W, rng, lift=.012, above=No
     N = np.cross(B - A, C - A)
     area = np.linalg.norm(N, axis=1)
     N = N / np.maximum(area, 1e-9)[:, None]
-    pick = rng.choice(len(tris), int(count * 1.5), p=area / area.sum())
+    pick = rng.choice(len(tris), int(count * 2.0), p=area / area.sum())
     verts, faces, uv, cols, wt = [], [], [], [], []
     for t in pick:
         r1, r2 = math.sqrt(rng.random()), rng.random()
         p = A[t] * (1 - r1) + B[t] * r1 * (1 - r2) + C[t] * r1 * r2
         n = N[t]
-        d = np.array([0, 0, -1.0]) + np.array(comb) + n * rng.uniform(.25, .6) + rng.normal(0, .16, 3)
+        # Tufts lean together, so that the coat parts and gathers instead of lying like shingles
+        tuft = np.array([math.sin(p[2] * 55 + p[0] * 40), math.sin(p[0] * 48 + p[1] * 52 + 1), .4 * math.sin(p[1] * 60 + 2)]) * .30
+        d = np.array([0, 0, -1.0]) + np.array(comb) + n * rng.uniform(.25, .6) + tuft + rng.normal(0, .14, 3)
         d -= n * min(0, d @ n)
         d = skel.unit(d)
         side = skel.unit(np.cross(d, n) + rng.normal(0, .25, 3))
         L = length * rng.uniform(.65, 1.2)
-        w = L * rng.uniform(.13, .22)
+        w = min(L * rng.uniform(.10, .17), .020)
         lock = rng.integers(7)
         shade = rng.uniform(.65, 1.25)
         base = len(verts)
@@ -493,6 +495,7 @@ def build(name):
             if TargetService.decode_shapekey_name(k.name) not in KEEP_FACE and k.name not in KEEP_FACE:
                 b.shape_key_remove(k)
     add = lambda kind, n, t: HumanService.add_mhclo_asset(str(find(kind, n, "mhclo")), b, asset_type=t, subdiv_levels=0, material_type="MAKESKIN")
+    brow = None
     if not percht:
         o = add("eyes", "low-poly", "Eyes")
         im = bpy.data.images.load(str(DATA / "eyes/materials" / f"{c.get('eyes', 'brown')}_eye.png"))
@@ -501,7 +504,7 @@ def build(name):
         restyle(add("teeth", "teeth_base", "Teeth"), "teeth", (.75, .70, .62), .6, 512, rough=.35)
         restyle(add("eyelashes", "eyelashes01", "Eyelashes"), "hair_lash", (.06, .05, .04), 0, 256, True)
         if c.get("brow"):
-            restyle(add("eyebrows", c["brow"][0], "Eyebrows"), "hair_brow", c["brow"][1], 0, 512, True)
+            brow = add("eyebrows", c["brow"][0], "Eyebrows")
     # Hair is grown further below; the ready-made pieces only show where
     guides = [(n, t, add("clothes", n, "Clothes")) for n, t in c.get("beard", [])]
     cap = add("hair", "short04", "Hair") if not percht else None
@@ -558,7 +561,7 @@ def build(name):
     wear = [o for _, _, o in sorted(wear, key=lambda q: q[0])]
     stains = {}
     if not percht:
-        groom(c, b, rig, cap, guides, wear, rng, stains)
+        groom(c, b, rig, cap, guides, brow, wear, rng, stains)
     if wear:
         keep = b.data.attributes.new("was", "INT", "POINT")
         keep.data.foreach_set("value", np.arange(len(b.data.vertices), dtype="i4"))
@@ -570,7 +573,10 @@ def build(name):
             stains[b] = stains[b][was]
     for o in wear:
         dress.metric(o)
-    dress.shade([b] + wear, [b] + wear, stains)
+    over = overclothes(c, b, rig, wear, rng)
+    for o in over:
+        dress.metric(o)
+    dress.shade([b] + wear + over, [b] + wear + over, stains)
     W = weights(b)
     if c.get("hooves") or percht:
         hoof(name, rig, b, W, split=bool(c.get("hooves")))
@@ -605,11 +611,61 @@ def build(name):
     finish(name, rig)
 
 
+def woven(name, tint, stripe=None, n=512):
+    """Wool or linen in one tone, with a few woven stripes along the hem."""
+    a = np.ones((n, n, 4), "f4")
+    a[..., :3] = np.array(tint)
+    if stripe:
+        y = np.arange(n) / n
+        for at, w in ((.30, .014), (.335, .005), (.265, .005)):
+            a[np.abs(y - at) < w, ..., :3] = np.array(stripe)
+    return material(f"cloth_{name}", picture(f"{name}_c", a), rough=.95)
+
+
+def linen(tint, n=512):
+    """An apron: its shape, a worked border above the hem, and the marks of the kitchen."""
+    y, x = np.mgrid[0:n, 0:n] / n
+    a = np.ones((n, n, 4), "f4")
+    a[..., :3] = np.array(tint)
+    t, u = 1 - y, np.abs(x - .5) * 3
+    edge = .92 - .10 * np.clip((t - .66) / .10, 0, 1) ** 3
+    a[..., 3] = (u < edge) & (t < .76)
+    for at, w in ((.665, .004), (.70, .004)):
+        a[np.abs(t - at) < w, :3] *= .55
+    a[(np.abs(t - .6825) < .010) & ((x * 60) % 1 < .5), :3] *= .62
+    rng = np.random.default_rng(4)
+    for _ in range(26):
+        cx, cy, r = rng.uniform(.25, .75), rng.uniform(.4, .95), rng.uniform(.01, .06)
+        a[..., :3] *= (1 - .16 * np.exp(-(((x - cx) ** 2 + (y - cy) ** 2) / r ** 2)))[..., None]
+    return material("cloth_apron", picture("apron_c", a, True), rough=.95, alpha=True)
+
+
+def overclothes(c, b, rig, wear, rng):
+    """What people put on over everything else when they go out into the snow."""
+    out = []
+    if c.get("apron"):
+        out += dress.apron(next(o for o in wear if "skirt" in o.name), rig, new_mesh, linen(c["apron"]), woven("band", c["apron"]))
+    if c.get("scarf"):
+        out.append(dress.scarf(b, wear, rig, new_mesh, woven("scarf", *c["scarf"]), rng))
+    if c.get("shawl"):
+        tint, stripe, low = c["shawl"]
+        whole = make_body(WHO[0] + "_w", c["body"], None, None)
+        ExportService.bake_modifiers_remove_helpers(whole, bake_masks=True, remove_helpers=True)
+        o, V = dress.drape("shawl", whole, wear, rig, new_mesh, woven("shawl", tint, stripe), rng, low, W=weights(whole))
+        drop(whole)
+        sheet = bpy.data.images.get(f"{WHO[0]}_strands")
+        a = pixels(sheet).copy()
+        a[..., :3] = np.clip(a[..., :3] * np.array(tint) * 1.2, 0, 1)
+        dress.fringe(V[-2], o, rig, material("fur_fringe", picture("fringe_c", a, True), rough=.8, alpha=True), new_mesh, rng)
+        out.append(o)
+    return out
+
+
 # From the skin outwards
 LAYER = ["pants", "trousers", "blouse", "dress", "sweater", "boots", "skirt", "tunic", "kimono", "robe_hood", "robe", "gloves", "coat", "veil", "beanie", "cap", "hat"]
 
 
-def groom(c, b, rig, cap, guides, wear, rng, stains):
+def groom(c, b, rig, cap, guides, brow, wear, rng, stains):
     """Hair and beard, and the shadow of their roots on the skin."""
     n = len(b.data.vertices)
     stain = np.ones((n, 4), "f4")
@@ -619,6 +675,23 @@ def groom(c, b, rig, cap, guides, wear, rng, stains):
     head = rig.data.bones["head"].head_local
     co = np.array([v.co for v in b.data.vertices])
     scalp &= co[:, 2] > head.z - .03
+    # The ready-made cap leaves a high forehead: the hair starts one step of the mesh lower, in front and at the temples
+    uv = layout(b)
+    front = (co[:, 1] < head.y + .01) & ((co[:, 2] > head.z + .075) | (c.get("hair", ("",))[0] not in ("long", "braids")) & (np.abs(co[:, 0]) > .058) & (co[:, 2] > head.z + .035)) & ~near_uv(uv, (.838, .482), (.030, .036)) & ~near_uv(uv, (.838, .554), (.030, .036))
+    e = np.array([x.vertices[:] for x in b.data.edges])
+    grown = scalp.copy()
+    grown[e[scalp[e[:, 1]], 0]] = True
+    grown[e[scalp[e[:, 0]], 1]] = True
+    scalp |= grown & front
+    # No bare spots in the middle of it
+    for _ in range(3):
+        k, h = np.zeros(n), np.zeros(n)
+        for i, j in ((0, 1), (1, 0)):
+            np.add.at(k, e[:, i], 1)
+            np.add.at(h, e[:, i], scalp[e[:, j]])
+        scalp |= (h / np.maximum(k, 1) > .6) & (co[:, 2] > head.z + .10)
+    inside = scalp.copy()
+    lips = near_uv(uv, (.910, .515), (.0125, .026)) | near_uv(uv, (.877, .515), (.007, .018))
     bpy.data.objects.remove(cap, do_unlink=True)
     sheet = pixels(dress.strands(picture, rng))
     def mat(name, t):
@@ -632,9 +705,17 @@ def groom(c, b, rig, cap, guides, wear, rng, stains):
         style, t = c["hair"]
         cover = [o for o in wear if any(q in o.name.lower() for q in ("hat", "cap", "beanie", "veil"))]
         made = dress.grow(style, t, b, rig, scalp, solid, dress.tree(cover) if cover else None, rng, mat("hair_strands", t), new_mesh)
-        stain[scalp] = [*np.clip(np.array(t) ** 2.2 * 2, 0, 1), 0]
+        # The roots darken the scalp, but not the skin that can be seen in front of them
+        deep = inside.copy()
+        deep[e[~inside[e[:, 1]], 0]] = False
+        deep[e[~inside[e[:, 0]], 1]] = False
+        stain[deep] = [*np.clip(np.array(t) ** 2.2 * 2, 0, 1), 0]
+    if brow:
+        im = next(n.image for m in brow.data.materials if m for n in m.node_tree.nodes if n.type == "TEX_IMAGE" and n.image and n.image.size[0])
+        dress.brows(brow, pixels(im)[..., 3], b, rig, rng, mat("hair_arch", c["brow"][1]), new_mesh)
+        bpy.data.objects.remove(brow, do_unlink=True)
     for k, (kind, t, g) in enumerate(guides):
-        m = dress.region(b, g, .03) & (co[:, 2] > head.z - .09)
+        m = dress.region(b, g, .03) & (co[:, 2] > head.z - .09) & ~lips
         bpy.data.objects.remove(g, do_unlink=True)
         if m.sum() < 8:
             print("no room for", kind)
@@ -644,6 +725,23 @@ def groom(c, b, rig, cap, guides, wear, rng, stains):
         stubble[m] = np.clip(np.array(t) / base, 0, 1) * .65 + .22
         stain[:, :3] *= soften(b, stubble, 3)
     stains[b] = soften(b, stain, 1)
+
+
+def layout(b):
+    """Where each point of the body lies in the picture of its skin (top left is 0, 0)."""
+    me = b.data
+    uv = np.empty(len(me.loops) * 2, "f4")
+    me.uv_layers[0].data.foreach_get("uv", uv)
+    vi = np.empty(len(me.loops), "i4")
+    me.loops.foreach_get("vertex_index", vi)
+    out = np.zeros((len(me.vertices), 2))
+    out[vi] = uv.reshape(-1, 2)
+    out[:, 1] = 1 - out[:, 1]
+    return out
+
+
+def near_uv(uv, c, r):
+    return (((uv - np.array(c)) / np.array(r)) ** 2).sum(1) < 1
 
 
 def soften(b, a, times):

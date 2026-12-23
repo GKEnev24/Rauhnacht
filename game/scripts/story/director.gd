@@ -562,9 +562,16 @@ func clear(down_to := 0) -> void:
 func _fetch(dt: float) -> void:
 	for f: Foe in alive_foes():
 		var away := f.flat_to(player)
-		if f.boss() or not f.awake and (not busy or away < 50.0):
+		if f.awake:
+			f.set_meta("roused", true)
+		# Whoever has been in the fight belongs to it, even if they lost sight of everyone; sleepers are left to sleep
+		if f.boss() or not f.awake and not f.has_meta("roused") and (not busy or away < 50.0):
 			continue
-		var lost := absf(f.global_position.y - player.global_position.y) > 12.0 or away > 50.0 or away > 6.0 and not Paths.reaches(f.global_position, player.global_position)
+		if f.state == "attack" or f.global_position.distance_to(f.get_meta("stood", Vector3.INF)) > 1.5:
+			f.set_meta("stood", f.global_position)
+			f.set_meta("still", 0.0)
+		f.set_meta("still", f.get_meta("still") + dt)
+		var lost: bool = absf(f.global_position.y - player.global_position.y) > 12.0 or away > 50.0 or away > 6.0 and not Paths.reaches(f.global_position, player.global_position) or away > 12.0 and f.get_meta("still") > 4.0
 		f.set_meta("lost", f.get_meta("lost", 0.0) + dt if lost else 0.0)
 		if f.get_meta("lost") > 7.0 and not Paths.seen(f.global_position):
 			var p := Paths.hidden(player.global_position, 10.0, 30.0)

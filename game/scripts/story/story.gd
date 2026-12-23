@@ -1540,7 +1540,7 @@ func _saint() -> void:
 		Game.save()
 		if Game.autoplay >= 0:
 			print("ENDING ", Game.state.ending)
-			get_tree().quit()
+			Game.leave()
 			await wait(100)
 		main.finish()
 		await get_tree().create_timer(1e9).timeout

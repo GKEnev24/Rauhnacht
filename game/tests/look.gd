@@ -31,9 +31,12 @@ func _ready() -> void:
 	var pm := PlaneMesh.new()
 	pm.size = Vector2(60, 60)
 	fl.mesh = pm
+	var fm := StandardMaterial3D.new()
+	fm.albedo_color = Color(0.09, 0.09, 0.10)
+	fl.material_override = fm
 	add_child(fl)
 	var names: PackedStringArray = a.people.split(",")
-	var gap := 1.5
+	var gap := 1.15
 	var close: bool = a.has("face")
 	var cam := Camera3D.new()
 	add_child(cam)
@@ -55,24 +58,25 @@ func _ready() -> void:
 		var strip: Image
 		for k in heads.size():
 			var h := heads[k].bone_position("head")
-			cam.position = h + (Vector3(0.45, 0.08, 1.35) if not a.has("zoom") else Vector3(0.1, 0.02, 0.6))
+			cam.position = h + (Vector3(0.45, 0.08, 1.35) if not a.has("zoom") else Vector3(0.24, 0.04, 0.60))
 			cam.fov = 28
-			cam.look_at(h + Vector3(0, 0.05, 0.05))
+			cam.look_at(h + Vector3(0, 0.05 + 0.02 * float(a.has("zoom")), 0.03))
 			for q in 6:
 				await get_tree().process_frame
 			await RenderingServer.frame_post_draw
 			var im := get_viewport().get_texture().get_image()
 			var s := im.get_height()
 			im = im.get_region(Rect2i((im.get_width() - s) / 2, 0, s, s))
-			im.resize(460, 460)
+			var px := int(a.get("size", "460"))
+			im.resize(px, px, Image.INTERPOLATE_LANCZOS)
 			if strip == null:
-				strip = Image.create(460 * mini(4, heads.size()), 460 * ceili(heads.size() / 4.0), false, im.get_format())
-			strip.blit_rect(im, Rect2i(0, 0, 460, 460), Vector2i(k % 4 * 460, k / 4 * 460))
+				strip = Image.create(px * mini(4, heads.size()), px * ceili(heads.size() / 4.0), false, im.get_format())
+			strip.blit_rect(im, Rect2i(0, 0, px, px), Vector2i(k % 4 * px, k / 4 * px))
 		strip.save_jpg(a.out, 0.88)
 	else:
-		cam.position = Vector3(0.5, 1.5, 2.2 + names.size() * 1.05)
-		cam.fov = 42
-		cam.look_at(Vector3(0, 1.15, 0))
+		cam.position = Vector3(0.5, 1.45, 7.0)
+		cam.fov = 20
+		cam.look_at(Vector3(0, 1.08, 0))
 		for q in 8:
 			await get_tree().process_frame
 		await RenderingServer.frame_post_draw

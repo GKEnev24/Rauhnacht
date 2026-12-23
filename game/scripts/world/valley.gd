@@ -241,6 +241,10 @@ func _rocks() -> void:
 	var d := FileAccess.get_file_as_bytes("res://assets/land/rocks.bin").to_float32_array()
 	var groups := {}
 	for i in range(0, d.size(), 6):
+		# No stone rests on a cliff
+		var steep := Vector2(terrain.height(d[i] + 3.0, d[i + 2]) - terrain.height(d[i] - 3.0, d[i + 2]), terrain.height(d[i], d[i + 2] + 3.0) - terrain.height(d[i], d[i + 2] - 3.0)).length() / 6.0
+		if steep > 0.95:
+			continue
 		var k := int(d[i + 5])
 		var t := Transform3D(Basis(Vector3.UP, d[i + 3]).scaled(Vector3.ONE * d[i + 4]), Vector3(d[i], d[i + 1], d[i + 2]))
 		groups.get_or_add([Vector2i(floori(d[i] / 128.0), floori(d[i + 2] / 128.0)), k], []).append(t)

@@ -60,7 +60,19 @@ func _enter_tree() -> void:
 					settings[k] = v
 
 
+## Ends the program at once. The engine's own way out now and then locks up while it takes the graphics apart, and leaves
+## a frozen game behind; saves and settings are written the moment they change, so nothing is lost.
+func leave() -> void:
+	OS.kill(OS.get_process_id())
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		leave()
+
+
 func _ready() -> void:
+	get_tree().auto_accept_quit = false
 	if not sandbox:
 		apply_window()
 

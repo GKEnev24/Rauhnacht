@@ -879,11 +879,12 @@ func _pillar(p: Vector3, r: float) -> void:
 	m.mesh = c
 	var mat := ShaderMaterial.new()
 	mat.shader = load("res://shaders/pillar.gdshader")
+	mat.set_shader_parameter("k", 0.0)
 	m.material_override = mat
 	get_tree().current_scene.add_child(m)
 	m.global_position = p + Vector3.UP * 8.0
 	var tw := m.create_tween()
-	tw.tween_property(mat, "shader_parameter/k", 1.0, 0.55).from(0.0)
+	tw.tween_property(mat, "shader_parameter/k", 1.0, 0.55)
 	tw.parallel().tween_property(m, "scale", Vector3(0.45, 1, 0.45), 0.55)
 	tw.tween_callback(m.queue_free)
 

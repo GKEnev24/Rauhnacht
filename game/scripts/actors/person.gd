@@ -7,6 +7,9 @@ const LOOPS: Array[String] = ["stance", "walk_f", "walk_l", "walk_r", "walk_b", 
 	"lantern", "sit", "sit_talk", "kneel_work", "carry", "pray", "push", "walk_old", "shoot_idle", "ready", "lean", "crouch", "fall", "climb", "chop"]
 ## Those whose life shows on their skin.
 const ROUGH: Array[String] = ["butcher", "overman", "soldier", "veit", "krampus", "korbinian", "matthias", "matthias_horned", "man_2"]
+## How deep the years have cut.
+const AGE := {"matthias": 0.8, "matthias_horned": 1.0, "liesl": 0.0, "benedikt": 1.3, "hanne": 0.55, "korbinian": 0.75, "voss": 1.1, "reiss": 0.6, "ottilie": 0.2, "veit": 1.5, "man_1": 0.3, "man_2": 1.2, "woman_1": 0.15, "marta": 0.5,
+	"child_1": 0.0, "child_2": 0.0, "child_3": 0.0, "krampus": 1.4, "perchta": 0.0, "perchta_crone": 1.6, "saint": 1.3, "carver_man": 1.6, "soldier": 0.35, "agnes": 0.15, "jost": 1.0, "butcher": 1.2, "brine": 0.0}
 const REST_HIPS := 0.9775
 
 static var _library: AnimationLibrary
@@ -84,12 +87,16 @@ func material(src: Material) -> Material:
 		return _mats[key]
 	var n := src.resource_name.get_slice(".", 0)
 	var b: BaseMaterial3D = src
-	if b.albedo_texture and (n == "skin" or n == "eye" or n.begins_with("hair") or n.begins_with("fur") or n.begins_with("cloth")):
+	if b.albedo_texture and (n == "skin" or n.begins_with("eye") or n.begins_with("hair") or n.begins_with("fur") or n.begins_with("cloth")):
 		var made: ShaderMaterial
 		if n == "skin":
-			made = Mats.shader("skin", {"albedo_tex": b.albedo_texture, "pores": Mats.tex("pores", "n"), "age": 0.55 if who in ["hanne", "agnes", "liesl", "ottilie", "woman_1", "child_1", "child_2", "child_3"] else 0.7, "grime": 0.55 if who in ROUGH else 0.12, "cold": 0.0 if who in ["krampus", "perchta", "perchta_crone", "brine", "saint"] else 1.0})
-		elif n == "eye":
+			made = Mats.shader("skin", {"albedo_tex": b.albedo_texture, "pores": Mats.tex("pores", "n"), "face_fine": Mats.tex("face_fine", "n"), "face_age": Mats.tex("face_age", "n"), "face_tone": load("res://assets/materials/face_tone.jpg"),
+				"age": AGE.get(who, 0.6), "freckles": 0.6 if who in ["ottilie", "child_2", "man_1", "marta"] else 0.3, "stubble": 0.85 if who in ["matthias", "matthias_horned", "reiss", "soldier", "jost", "man_1"] else 0.0,
+				"grime": 0.55 if who in ROUGH else 0.12, "cold": 0.0 if who in ["krampus", "perchta", "perchta_crone", "brine", "saint"] else 1.0})
+		elif n.begins_with("eye"):
 			made = Mats.shader("eye", {"albedo_tex": b.albedo_texture})
+			if n == "eye_glow":
+				made.set_shader_parameter("glow", (Vector3(1.0, 0.26, 0.04) if who == "krampus" else (Vector3(1.0, 0.22, 0.12) if who == "perchta_crone" else Vector3(0.45, 0.78, 1.0))) * 3.0)
 		elif n.begins_with("cloth"):
 			var hide := "boot" in n or "leather" in n or "belt" in n or "glove" in n or "shoe" in n
 			made = Mats.shader("garment", {"albedo_tex": b.albedo_texture, "normal_tex": b.normal_texture if b.normal_enabled else Mats.tex("cloth", "n"), "weave_c": Mats.tex("leather" if hide else "cloth"), "weave_n": Mats.tex("leather" if hide else "cloth", "n"), "leather": 1.0 if hide else 0.0,
@@ -98,7 +105,10 @@ func material(src: Material) -> Material:
 			made = Mats.shader("brow", {"albedo_tex": b.albedo_texture, "strength": 0.95 if "brow" in n else 0.6})
 		else:
 			var pelt := n.begins_with("fur")
-			made = Mats.shader("fibre", {"albedo_tex": b.albedo_texture, "fur": 1.0 if pelt else 0.0, "gain": 2.3 if pelt else 1.9, "cut": 0.36 if pelt else 0.30, "frost": 0.42 if pelt else 0.10})
+			made = Mats.shader("fibre", {"albedo_tex": b.albedo_texture, "fur": 1.0 if pelt else 0.0, "gain": 2.0 if pelt else 1.3, "cut": 0.36 if pelt else 0.30, "frost": 0.30 if pelt else 0.10})
+			if not pelt:
+				made.next_pass = made.duplicate()
+				made.next_pass.shader = load("res://shaders/fringe.gdshader")
 		made.resource_name = n
 		_mats[key] = made
 		return made
@@ -107,13 +117,10 @@ func material(src: Material) -> Material:
 	if n.begins_with("mask"):
 		m.cull_mode = BaseMaterial3D.CULL_DISABLED
 		m.vertex_color_use_as_albedo = true
-	elif n == "ember" or n == "eye_glow":
+	elif n == "ember":
 		m.emission_enabled = true
-		m.emission = Color(1.0, 0.33, 0.06) if n == "ember" or who == "krampus" else (Color(1, 0.25, 0.15) if who == "perchta_crone" else Color(0.6, 0.85, 1.0))
-		if n == "eye_glow":
-			m.emission_texture = m.albedo_texture
-			m.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
-		m.emission_energy_multiplier = 7.0 if n == "ember" else 5.0
+		m.emission = Color(1.0, 0.33, 0.06)
+		m.emission_energy_multiplier = 7.0
 	_mats[key] = m
 	return m
 

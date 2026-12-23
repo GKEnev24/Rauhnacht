@@ -135,7 +135,7 @@ func title() -> void:
 			start.emit(true))
 	_add(v, "Settings", func() -> void: settings())
 	_add(v, "Credits", func() -> void: credits(false))
-	_add(v, "Quit", func() -> void: get_tree().quit())
+	_add(v, "Quit", func() -> void: Game.leave())
 	_focus_first(v)
 
 

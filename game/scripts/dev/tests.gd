@@ -104,7 +104,7 @@ class Runner extends Node:
 		for i in 60:
 			await get_tree().physics_frame
 		log_("TALK done, goal now %.0f m from there: %s" % [main.hud.goal.distance_to(before), main.hud.goal])
-		get_tree().quit()
+		Game.leave()
 
 	func log_(s: String) -> void:
 		var line := "[%5.0fs] m%d.%d %s" % [_clock, Game.state.mission, Game.state.step, s]
@@ -136,7 +136,7 @@ class Runner extends Node:
 					break
 		if main.menu.open == "credits":
 			log_("END %s after %.1f minutes, deaths %d, level %d, axe %d" % [Game.state.ending, _clock / 60.0, _deaths, Game.state.level, Game.state.axe])
-			get_tree().quit()
+			Game.leave()
 		_frames += 1
 		_slow = maxf(_slow, dt) if _frames > 200 else 0.0
 		var now := "%d.%d %s" % [Game.state.mission, Game.state.step, main.hud._objective.get_child(-1).text if main.hud._objective.get_child_count() else ""]
@@ -145,14 +145,14 @@ class Runner extends Node:
 			log_("%s | hp %.0f fl %d axe %d lv %d ore %d" % [now, main.player.hp, main.player.flasks, Game.state.axe, Game.state.level, Game.state.ore])
 		if args.has("only") and Game.state.mission > _start:
 			log_("DONE deaths %d fps %d" % [_deaths, Engine.get_frames_per_second()])
-			get_tree().quit()
+			Game.leave()
 		if _t > float(args.get("every", "6")):
 			_t = 0.0
 			shoot("a")
 		if _clock > float(args.get("limit", "900")):
 			log_("FPS mean %.0f, slowest frame %.0f ms" % [_frames / maxf(_clock - 4.0, 1.0), _slow * 1000.0])
 			log_("TIMEOUT at %s goal %s state %s foes %s" % [main.player.global_position, main.hud.goal, main.player.state, main.story.alive_foes().map(func(f: Foe) -> String: return "%s %s %s %.0f" % [f.kind, f.global_position, f.state, f.hp])])
-			get_tree().quit()
+			Game.leave()
 
 	func _physics_process(dt: float) -> void:
 		var p := main.player
@@ -266,7 +266,7 @@ class Screens extends Node:
 				await look("journal%d" % i, 1.2)
 			m.death()
 			await look("death", 1.8)
-		get_tree().quit()
+		Game.leave()
 
 	func look(name_: String, wait := 0.6) -> void:
 		await get_tree().create_timer(wait).timeout
@@ -351,7 +351,7 @@ class Flow extends Node:
 				check("after continue")
 				print("FLOW alive %s at %s axe %d" % [main.player.alive(), main.player.global_position, Game.state.axe])
 				DirAccess.remove_absolute(ProjectSettings.globalize_path(Game.save_path))
-				get_tree().quit()
+				Game.leave()
 
 	func check(what: String) -> void:
 		for k: String in ["mission", "step", "ore", "skills", "axe"]:
@@ -423,4 +423,4 @@ class Wild extends Node:
 			f._die(null)
 		await get_tree().create_timer(1.5).timeout
 		print("WILD hunts done %s points %d" % [Game.state.hunts, Game.state.points])
-		get_tree().quit()
+		Game.leave()
