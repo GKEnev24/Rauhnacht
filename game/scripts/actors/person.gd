@@ -15,12 +15,25 @@ const ROUGH: Array[String] = ["butcher", "overman", "soldier", "veit", "krampus"
 const AGE := {"matthias": 0.22, "matthias_horned": 0.7, "liesl": 0.0, "benedikt": 0.75, "hanne": 0.12, "korbinian": 0.3, "voss": 0.7, "reiss": 0.25, "ottilie": 0.0, "veit": 1.0, "man_1": 0.08, "man_2": 0.75, "woman_1": 0.0, "marta": 0.12,
 	"child_1": 0.0, "child_2": 0.0, "child_3": 0.0, "krampus": 1.4, "perchta": 0.0, "perchta_crone": 1.6, "saint": 0.9, "carver_man": 1.6, "soldier": 0.1, "agnes": 0.0, "jost": 0.45, "butcher": 1.2, "brine": 0.0}
 const REST_HIPS := 0.9775
+## Metres a second that each walk really covers when it is played as it was recorded (measured by tests/stride.gd). Played at any other
+## rate than speed over stride, the soles slide over the ground.
+const STRIDE := {"walk_f": 0.95, "walk_b": 0.95, "walk_l": 0.95, "walk_r": 0.95, "jog_f": 5.5, "jog_b": 5.5, "jog_l": 5.5, "jog_r": 5.5, "sprint": 5.0, "charge": 5.0, "shamble": 0.91, "prowl": 0.6, "guard_walk": 0.95, "walk_old": 0.71, "carry": 0.6}
+## Where in each walk the left sole lands.
+const LANDS := {"walk_b": 0.68, "jog_b": 0.83}
+## Moves that step forward in earnest. The step is taken out of the pose and given to whoever moves the body, so that body, blow,
+## camera and the mark on a target stay together.
+const STEPS: Array[String] = ["light_1", "light_2", "light_3", "riposte", "heavy"]
+static var _steps := {}
 
 static var _library: AnimationLibrary
 static var moves: Dictionary
-static var _mats := {}
+## Who has been on stage lately: name to {scene, mats, n (how many stand there now), left (when the last one went)}.
+static var _known := {}
+## So many of those who are gone stay in memory, in case they come back; whoever left first is forgotten first.
+const KEPT := 7
 
 var who := ""
+var _mats: Dictionary
 var skeleton: Skeleton3D
 var player: AnimationPlayer
 var meshes: Array[MeshInstance3D] = []
@@ -39,6 +52,7 @@ var grounded := true
 var settled := 0.0
 var gore := 0.0
 var _glance := Glance.new()
+var _sip := Sip.new()
 var _soles := Soles.new()
 var _breath: GPUParticles3D
 ## A camera stands before the face: breath must not hide it.
@@ -48,6 +62,7 @@ var _was := Vector3.INF
 var _lag := Vector3.ZERO
 var _lag_v := Vector3.ZERO
 var _look_t := 0.0
+var _fine := true
 
 
 static func create(name: String) -> Person:
@@ -73,13 +88,60 @@ static func library() -> AnimationLibrary:
 			else:
 				a.track_set_path(i, "Skeleton3D:" + path.get_slice(":", 1))
 		a.loop_mode = Animation.LOOP_LINEAR if n in LOOPS else Animation.LOOP_NONE
+		if n in STEPS:
+			_take_steps(n, a, scene.find_children("*", "Skeleton3D")[0])
 		_library.add_animation(n, a)
 	scene.free()
 	return _library
 
 
+static func _take_steps(n: String, a: Animation, sk: Skeleton3D) -> void:
+	var b := sk.find_bone("pelvis")
+	var up := sk.get_bone_global_rest(sk.get_bone_parent(b)) if sk.get_bone_parent(b) >= 0 else Transform3D.IDENTITY
+	var track := a.find_track(NodePath("Skeleton3D:pelvis"), Animation.TYPE_POSITION_3D)
+	var way := PackedFloat32Array()
+	for i in int(a.length * 60.0) + 2:
+		way.append((up * a.position_track_interpolate(track, minf(i / 60.0, a.length))).z)
+	for i in a.track_get_key_count(track):
+		var at: Vector3 = up * (a.track_get_key_value(track, i) as Vector3)
+		at.z = 0.0
+		a.track_set_key_value(track, i, up.affine_inverse() * at)
+	_steps[n] = way
+
+
+## How far a move has carried the body forward by a time, in metres.
+func travel(anim: String, at: float) -> float:
+	var way: PackedFloat32Array = _steps.get(anim, PackedFloat32Array())
+	if way.is_empty():
+		return 0.0
+	var i := clampf(at * 60.0, 0.0, way.size() - 1.001)
+	return lerpf(way[int(i)], way[int(i) + 1], i - int(i)) * skeleton.motion_scale * scale.y
+
+
+## Walks, jogs or runs at a real speed: the legs keep time with the ground, and one gait passes into the next on the same foot.
+func go(anim: String, speed: float, blend := 0.2) -> void:
+	var rate: float = clampf(speed / (STRIDE.get(anim, 1.0) * skeleton.motion_scale * scale.y), 0.55, 1.9)
+	if STRIDE.has(anim) and STRIDE.has(current) and anim != current and player.is_playing() and player.current_animation == current:
+		var k: float = player.current_animation_position / player.current_animation_length - LANDS.get(current, 1.0) + LANDS.get(anim, 1.0)
+		play(anim, blend, rate)
+		player.seek(fposmod(k, 1.0) * player.current_animation_length)
+		return
+	loop(anim, blend, rate)
+
+
+## Drinks from the flask while the legs go on with what they do.
+func drink() -> void:
+	_sip.drink()
+
+
 func _build() -> void:
-	var scene: Node3D = load(PEOPLE % who).instantiate()
+	var me: Dictionary = _known.get_or_add(who, {"scene": null, "mats": {}, "n": 0, "left": 0})
+	if me.scene == null:
+		var path := PEOPLE % who
+		me.scene = ResourceLoader.load_threaded_get(path) if ResourceLoader.load_threaded_get_status(path) in [ResourceLoader.THREAD_LOAD_LOADED, ResourceLoader.THREAD_LOAD_IN_PROGRESS] else load(path)
+	me.n += 1
+	_mats = me.mats
+	var scene: Node3D = me.scene.instantiate()
 	add_child(scene)
 	skeleton = scene.find_children("*", "Skeleton3D")[0]
 	var hips := skeleton.get_bone_global_rest(skeleton.find_bone("pelvis")).origin.y
@@ -101,8 +163,33 @@ func _build() -> void:
 	_lung = _rng.randf() * 3.0
 	settled = _rng.randf_range(0.3, 0.9)
 	skeleton.add_child(_glance)
+	skeleton.add_child(_sip)
 	skeleton.add_child(_soles)
 	_soles.root = self
+
+
+## Starts loading people in the background, so that nothing stops when they step out of the trees.
+static func expect(names: Array) -> void:
+	for n: String in names:
+		if not _known.has(n):
+			_known[n] = {"scene": null, "mats": {}, "n": 0, "left": Time.get_ticks_msec()}
+			ResourceLoader.load_threaded_request(PEOPLE % n, "", true)
+
+
+## Skins, clothes and shapes of those who left the stage are given back to the graphics card, all but the last few.
+static func _forget() -> void:
+	var gone := _known.keys().filter(func(n: String) -> bool: return _known[n].n <= 0 and _known[n].scene != null)
+	gone.sort_custom(func(a: String, b: String) -> bool: return _known[a].left < _known[b].left)
+	for n: String in gone.slice(0, maxi(gone.size() - KEPT, 0)):
+		_known.erase(n)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE and _known.has(who):
+		_known[who].n -= 1
+		_known[who].left = Time.get_ticks_msec()
+		if _known[who].n <= 0:
+			_forget()
 
 
 ## Turns the simple exported materials into the game's skin, hair, cloth, fur and metal.
@@ -234,6 +321,13 @@ func _process(dt: float) -> void:
 	_soles.active = near and far < 22.0
 	_soles.want = 1.0 if grounded and stands else 0.0
 	_glance.active = near
+	# The shadow of single hairs is lost on anyone who stands further off, and costs as much as the hairs themselves
+	if (far < 16.0) != _fine:
+		_fine = far < 16.0
+		for m in meshes:
+			var n := m.get_surface_override_material(0).resource_name
+			if n.begins_with("fur") or n.begins_with("hair"):
+				m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if _fine else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if near:
 		_look_about(dt, stands or current.begins_with("sit"))
 		_sway(dt)
@@ -357,6 +451,69 @@ class Grip extends SkeletonModifier3D:
 			sk.set_bone_pose_rotation(b, _bend[b])
 
 
+## Lifts a flask to the mouth with the left hand and tips the head back, whatever the legs are doing.
+class Sip extends SkeletonModifier3D:
+	const LONG := 1.15
+	var flask: Node3D
+	var _t := LONG
+
+	func drink() -> void:
+		_t = 0.0
+		if flask == null:
+			flask = Node3D.new()
+			for part: Array in [[0.036, 0.13, 0.0, "leather"], [0.013, 0.05, -0.085, "brass"]]:
+				var m := MeshInstance3D.new()
+				var c := CapsuleMesh.new()
+				c.radius = part[0]
+				c.height = part[1]
+				m.mesh = c
+				m.position.y = part[2]
+				m.material_override = Mats.surface(part[3])
+				flask.add_child(m)
+			get_skeleton().add_child(flask)
+
+	func _process_modification_with_delta(dt: float) -> void:
+		if _t >= LONG:
+			return
+		_t += dt
+		var k := smoothstep(0.0, 0.34, _t) * (1.0 - smoothstep(0.82, LONG, _t))
+		flask.visible = _t < LONG - 0.1
+		var sk := get_skeleton()
+		var h := sk.find_bone("head")
+		var head := sk.get_bone_global_pose(h)
+		head.basis = Basis(Vector3.RIGHT, -0.34 * k) * head.basis
+		sk.set_bone_global_pose(h, head)
+		var tip := Vector3(0.18, 0.1 + 0.3 * k, 0.85).normalized()
+		var middle := head.origin + Vector3(-0.015, -0.055, 0.12) + tip * 0.115
+		var hand := sk.find_bone("hand_l")
+		var was := sk.get_bone_global_pose(hand)
+		var to := was.origin.lerp(middle + Vector3(0.07, -0.09, 0.0), k)
+		Person.bend(sk, sk.find_bone("upperarm_l"), sk.find_bone("lowerarm_l"), hand, to, Vector3(0.75, -0.6, 0.1))
+		var palm := sk.get_bone_global_pose(hand).origin
+		flask.transform = Transform3D(Basis(Quaternion(Vector3.UP, tip)), middle + (palm - middle - Vector3(0.07, -0.09, 0.0)))
+
+
+## Bends a leg or an arm so that its end comes to a point; returns where the end really got to.
+static func bend(sk: Skeleton3D, upper: int, lower: int, tip: int, to: Vector3, side := Vector3.ZERO) -> Vector3:
+	var a := sk.get_bone_global_pose(upper)
+	var b := sk.get_bone_global_pose(lower)
+	var c := sk.get_bone_global_pose(tip).origin
+	var l1 := a.origin.distance_to(b.origin)
+	var l2 := b.origin.distance_to(c)
+	var d := clampf(a.origin.distance_to(to), absf(l1 - l2) + 0.01, (l1 + l2) * 0.998)
+	var dir := (to - a.origin).normalized()
+	var pole := side if side != Vector3.ZERO else (b.origin - a.origin).slide((c - a.origin).normalized())
+	pole = (pole if pole.length() > 0.01 else Vector3.BACK).slide(dir).normalized()
+	var x := (l1 * l1 + d * d - l2 * l2) / (2.0 * d)
+	var knee := a.origin + dir * x + pole * sqrt(maxf(l1 * l1 - x * x, 0.0))
+	var end := a.origin + dir * d
+	var q := Quaternion((b.origin - a.origin).normalized(), (knee - a.origin).normalized())
+	var r := Quaternion((c - b.origin).normalized(), (end - knee).normalized())
+	sk.set_bone_global_pose(upper, Transform3D(Basis(q) * a.basis, a.origin))
+	sk.set_bone_global_pose(lower, Transform3D(Basis(r) * b.basis, knee))
+	return end
+
+
 ## Turns neck and head towards something, as far as a neck goes.
 class Glance extends SkeletonModifier3D:
 	var dir := Vector3.BACK
@@ -417,21 +574,6 @@ class Soles extends SkeletonModifier3D:
 			_reach(sk, sk.find_bone("thigh_" + s), sk.find_bone("calf_" + s), sk.find_bone("foot_" + s), feet[i], (feet[i] as Transform3D).origin + inv * Vector3.UP * (_lift[i] * _on), (g.basis.orthonormalized().inverse() * (_tilt[i] as Vector3)).normalized())
 
 	func _reach(sk: Skeleton3D, thigh: int, calf: int, foot: int, was: Transform3D, to: Vector3, up: Vector3) -> void:
-		var a := sk.get_bone_global_pose(thigh)
-		var b := sk.get_bone_global_pose(calf)
-		var c := sk.get_bone_global_pose(foot).origin
-		var l1 := a.origin.distance_to(b.origin)
-		var l2 := b.origin.distance_to(c)
-		var d := clampf(a.origin.distance_to(to), absf(l1 - l2) + 0.01, (l1 + l2) * 0.998)
-		var dir := (to - a.origin).normalized()
-		var pole := (b.origin - a.origin).slide((c - a.origin).normalized())
-		pole = (pole if pole.length() > 0.01 else Vector3.BACK).slide(dir).normalized()
-		var x := (l1 * l1 + d * d - l2 * l2) / (2.0 * d)
-		var knee := a.origin + dir * x + pole * sqrt(maxf(l1 * l1 - x * x, 0.0))
-		var end := a.origin + dir * d
-		var q := Quaternion((b.origin - a.origin).normalized(), (knee - a.origin).normalized())
-		var r := Quaternion((c - b.origin).normalized(), (end - knee).normalized())
-		sk.set_bone_global_pose(thigh, Transform3D(Basis(q) * a.basis, a.origin))
-		sk.set_bone_global_pose(calf, Transform3D(Basis(r) * b.basis, knee))
+		var end := Person.bend(sk, thigh, calf, foot, to)
 		var lean := Quaternion(Vector3.UP, up) if up.y < 0.9999 else Quaternion.IDENTITY
 		sk.set_bone_global_pose(foot, Transform3D(Basis(Quaternion.IDENTITY.slerp(lean, _on * 0.8)) * was.basis, end))

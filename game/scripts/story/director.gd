@@ -41,6 +41,8 @@ var _aim_from := Vector3.ZERO
 var _move := {}
 var _beat := 0
 var _prev := ""
+var _subject: Person
+var _subject_at := Vector3.ZERO
 var _barks: Array = []
 var _barking := false
 var _ambush: Array = []
@@ -94,6 +96,10 @@ func _process(dt: float) -> void:
 			cam.look_at((_move.la as Vector3).lerp(_move.lb, k))
 		else:
 			cam.global_position += _drift * dt
+			# Whoever walks while they speak takes the camera along
+			if is_instance_valid(_subject):
+				cam.global_position += _subject.global_position - _subject_at
+				_subject_at = _subject.global_position
 
 
 func _physics_process(dt: float) -> void:
@@ -231,19 +237,44 @@ func in_room(room: String, x: float, z: float, y := 3.0) -> Vector3:
 func actor(who: String, at_: Vector3, face := 0.0, anim := "idle", model := "") -> Actor:
 	if cast.has(who) and is_instance_valid(cast[who]) and cast[who] is Actor:
 		var a: Actor = cast[who]
-		a.global_position = at_
-		a.facing = face
-		a.rotation.y = face
-		a.rest = anim
 		a.rounds = []
-		a._goal = Vector3.INF
 		a._leaving = false
 		a.visible = true
 		a.watch = null
-		a.person.loop(anim, 0.0)
+		if _in_play() and a.flat_to_point(at_) > 0.8 and (Paths.seen(at_) or Paths.seen(a.global_position)) and a.global_position.distance_to(at_) < 60.0 and Paths.reaches(a.global_position, at_):
+			a.settle_at(at_, face, anim, 1.6 if a.global_position.distance_to(at_) < 12.0 else 3.4)
+			return a
+		a.put(at_, face, anim)
 		return a
+	# Nobody pops into the world before the player's eyes: they come walking from where he cannot see
+	if _in_play() and Paths.seen(at_):
+		var lies := lies_in_snow(anim)
+		var from := Paths.hidden(at_, 0.0 if lies else 5.0, 30.0)
+		if from == Vector3.INF and not lies:
+			from = Paths.hidden(player.global_position, 10.0, 34.0)
+		if from != Vector3.INF and lies:
+			at_ = from
+		elif from != Vector3.INF:
+			var a := Actor.make(main, who, from, atan2(at_.x - from.x, at_.z - from.z), "idle", model)
+			cast[who] = a
+			a.fresh = 0.5
+			var far := from.distance_to(at_)
+			a.settle_at(at_, face, anim, 1.7 if far < 12.0 else (2.4 if who in ["benedikt", "veit"] else (3.4 if far < 34.0 else 5.0)))
+			return a
 	cast[who] = Actor.make(main, who, at_, face, anim, model)
+	if _in_play() and lies_in_snow(anim) and Paths.seen(at_):
+		(cast[who] as Actor).dig_out()
 	return cast[who]
+
+
+## Poses of someone who is down and cannot come walking.
+static func lies_in_snow(anim: String) -> bool:
+	return anim in ["broken", "knockdown"]
+
+
+## The player is free to look about: neither a scene nor a black screen hides what changes.
+func _in_play() -> bool:
+	return not hud.in_cinema() and not hud.dark()
 
 
 func here(who: String) -> bool:
@@ -259,6 +290,7 @@ func dismiss(who: String, now := false) -> void:
 	if not is_instance_valid(a):
 		return
 	if not now and a is Actor and a.visible and not a.person.current.begins_with("death") and not hud.in_cinema() and not hud.dark():
+		a.set_physics_process(true)
 		a.leave()
 	else:
 		a.queue_free()
@@ -286,6 +318,10 @@ func face_to(who: String, p: Vector3) -> void:
 func cine(skippable := true) -> void:
 	player.control = false
 	player.lock = null
+	if not hud.in_cinema():
+		for a: Node in get_tree().get_nodes_in_group("actors"):
+			if a is Actor:
+				a.halt()
 	player.enter("scene")
 	player.ember = 0.0
 	player.person.player.speed_scale = 1.0
@@ -309,12 +345,17 @@ func uncine() -> void:
 	player.cam.make_current()
 	player.enter("move")
 	player.control = true
+	_subject = null
+	for a: Node in get_tree().get_nodes_in_group("actors"):
+		if a is Actor:
+			a.resume()
 	_attr.dof_blur_far_enabled = false
 
 
 ## Cuts to a camera; with secs it glides from the first view to the second.
 func shot(from: Vector3, look: Vector3, fov := 40.0, secs := 0.0, to := Vector3.INF, look_to := Vector3.INF) -> void:
 	cam.make_current()
+	_subject = null
 	cam.fov = fov
 	_attr.dof_blur_far_enabled = false
 	cam.global_position = from
@@ -397,6 +438,8 @@ func _frame(who: String) -> void:
 	if inside == "":
 		pos.y = maxf(pos.y, valley.terrain.height(pos.x, pos.z) + 0.35)
 	_move = {}
+	_subject = body
+	_subject_at = body.global_position
 	cam.make_current()
 	cam.global_position = pos
 	cam.look_at(look)
@@ -405,6 +448,11 @@ func _frame(who: String) -> void:
 	_attr.dof_blur_far_distance = pos.distance_to(a) + 1.4
 	_attr.dof_blur_far_transition = 5.0
 	_attr.dof_blur_amount = 0.07
+
+
+func _pictured(who: String) -> bool:
+	var h := _head(who)
+	return h != Vector3.INF and cam.current and cam.is_position_in_frustum(h)
 
 
 ## Whether a body stands between the lens and a face, or in the lens.
@@ -483,8 +531,13 @@ func say(who: String, text: String, mood := "", film := true) -> void:
 		_frame(who)
 	hud.subtitle(NAMES[who], text)
 	var left := _voice_line(who, text) + 0.28
+	var shown := hud.in_cinema() and _pictured(who)
 	while left > 0.0 and not _skip:
 		await get_tree().process_frame
+		# Somebody who walks out of a held shot in the middle of a sentence is followed
+		if shown and (_move.is_empty() or _move.t >= 1.0) and not _pictured(who):
+			shown = false
+			_frame(who)
 		left -= get_process_delta_time()
 	_hush()
 	if cast.has(who) and is_instance_valid(cast[who]) and cast[who] is Actor:
@@ -711,6 +764,8 @@ func march(points: Array, kinds: Array, beats: Array) -> void:
 	quiet = true
 	player.hushed = true
 	player.lock = null
+	# The column forms while the screen is black
+	await fade_out(0.4)
 	var rail := _rail(points)
 	var on: Callable = rail.on
 	var row := []
@@ -724,6 +779,7 @@ func march(points: Array, kinds: Array, beats: Array) -> void:
 	var held := 0.0
 	hud.doubt = 0.0
 	stage(on.call(s), 0.0)
+	fade_in(0.8)
 	while s < rail.total - 2.0 and player.alive():
 		await get_tree().physics_frame
 		var dt := get_physics_process_delta_time()
@@ -748,7 +804,10 @@ func march(points: Array, kinds: Array, beats: Array) -> void:
 			a.global_position = g(at_.x + side.x, at_.z + side.z)
 			if way.length() > 0.1:
 				a.rotation.y = lerp_angle(a.rotation.y, atan2(way.x, way.z), 0.08)
-			a.person.loop("stance" if still else "shamble", 0.3, 1.0 if still else 1.3)
+			if still:
+				a.person.loop("stance", 0.3)
+			else:
+				a.person.go("shamble", 1.9, 0.3)
 		var place: Vector3 = on.call(s)
 		hud.goal = place
 		var off := player.flat_to_point(place)

@@ -59,7 +59,8 @@ func _parts(vp: RID) -> void:
 		"terrain": func(on: bool) -> void: main.valley.terrain.process_mode = Node.PROCESS_MODE_INHERIT if on else Node.PROCESS_MODE_DISABLED; main.valley.terrain.visible = on,
 		"trees+rocks": func(on: bool) -> void:
 			for m: Node in main.valley.get_children():
-				if m is MultiMeshInstance3D:
+				if m is MultiMeshInstance3D or m is Forest:
+					m.process_mode = Node.PROCESS_MODE_INHERIT if on else Node.PROCESS_MODE_DISABLED
 					m.visible = on,
 		"scale 0.77": func(on: bool) -> void: v.scaling_3d_scale = 1.0 if on else 0.77,
 	}

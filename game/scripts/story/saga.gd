@@ -314,7 +314,7 @@ func _procession() -> void:
 		await fade_in(1.0)
 		uncine()
 		for i in 5:
-			dismiss("march_%d" % i)
+			dismiss("march_%d" % i, true)
 		Sound.music("dread")
 		objective("Walk with them. Do not leave your place")
 		hud.tip("move", "Keep to the marked place in the line. When the bell stops, stand still", 12.0)

@@ -21,6 +21,13 @@ var rounds: Array = []
 var _leg := 0
 var _stay := 0.0
 var _step := 0.0
+## What to do on arrival: [facing, pose]. And a way broken off because a scene began: [goal, speed, facing, pose].
+var _then: Array = []
+var _held: Array = []
+## Has only just been called in: a scene that opens now wants them in place, not on the way.
+var fresh := 0.0
+var _from := Vector3.INF
+var _from_t := 0.0
 ## Whoever is speaking in a scene, and whether the village is at peace.
 static var speaker: Node3D
 static var calm := false
@@ -46,6 +53,75 @@ func walk(p: Vector3, speed := 1.45) -> void:
 	_goal = p
 	_speed = speed
 	_way_t = 0.0
+	_from = Vector3.INF
+	_then = []
+	_held = []
+
+
+## Walks to a place and takes up a pose there.
+func settle_at(p: Vector3, face: float, pose: String, speed := 1.45) -> void:
+	walk(p, speed)
+	rest = "idle"
+	_then = [face, pose]
+
+
+## Is simply there, in a pose.
+func put(p: Vector3, face: float, pose: String) -> void:
+	_goal = Vector3.INF
+	_then = []
+	_held = []
+	global_position = p
+	facing = face
+	rotation.y = face
+	rest = pose
+	person.loop(pose, 0.0)
+
+
+## A scene begins: whoever was on the way somewhere stops where they are, so that nobody strolls out of the picture.
+func halt() -> void:
+	if _leaving:
+		queue_free()
+		return
+	if _goal == Vector3.INF:
+		return
+	if fresh > 0.0 and not _then.is_empty():
+		put(_goal, _then[0], _then[1])
+		return
+	_held = [_goal, _speed] + (_then if not _then.is_empty() else [INF, rest])
+	_goal = Vector3.INF
+	_then = []
+	rest = "idle"
+	person.loop(rest, 0.3)
+
+
+## The scene is over: on with it, unless the scene gave them something else to do.
+func resume() -> void:
+	if _held.is_empty() or _goal != Vector3.INF or rest != "idle":
+		return
+	var h := _held
+	settle_at(h[0], h[2], h[3], h[1])
+
+
+## Pulls itself up out of the drift that had covered it.
+func dig_out() -> void:
+	person.position.y = -1.1
+	Fx.snow(self, global_position, 50, 1.4)
+	Sound.play_at("rock", self, -8.0, 1.4)
+	create_tween().tween_property(person, "position:y", 0.0, 1.1).set_trans(Tween.TRANS_SINE)
+
+
+func _arrive() -> void:
+	_goal = Vector3.INF
+	if not _then.is_empty():
+		if _then[0] != INF:
+			facing = _then[0]
+		rest = _then[1]
+		_then = []
+	# Nobody marches on the spot
+	if rest.begins_with("walk") or rest.begins_with("jog") or rest == "sprint":
+		rest = "idle"
+	person.loop(rest, 0.35)
+	arrived.emit()
 
 
 ## Goes away for good: off the scene on foot, and gone only once nobody can see it.
@@ -55,6 +131,10 @@ func leave(speed := 1.9) -> void:
 	rest = "idle"
 	if _goal == Vector3.INF:
 		_speed = speed
+
+
+func flat_to_point(p: Vector3) -> float:
+	return Vector2(p.x - global_position.x, p.z - global_position.z).length()
 
 
 ## A gesture, then back to resting.
@@ -88,6 +168,7 @@ func _depart(dt: float) -> void:
 
 func _physics_process(dt: float) -> void:
 	_attend()
+	fresh -= dt
 	if _leaving:
 		_depart(dt)
 	elif calm and not rounds.is_empty() and Paths.it and Paths.it.player.global_position.distance_to(global_position) < 33.0 and _goal == Vector3.INF and _once <= 0.0:
@@ -97,9 +178,13 @@ func _physics_process(dt: float) -> void:
 	if _goal != Vector3.INF:
 		var d := (_goal - global_position) * Vector3(1, 0, 1)
 		if d.length() < 0.15:
-			_goal = Vector3.INF
-			person.loop(rest, 0.3)
-			arrived.emit()
+			_arrive()
+		elif _blocked(dt):
+			if _leaving:
+				_goal = Vector3.INF
+				person.loop("idle", 0.3)
+			else:
+				_arrive()
 		else:
 			_way_t -= dt
 			if _way_t <= 0.0:
@@ -114,7 +199,7 @@ func _physics_process(dt: float) -> void:
 			global_position += by
 			_round_others(dt)
 			_tread(by.length())
-			person.loop("sprint" if _speed > 5.0 else ("jog_f" if _speed > 2.5 else "walk_f"), 0.25, clampf(_speed / (1.45 if _speed <= 2.5 else 4.6), 0.7, 1.3) / maxf(person.skeleton.motion_scale, 0.7))
+			person.go("sprint" if _speed > 5.3 else ("jog_f" if _speed > 2.5 else "walk_f"), _speed, 0.25)
 			_drop()
 	elif _once > 0.0:
 		_once -= dt
@@ -132,11 +217,21 @@ func _errand() -> void:
 	_stay = r[3] * randf_range(0.7, 1.4)
 	if not Paths.reaches(global_position, r[0]):
 		return
-	rest = r[2]
-	walk(r[0], r[4])
-	await arrived
-	if not rounds.is_empty() and _leg < rounds.size() and rounds[_leg] == r:
-		facing = r[1]
+	settle_at(r[0], r[1], r[2], r[4])
+
+
+## Whether the way has led nowhere for a while: something stands in it.
+func _blocked(dt: float) -> bool:
+	_from_t += dt
+	if _from == Vector3.INF:
+		_from = global_position
+		_from_t = 0.0
+	if _from_t < 0.9:
+		return false
+	var got := ((global_position - _from) * Vector3(1, 0, 1)).length()
+	_from = global_position
+	_from_t = 0.0
+	return got < _speed * 0.9 * 0.2
 
 
 ## Eyes go to whoever speaks, or to the stranger who comes close.

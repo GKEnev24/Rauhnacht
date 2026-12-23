@@ -28,14 +28,28 @@ A mission is a list of numbered steps. `Game.state.mission` and `Game.state.step
 
 The mine, the ice cave and the abbey are far below the valley, at y = -300.
 
+## What the graphics card holds and draws
+
+- **Forest** (`world/forest.gd`): every frame it gathers only the trees near the camera and inside the picture. Far ones are flat cards, and the two forms dissolve into each other.
+- **Occlusion.** Hills, houses, the inn and the manor are occluders, so what stands behind them is not drawn. Distant shadows come from the terrain alone.
+- **Streaming.** People and the inside of the house are loaded in the background when the player comes near and given back when he leaves (`Person.expect`, `Person._forget`, `Mats.forget`, `Valley._process`).
+- `tests/gauge.tscn -- --sandbox --mission=1 --step=1` prints the milliseconds, triangles and memory of four places.
+
+## How bodies move
+
+- `Person.STRIDE` is the ground each walk really covers, measured by `tests/stride.gd`; `Person.go()` plays it at the speed of the ground, so soles do not slide. `Person.drink()` lifts the flask with the arm alone, so he drinks while he walks.
+- Moves in `Person.STEPS` carry the body forward by themselves (root motion). `Fighter.heart()` is where the camera and the lock-on mark aim. `tests/arena.tscn -- feel=mark foes=carver` measures how far the mark is from the hips.
+- `Player._walk()` gains and loses speed over a step or two; `_bend()` leans the body into it.
+
 ## How enemies decide
 
-- **Attack tokens.** `foe.gd` hands out a turn to attack. `Rules.press()` says how many may attack at once and `Rules.pause()` how long the gap is; shooters share one token of their own. Everyone without a token makes a loose ring round the player (`_watch`): they share out the space, circle, taunt and back off. Whoever gets the turn cries out and steps in (`_step_in`). Nothing on screen marks it. `tests/arena.tscn -- ring=1 diff=1 foes=reaver,runner,runner` measures how many strike at once and how far off the rest stay.
+- **Attack tokens.** `foe.gd` hands out a turn to attack. `Rules.press()` says how many may attack at once and `Rules.pause()` how long the gap is; shooters share one token of their own. Everyone without a token makes a loose ring round the player (`_watch`): they stand on guard, share out the space, taunt and back off. Whoever gets the turn cries out and storms in (`_step_in`, `_rush`) while the others step back, and once it has struck it falls back too (`_retire`). Nothing on screen marks it. `tests/arena.tscn -- feel=turns foes=reaver,runner,runner,reaver out=<prefix>` prints who strikes when.
+- **Keeping up.** Nobody chases a running player from behind only: they aim at where he will be, run as fast as he does, and one that has dropped far behind out of sight comes out of the trees ahead of him, at most twice (`_approach`, `_overtake`; `feel=run`).
 - **Paths.** `Paths` keeps a small grid round the player up to date and runs A* on it. Foes, companions and villagers all walk by it.
 - **Bosses** that are pinned, beaten without an answer, or cannot reach the player leap to open ground (`_cornered`, `_spring`). `tests/rooms.tscn` measures the open space in every indoor boss room. `tests/arena.tscn -- foes=krampus pin=closed` walls a boss in and counts its leaps.
 - `tests/leak.tscn` shows whether the path map leaks into houses, `tests/lens.tscn` whether the camera can leave a room, `tests/arena.tscn -- foes=runner roll=1` prints two rolls in a row, and `tests/lie.tscn` checks that a fallen character stays down.
 - **Warnings.** Before something bursts out of the ground, `Fx.warn` lays a decal of cracking, glowing earth on it (`tests/arena.tscn -- warn=1`).
-- **Arrivals.** `Director.foe()` never lets one appear in view: it moves the spot out of sight, or the foe digs itself out of the snow.
+- **Arrivals.** `Director.foe()` never lets one appear in view: it moves the spot out of sight, or the foe digs itself out of the snow. `Director.actor()` does the same for villagers: they start where the player cannot see them and walk in.
 - Difficulty is one table per setting at the top of `rules.gd`.
 
 ## What moves by itself

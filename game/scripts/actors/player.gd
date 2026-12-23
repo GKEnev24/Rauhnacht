@@ -5,9 +5,13 @@ extends Fighter
 signal broke_enemy(f: Fighter)
 signal fell
 
-const WALK := 2.0
-const JOG := 4.7
-const RUN := 7.2
+const WALK := 1.5
+const JOG := 4.6
+const RUN := 6.9
+## Metres a second gained or lost in a second: a heavy man in a fur coat takes a step or two to get going, and one to stop.
+const START := 15.0
+const SPURT := 7.0
+const STOP := 19.0
 
 var stamina := 100.0
 var wrath := 0.0
@@ -39,6 +43,13 @@ var _charge := 0.0
 var _dir := Vector3.ZERO
 var _victim: Fighter
 var _shake := 0.0
+## How he really moves over the ground, which follows what is asked of him with some delay.
+var _pace := Vector3.ZERO
+var _lean := Vector2.ZERO
+var _was_facing := 0.0
+## Where the camera and the mark sit on whoever is locked on to.
+var focus := Vector3.ZERO
+var _focus_on: Fighter
 var _cam_dist := 3.7
 var _cam_at := Vector3.ZERO
 var _drank := false
@@ -235,6 +246,7 @@ func _physics_process(dt: float) -> void:
 		"roll":
 			var k := 1.0 - smoothstep(0.30, 0.72, t)
 			want = _dir * 8.6 * k * (1.0 if t > 0.04 else 0.6)
+			_pace = want.limit_length(JOG)
 			if t > 0.66:
 				_free()
 			elif t > 0.48 and _buffer != "":
@@ -253,13 +265,15 @@ func _physics_process(dt: float) -> void:
 			if t > 1.35:
 				_free()
 		"drink":
-			want = w * 1.4
-			if t > 0.55 and not _drank:
+			# He goes on walking while he drinks
+			_sprint = false
+			want = _walk(w, w.length() * WALK * 1.15, dt)
+			if t > 0.62 and not _drank:
 				_drank = true
 				hp = minf(hp + max_hp * 0.55, max_hp)
 				Sound.play("heal", -4.0)
 				Fx.glow(self, center(), Color(1.0, 0.55, 0.3), 2.0, 0.6, 4.0)
-			if t > 0.95:
+			if t > 1.1:
 				_free()
 		"cast":
 			if t > 0.75:
@@ -269,13 +283,19 @@ func _physics_process(dt: float) -> void:
 				turn_to(_victim.global_position, 14.0, dt)
 			if t > 1.35:
 				_free()
+	if not state in ["move", "drink", "roll"]:
+		# What he had in the way of speed runs out, it does not end
+		_pace = _pace.move_toward(Vector3.ZERO, STOP * 1.3 * dt)
+		if state in ["attack", "parry", "charge", "cast"]:
+			want += _pace * 0.7
 	settle(dt, want)
+	_bend(dt)
 	_wear(dt, want.length())
 	# Never leave the player under the ground
 	if terrain and global_position.y > -50.0 and global_position.y < terrain.height(global_position.x, global_position.z) - 2.5:
 		global_position = terrain.ground(global_position) + Vector3.UP * 0.3
 		velocity = Vector3.ZERO
-	footsteps(dt, Vector2(velocity.x, velocity.z).length() if state == "move" else 0.0, terrain)
+	footsteps(dt, Vector2(velocity.x, velocity.z).length() if state in ["move", "drink"] else 0.0, terrain)
 	_camera(dt)
 
 
@@ -312,25 +332,8 @@ func _move(w: Vector3, dt: float) -> Vector3:
 		speed = WALK / 0.55
 	if hushed:
 		w = w.normalized() * 0.5 if w.length() > 0.1 else w
-		speed = 5.0
-	var v := w * speed
-	if lock and not _sprint:
-		turn_to(lock.global_position, 11.0, dt)
-		var local := Basis(Vector3.UP, facing).inverse() * w
-		if w.length() < 0.1:
-			person.loop("stance")
-		else:
-			var g := "walk" if w.length() < 0.55 else "jog"
-			var d := ("f" if local.z > 0 else "b") if absf(local.z) > absf(local.x) else ("l" if local.x > 0 else "r")
-			person.loop("%s_%s" % [g, d], 0.22, 1.05)
-			v *= 0.86
-	else:
-		if w.length() > 0.1:
-			facing = rotate_toward(facing, atan2(w.x, w.z), 11.0 * dt)
-			person.loop("sprint" if _sprint else ("walk_f" if w.length() < 0.55 else "jog_f"), 0.2, 1.05)
-		else:
-			person.loop("stance" if _fighting() and not unarmed else "idle", 0.25)
-	return v
+		speed = 3.4
+	return _walk(w, w.length() * speed * (0.88 if lock and not _sprint else 1.0), dt)
 
 
 func _fighting() -> bool:
@@ -342,6 +345,51 @@ func _fighting() -> bool:
 
 func fighting() -> bool:
 	return _fighting()
+
+
+## Brings the speed he has towards the speed that is wanted, and lets the legs show it.
+func _walk(w: Vector3, speed: float, dt: float) -> Vector3:
+	var want := w.normalized() * speed if w.length() > 0.05 else Vector3.ZERO
+	var rate := STOP
+	if want.length() > 0.1 and want.dot(_pace) > -0.5:
+		rate = SPURT if _pace.length() > JOG - 0.3 and speed > JOG else START
+	_pace = _pace.move_toward(want, rate * dt)
+	# Walls and slopes take speed away; the legs must not run on against them
+	var real := Vector3(velocity.x, 0, velocity.z).length() if is_on_wall() else _pace.length()
+	var v := minf(_pace.length(), real + 0.6)
+	if v < 0.25:
+		person.loop("stance" if (lock or _fighting()) and not unarmed else "idle", 0.25)
+		return _pace
+	if lock and not _sprint:
+		turn_to(lock.global_position, 9.0, dt)
+		var local := Basis(Vector3.UP, facing).inverse() * _pace
+		var side := ("f" if local.z > 0 else "b") if absf(local.z) > absf(local.x) else ("l" if local.x > 0 else "r")
+		person.go(("walk_" if v < 2.6 else "jog_") + side, v, 0.22)
+		return _pace
+	if w.length() > 0.1:
+		# The faster he goes, the wider he turns
+		facing = rotate_toward(facing, atan2(w.x, w.z), lerpf(11.0, 6.0, clampf(v / RUN, 0.0, 1.0)) * dt)
+	person.go("walk_f" if v < 2.6 else ("jog_f" if v < 5.6 else "sprint"), v, 0.22)
+	return _pace
+
+
+## The body leans into what it does: forward when it sets off, back when it brakes, inward in a turn.
+func _bend(dt: float) -> void:
+	var v := Vector3(velocity.x, 0, velocity.z)
+	var turn := angle_difference(_was_facing, facing) / maxf(dt, 0.001)
+	_was_facing = facing
+	var want := Vector2.ZERO
+	if state in ["move", "drink"] and is_on_floor():
+		var asked := _pace.dot(forward())
+		want.x = clampf((asked - _asked) / maxf(dt, 0.001) * 0.010, -0.13, 0.11) + clampf(v.length() - JOG, 0.0, 2.5) * 0.025
+		want.y = clampf(-turn * v.length() * 0.006, -0.16, 0.16)
+		_asked = asked
+	_lean = _lean.lerp(want, 1.0 - exp(-7.0 * dt))
+	person.rotation.x = _lean.x
+	person.rotation.z = _lean.y
+
+
+var _asked := 0.0
 
 
 func _spend(n: float) -> bool:
@@ -407,7 +455,7 @@ func _act(w: Vector3) -> void:
 				flasks -= 1
 				_drank = false
 				enter("drink")
-				person.play("drink", 0.12, 1.35)
+				person.drink()
 		_:
 			_ability(int(a.right(1)) - 1)
 
@@ -713,10 +761,12 @@ func _camera(dt: float) -> void:
 		pitch = clampf(pitch - stick.y * 2.0 * dt * (-1.0 if Game.settings.invert_y else 1.0), -1.15, 0.75)
 	var close := 0.0
 	if lock:
-		var d := lock.global_position + Vector3.UP * 1.1 * lock.size - (global_position + Vector3.UP * 1.6)
+		focus = lock.heart() if _focus_on != lock else focus.lerp(lock.heart(), 1.0 - exp(-20.0 * dt))
+		var d := focus - (global_position + Vector3.UP * 1.6)
 		yaw = lerp_angle(yaw, atan2(-d.x, -d.z), 1.0 - exp(-7.0 * dt))
 		pitch = lerpf(pitch, clampf(atan2(d.y, Vector2(d.x, d.z).length()) - 0.17, -0.6, 0.35), 1.0 - exp(-5.0 * dt))
 		close = lock.size - 1.0
+	_focus_on = lock
 	# Head, lagging pivot, shoulder, lens: each step is swept, so the lens can never end up behind a wall
 	var head := global_position + Vector3.UP * 1.52
 	_cam_at = _sweep(head, _cam_at.lerp(head, 1.0 - exp(-15.0 * dt)))

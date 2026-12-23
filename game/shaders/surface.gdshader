@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode diffuse_burley;
 // Stone, wood, plaster, scanned props: textured, with snow settling on whatever faces the sky.
 #include "common.gdshaderinc"
+#include "band.gdshaderinc"
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D orm_tex : hint_default_white, filter_linear_mipmap, repeat_enable;
@@ -20,6 +21,10 @@ varying vec3 wpos;
 void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	UV *= uv_scale;
+	if (band.y < 100000.0 || band.x > 0.0) {
+		ring = ringed(MODEL_MATRIX[3].xyz, CAMERA_POSITION_WORLD);
+		if (ring.x >= 1.0 || ring.y <= 0.0) VERTEX = vec3(0.0);
+	}
 }
 
 void fragment() {

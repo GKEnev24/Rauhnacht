@@ -6,14 +6,12 @@ const CHUNK := 64.0
 const ROCKS: Array = [["boulder_01", -1, 0.9], ["rock_moss_set_01", 0, 0.9], ["namaqualand_boulder_04", -1, 0.9], ["rock_moss_set_02", 2, 0.9], ["rock_face_02", -1, 0.8], ["rock_face_01", -1, 0.8], ["namaqualand_cliff_02", -1, 0.7], ["mountainside", -1, 0.7]]
 const LIT := {"house_a": 1, "house_b": 1, "house_c": 1, "house_d": 1, "inn": 2, "manor": 2, "smithy": 1, "church": 1}
 
-const TREES: Array[String] = ["fir_a", "fir_b", "fir_c", "fir_d", "oak", "beech", "birch", "hazel"]
 ## How thick the stem is to whoever walks into it.
 const TRUNK := {"fir_a": 0.32, "fir_b": 0.36, "fir_c": 0.22, "oak": 0.34, "beech": 0.32, "birch": 0.18}
 
 var terrain := Terrain.new()
 var land: Dictionary
 var ice: MeshInstance3D
-var _lod := []
 
 
 func _ready() -> void:
@@ -31,7 +29,6 @@ func _ready() -> void:
 		Fire.make(self, Vector3(c[1], c[2], c[3]), 1.3, 5.5, 20.0, true, true)
 		place("stone_fire_pit", Vector3(c[1], c[2] - 0.05, c[3]))
 	Fire.make(self, terrain.ground(Vector3(0, 0, 306)) + Vector3.UP * 0.2, 1.1, 6.0, 24.0, true, true)
-	_home()
 	for i in land.lamps.size():
 		_torch(Vector3(land.lamps[i][0], land.lamps[i][1], land.lamps[i][2]))
 
@@ -41,11 +38,13 @@ const HOME := Vector3(40.0, 15.5, 600.0)
 
 
 func _home() -> void:
+	_rooms_near = Node3D.new()
+	add_child(_rooms_near)
 	for q: Array in [["old_bed_frame", -2.6, 2.2, 0.0, 1.0], ["GothicCommode_01", -4.0, 0.3, PI / 2, 0.85], ["spinning_wheel_01", -3.4, -2.5, 0.8, 1.0],
 			["scandinavian_masonry_heater", 1.7, 2.75, 0.0, 1.0], ["wicker_basket_01", 2.7, 2.6, 0.4, 1.0], ["wooden_bookshelf_worn", -0.82, 2.45, PI / 2, 0.95],
 			["WoodenTable_01", 2.95, -0.4, PI / 2, 1.36], ["painted_wooden_bench", 4.0, -0.4, -PI / 2, 1.05], ["wooden_stool_01", 2.2, -0.9, 0.5, 1.0], ["wooden_stool_01", 2.25, 0.35, 2.1, 1.0],
 			["wooden_bucket_01", 1.3, -3.0, 0.7, 1.0], ["wine_barrel_01", 3.9, -2.9, 0.2, 0.9]]:
-		place(q[0], HOME + Vector3(q[1], 0, q[2]), q[3], q[4], -1, 0.0)
+		place(q[0], HOME + Vector3(q[1], 0, q[2]), q[3], q[4], -1, 0.0, true, _rooms_near)
 	for q: Array in [["wooden_bowl_01", 3.0, -0.85, 1.0], ["wooden_bowl_01", 3.05, 0.15, 1.0], ["jug_01", 3.35, 0.35, 1.0], ["carved_wooden_plate", 3.2, -0.75, 1.0], ["wooden_candlestick", 2.95, -0.25, 1.0]]:
 		_put_on(q[0], HOME + Vector3(q[1], 0, q[2]), q[3])
 	_put_on("brass_pot_01", HOME + Vector3(-4.0, 0, 0.1), 0.9)
@@ -54,7 +53,7 @@ func _home() -> void:
 		var b := Mats.building(q[0], 0.0)
 		b.position = HOME + Vector3(q[1], q[4], q[2])
 		b.rotation.y = q[3]
-		add_child(b)
+		_rooms_near.add_child(b)
 	for q: Array in [["wooden_bowl_01", 1.25, 2.15], ["jug_01", 1.25, 2.72], ["wooden_bowl_01", 0.85, 2.7], ["wicker_basket_01", 2.6, 2.45]]:
 		_put_on(q[0], HOME + Vector3(-0.80, 0, q[2]), 0.55 if q[0] == "wicker_basket_01" else 0.9, q[1])
 	# The glow of the stove's open door
@@ -68,7 +67,7 @@ func _home() -> void:
 	stove.distance_fade_enabled = true
 	stove.distance_fade_begin = 40.0
 	stove.position = HOME + Vector3(1.6, 0.75, 1.75)
-	add_child(stove)
+	_rooms_near.add_child(stove)
 	# Under the roof the light of the sky does not count, only that of the fire
 	var air := ReflectionProbe.new()
 	air.size = Vector3(8.7, 2.9, 6.7)
@@ -78,7 +77,41 @@ func _home() -> void:
 	air.ambient_mode = ReflectionProbe.AMBIENT_COLOR
 	air.ambient_color = Color(0.30, 0.20, 0.13)
 	air.ambient_color_energy = 1.0
-	add_child(air)
+	_rooms_near.add_child(air)
+	_tops.clear()
+
+
+## What stands inside the house: brought in from the disk, in the background, when somebody comes near, and thrown out when they are far.
+var _rooms_near: Node3D
+var _asked := false
+const FURNITURE: Array[String] = ["old_bed_frame", "GothicCommode_01", "spinning_wheel_01", "scandinavian_masonry_heater", "wicker_basket_01", "wooden_bookshelf_worn", "WoodenTable_01", "painted_wooden_bench", "wooden_stool_01",
+	"wooden_bowl_01", "jug_01", "carved_wooden_plate", "wooden_candlestick", "brass_pot_01"]
+
+
+func _process(_dt: float) -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	var d := cam.global_position.distance_to(HOME)
+	if _rooms_near:
+		if d > 170.0:
+			_rooms_near.queue_free()
+			_rooms_near = null
+			_asked = false
+			Mats.forget(FURNITURE)
+	elif d < 50.0:
+		_home()
+	elif d < 130.0:
+		var paths := FURNITURE.map(func(n: String) -> String: return "res://assets/props/%s.gltf" % n)
+		if not _asked:
+			_asked = true
+			for p: String in paths:
+				ResourceLoader.load_threaded_request(p, "", true)
+		elif paths.all(func(p: String) -> bool: return ResourceLoader.load_threaded_get_status(p) != ResourceLoader.THREAD_LOAD_IN_PROGRESS):
+			for i in paths.size():
+				if ResourceLoader.load_threaded_get_status(paths[i]) == ResourceLoader.THREAD_LOAD_LOADED:
+					Mats.keep(FURNITURE[i], ResourceLoader.load_threaded_get(paths[i]))
+			_home()
 
 
 var _tops := {}
@@ -87,7 +120,7 @@ var _tops := {}
 ## Sets something down on whatever furniture stands at that place, no higher than above; a candle with its flame.
 func _put_on(name: String, at: Vector3, size: float, above := 2.6) -> void:
 	var top := at.y
-	for m: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
+	for m: MeshInstance3D in _rooms_near.find_children("*", "MeshInstance3D", true, false):
 		if m.global_position.distance_squared_to(at) > 9.0 or not (m.global_transform * m.mesh.get_aabb()).grow(0.01).has_point(Vector3(at.x, at.y + 0.1, at.z)):
 			continue
 		if not _tops.has(m.mesh):
@@ -96,9 +129,9 @@ func _put_on(name: String, at: Vector3, size: float, above := 2.6) -> void:
 		var hit: Dictionary = _tops[m.mesh].intersect_ray(back * (at + Vector3.UP * above), (back.basis * Vector3.DOWN).normalized())
 		if not hit.is_empty():
 			top = maxf(top, (m.global_transform * (hit.position as Vector3)).y)
-	place(name, Vector3(at.x, top, at.z), at.x * 7.0, size, -1, 0.0, false)
+	place(name, Vector3(at.x, top, at.z), at.x * 7.0, size, -1, 0.0, false, _rooms_near)
 	if name == "wooden_candlestick":
-		Fire.make(self, Vector3(at.x, top + 0.215 * size, at.z), 0.07, 0.9, 5.0)
+		Fire.make(_rooms_near, Vector3(at.x, top + 0.215 * size, at.z), 0.07, 0.9, 5.0)
 
 
 ## A stake with a burning head: they line the village streets and mark the old roads.
@@ -166,23 +199,12 @@ func _multimesh(mesh: Mesh, xf: Array, mats: Array, near: float, far: float, sha
 
 
 func _forest() -> void:
-	var scene: Node = load("res://assets/trees/trees.glb").instantiate()
-	var meshes := {}
-	var bough := Mats.shader("tree", {"albedo_tex": load("res://assets/trees/bough_c.png"), "normal_tex": load("res://assets/trees/bough_n.jpg")})
-	var far_mat := Mats.shader("tree", {"albedo_tex": load("res://assets/trees/far_c.png"), "normal_tex": load("res://assets/trees/far_n.jpg"), "sway": 0.0, "cut": 0.40, "snow": 0.9, "boost": 0.12, "picture": 1.0})
-	for m: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
-		for i in m.mesh.get_surface_count():
-			var n: String = m.mesh.surface_get_material(i).resource_name
-			m.mesh.surface_set_material(i, bough if n == "bough" else (far_mat if n == "far" else Mats.surface("birch" if n == "birch" else "bark", 0.55)))
-		meshes[String(m.name)] = m.mesh
-	scene.free()
 	# Bare oak, beech and birch stand in groves among the spruce; hazel fills their edges
 	var grove := FastNoiseLite.new()
 	grove.seed = 11
 	grove.frequency = 0.0055
 	var d := FileAccess.get_file_as_bytes("res://assets/land/trees.bin").to_float32_array()
-	var near := {}
-	var far := {}
+	var stand := {}
 	var bodies := {}
 	for i in range(0, d.size(), 6):
 		var at := Vector3(d[i], d[i + 1], d[i + 2])
@@ -199,27 +221,12 @@ func _forest() -> void:
 				k = "beech" if q < 0.45 else ("oak" if q < 0.72 else "birch")
 		var t := Transform3D(Basis(Vector3.UP, d[i + 3]).scaled(Vector3.ONE * d[i + 4]), at)
 		var c := Vector2i(floori(at.x / CHUNK), floori(at.z / CHUNK))
-		near.get_or_add([c, k], []).append(t)
-		far.get_or_add([Vector2i(floori(at.x / 128.0), floori(at.z / 128.0)), k], []).append(t)
+		stand.get_or_add(k, []).append(t)
 		if TRUNK.has(k):
 			bodies.get_or_add(c, []).append([at, TRUNK[k] * d[i + 4]])
-	# The middle version throws the shadow for the near one too: the difference cannot be seen on the ground
-	var none := GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var shade := Mats.shader("tree_shadow", {"albedo_tex": load("res://assets/trees/bough_c.png")})
-	var shades := {}
-	for k: String in TREES:
-		var src: Mesh = meshes[k + "_mid"]
-		var m := ArrayMesh.new()
-		for i in src.get_surface_count():
-			m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, src.surface_get_arrays(i))
-			m.surface_set_material(i, shade if src.surface_get_material(i) == bough else src.surface_get_material(i))
-		shades[k] = m
-	for key: Array in near:
-		_multimesh(meshes[key[1]], near[key], [], 0.0, 40.0, none)
-		_multimesh(meshes[key[1] + "_mid"], near[key], [], 40.0, 200.0, none)
-		_multimesh(shades[key[1]], near[key], [], 0.0, 110.0, GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY)
-	for key: Array in far:
-		_multimesh(meshes[key[1] + "_far"], far[key], [], 200.0, 0.0, none)
+	var forest := Forest.new()
+	add_child(forest)
+	forest.plant(stand)
 	_trunks = bodies
 	for c: Vector2i in bodies:
 		var body := StaticBody3D.new()
@@ -263,7 +270,9 @@ func _rocks() -> void:
 			continue
 		var k := int(d[i + 5])
 		var t := Transform3D(Basis(Vector3.UP, d[i + 3]).scaled(Vector3.ONE * d[i + 4]), Vector3(d[i], d[i + 1], d[i + 2]))
-		groups.get_or_add([Vector2i(floori(d[i] / 128.0), floori(d[i + 2] / 128.0)), k], []).append(t)
+		# Small squares: how finely a stone is drawn goes by how near its square is
+		var side := 32.0 if k < 4 else 64.0
+		groups.get_or_add([Vector2i(floori(d[i] / side), floori(d[i + 2] / side)), k], []).append(t)
 	var src := []
 	for r: Array in ROCKS:
 		var node := Mats.prop(r[0], r[2], r[1])
@@ -307,6 +316,15 @@ func _building(b: Array) -> void:
 	add_child(m)
 	m.position.y -= _gap(m.transform, m.mesh.get_aabb())
 	Mats.solid(m)
+	# Nobody sees through a house: what stands behind the walls need not be drawn
+	if b[0] in ["house_a", "house_b", "house_c", "house_d", "inn", "manor"]:
+		var walls := BoxOccluder3D.new()
+		var box := m.mesh.get_aabb()
+		walls.size = Vector3(box.size.x * 0.66, box.size.y * 0.45, box.size.z * 0.66)
+		var o := OccluderInstance3D.new()
+		o.occluder = walls
+		o.position = box.get_center() + Vector3.DOWN * box.size.y * 0.25
+		m.add_child(o)
 	if b[0] in ["fence", "stone_wall", "palisade", "spikes", "grave", "woodpile", "tent", "cage", "effigy"]:
 		m.visibility_range_end = 260.0
 	if LIT.has(b[0]):
@@ -326,12 +344,12 @@ func _prop(p: Array) -> void:
 	place(p[0], Vector3(p[1], p[2], p[3]), p[4], p[5], int(p[6]))
 
 
-func place(name: String, at: Vector3, rot := 0.0, size := 1.0, child := -1, snow := 0.8, body := true) -> Node3D:
+func place(name: String, at: Vector3, rot := 0.0, size := 1.0, child := -1, snow := 0.8, body := true, parent: Node3D = self) -> Node3D:
 	var n := Mats.prop(name, snow, child)
 	n.position = at
 	n.rotation.y = rot
 	n.scale = Vector3.ONE * size
-	add_child(n)
+	parent.add_child(n)
 	if at.y > -100.0:
 		var drop := 0.0
 		for m: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):

@@ -57,12 +57,9 @@ func _shelter(on: bool) -> void:
 		a.rest = "crouch" if on else h[4]
 		a.rounds = [] if on else _errands(who)
 		if hud.dark() or hud.in_cinema() or not on and not Paths.seen(a.global_position) and not Paths.seen(to):
-			a.global_position = to
-			a._goal = Vector3.INF
-			a.facing = 0.0 if on else h[3]
-			a.person.loop(a.rest, 0.2)
+			a.put(to, 0.0 if on else h[3], a.rest)
 		else:
-			a.walk(to, randf_range(4.6, 5.6) if on else 1.7)
+			a.settle_at(to, 0.0 if on else h[3], a.rest, randf_range(4.6, 5.6) if on else 1.7)
 
 
 ## A villager takes up a weapon and fights beside the player.
@@ -88,7 +85,7 @@ func _stand_down() -> void:
 			var h: Array = _homes[who]
 			cast[who].global_position = g(from.x, from.z)
 			if not hud.in_cinema() and not hud.dark():
-				(cast[who] as Actor).walk(g(h[1], h[2]), 1.6)
+				(cast[who] as Actor).settle_at(g(h[1], h[2]), h[3], h[4], 1.6)
 
 
 func _talk_to(who: String) -> void:
@@ -207,7 +204,7 @@ func _eve() -> void:
 		busy = true
 		air.set_mood("night", 10.0)
 		Sound.music("dread")
-		actor("liesl", g(40, 598.5), PI, "crouch")
+		actor("liesl", Vector3(40, Valley.HOME.y, 598.5), PI, "crouch")
 		player.immortal = true
 		objective("Something is coming up the road", g(24, 560))
 		hud.tip("move", "Walk. Move the mouse to look, and hold %s to run" % Look.key("sprint"), 8.0)
@@ -410,8 +407,7 @@ func _empty_bed() -> void:
 		await fade_out(0.5)
 		cine()
 		var smith := cast.korbinian as Actor
-		smith.global_position = g(25.0, 321.6)
-		smith._goal = Vector3.INF
+		smith.put(g(25.0, 321.6), smith.facing, "arms_folded")
 		smith.look(g(20.6, 320.6))
 		stage(g(20.6, 320.6), 1.4)
 		await fade_in(0.5)

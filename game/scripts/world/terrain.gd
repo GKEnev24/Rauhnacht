@@ -39,7 +39,7 @@ func _ready() -> void:
 		mat.set_shader_parameter("trail_tex", _trail_tex)
 		m.material_override = mat
 		m.custom_aabb = AABB(Vector3(-64 * cell, -20, -64 * cell), Vector3(128 * cell, 500, 128 * cell))
-		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if level in [3, 4, 5] else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if level in [3, 4] else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(m)
 		_rings.append(m)
 	var shape := HeightMapShape3D.new()
@@ -52,6 +52,30 @@ func _ready() -> void:
 	b.collision_mask = 0
 	b.add_child(c)
 	add_child(b)
+	_hide_behind_hills()
+
+
+## A coarse copy of the land, a little below the real one: whatever lies wholly behind it is not drawn at all.
+func _hide_behind_hills() -> void:
+	const STEP := 16
+	const SIDE := (N - 1) / STEP + 1
+	var v := PackedVector3Array()
+	var idx := PackedInt32Array()
+	for z in SIDE:
+		for x in SIDE:
+			var low := INF
+			for a in range(maxi(z * STEP - STEP, 0), mini(z * STEP + STEP, N - 1) + 1, 4):
+				for b in range(maxi(x * STEP - STEP, 0), mini(x * STEP + STEP, N - 1) + 1, 4):
+					low = minf(low, heights[a * N + b])
+			v.append(Vector3(x * STEP - HALF, low - 1.0, z * STEP - HALF))
+			if x < SIDE - 1 and z < SIDE - 1:
+				var i := z * SIDE + x
+				idx.append_array([i, i + 1, i + SIDE, i + 1, i + SIDE + 1, i + SIDE])
+	var hills := ArrayOccluder3D.new()
+	hills.set_arrays(v, idx)
+	var o := OccluderInstance3D.new()
+	o.occluder = hills
+	add_child(o)
 
 
 func _ring(cell: float, hollow: bool) -> ArrayMesh:

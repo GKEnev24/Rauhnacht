@@ -173,7 +173,7 @@ static func press() -> int:
 
 ## Seconds between one attacker finishing and the next stepping in.
 static func pause() -> float:
-	return [0.95, 0.5, 0.35][Game.settings.difficulty]
+	return [1.5, 1.0, 0.6][Game.settings.difficulty]
 
 
 ## Rest between one enemy's own attacks.

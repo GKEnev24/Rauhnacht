@@ -266,7 +266,7 @@ func _draw_world(s: Vector2, a: float) -> void:
 				_paint.draw_rect(Rect2(q.x - w / 2, q.y + 9, w, 3), Color(Color("e0a33c") if f.state != "broken" else Color.WHITE, a))
 	var l := player.lock
 	if l and is_instance_valid(l) and l.alive() and l.visible:
-		var c := l.center() + Vector3.UP * 0.1
+		var c := player.focus
 		if not cam.is_position_behind(c):
 			var q := cam.unproject_position(c)
 			_paint.draw_circle(q, 5.0, Color(0, 0, 0, 0.5 * a), true, -1, true)

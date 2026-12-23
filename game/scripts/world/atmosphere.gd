@@ -208,11 +208,11 @@ func apply_quality() -> void:
 	_moon.directional_shadow_max_distance = [45.0, 70.0, 100.0, 140.0][q]
 	RenderingServer.directional_shadow_atlas_set_size([1024, 2048, 4096, 8192][q], true)
 	var vp := get_viewport()
-	vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X, Viewport.MSAA_4X][q]
+	vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][q]
 	vp.use_debanding = true
 	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_SMAA if q >= 1 else Viewport.SCREEN_SPACE_AA_FXAA
-	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if q == 0 else Viewport.SCALING_3D_MODE_BILINEAR
-	vp.scaling_3d_scale = [0.67, 1.0, 1.0, 1.0][q]
+	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if q <= 1 else Viewport.SCALING_3D_MODE_BILINEAR
+	vp.scaling_3d_scale = [0.67, 0.85, 1.0, 1.0][q]
 	vp.mesh_lod_threshold = [5.0, 3.0, 1.6, 1.0][q]
 	vp.positional_shadow_atlas_size = [1024, 2048, 4096, 4096][q]
 

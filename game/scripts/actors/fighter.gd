@@ -29,6 +29,9 @@ var trail := Fx.Trail.new()
 var frozen := 0.0
 var burning := 0.0
 var push := Vector3.ZERO
+## Speed that the move itself gives the body, over and above being pushed.
+var _carry := 0.0
+var _lunge := 0.0
 var _hit: Array = []
 var _struck := {}
 var _calm := 0.0
@@ -104,6 +107,11 @@ func center() -> Vector3:
 	return global_position + Vector3.UP * 1.15 * size
 
 
+## The middle of the body as it really is just now, crouched, leaping or thrown down: where others look and aim.
+func heart() -> Vector3:
+	return person.bone_position("spine_02") if person.visible else center()
+
+
 func enter(s: String) -> void:
 	state = s
 	t = 0.0
@@ -116,6 +124,8 @@ func strike(m: Dictionary) -> void:
 	move = m
 	_struck.clear()
 	_hit = Person.moves[m.anim].hit
+	# What the move steps forward by itself need not be thrown in as well
+	_lunge = maxf(m.get("lunge", 0.0) - person.travel(m.anim, _hit[0]) + person.travel(m.anim, 0.0), 0.0)
 	person.play(m.anim, 0.10, m.wind)
 
 
@@ -126,10 +136,13 @@ func strike_step(dt: float, target: Fighter) -> bool:
 	var speed: float = move.wind if t < h0 else 1.0
 	t += dt * speed
 	person.player.speed_scale = (1.0 if t < h0 else 1.0 / move.wind) * dt_scale()
-	var lunge: float = move.get("lunge", 0.0)
+	var close := target != null and flat_to(target) < radius + target.radius + 0.55
+	var by := person.travel(move.anim, t) - person.travel(move.anim, before)
+	_carry = by / maxf(dt, 0.001) if by < 0.0 or not close else 0.0
+	var lunge := _lunge
 	if lunge > 0.0 and t > h0 - 0.32 * move.wind and t < h0:
 		var go: float = lunge / 0.32
-		if target and flat_to(target) < radius + target.radius + 0.55:
+		if close:
 			go = 0.0
 		push = forward() * go
 	trail.on = t > h0 - 0.12 and t < _hit[1] + 0.10
@@ -195,8 +208,10 @@ func settle(dt: float, want: Vector3) -> void:
 			Fx.sparks(self, center())
 			burn(4.0)
 	push = push.move_toward(Vector3.ZERO, dt * 26.0)
-	velocity.x = want.x + push.x
-	velocity.z = want.z + push.z
+	var pace := dt_scale()
+	velocity.x = (want.x + push.x + sin(facing) * _carry) * pace
+	velocity.z = (want.z + push.z + cos(facing) * _carry) * pace
+	_carry = 0.0
 	if state != "scene" and alive():
 		_make_way()
 	person.grounded = is_on_floor() and alive()

@@ -14,6 +14,8 @@ const SURFACES := {
 }
 static var _cache := {}
 static var _scenes := {}
+static var _owned := {}
+static var _for := ""
 
 
 static func tex(name: String, kind := "c") -> Texture2D:
@@ -88,6 +90,7 @@ static func scanned(src: Material, snow: float) -> Material:
 		return src
 	var key := "%d_%.1f" % [src.get_instance_id(), snow]
 	if not _cache.has(key):
+		_owned.get_or_add(_for, []).append(key)
 		var b: BaseMaterial3D = src
 		if b.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED or b.albedo_texture == null:
 			_cache[key] = src
@@ -103,7 +106,21 @@ static func dress(node: Node, snow: float) -> void:
 			m.set_surface_override_material(i, scanned(src, snow))
 
 
+static func keep(name: String, scene: PackedScene) -> void:
+	_scenes[name] = scene
+
+
+## Lets go of props that nobody is near any more; whatever still stands somewhere stays with those who use it.
+static func forget(names: Array) -> void:
+	for n: String in names:
+		for k: String in _owned.get(n, []):
+			_cache.erase(k)
+		_owned.erase(n)
+		_scenes.erase(n)
+
+
 static func prop(name: String, snow := 0.0, child := -1) -> Node3D:
+	_for = name
 	if not _scenes.has(name):
 		_scenes[name] = load("res://assets/props/%s.gltf" % name)
 	var n: Node3D = _scenes[name].instantiate()

@@ -6,13 +6,15 @@ signal settings_changed
 signal gained(what: String, amount: int)
 
 const SAVE := "user://rauhnacht.json"
+## Pictures a second at the most; more than a screen shows only heats the graphics card.
+const FPS: Array[int] = [30, 60, 120, 0]
 const CONFIG := "user://settings.cfg"
 
 ## Everything a playthrough remembers.
 const NEW_GAME := {"mission": 0, "step": 0, "xp": 0, "points": 0, "level": 1, "skills": [], "ore": 0, "axe": 1, "abilities": [], "flasks": 3, "shrines": [], "camps": [], "names": [], "hunts": [], "chests": [], "flags": {}, "pos": null, "inside": "", "ending": "", "time": 0.0, "deaths": 0}
 
 var state := NEW_GAME.duplicate(true)
-var settings := {"quality": 2, "fullscreen": true, "vsync": true, "master": 0.9, "music": 0.7, "sfx": 0.9, "voice": 1.0, "sensitivity": 1.0, "invert_y": false, "subtitles": true, "difficulty": 1, "shake": true}
+var settings := {"quality": 2, "fullscreen": true, "vsync": true, "fps": 1, "master": 0.9, "music": 0.7, "sfx": 0.9, "voice": 1.0, "sensitivity": 1.0, "invert_y": false, "subtitles": true, "difficulty": 1, "shake": true}
 ## Automated tests set this so they never touch the player's own save or settings.
 var sandbox := false
 var save_path := SAVE
@@ -105,7 +107,7 @@ func set_setting(key: String, value: Variant) -> void:
 		for k: String in settings:
 			cfg.set_value("settings", k, settings[k])
 		cfg.save(CONFIG)
-		if key in ["fullscreen", "vsync"]:
+		if key in ["fullscreen", "vsync", "fps"]:
 			apply_window()
 	settings_changed.emit()
 
@@ -113,6 +115,7 @@ func set_setting(key: String, value: Variant) -> void:
 func apply_window() -> void:
 	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if settings.fullscreen else DisplayServer.WINDOW_MODE_WINDOWED)
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if settings.vsync else DisplayServer.VSYNC_DISABLED)
+	Engine.max_fps = FPS[clampi(settings.fps, 0, 3)]
 
 
 func _input(e: InputEvent) -> void:

@@ -52,6 +52,16 @@ var _firm := 0.0
 var _unreached := 0.0
 var _spring_cd := 0.0
 var _under := 0.0
+## Its turn has come and it is storming in; and how long it keeps back once it has had its turn.
+var _rush := false
+var _retire := 0.0
+## Makes room for the one whose turn it is.
+var _room := 0.0
+var _pace := Vector3.ZERO
+var _still := 0.0
+## Hanging behind a player on the run, and how often it has found a shorter way already.
+var _behind := 0.0
+var _cuts := 0
 
 
 static func spawn(parent: Node, kind_: String, at: Vector3, face := 0.0, team_ := 1) -> Foe:
@@ -84,7 +94,7 @@ func _ready() -> void:
 		pivot.add_child(s)
 		person.attach(pivot, "lowerarm_l", person.skeleton.get_bone_global_rest(person.skeleton.find_bone("lowerarm_l")).affine_inverse() * Transform3D(Basis(Vector3.UP, 0.7), person.skeleton.get_bone_global_rest(person.skeleton.find_bone("lowerarm_l")).origin + Vector3(0.12, -0.12, 0.06)))
 	_side = 1.0 if randf() < 0.5 else -1.0
-	_ring = randf_range(4.6, 6.0)
+	_ring = randf_range(5.4, 7.2)
 	_last = global_position
 	person.loop(data.idle, 0.0)
 	person.player.seek(randf() * 1.5)
@@ -118,6 +128,7 @@ func _physics_process(raw: float) -> void:
 		_die(null)
 		return
 	_firm = maxf(_firm - dt, 0.0)
+	_retire = maxf(_retire - dt, 0.0)
 	_spring_cd = maxf(_spring_cd - dt, 0.0)
 	_suffered = maxf(_suffered - dt * 0.8, 0.0)
 	if state != "attack":
@@ -160,6 +171,14 @@ func _physics_process(raw: float) -> void:
 			_gone -= dt
 			if _gone <= 0.0:
 				_return()
+	if state == "move":
+		# Weight: speed is gained and lost over a step or two
+		_pace = _pace.move_toward(want, (20.0 if _rush or boss() else 13.0) * dt)
+		want = _pace
+	else:
+		_pace = want
+	if state != "attack":
+		person.player.speed_scale = k
 	if state != "dead":
 		settle(dt if dt > 0.0 else raw * 0.01, want)
 		footsteps(dt, Vector2(velocity.x, velocity.z).length() if state == "move" else 0.0, terrain)
@@ -222,14 +241,14 @@ func _calmly(dt: float) -> Vector3:
 				_way_t = 0.35
 				_way = Paths.toward(global_position, friend.global_position)
 			turn_to(_way, 7.0, dt)
-			person.loop("sprint" if d > 9.0 else "jog_f", 0.25)
+			_go("sprint" if d > 9.0 else "jog_f", 7.0 if d > 9.0 else 4.6)
 			return _apart(_steer(_way - global_position)) * (7.0 if d > 9.0 else 4.6)
 		person.loop(data.idle, 0.3)
 		return Vector3.ZERO
 	if patrol.is_empty():
 		if global_position.distance_to(home) > 3.0:
 			turn_to(home, 4.0, dt)
-			person.loop("walk_f", 0.25)
+			_go("walk_f", 1.5)
 			return forward() * 1.5
 		person.loop(data.idle, 0.3)
 		return Vector3.ZERO
@@ -237,7 +256,7 @@ func _calmly(dt: float) -> Vector3:
 	if Vector2(p.x - global_position.x, p.z - global_position.z).length() < 1.6:
 		_leg += 1
 	turn_to(p, 3.0, dt)
-	person.loop("shamble", 0.25)
+	_go("shamble", 1.35)
 	return forward() * 1.35
 
 
@@ -247,6 +266,7 @@ static func _deal_turns(tree: SceneTree) -> void:
 	for f: Variant in _tokens.keys():
 		if not is_instance_valid(f) or not f.alive() or not f.target is Player or f.state in ["stagger", "broken", "down", "gone"] or now - _tokens[f] > 5.0 and f.state != "attack":
 			_tokens.erase(f)
+			_leave_off(f)
 			_next_token = maxf(_next_token, now + Rules.pause() * 0.6)
 	if now < _next_token:
 		return
@@ -261,8 +281,9 @@ static func _deal_turns(tree: SceneTree) -> void:
 			lord = true
 			continue
 		crowd += 1
-		if f.state == "move" and not _tokens.has(f):
+		if f.state == "move" and not _tokens.has(f) and f._retire <= 0.0:
 			waiting.append(f)
+	_crowd = crowd
 	var near_n := 0
 	var far_n := 0
 	for f: Foe in _tokens:
@@ -270,7 +291,12 @@ static func _deal_turns(tree: SceneTree) -> void:
 			far_n += 1
 		else:
 			near_n += 1
-	var near_max := 1 if lord else Rules.press() + (1 if crowd >= 4 and Game.settings.difficulty == 1 else 0)
+	var near_max := 1 if lord else Rules.press()
+	# A meeting begins with everyone taking up their places
+	if _tokens.is_empty() and now - _last_deal > 9.0 and crowd > 1:
+		_last_deal = now
+		_next_token = now + 1.1
+		return
 	var best: Foe = null
 	var score := 1e9
 	for f in waiting:
@@ -286,14 +312,34 @@ static func _deal_turns(tree: SceneTree) -> void:
 			best = f
 	if best:
 		_tokens[best] = now
+		_last_deal = now
 		best._last_go = now
 		best._step_in()
 		_next_token = now + Rules.pause() * randf_range(0.7, 1.3)
 
 
+static var _last_deal := -100.0
+static var _crowd := 0
+
+
+static func _leave_off(f: Variant) -> void:
+	if is_instance_valid(f):
+		(f as Foe)._rush = false
+
+
 static func _on_screen(f: Foe) -> bool:
 	var cam := f.get_viewport().get_camera_3d()
 	return cam == null or cam.is_position_in_frustum(f.center())
+
+
+## Legs that keep time with the ground, and that stand when the way is blocked.
+func _go(anim: String, speed: float) -> void:
+	var real := Vector2(get_real_velocity().x, get_real_velocity().z).length()
+	_still = _still + get_physics_process_delta_time() if real < 0.3 and speed > 0.6 else 0.0
+	if _still > 0.35:
+		person.loop("stance" if awake else data.idle, 0.3)
+	else:
+		person.go(anim, speed, 0.22)
 
 
 func _my_turn() -> bool:
@@ -333,23 +379,25 @@ func _hunt(dt: float) -> Vector3:
 	if keep > 0.0:
 		turn_to(target.global_position, 6.5, dt)
 		if d < keep * 0.6:
-			person.loop("walk_b", 0.2, 1.4)
+			_go("walk_b" if data.speed * 0.6 < 2.6 else "jog_b", data.speed * 0.6)
 			return _apart(_steer(target.global_position - global_position, -1.0)) * data.speed * 0.6
 		if d < keep * 1.3:
 			return _watch(dt, d, keep)
 		return _approach(dt, d, near)
 	if not mine:
-		if d > _ring + 1.6:
+		if d > _ring + 2.2:
 			return _approach(dt, d, near)
 		return _watch(dt, d, _ring)
+	if _rush and d > near:
+		return _approach(dt, d, near)
 	if _wait > 0.0 and d < near + 2.0 or d < near * 0.85:
 		turn_to(target.global_position, 6.5, dt)
 		var f := forward()
 		var r := Vector3(f.z, 0, -f.x)
 		if d < near * 0.85:
-			person.loop("walk_b", 0.2)
+			_go("walk_b", 1.5)
 			return _apart(_steer(-f + r * _side * 0.5)) * 1.5
-		person.loop("walk_l" if _side > 0 else "walk_r", 0.25, 1.0)
+		_go("walk_l" if _side > 0 else "walk_r", 1.35)
 		return _apart(_steer(r * _side)) * 1.35
 	return _approach(dt, d, near)
 
@@ -359,6 +407,16 @@ func _step_in() -> void:
 	_wait = 0.0
 	if keeps_off():
 		return
+	_rush = true
+	# The others give it room, and the nearest eggs it on
+	var urged := false
+	for o: Node in get_tree().get_nodes_in_group("fighters"):
+		var f := o as Foe
+		if f and f != self and f.team == team and f.alive() and f.awake and f.state == "move" and not f.boss() and not f.keeps_off() and f.flat_to(target) < 11.0:
+			f._room = 0.9
+			if not urged:
+				f._taunt = minf(f._taunt, 0.9)
+				urged = true
 	if data.get("human", kind in ["guard", "reiss"]):
 		Sound.play_at("grunt", self, -1.0, randf_range(0.9, 1.1), 35.0)
 	else:
@@ -375,12 +433,16 @@ func _watch(dt: float, d: float, ring: float) -> Vector3:
 	turn_to(target.global_position, 6.0, dt)
 	_idle_t -= dt
 	_taunt -= dt
+	_room -= dt
+	if _room > 0.0:
+		ring += 1.6
 	var f := forward()
 	var right := Vector3(f.z, 0, -f.x)
 	if d < ring - 1.0:
 		# Its blow is struck, or he is coming: out of reach first
-		person.loop("walk_b", 0.2, 1.7 if d < ring - 1.8 else 1.1)
-		return _apart(_steer(-f + right * _side * 0.35)) * (3.1 if d < ring - 1.8 else 1.6)
+		var off := 3.6 if d < ring - 1.8 else 1.5
+		_go("jog_b" if off > 2.6 else "walk_b", off)
+		return _apart(_steer(-f + right * _side * 0.35)) * off
 	if _taunt <= 0.0:
 		_taunt = randf_range(5.0, 11.0)
 		if not data.get("shield", false) and not data.get("human", kind in ["guard", "reiss"]):
@@ -416,9 +478,9 @@ func _watch(dt: float, d: float, ring: float) -> Vector3:
 	if absf(push) > 0.12 or _idle_t > 1.5:
 		# Walking right round him: a positive turn is to its own left
 		var way := _apart(_steer(right * -_side + f * clampf((d - ring) * 0.5, -0.4, 0.4)))
-		person.loop("walk_l" if way.dot(right) > 0 else "walk_r", 0.3, 1.15)
-		return way * 1.75
-	person.loop("stance" if data.weapon != "" and data.weapon not in ["musket", "scythe", "great_hammer"] else data.idle, 0.35)
+		_go("walk_l" if way.dot(right) > 0 else "walk_r", 1.25)
+		return way * 1.25
+	person.loop("guard" if data.weapon != "" and data.weapon not in ["musket", "scythe", "great_hammer", "bell_staff"] and not data.get("shield", false) else data.idle, 0.35)
 	return _apart(Vector3.ZERO) * 1.2
 
 
@@ -427,12 +489,43 @@ func _approach(dt: float, d: float, near: float) -> Vector3:
 	_way_t -= dt
 	if _way_t <= 0.0 or _way == Vector3.INF:
 		_way_t = randf_range(0.25, 0.45)
-		_way = Paths.toward(global_position, target.global_position)
+		# Whoever runs is not followed but headed off
+		var at := target.global_position
+		if d > 9.0 and target is Player:
+			at += Vector3(target.velocity.x, 0, target.velocity.z) * clampf(d / 9.0, 0.0, 2.2)
+			if not Paths.open(at):
+				at = target.global_position
+		_way = Paths.toward(global_position, at)
 	var speed: float = data.speed
+	if target is Player and not boss():
+		if _rush and not keeps_off():
+			speed = maxf(speed * 1.25, 5.0)
+		var runs := Vector2(target.velocity.x, target.velocity.z).length()
+		if (d > 9.0 or _rush) and runs > 3.0:
+			speed = maxf(speed, minf(runs + 0.9, 7.8))
+		_overtake(dt, d, runs)
 	turn_to(_way if d > near + 0.5 else target.global_position, 7.5, dt)
-	person.loop("sprint" if speed > 5.0 and d > 7.0 else ("jog_f" if d > near + 1.0 else "walk_f"), 0.2, clampf(speed / 4.4, 0.8, 1.25))
+	_go("sprint" if speed > 5.4 else ("jog_f" if speed > 2.4 else "walk_f"), speed)
 	var to := (_way - global_position) * Vector3(1, 0, 1)
 	return _apart(_steer(to if to.length() > 0.3 else forward())) * speed
+
+
+## The player outruns them through the forest. Whoever has dropped far behind, where nobody can see it, comes out again ahead of him
+## between the trees, as if it had known a shorter way. Twice; then he has got away.
+func _overtake(dt: float, d: float, runs: float) -> void:
+	_behind = _behind + dt if d > 20.0 and runs > 3.5 else maxf(_behind - dt, 0.0)
+	if _behind < 1.6 or _cuts >= 2 or arena != Vector3.INF or global_position.y < -50.0 or Paths.seen(global_position):
+		return
+	_behind = 0.0
+	var p := Paths.hidden(target.global_position + Vector3(target.velocity.x, 0, target.velocity.z).normalized() * 21.0, 0.0, 12.0)
+	if p == Vector3.INF or p.distance_to(target.global_position) < 12.0:
+		return
+	_cuts += 1
+	global_position = p + Vector3.UP * 0.15
+	velocity = Vector3.ZERO
+	_pace = Vector3.ZERO
+	_way_t = 0.0
+	turn_to(target.global_position, 100.0, 1.0)
 
 
 ## Keeps a crowd from walking into itself.
@@ -592,6 +685,7 @@ func _asleep_near() -> Array:
 
 
 func _begin(m: Dictionary) -> void:
+	_rush = false
 	_aim_t = m.get("aim", 0.0)
 	_fired = false
 	if phase > 0:
@@ -661,6 +755,9 @@ func _attack(dt: float) -> Vector3:
 		else:
 			_wait = randf_range(data.rest[0], data.rest[1]) * (1.0 - 0.12 * phase) * Rules.calm()
 			if _tokens.erase(self):
+				# Its turn is over: back out of reach, and let the others have theirs
+				_retire = randf_range(2.2, 3.4) if _crowd > 1 else 0.6
+				_room = 1.4 if _crowd > 1 else 0.0
 				_next_token = Time.get_ticks_msec() * 0.001 * Fighter.tempo + Rules.pause() * randf_range(0.6, 1.2)
 	return Vector3.ZERO
 

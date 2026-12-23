@@ -205,6 +205,8 @@ func _physics_process(dt: float) -> void:
 		var at := Vector3(c[1], c[2], c[3])
 		var key := "camp%d" % i
 		var d := p.distance_to(at)
+		if d < 165.0 and not _live.has(key) and not i in Game.state.camps:
+			Person.expect(CAMPS[i].map(func(k: String) -> String: return Rules.foe(k).who))
 		if d < 130.0 and not _live.has(key) and not i in Game.state.camps and not i in story.claimed and (story.hud.dark() or not Paths.seen(at)):
 			_spawn(key, CAMPS[i], at)
 		elif d > 175.0 and _live.has(key) and not i in Game.state.camps:
@@ -277,7 +279,9 @@ func _roam(step: float, p: Vector3) -> void:
 			if _live.has("patrol"):
 				_leave("patrol")
 			# They come round a hill or out of the trees, never out of the air
-			var at := Paths.hidden(p, 27.0, 35.0)
+			var go := Vector3(player.velocity.x, 0, player.velocity.z)
+			# Ahead of someone who runs, or he would never meet them
+			var at := Paths.hidden(p + go.normalized() * 24.0, 0.0, 11.0) if go.length() > 3.0 else Paths.hidden(p, 27.0, 35.0)
 			if at == Vector3.INF:
 				_patrol = 6.0
 			elif at.y > 0.5:

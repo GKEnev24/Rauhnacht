@@ -188,6 +188,7 @@ func settings(keep := "") -> void:
 	v.add_child(Look.gap(16))
 	_pick(v, "Difficulty", "difficulty", ["Story", "Adventure", "Hard"], keep)
 	_pick(v, "Graphics", "quality", ["Low", "Medium", "High", "Ultra"], keep)
+	_pick(v, "Pictures a second", "fps", ["30", "60", "120", "No limit"], keep)
 	_tick(v, "Full screen", "fullscreen")
 	_tick(v, "Vertical sync", "vsync")
 	_slide(v, "Master volume", "master", 0.0, 1.0)

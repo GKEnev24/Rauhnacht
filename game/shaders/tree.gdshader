@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode cull_disabled, diffuse_burley;
 // Fir boughs near, middle and far: snow on top, wind, soft light through the needles.
 #include "common.gdshaderinc"
+#include "band.gdshaderinc"
 global uniform float wind_strength;
 global uniform vec3 hero_pos;
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
@@ -16,15 +17,18 @@ varying float seed;
 
 void vertex() {
 	vec3 root = MODEL_MATRIX[3].xyz;
+	ring = ringed(root, CAMERA_POSITION_WORLD);
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	seed = fract(root.x * 0.137 + root.z * 0.311);
 	float t = TIME * (0.9 + wind_strength);
 	float bend = (sin(t * 0.8 + root.x * 0.05 + root.z * 0.04) * 0.5 + 0.7) * wind_strength * VERTEX.y * VERTEX.y * 0.0011;
 	float flutter = sin(t * 3.1 + wpos.x * 1.7 + wpos.z * 1.3 + VERTEX.y) * 0.035 * wind_strength * COLOR.r;
 	VERTEX += (inverse(mat3(MODEL_MATRIX)) * vec3(bend + flutter, flutter * 0.6, bend * 0.3)) * sway;
+	if (ring.x >= 1.0 || ring.y <= 0.0) VERTEX = vec3(0.0);
 }
 
 void fragment() {
+	if (outside(FRAGCOORD.xy, ring)) discard;
 	vec4 a = texture(albedo_tex, UV);
 	// keep far boughs from thinning out in the mipmaps
 	float lod = textureQueryLod(albedo_tex, UV).x;
