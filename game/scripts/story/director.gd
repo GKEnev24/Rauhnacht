@@ -549,11 +549,17 @@ func alive_foes() -> Array:
 func fight(list: Array, awake := true) -> void:
 	for l: Array in list:
 		foe(l[0], l[1], awake)
-	await clear()
+	await clear(0, awake)
 
 
-func clear(down_to := 0) -> void:
+## Waits until they are beaten. Nobody the story waits for sleeps on somewhere behind the player: they wake and come.
+func clear(down_to := 0, rouse := true) -> void:
 	while alive_foes().size() > down_to:
+		if rouse:
+			for f: Foe in alive_foes():
+				f.set_meta("roused", true)
+				if not f.awake and f.flat_to(player) < 55.0:
+					f.wake()
 		await get_tree().create_timer(0.2, false).timeout
 		_fetch(0.2)
 
