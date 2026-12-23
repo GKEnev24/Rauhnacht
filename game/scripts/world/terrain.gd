@@ -118,8 +118,10 @@ func height(x: float, z: float) -> float:
 	return lerpf(lerpf(heights[i], heights[i + 1], fx), lerpf(heights[i + N], heights[i + N + 1], fx), fz)
 
 
+## Where feet stand: on the ground, or on the ice of the lake above its bed.
 func ground(p: Vector3) -> Vector3:
-	return Vector3(p.x, height(p.x, p.z), p.z)
+	var y := height(p.x, p.z)
+	return Vector3(p.x, maxf(y, 0.03) if Vector2(p.x - 330.0, p.z - 20.0).length() < 190.0 else y, p.z)
 
 
 func _process(_dt: float) -> void:

@@ -124,7 +124,7 @@ func _place() -> void:
 		await story.into(Game.state.inside, 0, 0, PI, 3.0)
 		story.stage(at + Vector3.UP * 0.2, PI)
 	else:
-		at.y = maxf(at.y, valley.terrain.height(at.x, at.z))
+		at.y = maxf(at.y, valley.terrain.ground(at).y)
 		story.stage(at + Vector3.UP * 0.1, 0.0)
 
 

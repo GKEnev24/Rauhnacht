@@ -15,8 +15,13 @@ func _ready() -> void:
 	var vp := get_viewport().get_viewport_rid()
 	RenderingServer.viewport_set_measure_render_time(vp, true)
 	var parts := OS.get_cmdline_user_args().has("parts")
-	for n: String in PLACES:
-		var p: Vector3 = PLACES[n]
+	var places := PLACES
+	for q in OS.get_cmdline_user_args():
+		if q.begins_with("at="):
+			var v := q.substr(3).split_floats(",")
+			places = {"at": Vector3(v[0], v[1], v[2])}
+	for n: String in places:
+		var p: Vector3 = places[n]
 		main.story.stage(main.valley.terrain.ground(Vector3(p.x, 0, p.y)) + Vector3.UP * 0.2, p.z)
 		await get_tree().create_timer(2.5).timeout
 		main.player.yaw = p.z + PI

@@ -222,9 +222,7 @@ func wait(sec: float) -> void:
 
 
 func g(x: float, z: float) -> Vector3:
-	var y := valley.terrain.height(x, z)
-	var d := Vector2(x - 330, z - 20).length()
-	return Vector3(x, maxf(y, 0.03) if d < 190 else y, z)
+	return valley.terrain.ground(Vector3(x, 0, z))
 
 
 ## A point on the floor of an interior, given where it lies in that room.
@@ -436,7 +434,7 @@ func _frame(who: String) -> void:
 	if not hit.is_empty():
 		pos = (hit.position as Vector3).lerp(a, 0.15)
 	if inside == "":
-		pos.y = maxf(pos.y, valley.terrain.height(pos.x, pos.z) + 0.35)
+		pos.y = maxf(pos.y, valley.terrain.ground(pos).y + 0.35)
 	_move = {}
 	_subject = body
 	_subject_at = body.global_position

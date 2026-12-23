@@ -850,9 +850,9 @@ func _ground(p: Vector3) -> Vector3:
 		if d.length() > arena_r:
 			p = arena + d.normalized() * arena_r
 		if arena.y > -50.0 and terrain:
-			p.y = maxf(terrain.height(p.x, p.z), arena.y - 1.0)
+			p.y = maxf(terrain.ground(p).y, arena.y - 1.0)
 	elif terrain and p.y > -50.0:
-		p.y = terrain.height(p.x, p.z)
+		p = terrain.ground(p)
 	return p
 
 

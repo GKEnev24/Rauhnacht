@@ -9,6 +9,7 @@ uniform float size = 1537.0;
 uniform vec4 cracks[12]; // x, z, radius, age
 varying vec3 wpos;
 void vertex() { wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+float flakes(vec2 w) { return (vnoise(w * 3.1) * 0.55 + vnoise(w * 8.3 + 3.0) * 0.30 + vnoise(w * 21.0 + 5.0) * 0.15 - 0.5) * 0.20; }
 void fragment() {
 	vec2 w = wpos.xz;
 	vec3 view = (INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz;
@@ -21,10 +22,16 @@ void fragment() {
 	float drift = fbm(vec2(wind.x * 0.018, wind.y * 0.075)) * 0.62 + fbm(vec2(wind.x * 0.10, wind.y * 0.42)) * 0.28 + fbm(w * 1.1) * 0.12;
 	float bed = textureLod(height_tex, (w + size * 0.5) / size, 0.0).r;
 	float shore = smoothstep(-2.6, -0.1, bed + (fbm(w * 0.09) - 0.5) * 2.4);
-	float dust = smoothstep(0.46, 0.60, drift + shore * 0.45);
+	// Near by the crust breaks off in small flakes with a lip that catches the light; far off only the soft tongue is left
+	float close = 1.0 - smoothstep(12.0, 60.0, length(VERTEX));
+	float flake = flakes(w);
+	float lie = drift + shore * 0.45 + flake * close - 0.53;
+	float dust = smoothstep(mix(-0.07, -0.014, close), mix(0.07, 0.022, close), lie);
+	float powder = smoothstep(-0.13, 0.0, lie) * (1.0 - dust) * close;
 	// Long pressure cracks: white seams that wander over the whole lake
 	vec2 bent = w + (vec2(fbm(w * 0.045), fbm(w * 0.045 + 19.0)) - 0.5) * 26.0;
-	float seam = abs(fbm(bent * 0.022 + 7.0) - 0.5) / max(fwidth(fbm(bent * 0.022 + 7.0)), 0.0011);
+	float field = fbm(bent * 0.022 + 7.0);
+	float seam = abs(field - 0.5) / max(fwidth(field), 0.0011);
 	float crack = (1.0 - smoothstep(0.0, 1.6, seam)) * (1.0 - smoothstep(60.0, 190.0, length(VERTEX)));
 	float hole = 0.0, rim = 0.0;
 	for (int i = 0; i < 12; i++) {
@@ -34,7 +41,7 @@ void fragment() {
 		rim = max(rim, smoothstep(1.3, 0.0, abs(d)));
 	}
 	col = mix(col, vec3(0.55, 0.66, 0.74), crack * 0.55);
-	col = mix(col, vec3(0.60, 0.64, 0.70), dust * 0.94);
+	col = mix(col, vec3(0.60, 0.64, 0.70), max(dust * mix(0.94, 0.84 + 0.16 * smoothstep(0.0, 0.10, lie), close), powder * 0.22));
 	col = mix(col, vec3(0.75, 0.86, 0.95), rim * 0.6);
 	col = mix(col, vec3(0.006, 0.012, 0.02), hole);
 	ALBEDO = col;
@@ -45,5 +52,8 @@ void fragment() {
 	vec3 sn = texture(snow_n, w * 0.4).xyz * 2.0 - 1.0;
 	vec2 wave = vec2(sin(w.x * 3.0 + TIME * 1.4), cos(w.y * 3.4 + TIME)) * 0.04;
 	vec2 o = mix(mix(n.xy * 0.34 + sn.xy * 0.10 + (vec2(fbm(w * 1.7), fbm(w * 1.7 + 31.0)) - 0.5) * 0.10, sn.xy * 0.5, dust), wave, hole);
+	// The lip of the crust: the slope of its thickness, only where it breaks off
+	float lip = smoothstep(-0.02, 0.0, lie) * (1.0 - smoothstep(0.0, 0.06, lie)) * close * (1.0 - hole);
+	if (lip > 0.0) o -= clamp(vec2(flakes(w + vec2(0.02, 0.0)) - flake, flakes(w + vec2(0.0, 0.02)) - flake) * 50.0, -0.9, 0.9) * lip;
 	NORMAL = normalize((VIEW_MATRIX * vec4(o.x, 1.0, o.y, 0.0)).xyz);
 }
