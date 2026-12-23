@@ -76,6 +76,11 @@ func _ready() -> void:
 	menu.story = story
 	menu.travel.connect(func(i: int) -> void: wilds.arrive(i))
 	player.died.connect(_died)
+	var life := Life.new()
+	life.story = story
+	life.player = player
+	life.valley = valley
+	add_child(life)
 	wilds = Wilds.new()
 	wilds.story = story
 	wilds.player = player

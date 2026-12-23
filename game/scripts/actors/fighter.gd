@@ -135,6 +135,7 @@ func strike_step(dt: float, target: Fighter) -> bool:
 	trail.on = t > h0 - 0.12 and t < _hit[1] + 0.10
 	if t >= h0 and before < h0:
 		on_swing()
+		_ring_out()
 	if t >= h0 and t <= _hit[1] + 0.05:
 		on_strike_window()
 	return t > _hit[1] + move.get("rec", 0.4)
@@ -194,6 +195,9 @@ func settle(dt: float, want: Vector3) -> void:
 	push = push.move_toward(Vector3.ZERO, dt * 26.0)
 	velocity.x = want.x + push.x
 	velocity.z = want.z + push.z
+	if state != "scene" and alive():
+		_make_way()
+	person.grounded = is_on_floor() and alive()
 	velocity.y = maxf(velocity.y - 22.0 * dt, -40.0) if not is_on_floor() else -1.0
 	var flat := Vector3(velocity.x, 0, velocity.z)
 	if is_on_floor() and flat.length() > 0.5:
@@ -203,6 +207,30 @@ func settle(dt: float, want: Vector3) -> void:
 	if weapon:
 		_twist = move_toward(_twist, deg_to_rad(TWIST.get(person.current, 0.0)), dt * 9.0)
 		weapon.basis = _grip * Basis(Vector3.UP, _twist)
+
+
+## People are solid: whoever walks into one slides round.
+func _make_way() -> void:
+	for a: Node3D in get_tree().get_nodes_in_group("actors"):
+		var off := (global_position - a.global_position) * Vector3(1, 0, 1)
+		var l := off.length()
+		if l < radius + 0.32 and l > 0.01 and absf(a.global_position.y - global_position.y) < 1.2 and a.visible:
+			var n := off / l
+			var v := Vector3(velocity.x, 0, velocity.z)
+			v = v - n * minf(v.dot(n), 0.0) + n * minf((radius + 0.32 - l) * 9.0, 2.2)
+			velocity.x = v.x
+			velocity.z = v.z
+
+
+## A blow that meets a wall, a post or a rock rings and throws sparks instead of passing through unnoticed.
+func _ring_out() -> void:
+	var from := center()
+	var tip := from + forward() * (0.9 + 0.7 * size)
+	var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, tip, 1))
+	if weapon and not hit.is_empty() and hit.normal.y < 0.6:
+		Fx.sparks(self, hit.position + hit.normal * 0.05)
+		Sound.play_at("hit_stone", self, -6.0, randf_range(0.9, 1.15))
+		push = hit.normal * Vector3(1, 0, 1) * 2.4
 
 
 ## Climbs doorsteps and ledges up to half a metre.
@@ -237,6 +265,8 @@ func footsteps(dt: float, speed: float, terrain: Terrain) -> void:
 		var r := person.global_basis.x.normalized() * 0.14 * side
 		if terrain and global_position.y > -50.0:
 			terrain.press(global_position + r, 0.075 * size, 0.8, forward(), 1.7)
+			if speed > 4.0 and surface() == "step_snow":
+				Fx.kick(self, global_position + r, forward())
 		Sound.play_at("%s_%d" % [surface(), randi() % 4], self, -13.0 if team == 0 else -10.0, randf_range(0.9, 1.1), 24.0)
 
 

@@ -128,6 +128,84 @@ static func snow(parent: Node3D, at: Vector3, n := 24, force := 1.0) -> void:
 		q.material = Mats.haze())
 
 
+## Breath in the cold: a small cloud that leaves the mouth, slows and thins out.
+static func breath() -> GPUParticles3D:
+	var p := GPUParticles3D.new()
+	p.amount = 26
+	p.lifetime = 1.5
+	p.emitting = false
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if not _mat.has("breath"):
+		var m := ParticleProcessMaterial.new()
+		m.direction = Vector3(0, -0.12, 1)
+		m.spread = 9.0
+		m.initial_velocity_min = 0.45
+		m.initial_velocity_max = 0.75
+		m.damping_min = 0.4
+		m.damping_max = 0.6
+		m.gravity = Vector3(0.10, 0.16, 0.04)
+		m.angle_max = 360.0
+		m.scale_min = 0.7
+		m.scale_max = 1.2
+		var c := CurveTexture.new()
+		c.curve = Curve.new()
+		c.curve.add_point(Vector2(0, 0.16))
+		c.curve.add_point(Vector2(1, 1))
+		m.scale_curve = c
+		m.color_ramp = Mats.ramp([Color(0.55, 0.60, 0.68, 0.0), Color(0.50, 0.55, 0.62, 0.11), Color(0.50, 0.55, 0.62, 0.05), Color(0.55, 0.60, 0.68, 0.0)])
+		var q := QuadMesh.new()
+		q.size = Vector2(0.42, 0.42)
+		q.material = Mats.haze().duplicate()
+		q.material.albedo_texture = Mats.soft_dot()
+		q.material.proximity_fade_distance = 0.12
+		_mat["breath"] = [m, q]
+	p.process_material = _mat["breath"][0]
+	p.draw_pass_1 = _mat["breath"][1]
+	return p
+
+
+## Snow slipping off a bough: it falls as a curtain, clods first, dust after.
+static func shed(parent: Node3D, at: Vector3) -> void:
+	_burst(parent, at, "shed", 150, 2.6, func(m: ParticleProcessMaterial, q: QuadMesh) -> void:
+		m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+		m.emission_box_extents = Vector3(1.1, 0.5, 1.1)
+		m.gravity = Vector3(0.25, -4.6, 0.1)
+		m.damping_min = 0.5
+		m.damping_max = 1.6
+		m.scale_min = 0.3
+		m.scale_max = 1.5
+		m.color_ramp = Mats.ramp([Color(0.55, 0.60, 0.70, 0.9), Color(0.55, 0.60, 0.70, 0.7), Color(0.55, 0.60, 0.70, 0.0)])
+		q.size = Vector2(0.05, 0.05)
+		q.material = Mats.sprite(Color.WHITE))
+	_burst(parent, at, "shed_dust", 22, 4.2, func(m: ParticleProcessMaterial, q: QuadMesh) -> void:
+		m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+		m.emission_box_extents = Vector3(0.9, 1.5, 0.9)
+		m.gravity = Vector3(0.22, -1.7, 0.08)
+		m.damping_min = 0.2
+		m.damping_max = 0.6
+		m.angle_max = 360.0
+		m.scale_min = 0.6
+		m.scale_max = 1.3
+		m.color_ramp = Mats.ramp([Color(0.42, 0.47, 0.56, 0.0), Color(0.34, 0.38, 0.46, 0.10), Color(0.34, 0.38, 0.46, 0.06), Color(0.42, 0.47, 0.56, 0.0)])
+		q.size = Vector2(1.5, 1.5)
+		q.material = Mats.haze())
+
+
+## Powder thrown back by a running foot.
+static func kick(parent: Node3D, at: Vector3, dir: Vector3) -> void:
+	_burst(parent.get_tree().current_scene, at - dir * 0.1 + Vector3.UP * 0.05, "kick", 9, 0.55, func(m: ParticleProcessMaterial, q: QuadMesh) -> void:
+		m.direction = Vector3.UP
+		m.spread = 55.0
+		m.initial_velocity_min = 0.6
+		m.initial_velocity_max = 1.9
+		m.gravity = Vector3(0, -7.5, 0)
+		m.scale_min = 0.4
+		m.scale_max = 1.3
+		m.color_ramp = Mats.ramp([Color(0.45, 0.49, 0.57, 0.8), Color(0.45, 0.49, 0.57, 0.0)])
+		q.size = Vector2(0.045, 0.045)
+		q.material = Mats.sprite(Color.WHITE))
+
+
 static func glow(parent: Node3D, at: Vector3, color: Color, energy: float, life: float, reach := 8.0) -> void:
 	var l := OmniLight3D.new()
 	l.light_color = color

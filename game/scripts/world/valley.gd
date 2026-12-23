@@ -42,8 +42,8 @@ const HOME := Vector3(40.0, 15.5, 600.0)
 
 func _home() -> void:
 	for q: Array in [["old_bed_frame", -2.6, 2.2, 0.0, 1.0], ["GothicCommode_01", -4.0, 0.3, PI / 2, 0.85], ["spinning_wheel_01", -3.4, -2.5, 0.8, 1.0],
-			["scandinavian_masonry_heater", 1.7, 2.75, 0.0, 1.0], ["wicker_basket_01", 2.75, 2.7, 0.4, 1.0], ["wooden_bookshelf_worn", -0.82, 2.45, PI / 2, 0.95],
-			["WoodenTable_01", 3.1, -0.4, PI / 2, 1.36], ["painted_wooden_bench", 4.0, -0.4, -PI / 2, 1.05], ["wooden_stool_01", 2.2, -0.9, 0.5, 1.0], ["wooden_stool_01", 2.25, 0.35, 2.1, 1.0],
+			["scandinavian_masonry_heater", 1.7, 2.75, 0.0, 1.0], ["wicker_basket_01", 2.7, 2.6, 0.4, 1.0], ["wooden_bookshelf_worn", -0.82, 2.45, PI / 2, 0.95],
+			["WoodenTable_01", 2.95, -0.4, PI / 2, 1.36], ["painted_wooden_bench", 4.0, -0.4, -PI / 2, 1.05], ["wooden_stool_01", 2.2, -0.9, 0.5, 1.0], ["wooden_stool_01", 2.25, 0.35, 2.1, 1.0],
 			["wooden_bucket_01", 1.3, -3.0, 0.7, 1.0], ["wine_barrel_01", 3.9, -2.9, 0.2, 0.9]]:
 		place(q[0], HOME + Vector3(q[1], 0, q[2]), q[3], q[4], -1, 0.0)
 	for q: Array in [["wooden_bowl_01", 3.0, -0.85, 1.0], ["wooden_bowl_01", 3.05, 0.15, 1.0], ["jug_01", 3.35, 0.35, 1.0], ["carved_wooden_plate", 3.2, -0.75, 1.0], ["wooden_candlestick", 2.95, -0.25, 1.0]]:
@@ -220,6 +220,7 @@ func _forest() -> void:
 		_multimesh(shades[key[1]], near[key], [], 0.0, 110.0, GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY)
 	for key: Array in far:
 		_multimesh(meshes[key[1] + "_far"], far[key], [], 200.0, 0.0, none)
+	_trunks = bodies
 	for c: Vector2i in bodies:
 		var body := StaticBody3D.new()
 		body.collision_mask = 0
@@ -231,6 +232,21 @@ func _forest() -> void:
 			body.shape_owner_add_shape(o, s)
 			body.shape_owner_set_transform(o, Transform3D(Basis.IDENTITY, b[0] + Vector3.UP * 2.0))
 		add_child(body)
+
+
+## Trunks by square of CHUNK metres: [place, radius].
+var _trunks := {}
+
+
+## The tree that stands closest to a point, or INF.
+func tree_near(p: Vector3, within: float) -> Vector3:
+	var best := Vector3.INF
+	for b: Array in _trunks.get(Vector2i(floori(p.x / CHUNK), floori(p.z / CHUNK)), []):
+		var l := Vector2(b[0].x - p.x, b[0].z - p.z).length()
+		if l < within:
+			within = l
+			best = b[0]
+	return best
 
 
 func _first_mesh(n: Node) -> MeshInstance3D:

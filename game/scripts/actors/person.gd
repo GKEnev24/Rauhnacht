@@ -5,6 +5,10 @@ extends Node3D
 const PEOPLE := "res://assets/people/%s.gltf"
 const LOOPS: Array[String] = ["stance", "walk_f", "walk_l", "walk_r", "walk_b", "jog_f", "jog_l", "jog_r", "jog_b", "sprint", "charge", "slide", "shield", "prowl", "shamble", "lurk", "guard", "guard_walk", "charge_hold", "boss_idle", "idle", "talk", "arms_folded",
 	"lantern", "sit", "sit_talk", "kneel_work", "carry", "pray", "push", "walk_old", "shoot_idle", "ready", "lean", "crouch", "fall", "climb", "chop"]
+## Poses in which the soles belong on the ground and the head is free.
+const UPRIGHT: Array[String] = ["stance", "idle", "talk", "arms_folded", "lantern", "lean", "guard", "guard_walk", "boss_idle", "prowl", "shamble", "carry", "shield", "shoot_idle", "ready", "charge_hold", "parry", "light_1", "light_2", "light_3", "light_4", "heavy", "cast", "drink", "nod", "no", "open", "interact", "call"]
+## Whether breath freezes where the camera is; the sky decides.
+static var icy := true
 ## Those whose life shows on their skin.
 const ROUGH: Array[String] = ["butcher", "overman", "soldier", "veit", "krampus", "korbinian", "matthias", "matthias_horned", "man_2"]
 ## How deep the years have cut.
@@ -27,7 +31,21 @@ var current := ""
 var _rng := RandomNumberGenerator.new()
 var _blink := 2.0
 var _mouth := {}
-var _snow := 0.0
+## What the eyes and the head turn to: a Node3D, a point, or nothing.
+var gaze: Variant = null
+## Set by whoever moves the body: the feet are on the ground.
+var grounded := true
+## Snow lying on the clothes, and blood, from 0 to 1.
+var settled := 0.0
+var gore := 0.0
+var _glance := Glance.new()
+var _soles := Soles.new()
+var _breath: GPUParticles3D
+var _lung := 0.0
+var _was := Vector3.INF
+var _lag := Vector3.ZERO
+var _lag_v := Vector3.ZERO
+var _look_t := 0.0
 
 
 static func create(name: String) -> Person:
@@ -78,6 +96,11 @@ func _build() -> void:
 	player.playback_default_blend_time = 0.15
 	player.add_animation_library("", library())
 	_rng.randomize()
+	_lung = _rng.randf() * 3.0
+	settled = _rng.randf_range(0.3, 0.9)
+	skeleton.add_child(_glance)
+	skeleton.add_child(_soles)
+	_soles.root = self
 
 
 ## Turns the simple exported materials into the game's skin, hair, cloth, fur and metal.
@@ -99,7 +122,7 @@ func material(src: Material) -> Material:
 				made.set_shader_parameter("glow", (Vector3(1.0, 0.26, 0.04) if who == "krampus" else (Vector3(1.0, 0.22, 0.12) if who == "perchta_crone" else Vector3(0.45, 0.78, 1.0))) * 3.0)
 		elif n.begins_with("cloth"):
 			var hide := "boot" in n or "leather" in n or "belt" in n or "glove" in n or "shoe" in n
-			made = Mats.shader("garment", {"albedo_tex": b.albedo_texture, "normal_tex": b.normal_texture if b.normal_enabled else Mats.tex("cloth", "n"), "weave_c": Mats.tex("leather" if hide else "cloth"), "weave_n": Mats.tex("leather" if hide else "cloth", "n"), "leather": 1.0 if hide else 0.0,
+			made = Mats.shader("garment", {"albedo_tex": b.albedo_texture, "normal_tex": b.normal_texture if b.normal_enabled else Mats.tex("cloth", "n"), "weave_c": Mats.tex("leather" if hide else "cloth"), "weave_n": Mats.tex("leather" if hide else "cloth", "n"), "leather": 1.0 if hide else 0.0, "over": 1.0 if "apron" in n else 0.0,
 				"cut": 0.4 if b.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED else 0.0})
 		elif "brow" in n or "lash" in n:
 			made = Mats.shader("brow", {"albedo_tex": b.albedo_texture, "strength": 0.95 if "brow" in n else 0.6})
@@ -202,7 +225,20 @@ func set_overlay(mat: Material) -> void:
 
 
 func _process(dt: float) -> void:
-	if face.is_empty():
+	var cam := get_viewport().get_camera_3d()
+	var far := cam.global_position.distance_to(global_position) if cam else 0.0
+	var near := far < 32.0 and is_visible_in_tree()
+	var stands := current in UPRIGHT or current.begins_with("walk") or current.begins_with("jog")
+	_soles.active = near and far < 22.0
+	_soles.want = 1.0 if grounded and stands else 0.0
+	_glance.active = near
+	if near:
+		_look_about(dt, stands or current.begins_with("sit"))
+		_sway(dt)
+		_breathe(dt)
+	else:
+		_was = Vector3.INF
+	if face.is_empty() or not near:
 		return
 	_blink -= dt
 	if _blink < -0.16:
@@ -214,6 +250,46 @@ func _process(dt: float) -> void:
 		if n.begins_with("eyeBlink"):
 			v = maxf(v, lid)
 		f[0].set_blend_shape_value(f[1], v)
+
+
+## The head follows what the eyes want; with nothing to look at, they wander.
+func _look_about(dt: float, free_: bool) -> void:
+	_glance.want = 1.0 if free_ else 0.0
+	if gaze is Vector3 or gaze is Node3D and is_instance_valid(gaze):
+		var p: Vector3 = gaze if gaze is Vector3 else (gaze.person.bone_position("head") if "person" in gaze and gaze.person else gaze.global_position + Vector3.UP * 1.5)
+		_glance.dir = (global_basis.orthonormalized().inverse() * (p - bone_position("head"))).normalized()
+		return
+	_look_t -= dt
+	if _look_t <= 0.0:
+		_look_t = _rng.randf_range(1.6, 5.5)
+		var a := _rng.randfn(0.0, 0.42)
+		_glance.dir = Vector3(sin(a), _rng.randf_range(-0.16, 0.06), cos(a)).normalized()
+
+
+## Loose cloth and hair trail behind a body that moves, overshoot when it stops, and carry snow and blood.
+func _sway(dt: float) -> void:
+	var v := (global_position - _was) / maxf(dt, 0.001) if _was != Vector3.INF else Vector3.ZERO
+	_was = global_position
+	if v.length() > 14.0:
+		v = Vector3.ZERO
+	var h := minf(dt, 0.033)
+	_lag_v += ((v - _lag) * 70.0 - _lag_v * 8.0) * h
+	_lag = (_lag + _lag_v * h).limit_length(9.0)
+	for m in meshes:
+		m.set_instance_shader_parameter("drag", _lag * -0.028)
+		m.set_instance_shader_parameter("settled", settled)
+		m.set_instance_shader_parameter("gore", gore)
+
+
+## Breath shows in the cold: slow when at rest, quick after running.
+func _breathe(dt: float) -> void:
+	if _breath == null:
+		var head := skeleton.get_bone_global_rest(skeleton.find_bone("head"))
+		_breath = Fx.breath()
+		attach(_breath, "head", head.affine_inverse() * Transform3D(Basis.IDENTITY, head.origin + Vector3(0, 0.045, 0.13) * skeleton.motion_scale))
+	var pace := clampf(_lag.length() / 5.0, 0.0, 1.0)
+	_lung += dt * lerpf(0.27, 0.85, pace)
+	_breath.emitting = icy and fposmod(_lung, 1.0) < 0.34 and not current.begins_with("death")
 
 
 ## Mouth shapes for speech: name to weight, set by the dialogue player each frame.
@@ -262,3 +338,83 @@ class Grip extends SkeletonModifier3D:
 		var sk := get_skeleton()
 		for b: int in _bend:
 			sk.set_bone_pose_rotation(b, _bend[b])
+
+
+## Turns neck and head towards something, as far as a neck goes.
+class Glance extends SkeletonModifier3D:
+	var dir := Vector3.BACK
+	var want := 0.0
+	var _yaw := 0.0
+	var _pitch := 0.0
+
+	func _process_modification_with_delta(dt: float) -> void:
+		var yaw := atan2(dir.x, dir.z)
+		var pitch := asin(clampf(dir.y, -1.0, 1.0))
+		var on := want if absf(yaw) < 1.9 else 0.0
+		var k := 1.0 - exp(-4.5 * minf(dt, 0.1))
+		_yaw = lerpf(_yaw, clampf(yaw, -1.05, 1.05) * on, k)
+		_pitch = lerpf(_pitch, clampf(pitch, -0.45, 0.4) * on, k)
+		if absf(_yaw) + absf(_pitch) < 0.01:
+			return
+		var sk := get_skeleton()
+		for part: Array in [["neck_01", 0.4], ["head", 0.45]]:
+			var b := sk.find_bone(part[0])
+			var pose := sk.get_bone_global_pose(b)
+			var turn := Basis(Vector3.UP, _yaw * part[1]) * Basis(Vector3.RIGHT, -_pitch * part[1])
+			sk.set_bone_global_pose(b, Transform3D(turn * pose.basis, pose.origin))
+
+
+## Puts both soles on whatever ground is really under them: one knee bends on a slope or a step, and the hips give.
+class Soles extends SkeletonModifier3D:
+	var root: Node3D
+	var want := 1.0
+	var _on := 0.0
+	var _lift := [0.0, 0.0]
+	var _tilt := [Vector3.UP, Vector3.UP]
+
+	func _process_modification_with_delta(dt: float) -> void:
+		var k := 1.0 - exp(-14.0 * minf(dt, 0.1))
+		_on = lerpf(_on, want, k)
+		if _on < 0.02:
+			return
+		var sk := get_skeleton()
+		var g := sk.global_transform
+		var space := root.get_world_3d().direct_space_state
+		var base := root.global_position.y
+		var feet := []
+		for i in 2:
+			var foot := sk.get_bone_global_pose(sk.find_bone("foot_l" if i == 0 else "foot_r"))
+			feet.append(foot)
+			var at := g * foot.origin
+			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(at.x, base + 0.55, at.z), Vector3(at.x, base - 0.5, at.z), 1))
+			var up: float = 0.0 if hit.is_empty() or hit.normal.y < 0.6 else clampf(hit.position.y - base, -0.34, 0.42)
+			_lift[i] = lerpf(_lift[i], up, k)
+			_tilt[i] = (_tilt[i] as Vector3).lerp(hit.normal if up != 0.0 else Vector3.UP, k).normalized()
+		var inv := g.basis.inverse()
+		var drop := minf(_lift[0], _lift[1]) * _on
+		var pelvis := sk.find_bone("pelvis")
+		var hips := sk.get_bone_global_pose(pelvis)
+		sk.set_bone_global_pose(pelvis, Transform3D(hips.basis, hips.origin + inv * Vector3.UP * drop))
+		for i in 2:
+			var s: String = "l" if i == 0 else "r"
+			_reach(sk, sk.find_bone("thigh_" + s), sk.find_bone("calf_" + s), sk.find_bone("foot_" + s), feet[i], (feet[i] as Transform3D).origin + inv * Vector3.UP * (_lift[i] * _on), (g.basis.orthonormalized().inverse() * (_tilt[i] as Vector3)).normalized())
+
+	func _reach(sk: Skeleton3D, thigh: int, calf: int, foot: int, was: Transform3D, to: Vector3, up: Vector3) -> void:
+		var a := sk.get_bone_global_pose(thigh)
+		var b := sk.get_bone_global_pose(calf)
+		var c := sk.get_bone_global_pose(foot).origin
+		var l1 := a.origin.distance_to(b.origin)
+		var l2 := b.origin.distance_to(c)
+		var d := clampf(a.origin.distance_to(to), absf(l1 - l2) + 0.01, (l1 + l2) * 0.998)
+		var dir := (to - a.origin).normalized()
+		var pole := (b.origin - a.origin).slide((c - a.origin).normalized())
+		pole = (pole if pole.length() > 0.01 else Vector3.BACK).slide(dir).normalized()
+		var x := (l1 * l1 + d * d - l2 * l2) / (2.0 * d)
+		var knee := a.origin + dir * x + pole * sqrt(maxf(l1 * l1 - x * x, 0.0))
+		var end := a.origin + dir * d
+		var q := Quaternion((b.origin - a.origin).normalized(), (knee - a.origin).normalized())
+		var r := Quaternion((c - b.origin).normalized(), (end - knee).normalized())
+		sk.set_bone_global_pose(thigh, Transform3D(Basis(q) * a.basis, a.origin))
+		sk.set_bone_global_pose(calf, Transform3D(Basis(r) * b.basis, knee))
+		var lean := Quaternion(Vector3.UP, up) if up.y < 0.9999 else Quaternion.IDENTITY
+		sk.set_bone_global_pose(foot, Transform3D(Basis(Quaternion.IDENTITY.slerp(lean, _on * 0.8)) * was.basis, end))

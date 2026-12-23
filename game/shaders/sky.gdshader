@@ -26,6 +26,12 @@ void sky() {
 		float md = dot(d, m);
 		vec2 p = d.xz / (h + 0.18);
 		float c = smoothstep(0.42, 0.85, fbm(p * 1.1 + TIME * 0.006) + cloud * 0.35 - 0.12) * smoothstep(0.02, 0.2, h);
+		// Torn scud below the high cloud: it moves faster, and its rims catch the moon
+		vec2 low_ = d.xz / (h + 0.10);
+		float body = fbm(low_ * 2.1 + vec2(TIME * 0.022, TIME * 0.008));
+		float scud = smoothstep(0.50, 0.72, body + cloud * 0.16) * smoothstep(0.03, 0.22, h) * 0.75;
+		float rim = scud * (1.0 - scud) * 4.0;
+		c = max(c, scud);
 		// Stars on a cube-ish grid
 		vec2 sp = vec2(atan(d.z, d.x) * 42.0 * sqrt(max(1.0 - d.y * d.y, 0.05)), asin(clamp(d.y, -1.0, 1.0)) * 42.0) * 1.8;
 		vec2 id = floor(sp);
@@ -39,6 +45,13 @@ void sky() {
 		col += vec3(0.95, 0.96, 1.0) * disc * mare * 1.7 * (1.0 - c * 0.7);
 		col += vec3(0.35, 0.48, 0.75) * (pow(max(md, 0.0), 220.0) * 0.45 + pow(max(md, 0.0), 14.0) * 0.10);
 		col = mix(col, horizon * 0.85 + vec3(0.10, 0.13, 0.19) * pow(max(md, 0.0), 6.0), c * 0.72);
+		col += vec3(0.30, 0.38, 0.55) * rim * pow(max(md, 0.0), 10.0) * 0.55;
+		// Now and then a star falls
+		float n_ = floor(TIME / 23.0), k_ = fract(TIME / 23.0) * 23.0;
+		vec3 s0 = normalize(vec3(hash(vec2(n_, 1.0)) - 0.5, 0.35 + 0.3 * hash(vec2(n_, 2.0)), hash(vec2(n_, 3.0)) - 0.5));
+		vec3 go = normalize(cross(s0, vec3(hash(vec2(n_, 4.0)) - 0.5, 1.0, 0.2)) - vec3(0.0, 0.35, 0.0));
+		float head_ = k_ * 0.75, on_ = dot(d - s0, go), side_ = length((d - s0) - go * on_);
+		col += vec3(0.8, 0.9, 1.0) * smoothstep(0.0016, 0.0, side_) * smoothstep(head_ - 0.16, head_, on_) * step(on_, head_) * smoothstep(0.75, 0.3, k_) * stars * (1.0 - c) * 1.6;
 		// Aurora: folded curtains, brighter at the hem
 		if (aurora > 0.01 && d.y > 0.03) {
 			vec3 acc = vec3(0.0);

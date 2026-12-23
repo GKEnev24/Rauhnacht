@@ -226,6 +226,7 @@ func set_mood(name: String, seconds := 6.0) -> void:
 	_bounce.basis = Basis.looking_at(Vector3(0.25, 1, 0.3) if _moon.visible else Vector3(0.35, -1, -0.45), Vector3.RIGHT)
 	_near.visible = not _moon.visible
 	_flakes.emitting = not name in INSIDE
+	Person.icy = not name in ["burrow", "salt"]
 
 
 func _blend(k: float) -> void:
@@ -248,7 +249,6 @@ func _blend(k: float) -> void:
 	_near.light_color = Color(_now.ambient).lerp(Color(1.0, 0.85, 0.7), 0.4)
 	_near.light_energy = 2.6
 	_bounce.light_color = _now.moon_c.lerp(_now.ambient, 0.5)
-	RenderingServer.global_shader_parameter_set("wind_strength", 0.25 + _now.gust)
 
 
 func _process(delta: float) -> void:
@@ -258,6 +258,9 @@ func _process(delta: float) -> void:
 	flash = move_toward(flash, 0.0, delta * 2.5)
 	env.tonemap_exposure = (1.62 if _moon.visible else 1.9) + flash
 	_time += delta
+	# Wind comes in gusts that everything in the open feels together
+	var gust := 0.72 + 0.28 * sin(_time * 0.37) * sin(_time * 0.21 + 1.3) + 0.22 * maxf(sin(_time * 0.83) * sin(_time * 0.17), 0.0)
+	RenderingServer.global_shader_parameter_set("wind_strength", (0.25 + _now.gust) * gust if _moon.visible else 0.04)
 	var cam := get_viewport().get_camera_3d()
 	if cam == null:
 		return

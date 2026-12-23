@@ -28,6 +28,16 @@ func people() -> void:
 		var a := actor(p[0], g(p[1], p[2]), p[3], p[4])
 		if p.size() > 5:
 			spot(a, p[5], func() -> void: _talk_to(p[0]), 2.3, func() -> bool: return is_instance_valid(a) and a.visible and not busy)
+		a.rounds = _errands(p[0])
+
+
+## What the village does with its evening while nothing is after it.
+func _errands(who: String) -> Array:
+	match who:
+		"man_1": return [[g(-3.6, 309.6), 2.3, "idle", 22.0, 1.4], [g(-14.4, 330.4), -1.4, "kneel_work", 14.0, 1.4], [g(20.4, 316.0), 1.5, "idle", 12.0, 1.4], [g(0.6, 310.4), PI, "arms_folded", 20.0, 1.3]]
+		"woman_1": return [[g(3.6, 302.8), -0.8, "idle", 18.0, 1.3], [g(20.6, 295.0), 2.6, "talk", 14.0, 1.35], [g(-5.0, 268.0), PI, "pray", 16.0, 1.2]]
+		"child_2": return [[g(4.6, 303.6), -0.9, "idle", 9.0, 1.4], [g(9.0, 313.0), 2.2, "crouch", 8.0, 3.2], [g(-8.0, 316.0), 0.6, "idle", 5.0, 3.6], [g(-9.0, 300.0), 1.2, "idle", 6.0, 3.4]]
+	return []
 
 
 ## Where everyone in the village belongs.
@@ -45,6 +55,7 @@ func _shelter(on: bool) -> void:
 		var to := g(-9.0 + (i % 5) * 1.5, 269.5 - (i / 5) * 1.6) if on else g(h[1], h[2])
 		i += 1
 		a.rest = "crouch" if on else h[4]
+		a.rounds = [] if on else _errands(who)
 		if hud.dark() or hud.in_cinema() or not on and not Paths.seen(a.global_position) and not Paths.seen(to):
 			a.global_position = to
 			a._goal = Vector3.INF

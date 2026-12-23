@@ -99,6 +99,7 @@ func _process(dt: float) -> void:
 func _physics_process(dt: float) -> void:
 	if player == null:
 		return
+	Actor.calm = not busy and not hud.in_cinema() and alive_foes().is_empty()
 	var p := player.global_position
 	# Nobody falls out of the world
 	if player.is_on_floor():
@@ -234,6 +235,7 @@ func actor(who: String, at_: Vector3, face := 0.0, anim := "idle", model := "") 
 		a.facing = face
 		a.rotation.y = face
 		a.rest = anim
+		a.rounds = []
 		a._goal = Vector3.INF
 		a._leaving = false
 		a.visible = true
@@ -433,6 +435,7 @@ func _hush() -> void:
 		if b:
 			b.say({})
 	_talk = {}
+	Actor.speaker = null
 	_voice.stop()
 	hud.subtitle("", "")
 
@@ -442,6 +445,7 @@ func say(who: String, text: String, mood := "", film := true) -> void:
 	_barks.clear()
 	_skip = false
 	var b := _body(who)
+	Actor.speaker = b.get_parent() as Node3D if b else null
 	if b:
 		b.mood = FACE[mood]
 		if here(who) and cast[who] is Actor and cast[who].rest in ["idle", "stance", "talk"]:

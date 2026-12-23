@@ -38,12 +38,7 @@ static func surface(name: String, snow := 0.0) -> Material:
 	var m: Material
 	match name:
 		"glass_lit":
-			m = StandardMaterial3D.new()
-			m.albedo_color = Color(0.05, 0.03, 0.02)
-			m.emission_enabled = true
-			m.emission = Color(1.0, 0.50, 0.17)
-			m.emission_energy_multiplier = 2.4
-			m.roughness = 0.2
+			m = shader("window")
 		"glass", "void":
 			m = StandardMaterial3D.new()
 			m.albedo_color = Color(0.012, 0.014, 0.02)

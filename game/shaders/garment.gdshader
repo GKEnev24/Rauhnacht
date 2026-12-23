@@ -9,10 +9,32 @@ uniform sampler2D weave_c : source_color, filter_linear_mipmap_anisotropic, repe
 uniform sampler2D weave_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float leather = 0.0;
 uniform float cut = 0.0;
-uniform float snow = 0.5;
+uniform float snow = 0.9;
+uniform float over = 0.0; // an apron or a shawl: worn over other cloth, and clear of it
+global uniform float wind_strength;
+instance uniform vec3 drag = vec3(0.0);
+instance uniform float settled = 0.5;
+instance uniform float gore = 0.0;
 varying vec3 at;
+varying float free;
 
-void vertex() { at = VERTEX; }
+void vertex() {
+	at = VERTEX;
+	// How far the cloth stands off the body was measured when it was made: that much of it is free to move
+	float loose = COLOR.a;
+	free = loose;
+	mat3 m = mat3(MODEL_MATRIX);
+	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	float t = TIME * (1.6 + 2.2 * wind_strength);
+	float gust = 0.5 + 0.5 * sin(t * 0.7 + w.x * 0.8 + w.z * 0.6);
+	float ripple = sin(t * 3.1 + w.y * 9.0 + w.x * 4.0) * 0.6 + sin(t * 5.3 + w.y * 15.0 - w.z * 6.0) * 0.4;
+	vec3 push = vec3(0.86, 0.10, 0.35) * wind_strength * (0.035 * gust + 0.018 * ripple) + drag;
+	vec3 n = normalize(m * NORMAL);
+	// It may billow away from the body and slide along it, but never press into it
+	float in_ = min(dot(push, n), 0.0);
+	push += n * (-0.92 * in_ + (abs(ripple) * wind_strength * 0.010 + length(drag) * 0.12));
+	VERTEX += inverse(m) * push * loose * loose * (1.0 + 0.25 * over) + NORMAL * over * 0.014;
+}
 
 void fragment() {
 	vec4 t = texture(albedo_tex, UV);
@@ -38,9 +60,13 @@ void fragment() {
 	float wet = smoothstep(0.42, 0.05, at.y + (wear - 0.5) * 0.35);
 	c *= mix(1.0, 0.55, wet);
 	float up = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y;
-	float s = snow * smoothstep(0.70, 0.98, up + (fine - 0.5) * 0.7) * smoothstep(1.0, 1.3, at.y) * smoothstep(0.35, 0.8, shade);
-	ALBEDO = mix(c, vec3(0.70, 0.75, 0.82), clamp(s, 0.0, 0.7));
-	ROUGHNESS = mix(mix(0.95, 0.48 + 0.34 * fine, leather), 0.50, wet * 0.5);
+	// Blood soaks in, and dries brown
+	float spot = smoothstep(1.02 - gore * 0.55, 1.10 - gore * 0.45, fbm(UV2 * 7.0 + 3.0) + 0.35 * fine) * step(0.01, gore);
+	c = mix(c, vec3(0.070, 0.008, 0.005) * (0.6 + 0.6 * thread), spot * 0.9);
+	float dust = fbm(UV2 * 95.0) * 0.6 + thread * 0.25;
+	float s = snow * settled * (0.25 + 0.75 * smoothstep(0.38, 0.72, dust)) * smoothstep(0.94 - 0.24 * settled, 1.12, up + (fine - 0.5) * 0.7) * smoothstep(1.0, 1.3, at.y) * smoothstep(0.35, 0.8, shade) * (1.0 - free);
+	ALBEDO = mix(c, vec3(0.70, 0.75, 0.82), clamp(s, 0.0, 0.55));
+	ROUGHNESS = mix(mix(0.95, 0.48 + 0.34 * fine, leather), 0.42, max(wet * 0.5, spot * 0.6));
 	SPECULAR = mix(0.16, 0.45, leather);
 	RIM = 0.22 * (1.0 - leather) * shade;
 	RIM_TINT = 0.8;

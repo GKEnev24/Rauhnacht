@@ -80,7 +80,23 @@ func refresh() -> void:
 		arm("")
 
 
+## What the night leaves on him: snow that gathers and is shaken off, blood that dries. And where he looks.
+func _wear(dt: float, pace: float) -> void:
+	var open_ := global_position.y > -50.0 and Person.icy
+	person.settled = clampf(person.settled + dt * (0.008 * (1.0 if open_ else -4.0) - (0.25 if state in ["roll", "knockdown"] else 0.0) - (0.01 if pace > 6.0 else 0.0)), 0.0, 1.0)
+	person.gore = maxf(person.gore - dt * 0.002, 0.0)
+	if is_instance_valid(lock):
+		person.gaze = lock
+		return
+	person.gaze = Actor.speaker if is_instance_valid(Actor.speaker) else null
+	if person.gaze == null:
+		for a: Node3D in get_tree().get_nodes_in_group("actors"):
+			if a.visible and flat_to(a) < 4.5:
+				person.gaze = a
+
+
 func rest() -> void:
+	person.gore = 0.0
 	hp = max_hp
 	stamina = max_stamina()
 	flasks = Game.state.flasks + (1 if Game.has("r3") else 0)
@@ -254,6 +270,7 @@ func _physics_process(dt: float) -> void:
 			if t > 1.35:
 				_free()
 	settle(dt, want)
+	_wear(dt, want.length())
 	# Never leave the player under the ground
 	if terrain and global_position.y > -50.0 and global_position.y < terrain.height(global_position.x, global_position.z) - 2.5:
 		global_position = terrain.ground(global_position) + Vector3.UP * 0.3

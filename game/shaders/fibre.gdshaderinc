@@ -4,10 +4,24 @@ uniform float fur = 0.0;
 uniform float gain = 1.0;
 uniform float cut = 0.36;
 uniform float frost = 0.25;
+global uniform float wind_strength;
+instance uniform vec3 drag = vec3(0.0);
+instance uniform float settled = 0.5;
+instance uniform float gore = 0.0;
 varying vec3 along;
 varying float body;
 
 void vertex() {
+	// Each strip is held at its root and free at its tip; gusts run over a pelt as over a field of corn
+	float tip = 1.0 - UV.y;
+	mat3 m = mat3(MODEL_MATRIX);
+	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	float t = TIME * (1.4 + 2.4 * wind_strength);
+	float wave = 0.55 + 0.45 * sin(t * 1.9 + w.x * 5.0 + w.z * 3.0 + w.y * 6.0) + 0.25 * sin(t * 5.1 + w.y * 17.0 + w.x * 11.0);
+	vec3 push = vec3(0.86, 0.05, 0.35) * wind_strength * wave * mix(0.010, 0.022, fur) + drag * mix(0.16, 0.24, fur);
+	vec3 n = normalize(m * NORMAL);
+	push -= n * min(dot(push, n), 0.0) * 0.95;
+	VERTEX += inverse(m) * push * tip * tip;
 	// The shadow is cast from under the hair, or every strip would lie in the shade of its neighbour
 	if (IN_SHADOW_PASS) {
 		VERTEX -= NORMAL * mix(0.022, 0.015, fur);
@@ -37,8 +51,9 @@ void fragment() {
 	c = min(mix(vec3(dot(c, vec3(0.33))), c, mix(0.70, 1.0, fur)), vec3(0.62));
 	c /= 1.0 + max(c - vec3(0.18), vec3(0.0)) * mix(1.5, 0.0, fur);
 	float up = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y;
-	float ice = frost * smoothstep(0.25, 0.95, up + (strand - 0.5) * 0.7) * smoothstep(0.3, 0.9, depth);
+	float ice = frost * (0.35 + 1.6 * settled) * smoothstep(0.25, 0.95, up + (strand - 0.5) * 0.7) * smoothstep(0.3, 0.9, depth);
 	c = mix(c, vec3(0.62, 0.68, 0.76), ice);
+	c = mix(c, vec3(0.055, 0.006, 0.004), fur * smoothstep(1.0 - gore * 0.7, 1.15 - gore * 0.6, hash(floor(UV.x * 90.0) + floor(UV.y * 3.0) * 7.0) + 0.2 * strand) * step(0.01, gore) * 0.85);
 	// Black fur still shows its hairs
 	ALBEDO = c + fur * 0.016 * strand * depth;
 	ROUGHNESS = mix(0.72, 0.8, ice);

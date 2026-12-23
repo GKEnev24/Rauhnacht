@@ -5,6 +5,7 @@ blender -b -P tools/blender/people.py -- [names]      writes game/assets/people/
 import math
 import os
 import sys
+import time
 from pathlib import Path
 
 import bmesh
@@ -558,6 +559,7 @@ def build(name):
         b.data.materials.append(m)
         for p in b.data.polygons:
             p.material_index = 0
+    long = [o for _, n, o in wear if any(q in n for q in ("skirt", "monk_robe", "kimono", "medieval_dress", "wizard_robe", "f_dress")) and "hood" not in n]
     wear = [o for _, _, o in sorted(wear, key=lambda q: q[0])]
     stains = {}
     if not percht:
@@ -565,7 +567,7 @@ def build(name):
     if wear:
         keep = b.data.attributes.new("was", "INT", "POINT")
         keep.data.foreach_set("value", np.arange(len(b.data.vertices), dtype="i4"))
-        dress.layers(b, wear, closed)
+        dress.layers(b, wear, closed, long)
         was = np.empty(len(b.data.vertices), "i4")
         b.data.attributes["was"].data.foreach_get("value", was)
         b.data.attributes.remove(b.data.attributes["was"])
@@ -576,7 +578,7 @@ def build(name):
     over = overclothes(c, b, rig, wear, rng)
     for o in over:
         dress.metric(o)
-    dress.shade([b] + wear + over, [b] + wear + over, stains)
+    dress.shade([b] + wear + over, [b] + wear + over, stains, body=b)
     W = weights(b)
     if c.get("hooves") or percht:
         hoof(name, rig, b, W, split=bool(c.get("hooves")))
@@ -900,7 +902,14 @@ def finish(name, rig):
         if o is not rig and o.parent is not rig:
             bpy.data.objects.remove(o, do_unlink=True)
     f = OUT / f"{name}.gltf"
-    bpy.ops.export_scene.gltf(filepath=str(f), export_animations=False, export_yup=True, export_tangents=False, export_morph_normal=False, export_def_bones=False, export_format="GLTF_SEPARATE", export_texture_dir="tex", export_image_format="AUTO", export_vertex_color="ACTIVE", export_all_vertex_colors=False)
+    for go in range(6):
+        try:
+            bpy.ops.export_scene.gltf(filepath=str(f), export_animations=False, export_yup=True, export_tangents=False, export_morph_normal=False, export_def_bones=False, export_format="GLTF_SEPARATE", export_texture_dir="tex", export_image_format="AUTO", export_vertex_color="ACTIVE", export_all_vertex_colors=False)
+            break
+        except RuntimeError:  # something else has the old file open for a moment
+            if go == 5:
+                raise
+            time.sleep(3)
     print(f"PERSON {name}: {tris} tris, {f.stat().st_size / 1e6:.1f} MB, hips {rig.data.bones['pelvis'].head_local.z:.3f}, height {max((v.co.z for o in rig.children if o.type == 'MESH' for v in o.data.vertices)):.2f}, {len(rig.children)} meshes")
     if "blend" in sys.argv:
         bpy.ops.wm.save_as_mainfile(filepath=str(skel.TOOLS / "tmp" / f"{name}.blend"))

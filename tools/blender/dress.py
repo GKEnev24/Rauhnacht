@@ -423,11 +423,14 @@ def brows(asset, alpha, body, rig, rng, mat, new_mesh, count=620):
     return cards.mesh("hair_arch", rig, mat, new_mesh, body)
 
 
-def layers(body, wear, closed=()):
+def layers(body, wear, closed=(), long=()):
     """Whatever is wholly hidden is taken away; whatever lies just under something else is drawn in, so nothing shows through in motion.
     Where one can look in, at a collar or a sleeve, the body stays. wear: the clothes from the innermost to the outermost;
-    closed: groups of the body that sit in something without an opening, a boot or a glove."""
+    closed: groups of the body that sit in something without an opening, a boot or a glove. long: skirts and robes; the legs
+    inside them end a hand above the hem, or a bent knee would come through the cloth."""
     objs = [body] + wear
+    hem = min((float(np.quantile([v.co.z for v in o.data.vertices], .02)) for o in long), default=9)
+    waist = max((max(v.co.z for v in o.data.vertices) for o in long), default=0)
     for k, o in enumerate(objs[:-1]):
         over = tree(objs[k + 1:])
         me = o.data
@@ -457,6 +460,13 @@ def layers(body, wear, closed=()):
                     ok = False
                     break
             hidden[v.index] = ok
+        if hem < waist * .42 and o not in long:
+            bones = {b.name for b in body.parent.data.bones}
+            bone = {g.index for g in o.vertex_groups if g.name in bones}
+            leg = {g.index for g in o.vertex_groups if g.name.split("_")[0] in ("thigh", "calf", "pelvis")}
+            for v in me.vertices:
+                if hem + .13 < v.co.z < waist - .07 and sum(g.weight for g in v.groups if g.group in leg) > .5 * sum(g.weight for g in v.groups if g.group in bone):
+                    hidden[v.index] = True
         if k == 0:
             # The face and the hands are never pushed about
             names = {g.index: g.name for g in o.vertex_groups}
@@ -491,7 +501,15 @@ def layers(body, wear, closed=()):
 KEEP = ("head", "hand_l", "hand_r")
 
 
-def shade(objs, blockers, stains, rays=36):
+def loose(o, body):
+    """How free each spot of a garment is to move: 0 where it lies on the body, 1 where it stands a hand's breadth off."""
+    skin = tree([body])
+    d = np.array([skin.find_nearest(v.co)[3] or 0 for v in o.data.vertices])
+    t = np.clip((d - .018) / .11, 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+def shade(objs, blockers, stains, rays=36, body=None):
     """Bakes into the vertex colours how much of the sky each spot sees, and stains: {object: (n, 4)}, a factor on the
     colour where the last number is 1, the colour itself where it is 0."""
     bvh = tree(blockers)
@@ -516,6 +534,8 @@ def shade(objs, blockers, stains, rays=36):
         if o in stains and len(stains[o]) == len(out):
             out[:, :3] *= stains[o][:, :3]
             out[:, 3] = stains[o][:, 3]
+        if body is not None and o is not body:
+            out[:, 3] = loose(o, body)
         for old in list(me.color_attributes):
             me.color_attributes.remove(old)
         at = me.color_attributes.new("Col", "FLOAT_COLOR", "POINT")

@@ -106,8 +106,11 @@ func _physics_process(raw: float) -> void:
 	if frozen > 0.0:
 		settle(raw, Vector3.ZERO)
 		return
+	person.gaze = target if awake and is_instance_valid(target) else null
 	if state == "dead":
 		t += raw
+		if t > 0.5 and t < 2.6:
+			_lie(raw)
 		if t < 1.5:
 			settle(raw, Vector3.ZERO)
 		return
@@ -1160,8 +1163,27 @@ func _die(by: Fighter) -> void:
 				tw.tween_callback(queue_free))
 
 
+## A body lies along the slope, not level through it.
+func _lie(dt: float) -> void:
+	var space := get_world_3d().direct_space_state
+	var h := []
+	for d: Vector3 in [forward(), -forward(), forward().cross(Vector3.UP), -forward().cross(Vector3.UP)]:
+		var p := global_position + d * 0.8 * size
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(p + Vector3.UP * 0.9, p + Vector3.DOWN * 1.4, 1))
+		if hit.is_empty():
+			return
+		h.append(hit.position)
+	var up: Vector3 = ((h[0] - h[1]) as Vector3).cross(h[2] - h[3]).normalized()
+	up = up if up.y > 0.0 else -up
+	if up.y < 0.65:
+		return
+	var flat := Basis(Vector3.UP, facing)
+	person.basis = person.basis.orthonormalized().slerp(Basis(Quaternion(Vector3.UP, up)) * flat, 1.0 - exp(-5.0 * dt)).scaled(Vector3.ONE * size)
+
+
 ## A Bellringer calls the fallen back up.
 func rise() -> void:
+	person.basis = Basis(Vector3.UP, facing).scaled(Vector3.ONE * size)
 	set_meta("raised", true)
 	hp = max_hp * 0.5
 	posture = 0.0

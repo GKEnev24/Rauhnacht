@@ -228,7 +228,7 @@ for k in range(14):
 for m, x, z, r in (("stone_fire_pit", 0, 306, 0), ("wooden_barrels_01", 22, 297, 1), ("wine_barrel_01", 26, 315, 0), ("wooden_crate_02", 25, 317, 1), ("wine_barrel_01", 21, 285, 0), ("wine_barrel_01", 22, 286.5, 1), ("wooden_bucket_02", 27, 325, 0),
                    ("wooden_ladder", -18, 322, 1), ("wooden_crate_01", -20, 336, 0), ("dead_tree_trunk", 66, 588, .4), ("wooden_bucket_01", 33, 594, 0), ("gothic_statue", -12, 268, 0), ("wooden_crate_02", 9, 284, .5), ("wine_barrel_01", -16, 294, 0), ("cannon_01", -22, 386, 3.1), ("cannon_01", 388, -396, .3), ("cannon_01", 410, -396, -.2)):
     prop(m, x, z, r)
-for x, z, r in ((48, 594, 0), (-17, 331, 1.2), (22, 341, .2), (-40, 283, 0), (12, 264, 2)):
+for x, z, r in ((48, 594, 0), (-17, 331, 1.2), (22, 341, .2), (-42.5, 281.4, -.464), (12, 264, 2)):
     put("woodpile", x, z, rot=r)
 for k in range(9):
     put("fence", 14 + k * 4.2, 543, rot=0) if k != 6 else None
@@ -301,7 +301,7 @@ shade = np.zeros((N, N), "f4")
 np.add.at(shade, (iz, ix), 1)
 shade = np.clip(gaussian_filter(shade, 3.2) * 40, 0, 1)
 Image.fromarray((np.dstack([trod, shade, np.clip(1 - (lake - .9) / .25, 0, 1)]) * 255).astype("u1")).save(OUT / "mask.png")
-lamps = [[x, z] for x, z in ((-7, 372), (7, 352), (-7, 334), (8, 326), (-13, 306), (13, 300), (-8, 284), (6, 276), (-14, 272), (32, 306), (-34, 300), (-7, 392), (7, 392))]
+lamps = [[x, z] for x, z in ((-7, 372), (7, 352), (-7, 334), (8, 326), (-13, 306), (13, 300), (-8, 284), (6, 276), (-14, 272), (32, 306), (-30.4, 300.6), (-7, 392), (7, 392))]
 for l in lines:
     for k in range(20, len(l), 38):
         if np.hypot(l[k][0], l[k][1] - 300) > 95:
@@ -318,6 +318,11 @@ CLEAR = {"spikes": 4.4, "fence": 3.6, "stone_wall": 3.6, "palisade": 3.8, "tent"
 # The middle of an arena stays empty
 B = [b for b in B if b[0] in ("shrine", "effigy") or all(math.dist((b[1], b[3]), a[:2]) > a[2] - 3.5 for a in ARENAS)]
 B = [b for b in B if min(math.dist((b[1], b[3]), q) for q in way) >= CLEAR.get(b[0], 0)]
+# Chance put these into a neighbour (tests/clip.tscn finds such things)
+for l, name, old, new in ((B, "cage", (-605.4, -85), (-607.6, -81.9)), (P, "wooden_crate_01", (73.59, -177.28), (74.75, -176.2)), (P, "wooden_crate_02", (-176.77, -278.61), (-173.2, -279.6))):
+    for q in l:
+        if q[0] == name and math.dist((q[1], q[3]), old) < .3:
+            q[1], q[3] = new
 json.dump({"arenas": ARENAS, "lamps": lamps, "sites": SITES, "shrines": [[n_, x, round(at(x, z), 2), z] for n_, x, z in SHRINES], "camps": [[n_, x, round(at(x, z), 2), z] for n_, x, z in CAMPS], "buildings": B, "props": P, "paths": [[[round(float(a), 1), round(float(b), 1)] for a, b in l[::4]] for l in lines]}, open(OUT / "land.json", "w"))
 # A shaded map: for checking, and for the map screen
 light = np.clip(.62 + (gx * .55 + gz * .55) * -.55, .1, 1)

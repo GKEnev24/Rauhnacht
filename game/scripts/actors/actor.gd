@@ -16,6 +16,14 @@ var _way := Vector3.INF
 var _way_t := 0.0
 var _leaving := false
 var _check := 0.0
+## Errands in quiet times, one after another: [place, facing, pose there, seconds there, pace].
+var rounds: Array = []
+var _leg := 0
+var _stay := 0.0
+var _step := 0.0
+## Whoever is speaking in a scene, and whether the village is at peace.
+static var speaker: Node3D
+static var calm := false
 
 
 static func make(parent: Node, name_: String, at: Vector3, face := 0.0, anim := "idle", model := "") -> Actor:
@@ -26,6 +34,7 @@ static func make(parent: Node, name_: String, at: Vector3, face := 0.0, anim := 
 	a.person = Person.create(model if model != "" else name_)
 	a.add_child(a.person)
 	parent.add_child(a)
+	a.add_to_group("actors")
 	a.global_position = at
 	a.rotation.y = face
 	a.person.loop(anim, 0.0)
@@ -78,8 +87,13 @@ func _depart(dt: float) -> void:
 
 
 func _physics_process(dt: float) -> void:
+	_attend()
 	if _leaving:
 		_depart(dt)
+	elif calm and not rounds.is_empty() and Paths.it and Paths.it.player.global_position.distance_to(global_position) < 33.0 and _goal == Vector3.INF and _once <= 0.0:
+		_stay -= dt
+		if _stay <= 0.0:
+			_errand()
 	if _goal != Vector3.INF:
 		var d := (_goal - global_position) * Vector3(1, 0, 1)
 		if d.length() < 0.15:
@@ -96,7 +110,10 @@ func _physics_process(dt: float) -> void:
 				to = d
 				_way_t = 0.0
 			facing = rotate_toward(facing, atan2(to.x, to.z), 7.0 * dt)
-			global_position += to.normalized() * minf(_speed * dt, to.length())
+			var by := to.normalized() * minf(_speed * dt, to.length())
+			global_position += by
+			_round_others(dt)
+			_tread(by.length())
 			person.loop("sprint" if _speed > 5.0 else ("jog_f" if _speed > 2.5 else "walk_f"), 0.25, clampf(_speed / (1.45 if _speed <= 2.5 else 4.6), 0.7, 1.3) / maxf(person.skeleton.motion_scale, 0.7))
 			_drop()
 	elif _once > 0.0:
@@ -106,6 +123,62 @@ func _physics_process(dt: float) -> void:
 	if watch and is_instance_valid(watch) and _goal == Vector3.INF:
 		look(watch.global_position)
 	rotation.y = rotate_toward(rotation.y, facing, 5.0 * dt) if absf(angle_difference(rotation.y, facing)) > 0.01 else facing
+
+
+## Sets off for the next errand, if there is a way.
+func _errand() -> void:
+	_leg = (_leg + 1) % rounds.size()
+	var r: Array = rounds[_leg]
+	_stay = r[3] * randf_range(0.7, 1.4)
+	if not Paths.reaches(global_position, r[0]):
+		return
+	rest = r[2]
+	walk(r[0], r[4])
+	await arrived
+	if not rounds.is_empty() and _leg < rounds.size() and rounds[_leg] == r:
+		facing = r[1]
+
+
+## Eyes go to whoever speaks, or to the stranger who comes close.
+func _attend() -> void:
+	var p := Paths.it.player if Paths.it else null
+	if is_instance_valid(speaker) and speaker != self and speaker.global_position.distance_to(global_position) < 14.0:
+		person.gaze = speaker
+	elif p and p.is_inside_tree() and p.global_position.distance_to(global_position) < (14.0 if speaker == self else 6.0):
+		person.gaze = p
+	else:
+		person.gaze = null
+
+
+## Two people do not walk through one another.
+func _round_others(dt: float) -> void:
+	var near: Array = get_tree().get_nodes_in_group("actors")
+	if Paths.it and Paths.it.player:
+		near.append(Paths.it.player)
+	for o: Node3D in near:
+		var off := (global_position - o.global_position) * Vector3(1, 0, 1)
+		var l := off.length()
+		if o != self and l < 0.75 and l > 0.01 and o.visible:
+			var side := off.cross(Vector3.UP) * 0.7
+			global_position += (off + side).normalized() * (0.75 - l) * 6.0 * dt
+
+
+## Tracks and footfalls.
+func _tread(by: float) -> void:
+	_step += by / (0.72 if _speed < 2.5 else 1.15)
+	if _step < 1.0:
+		return
+	_step -= 1.0
+	_leg_side = -_leg_side
+	var p := Paths.it.player if Paths.it else null
+	if p == null or p.global_position.distance_to(global_position) > 28.0:
+		return
+	if p.terrain and global_position.y > -50.0:
+		p.terrain.press(global_position + global_basis.x.normalized() * 0.11 * _leg_side, 0.07, 0.75, global_basis.z, 1.7)
+	Sound.play_at("step_%s_%d" % ["snow" if global_position.y > -50.0 else "stone", randi() % 4], self, -15.0, randf_range(0.9, 1.1), 18.0)
+
+
+var _leg_side := 1.0
 
 
 func _drop() -> void:
