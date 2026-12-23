@@ -51,12 +51,13 @@ func _ready() -> void:
 	var b := StaticBody3D.new()
 	b.collision_mask = 0
 	b.add_child(c)
-	# Whoever climbs over the crests goes no further than this
+	# Whoever climbs over the crests goes no further than this. The rooms and towns elsewhere in the world lie well outside
 	for side: Vector3 in [Vector3.LEFT, Vector3.RIGHT, Vector3.FORWARD, Vector3.BACK]:
-		var end := WorldBoundaryShape3D.new()
-		end.plane = Plane(side, -(HALF - 24.0))
+		var end := BoxShape3D.new()
+		end.size = Vector3(8.0 if side.x else 2.0 * HALF, 700.0, 8.0 if side.z else 2.0 * HALF)
 		var w := CollisionShape3D.new()
 		w.shape = end
+		w.position = side * (HALF - 20.0) + Vector3.UP * 300.0
 		b.add_child(w)
 	add_child(b)
 	_hide_behind_hills()
