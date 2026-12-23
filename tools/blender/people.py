@@ -906,20 +906,26 @@ def mitre(rig, b):
     h = rig.data.bones["head"].head_local
     top = max(v.co.z for v in b.data.vertices)
     V, F, n = [], [], 24
-    for z, r in ((0, 1.0), (.09, 1.05), (.17, .98), (.27, .60), (.34, .10)):
+    # Two stiff leaves, front and back: broad from the front, a wedge from the side, meeting in one point at the top
+    rows = 9
+    for i in range(rows):
+        t = i / (rows - 1)
+        wide = 1 + .06 * math.sin(math.pi * min(t / .55, 1)) if t < .45 else 1.055 * max(1 - ((t - .45) / .55) ** 1.7, .02)
+        deep = max(1 - t ** 1.25, .03)
         for k in range(n):
             a = k / n * math.tau
-            x, y = math.cos(a), math.sin(a)
-            V.append((x * .094 * r, h.y - .012 + y * .112 * (1 - z * 1.5), top - .062 + z))
-    F = [(i * n + k, i * n + (k + 1) % n, (i + 1) * n + (k + 1) % n, (i + 1) * n + k) for i in range(4) for k in range(n)]
+            V.append((math.cos(a) * .094 * wide, h.y - .012 + math.sin(a) * .112 * deep, top - .062 + .335 * t))
+    F = [(i * n + k, i * n + (k + 1) % n, (i + 1) * n + (k + 1) % n, (i + 1) * n + k) for i in range(rows - 1) for k in range(n)]
+    F.append(tuple((rows - 1) * n + k for k in range(n)))
     rigid(new_mesh("mitre", V, F, rig, [material("cloth_mitre", color=(.15, .014, .022), rough=.7)]), "head")
     gold = material("brass_gold", color=(.80, .52, .18), rough=.35, metal=.65)
     V, F = lathe([(1.03, 0), (1.08, .02), (1.03, .04)], n)
     rigid(new_mesh("band", [(x * .096, h.y - .012 + y * .114, top - .062 + z) for x, y, z in V], F, rig, [gold]), "head")
-    for w, hh, dz in ((.012, .20, .17), (.07, .016, .19)):
+    for w, hh, dz in ((.012, .16, .15), (.07, .016, .175)):
         bpy.ops.mesh.primitive_cube_add(size=1)
         o = bpy.context.object
-        o.data.transform(Matrix.Translation((0, h.y - .126 + .16 * .16, top - .062 + dz)) @ Matrix.Rotation(-.16, 4, "X") @ Matrix.Diagonal((w, .008, hh, 1)))
+        t = dz / .335
+        o.data.transform(Matrix.Translation((0, h.y - .012 - .112 * (1 - t ** 1.25) - .003, top - .062 + dz)) @ Matrix.Rotation(-math.atan(.112 * 1.25 * t ** .25 / .335), 4, "X") @ Matrix.Diagonal((w, .008, hh, 1)))
         o.data.materials.append(gold)
         o.parent = rig
         o.modifiers.new("Armature", "ARMATURE").object = rig

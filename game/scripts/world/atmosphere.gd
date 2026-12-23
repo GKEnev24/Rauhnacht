@@ -238,7 +238,7 @@ func set_mood(name: String, seconds := 6.0) -> void:
 		_blend(1.0)
 	_mirror()
 	_moon.visible = not name in INSIDE
-	_peaks.visible = _moon.visible
+	_peaks.visible = _moon.visible and name != "city" # that town lies under the valley
 	# Under a roof it turns round and comes softly from above instead
 	_bounce.basis = Basis.looking_at(Vector3(0.25, 1, 0.3) if _moon.visible else Vector3(0.35, -1, -0.45), Vector3.RIGHT)
 	_near.visible = not _moon.visible
