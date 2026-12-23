@@ -11,7 +11,7 @@ static var _quad: QuadMesh
 
 static func make(parent: Node, at: Vector3, size := 0.4, energy_ := 3.0, reach := 11.0, shadow := false, embers := false, color := Color("ff9a4a")) -> Fire:
 	var f := Fire.new()
-	f.energy = energy_
+	f.energy = energy_ * (2.2 if size > 0.55 else 1.4)
 	parent.add_child(f)
 	f.position = at
 	if _quad == null:
@@ -39,8 +39,8 @@ static func make(parent: Node, at: Vector3, size := 0.4, energy_ := 3.0, reach :
 		f.add_child(wood)
 	if energy_ > 0.0:
 		var l := OmniLight3D.new()
-		l.omni_range = reach
-		l.omni_attenuation = 1.1
+		l.omni_range = reach * (1.35 if big else 1.0)
+		l.omni_attenuation = 1.25
 		l.light_color = color
 		l.light_size = 0.12
 		l.light_specular = 0.08

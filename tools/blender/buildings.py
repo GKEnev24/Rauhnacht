@@ -36,8 +36,10 @@ class Kit:
             return
         f.material_index, f.smooth = self.mat(m), smooth
 
-    def box(self, at, size, m, rot=0.0, tilt=(0, 0), bevel=0.0, jitter=0.0):
-        """at is the middle of the box. rot turns around z, tilt around x and y."""
+    def box(self, at, size, m, rot=0.0, tilt=(0, 0), bevel=None, jitter=0.0):
+        """at is the middle of the box. rot turns around z, tilt around x and y. Timber and stone have worn edges unless told otherwise."""
+        if bevel is None:
+            bevel = min(.022, min(size) * .12) if m.removesuffix("_in") in ("beam", "stone", "flag") and min(size) > .1 else 0
         r = Matrix.Translation(at) @ Matrix.Rotation(rot, 4, "Z") @ Matrix.Rotation(tilt[0], 4, "X") @ Matrix.Rotation(tilt[1], 4, "Y")
         x, y, z = (s / 2 for s in size)
         b = bmesh.new()
@@ -88,7 +90,7 @@ class Kit:
         L = np.linalg.norm(b - a)
         d = (b - a) / L
         rot = math.atan2(d[1], d[0])
-        put = lambda s0, s1, q0, q1: self.box((*(a + d * (s0 + s1) / 2), (q0 + q1) / 2), (s1 - s0, t, q1 - q0), m, rot) if s1 - s0 > .01 and q1 - q0 > .01 else None
+        put = lambda s0, s1, q0, q1: self.box((*(a + d * (s0 + s1) / 2), (q0 + q1) / 2), (s1 - s0, t, q1 - q0), m, rot, bevel=0) if s1 - s0 > .01 and q1 - q0 > .01 else None
         s = 0
         for c, bot, w, h in sorted(holes):
             put(s, c - w / 2, z0, z1)
@@ -181,6 +183,8 @@ class Kit:
         uv = bm.loops.layers.uv.new("UVMap")
         bm.normal_update()
         wood = {i for i, m in enumerate(self.mats) if m.removesuffix("_in") in ("beam", "plank", "plank_old", "siding")}
+        # That one picture has its boards upright, the others lying
+        upright = {i for i, m in enumerate(self.mats) if m.removesuffix("_in") in ("beam", "plank_old")}
         for f in bm.faces:
             n = f.normal
             ax = max(range(3), key=lambda i: abs(n[i]))
@@ -190,12 +194,14 @@ class Kit:
                 c = l.vert.co
                 if f.material_index in wood and abs(n.dot(ld)) < .1:
                     s_ = n.cross(ld)
-                    l[uv].uv = (c.dot(ld), c.dot(s_))
+                    l[uv].uv = (c.dot(s_), c.dot(ld)) if f.material_index in upright else (c.dot(ld), c.dot(s_))
                 elif abs(n.z) > .95:
                     l[uv].uv = (c.x, c.y)
                 else:
                     t = Vector((-n.y, n.x, 0)).normalized()
                     l[uv].uv = (c.dot(t), c.dot(n.cross(t)))
+        # Cloth and other soft things are one skin, lit smoothly
+        bmesh.ops.remove_doubles(bm, verts=list({v for f in bm.faces if f.smooth for v in f.verts}), dist=.0005)
         me = bpy.data.meshes.new(self.name)
         bm.to_mesh(me)
         bm.free()
@@ -361,7 +367,31 @@ for q in (-1, 1):
         k.box((x, y, 14.6), (1.7, .26, .22), "stone", rot)
         k.box((x, y, 12.2), (1.7, .3, .2), "stone", rot)
 k.box((0, -8.6, 16.3), (4.8, 4.8, .3), "stone")
-k.lathe((0, -8.6, 16.4), [(2.5, 0), (2.6, .5), (2.9, 1.3), (2.6, 2.4), (1.5, 3.4), (.8, 4.0), (.75, 4.4), (1.05, 4.9), (.5, 5.8), (.08, 7.6), (0, 7.7)], "slate", 12)
+# Dressed stones up the corners of the tower and the nave, ledges round it, and snow on all of them
+for x, y, sx, sy, top in [(q * 2.1, -8.6 + p * 2.1, q, p, 16.0) for q in (-1, 1) for p in (-1, 1)] + [(q * 4.27, 8.27, q, 1, 6.4) for q in (-1, 1)]:
+    z, i = .6, 0
+    while z < top:
+        a, b = (.86, .50) if i % 2 else (.50, .86)
+        k.box((x - sx * (a / 2 - .06), y - sy * (b / 2 - .06), z), (a, b, .44), "stone", bevel=.03)
+        z, i = z + .46, i + 1
+for z in (5.6, 10.9):
+    k.box((0, -8.6, z), (4.62, 4.62, .22), "stone", bevel=.05)
+    k.box((0, -8.6, z + .15), (4.52, 4.52, .10), "snow", bevel=.045)
+k.box((0, -8.6, 16.5), (4.7, 4.7, .14), "snow", bevel=.06)
+for x in (-4.42, 4.42):
+    for y in (-8, -4, 0, 4, 8):
+        k.box((x * 1.03, y, 1.2), (1.0, .96, 2.4), "stone", bevel=.05)
+        k.box((x * 1.03, y, 2.45), (.94, .90, .13), "snow", bevel=.055)
+        k.box((x * .985, y, 4.95), (.78, .88, .13), "snow", bevel=.055)
+# The choir, round and lower than the nave
+k.lathe((0, 8.1, -.5), [(3.35, 0), (3.35, 1.3), (3.15, 1.45), (3.15, 6.0), (3.4, 6.1), (3.4, 6.35)], "plaster", 24, False)
+k.lathe((0, 8.1, 5.85), [(3.55, 0), (.0, 2.7)], "slate", 24, False)
+k.lathe((0, 8.1, 5.93), [(3.6, -.05), (3.5, .10), (2.2, 1.18), (0, 2.85)], "snow", 24)
+for a in (.62, math.pi / 2, math.pi - .62):
+    p = (math.cos(a) * 3.17, 8.1 + math.sin(a) * 3.17, 2.0)
+    k.window(p, a + math.pi / 2, .8, 2.6, True, False)
+k.lathe((0, -8.6, 16.4), [(2.5, 0), (2.6, .5), (2.9, 1.3), (2.6, 2.4), (1.5, 3.4), (.8, 4.0), (.75, 4.4), (1.05, 4.9), (.5, 5.8), (.08, 7.6), (0, 7.7)], "slate", 20)
+k.lathe((0, -8.6, 16.43), [(2.92, 1.35), (2.86, 1.72), (2.55, 2.5), (1.6, 3.38), (.86, 3.98)], "snow", 20)
 k.box((0, -8.6, 24.7), (.09, .09, 1.6), "iron")
 k.box((0, -8.6, 24.9), (.8, .09, .09), "iron")
 k.done()

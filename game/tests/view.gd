@@ -30,7 +30,7 @@ func _ready() -> void:
 	var cam := Camera3D.new()
 	cam.fov = float(a.get("fov", "62"))
 	atm.film = float(a.get("film", "0"))
-	cam.far = 2500
+	cam.far = 8000
 	add_child(cam)
 	if a.has("who"):
 		var i := 0
@@ -45,7 +45,7 @@ func _ready() -> void:
 	var k := 0
 	for shot: String in a.at.split(";"):
 		var f := shot.split(",")
-		var g := func(i: int) -> Vector3: return v.terrain.ground(Vector3(float(f[i]), 0, float(f[i + 2]))) + Vector3.UP * float(f[i + 1])
+		var g := func(i: int) -> Vector3: return v.terrain.ground(Vector3(float(f[i]), 0, float(f[i + 2]))).max(Vector3(-INF, 0, -INF)) + Vector3.UP * float(f[i + 1])
 		cam.position = g.call(0)
 		cam.look_at(g.call(3))
 		for q in 45:

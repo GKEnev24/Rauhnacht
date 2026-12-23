@@ -58,7 +58,7 @@ var _attr := CameraAttributesPractical.new()
 func _ready() -> void:
 	add_to_group("director")
 	fast = OS.get_cmdline_user_args().has("--fast")
-	cam.far = 2600
+	cam.far = 8000
 	cam.near = 0.05
 	cam.attributes = _attr
 	add_child(cam)

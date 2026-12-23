@@ -62,7 +62,7 @@ func _ready() -> void:
 	stamina = max_stamina()
 	cam.fov = 62
 	_eye.radius = 0.24
-	cam.far = 2600
+	cam.far = 8000
 	cam.near = 0.08
 	cam.top_level = true
 	add_child(cam)

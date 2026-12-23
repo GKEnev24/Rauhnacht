@@ -48,7 +48,7 @@ void fragment() {
 	vec3 nm = texture(normal_tex, UV).xyz;
 	float lies = nm.z;
 	nm.xy = nm.xy * 2.0 - 1.0;
-	float deep = mix(0.42, 1.0, COLOR.r);
+	float deep = mix(0.60, 1.0, COLOR.r);
 	float tone = vnoise(wpos.xz * 0.9 + wpos.y * 0.7);
 	vec3 c = a.rgb * mix(vec3(0.74, 0.80, 0.80), vec3(1.05, 0.92, 0.78), seed) * (0.70 + 0.55 * tone) * deep;
 	// Snow only on what faces the sky, thickest where the needles stand close
@@ -56,15 +56,15 @@ void fragment() {
 	ALBEDO = mix(c, vec3(0.66, 0.71, 0.78), s);
 	ROUGHNESS = mix(0.60, 0.85, s);
 	SPECULAR = 0.25;
-	BACKLIGHT = mix(c * 0.9, vec3(0.10, 0.12, 0.15), s);
+	BACKLIGHT = mix(c * 1.3, vec3(0.10, 0.12, 0.15), s);
 	AO = deep;
-	AO_LIGHT_AFFECT = 0.45;
+	AO_LIGHT_AFFECT = 0.30;
 	NORMAL = normalize(vn + vec3(nm.x, nm.y, 0.0) * 0.55);
 	if (picture > 0.5) {
 		// Cards have no boughs of their own: the shape, the light and the snow all come from the photographed normals
 		float fine = vnoise(UV * vec2(260.0, 170.0) + seed * 40.0);
 		lies = snow * smoothstep(0.30, 0.75, nm.y * 0.8 + (fine - 0.5) * 0.7);
-		ALBEDO = mix(a.rgb * mix(vec3(0.62, 0.68, 0.68), vec3(0.80, 0.74, 0.70), seed), vec3(0.62, 0.67, 0.74), lies * 0.55);
+		ALBEDO = mix(a.rgb * mix(vec3(0.62, 0.68, 0.68), vec3(0.80, 0.74, 0.70), seed), vec3(0.62, 0.67, 0.74), lies * 0.34);
 		ROUGHNESS = 0.85;
 		BACKLIGHT = vec3(0.02, 0.03, 0.035);
 		AO = 0.75;

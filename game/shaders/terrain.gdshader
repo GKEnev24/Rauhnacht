@@ -73,7 +73,7 @@ void fragment() {
 	vec3 s2 = texture(snow_n, w.yx * 0.093 + 0.2).xyz * 2.0 - 1.0;
 	float grain = texture(snow_c, w * 0.43).r * 0.5 + texture(snow_c, w.yx * 0.093 + 0.2).r * 0.5;
 	float rip = sin(dot(w, vec2(0.8, 0.6)) * 6.5 + n1 * 14.0 + vnoise(w * 0.7) * 3.0) * smoothstep(0.48, 0.72, n1) * (1.0 - far);
-	vec3 sa = mix(vec3(0.60, 0.65, 0.73), vec3(0.88, 0.90, 0.93), clamp(grain * 1.5 - 0.28 + (n1 - 0.5) * 0.45 + (n0 - 0.5) * 0.4, 0.0, 1.0));
+	vec3 sa = mix(vec3(0.48, 0.52, 0.59), vec3(0.74, 0.76, 0.79), clamp(grain * 1.5 - 0.28 + (n1 - 0.5) * 0.45 + (n0 - 0.5) * 0.4, 0.0, 1.0));
 	vec3 n = normalize(gn + dn + vec3(s1.x * 0.55 * (1.0 - far) + s2.x * 0.45 + rip * 0.06, 0.0, s1.y * 0.55 * (1.0 - far) + s2.y * 0.45 + rip * 0.045));
 	vec3 alb = sa;
 	float rough_ = mix(0.62, 0.78, grain), ao = 1.0, bare = 0.0;

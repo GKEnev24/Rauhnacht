@@ -34,7 +34,7 @@ void fragment() {
 	float frost = snow * 0.22 * smoothstep(0.5, 0.8, fbm(wpos.xz * 3.1 + wpos.y * 2.7)) * smoothstep(-0.2, 0.4, up);
 	s = max(s, frost);
 	vec3 sn = texture(snow_n, wpos.xz * 0.5).xyz * 2.0 - 1.0;
-	ALBEDO = mix(a, vec3(0.80, 0.84, 0.90), s);
+	ALBEDO = mix(a, vec3(0.68, 0.71, 0.76), s);
 	ROUGHNESS = mix(clamp(orm.g * rough, 0.04, 1.0), 0.72, s);
 	METALLIC = mix(max(metal, metal_map * orm.b), 0.0, s);
 	AO = mix(orm.r, 1.0, s * 0.7);

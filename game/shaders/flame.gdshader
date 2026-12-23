@@ -38,12 +38,12 @@ void fragment() {
 	float f = floor(t);
 	float h = mix(shot(uv, f), shot(uv, f + 1.0), t - f);
 	h = pow(smoothstep(0.04, 1.0, h), 1.5);
-	vec3 c = vec3(1.0, 0.10, 0.008) * smoothstep(0.0, 0.30, h) * 0.40
-		+ vec3(1.0, 0.34, 0.045) * smoothstep(0.12, 0.65, h) * 0.75
-		+ vec3(1.0, 0.72, 0.30) * smoothstep(0.50, 1.0, h) * 0.95;
+	vec3 c = vec3(1.0, 0.10, 0.008) * smoothstep(0.0, 0.30, h) * 0.46
+		+ vec3(1.0, 0.34, 0.045) * smoothstep(0.16, 0.80, h) * 0.62
+		+ vec3(1.0, 0.62, 0.20) * smoothstep(0.62, 1.0, h) * 0.60;
 	float l = dot(c, vec3(0.45, 0.45, 0.1));
 	c = mix(c, l * tint * 1.6, cold);
-	ALBEDO = c * power;
+	ALBEDO = c * power * 0.78;
 	// Hot soot hides a little of what is behind it, so that a fire keeps its body against snow
 	ALPHA = smoothstep(0.02, 0.45, h) * 0.80;
 	PREMUL_ALPHA_FACTOR = 1.0;

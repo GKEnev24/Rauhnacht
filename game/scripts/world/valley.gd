@@ -129,7 +129,7 @@ func _lake() -> void:
 	p.subdivide_width = 8
 	ice.mesh = p
 	ice.position = Vector3(330, 0.02, 20)
-	ice.material_override = Mats.shader("ice", {"albedo_tex": Mats.tex("ice"), "normal_tex": Mats.tex("ice", "n"), "snow_n": Mats.tex("snow", "n")})
+	ice.material_override = Mats.shader("ice", {"albedo_tex": Mats.tex("ice"), "normal_tex": Mats.tex("ice", "n"), "snow_n": Mats.tex("snow", "n"), "height_tex": terrain.material.get_shader_parameter("height_tex")})
 	add_child(ice)
 	var b := StaticBody3D.new()
 	b.collision_mask = 0

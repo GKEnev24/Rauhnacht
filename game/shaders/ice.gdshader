@@ -4,6 +4,8 @@ shader_type spatial;
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D snow_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D height_tex : filter_linear, repeat_disable;
+uniform float size = 1537.0;
 uniform vec4 cracks[12]; // x, z, radius, age
 varying vec3 wpos;
 void vertex() { wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
@@ -14,7 +16,16 @@ void fragment() {
 	vec2 deep = w - view.xz / max(view.y, 0.15) * 0.35;
 	vec3 a = texture(albedo_tex, w * 0.075).rgb, b = texture(albedo_tex, deep * 0.12 + 0.4).rgb;
 	vec3 col = a * 0.42 + b * b * 0.30;
-	float dust = smoothstep(0.47, 0.66, fbm(w * 0.055) * 0.75 + fbm(w * 0.6) * 0.27);
+	// Snow lies in long tongues drawn out by the wind, and banks up along the shore
+	vec2 wind = mat2(vec2(0.86, -0.51), vec2(0.51, 0.86)) * w;
+	float drift = fbm(vec2(wind.x * 0.018, wind.y * 0.075)) * 0.62 + fbm(vec2(wind.x * 0.10, wind.y * 0.42)) * 0.28 + fbm(w * 1.1) * 0.12;
+	float bed = textureLod(height_tex, (w + size * 0.5) / size, 0.0).r;
+	float shore = smoothstep(-2.6, -0.1, bed + (fbm(w * 0.09) - 0.5) * 2.4);
+	float dust = smoothstep(0.46, 0.60, drift + shore * 0.45);
+	// Long pressure cracks: white seams that wander over the whole lake
+	vec2 bent = w + (vec2(fbm(w * 0.045), fbm(w * 0.045 + 19.0)) - 0.5) * 26.0;
+	float seam = abs(fbm(bent * 0.022 + 7.0) - 0.5) / max(fwidth(fbm(bent * 0.022 + 7.0)), 0.0011);
+	float crack = (1.0 - smoothstep(0.0, 1.6, seam)) * (1.0 - smoothstep(60.0, 190.0, length(VERTEX)));
 	float hole = 0.0, rim = 0.0;
 	for (int i = 0; i < 12; i++) {
 		if (cracks[i].z <= 0.0) continue;
@@ -22,12 +33,13 @@ void fragment() {
 		hole = max(hole, smoothstep(0.1, -0.1, d) * cracks[i].w);
 		rim = max(rim, smoothstep(1.3, 0.0, abs(d)));
 	}
-	col = mix(col, vec3(0.72, 0.78, 0.86), dust * 0.85);
+	col = mix(col, vec3(0.55, 0.66, 0.74), crack * 0.55);
+	col = mix(col, vec3(0.60, 0.64, 0.70), dust * 0.94);
 	col = mix(col, vec3(0.75, 0.86, 0.95), rim * 0.6);
 	col = mix(col, vec3(0.006, 0.012, 0.02), hole);
 	ALBEDO = col;
-	ROUGHNESS = mix(mix(0.22, 0.72, dust), 0.03, hole);
-	SPECULAR = 0.35;
+	ROUGHNESS = mix(mix(0.16, 0.78, dust), 0.03, hole);
+	SPECULAR = mix(0.5, 0.3, dust);
 	vec3 n = texture(normal_tex, w * 0.075).xyz * 2.0 - 1.0;
 	vec3 sn = texture(snow_n, w * 0.4).xyz * 2.0 - 1.0;
 	vec2 wave = vec2(sin(w.x * 3.0 + TIME * 1.4), cos(w.y * 3.4 + TIME)) * 0.04;

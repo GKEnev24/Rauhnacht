@@ -41,7 +41,7 @@ func _ready() -> void:
 		air.set_mood("title", 0.0)
 		_cam = Camera3D.new()
 		_cam.fov = 46
-		_cam.far = 2600
+		_cam.far = 8000
 		add_child(_cam)
 		_cam.make_current()
 		Sound.music("title", 2.0)
