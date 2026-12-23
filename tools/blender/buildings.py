@@ -713,6 +713,36 @@ for q in (-1, 1):
         k.lathe((q * 19, y, -6), [(1.2, 0), (1.2, .6), (.8, 1.0), (.75, 8.4), (1.3, 9.4), (1.3, 11)], "stone", 12)
 for q in (-1, 1):
     skulls(q * 22.2, 83, 114, -5.4, -q, 7)
+# Along the bare walls of the great chamber: pillars that carry blind arches, a ledge above, tombs of the abbots between
+def arcade(y, face, bays, z, w=4.6, skip=()):
+    """face: which way the wall looks, -1 or 1."""
+    x0 = -bays * w / 2
+    for i in range(bays + 1):
+        x = x0 + i * w
+        if any(abs(x - q) < 2.6 for q in skip):
+            continue
+        k.box((x, y + face * .30, z + .35), (1.15, .75, .7), "ashlar", bevel=.05)
+        k.box((x, y + face * .22, z + 2.75), (.78, .50, 4.3), "ashlar", bevel=.04)
+        k.box((x, y + face * .30, z + 5.0), (1.10, .70, .34), "ashlar", bevel=.05)
+    for i in range(bays):
+        x = x0 + (i + .5) * w
+        if any(abs(x - q) < 3.4 for q in skip):
+            continue
+        r = w / 2 - .30
+        for q in range(9):
+            t0, t1 = q / 9 * math.pi, (q + 1) / 9 * math.pi
+            k.beam((x - r * math.cos(t0), y + face * .18, z + 5.1 + r * math.sin(t0) * 1.12), (x - r * math.cos(t1), y + face * .18, z + 5.1 + r * math.sin(t1) * 1.12), .46, "ashlar")
+        k.box((x, y + face * .55, z + .45), (2.2, .95, .9), "stone", bevel=.03)
+        k.box((x, y + face * .57, z + .97), (2.45, 1.12, .16), "ashlar", bevel=.05)
+        # a slab with a cross in relief stands behind each
+        k.box((x, y + face * .10, z + 2.35), (1.5, .16, 2.3), "ashlar", bevel=.04)
+        k.box((x, y + face * .20, z + 2.45), (.16, .10, 1.7), "stone", bevel=.02)
+        k.box((x, y + face * .20, z + 2.85), (.85, .10, .16), "stone", bevel=.02)
+    k.box((0, y + face * .22, z + 8.3), (45, .55, .38), "ashlar", bevel=.06)
+
+
+arcade(115.65, -1, 8, -6)
+arcade(81.15, 1, 8, -6, skip=(0,))
 # The brine barrel
 k.lathe((0, 112, -6), [(0, 0), (1.35, 0), (1.6, .9), (1.6, 1.3), (1.35, 2.1), (1.25, 2.1), (1.25, 1.8), (0, 1.8)], "plank_old", 20, False)
 for z in (.35, 1.1, 1.8):
