@@ -19,6 +19,22 @@ void vertex() {
 	wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 }
 
+// Hollows packed side by side, each a shallow bowl round its own middle: slope in xy, nearness of a rim in z
+vec3 bowls(vec2 p) {
+	p = p * vec2(0.75, 1.15) + vec2(vnoise(p * 0.8), vnoise(p * 0.8 + 31.0)) * 1.3;
+	vec2 cell = floor(p), best = vec2(0.0);
+	float d1 = 9.0, d2 = 9.0;
+	for (int k = 0; k < 9; k++) {
+		vec2 c = cell + vec2(float(k % 3), float(k / 3)) - 1.0;
+		vec2 to = p - c - 0.5 - (vec2(hash12(c), hash12(c + 57.0)) - 0.5) * 0.8;
+		float d = dot(to, to);
+		if (d < d1) { d2 = d1; d1 = d; best = to; }
+		else d2 = min(d2, d);
+	}
+	float edge = d2 - d1;
+	return vec3(best * smoothstep(0.0, 0.12, edge), 1.0 - smoothstep(0.0, 0.16, edge));
+}
+
 void fragment() {
 	vec3 w = pow(abs(normalize(wn)), vec3(5.0));
 	w /= w.x + w.y + w.z;
@@ -30,11 +46,20 @@ void fragment() {
 	a *= tint.rgb * (0.7 + 0.6 * fbm(wpos.xz * 0.21 + wpos.y * 0.3));
 	if (deep > 0.0) {
 		float g = dot(a, vec3(0.333));
-		// Old ice lies in bands, clear and cloudy by turns
-		float band = fbm(vec2(wpos.y * 1.5 + fbm(wpos.xz * 0.22) * 3.5, (wpos.x + wpos.z) * 0.07));
-		vec3 clear = vec3(0.030, 0.105, 0.165), milky = vec3(0.30, 0.40, 0.48);
-		a = mix(clear, milky, smoothstep(0.32, 0.70, band)) * (0.55 + 0.9 * smoothstep(0.08, 0.6, g));
-		n = normalize(mix(normalize(wn), n, 0.55));
+		// Meltwater and wind have scooped it into shallow bowls with sharp rims between them
+		vec3 bx = w.x > 0.05 ? bowls(wpos.zy) : vec3(0.0), by = w.y > 0.05 ? bowls(wpos.xz) : vec3(0.0), bz = w.z > 0.05 ? bowls(wpos.xy) : vec3(0.0);
+		vec3 dent = vec3(0.0, bx.y, bx.x) * w.x + vec3(by.x, 0.0, by.y) * w.y + vec3(bz.x, bz.y, 0.0) * w.z;
+		float rim = bx.z * w.x + by.z * w.y + bz.z * w.z;
+		// Snow of a thousand winters: thin layers, almost level, a few of them grey with dust
+		float level = wpos.y + (fbm(wpos.xz * 0.09) - 0.5) * 2.6;
+		float layer = vnoise(vec2(level * 5.0, 3.0)) * 0.6 + vnoise(vec2(level * 14.0, wpos.x * 0.2 + wpos.z * 0.2)) * 0.4;
+		float dusty = smoothstep(0.70, 0.86, vnoise(vec2(level * 2.3, 40.0))) * smoothstep(0.35, 0.65, vnoise(vec2((wpos.x + wpos.z) * 0.6, level * 3.0)));
+		float cloudy = smoothstep(0.30, 0.75, fbm(vec2(wpos.x + wpos.z, wpos.y * 1.6) * 0.16) * 0.75 + layer * 0.25);
+		a = mix(vec3(0.020, 0.095, 0.155), vec3(0.17, 0.29, 0.37), cloudy) * (0.80 + 0.35 * layer) * (0.6 + 0.8 * smoothstep(0.08, 0.6, g));
+		float worn = 0.35 + 0.65 * smoothstep(0.35, 0.62, fbm(vec2(wpos.x - wpos.z, wpos.y) * 0.13 + 11.0));
+		a *= 1.0 + (rim * 0.30 - 0.10) * worn;
+		a = mix(a, vec3(0.075, 0.085, 0.09), dusty * 0.5);
+		n = normalize(mix(normalize(wn), n, 0.35) + dent * 0.95 * worn * (1.0 - smoothstep(0.6, 0.9, wn.y)));
 		BACKLIGHT = vec3(0.04, 0.14, 0.20);
 	}
 	float fl = smoothstep(0.72, 0.9, wn.y);
@@ -46,5 +71,5 @@ void fragment() {
 	AO = o.r;
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 	float vein = smoothstep(0.035, 0.0, abs(fbm(wpos.xz * 0.35 + wpos.y * 0.5) - 0.5)) * (1.0 - fl);
-	EMISSION = glow.rgb * (vein * 0.9 + 0.035);
+	EMISSION = glow.rgb * (vein * mix(0.9, 0.0, deep) + 0.035);
 }
