@@ -47,7 +47,10 @@ class Piece:
         for i, (p, r) in enumerate(zip(pts, radii)):
             p = Vector(p)
             d = (Vector(pts[min(i + 1, len(pts) - 1)]) - Vector(pts[max(i - 1, 0)])).normalized()
-            q = d.to_track_quat("Z", "Y").to_matrix()
+            # Each ring is only tilted from the last: a fresh frame per ring can flip and pinch the shaft shut
+            turn = d.to_track_quat("Z", "Y") if i == 0 else was.rotation_difference(d) @ turn
+            was = d
+            q = turn.to_matrix()
             rings.append([bm.verts.new(p + q @ Vector((math.cos(a) * r * oval, math.sin(a) * r, 0))) for a in (k / seg * math.tau for k in range(seg))])
         for a, b in zip(rings, rings[1:]):
             for k in range(seg):
