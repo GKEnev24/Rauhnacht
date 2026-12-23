@@ -74,10 +74,10 @@ static func surface(name: String, snow := 0.0) -> Material:
 		"cave_salt":
 			m = shader("rock", {"albedo_tex": tex("marble"), "normal_tex": tex("cliff", "n"), "orm_tex": tex("cliff", "r"), "floor_tex": tex("marble"), "tint": Color(1.12, 0.92, 0.84), "floor_tint": Color(0.86, 0.76, 0.70), "rough": 0.62, "scale": 0.20})
 		"cave_lair":
-			m = shader("rock", {"albedo_tex": tex("ice"), "normal_tex": tex("rock", "n"), "orm_tex": tex("ice", "r"), "floor_tex": tex("snow"), "tint": Color(1.9, 2.0, 2.2), "floor_tint": Color(0.46, 0.54, 0.64), "rough": 0.6, "scale": 0.13, "glow": Color(0.05, 0.22, 0.42)})
+			m = shader("rock", {"albedo_tex": tex("ice"), "normal_tex": tex("rock", "n"), "orm_tex": tex("ice", "r"), "floor_tex": tex("snow"), "tint": Color(0.72, 0.86, 1.0), "floor_tint": Color(0.40, 0.47, 0.56), "rough": 0.75, "scale": 0.13, "glow": Color(0.03, 0.12, 0.22), "deep": 1.0})
 		_:
 			var s: Array = SURFACES.get(name, SURFACES["rock"])
-			m = shader("surface", {"albedo_tex": tex(s[0]), "normal_tex": tex(s[0], "n"), "orm_tex": tex(s[0], "r"), "snow_n": tex("snow", "n"), "tint": s[2], "uv_scale": 1.0 / s[1], "metal": s[3] if s.size() > 3 else 0.0, "snow": snow if name != "snow" else 0.0})
+			m = shader("surface", {"albedo_tex": tex(s[0]), "normal_tex": tex(s[0], "n"), "orm_tex": tex(s[0], "r"), "snow_n": tex("snow", "n"), "tint": s[2], "uv_scale": 1.0 / s[1], "metal": s[3] if s.size() > 3 else 0.0, "snow": snow if name != "snow" else 0.0, "worn": 1.0 if name in ["flag", "paving"] else 0.0, "wall": {"stone": 1.0, "plaster": 0.6, "slate": 0.5}.get(name, 0.0)})
 	_cache[key] = m
 	return m
 

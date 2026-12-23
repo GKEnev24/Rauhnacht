@@ -156,7 +156,7 @@ func on_strike_window() -> void:
 			continue
 		if in_reach(f, move.get("reach", 2.0), move.get("arc", 100.0)) or (move.has("ring") and flat_to(f) < move.ring + f.radius and absf(f.global_position.y - global_position.y) < 1.2):
 			_struck[f] = true
-			person.gore = minf(person.gore + 0.02, 0.8)
+			person.gore = minf(person.gore + 0.008, 0.6)
 			land(f)
 
 
@@ -177,7 +177,7 @@ func land(_f: Fighter) -> void:
 
 func hurt(amount: float) -> void:
 	hp = maxf(hp - amount, 0.0)
-	person.gore = minf(person.gore + amount / max_hp * 0.7, 1.0)
+	person.gore = minf(person.gore + amount / max_hp * 0.4, 0.9)
 	damaged.emit(amount)
 
 

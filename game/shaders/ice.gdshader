@@ -38,11 +38,12 @@ void fragment() {
 	col = mix(col, vec3(0.75, 0.86, 0.95), rim * 0.6);
 	col = mix(col, vec3(0.006, 0.012, 0.02), hole);
 	ALBEDO = col;
-	ROUGHNESS = mix(mix(0.16, 0.78, dust), 0.03, hole);
+	float scuff = fbm(w * 5.0) * 0.6 + a.r * 0.8;
+	ROUGHNESS = mix(mix(0.24 + 0.26 * scuff, 0.78, dust), 0.05, hole);
 	SPECULAR = mix(0.5, 0.3, dust);
 	vec3 n = texture(normal_tex, w * 0.075).xyz * 2.0 - 1.0;
 	vec3 sn = texture(snow_n, w * 0.4).xyz * 2.0 - 1.0;
 	vec2 wave = vec2(sin(w.x * 3.0 + TIME * 1.4), cos(w.y * 3.4 + TIME)) * 0.04;
-	vec2 o = mix(mix(n.xy * 0.28, sn.xy * 0.5, dust), wave, hole);
+	vec2 o = mix(mix(n.xy * 0.34 + sn.xy * 0.10 + (vec2(fbm(w * 1.7), fbm(w * 1.7 + 31.0)) - 0.5) * 0.10, sn.xy * 0.5, dust), wave, hole);
 	NORMAL = normalize((VIEW_MATRIX * vec4(o.x, 1.0, o.y, 0.0)).xyz);
 }

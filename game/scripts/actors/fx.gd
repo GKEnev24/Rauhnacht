@@ -71,6 +71,7 @@ static func stain(root: Node, at: Vector3, size: float) -> void:
 	d.size = Vector3(size * 1.6, 3.0, size * 1.6)
 	d.upper_fade = 0.02
 	d.lower_fade = 0.02
+	d.normal_fade = 0.6 # it lies on the ground and does not run up walls
 	d.cull_mask = 1
 	d.distance_fade_enabled = true
 	d.distance_fade_begin = 40.0
@@ -276,7 +277,7 @@ static func _shard(n: int) -> Mesh:
 
 
 static func _face(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3) -> void:
-	for p: Vector3 in [a, b, c]:
+	for p: Vector3 in [a, c, b]:
 		st.set_uv(Vector2(p.x + p.z, p.y) * 2.0)
 		st.add_vertex(p)
 
@@ -340,6 +341,7 @@ static func warn(parent: Node3D, at: Vector3, radius: float, life: float, color 
 	d.cull_mask = 1
 	d.upper_fade = 0.4
 	d.lower_fade = 0.4
+	d.normal_fade = 0.4
 	d.size = Vector3(radius * 0.9, 3.0, radius * 0.9)
 	root.add_child(d)
 	d.global_position = at

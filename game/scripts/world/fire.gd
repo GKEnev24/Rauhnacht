@@ -2,6 +2,7 @@ class_name Fire
 extends Node3D
 ## Flames with their light, embers and smoke: torches, camp fires, candles, burning houses.
 
+const LOGS := 8
 var energy := 3.0
 var _light: OmniLight3D
 var _cards: Array[MeshInstance3D] = []
@@ -30,13 +31,38 @@ static func make(parent: Node, at: Vector3, size := 0.4, energy_ := 3.0, reach :
 		m.material_override = _look(big, color, size < 0.1)
 		f.add_child(m)
 		f._cards.append(m)
+	if big:
+		var air := MeshInstance3D.new()
+		air.mesh = _quad
+		air.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		air.scale = Vector3(1.5, 1.7, 1.0) * size
+		air.position.y = size * 1.3
+		air.visibility_range_end = 30.0
+		if not _looks.has("air"):
+			_looks["air"] = Mats.shader("shimmer")
+		air.material_override = _looks["air"]
+		f.add_child(air)
 	# A fire on the ground needs something to burn
 	if embers and size > 0.45 and size < 1.6:
 		var wood := Mats.weapon("firewood")
 		wood.scale = Vector3.ONE * maxf(size, 0.6)
 		wood.position.y = -0.1
 		wood.rotation.y = randf() * TAU
+		for m: Node in [wood] + wood.find_children("*", "MeshInstance3D", true, false):
+			if m is MeshInstance3D:
+				m.layers = LOGS
 		f.add_child(wood)
+		var bed := OmniLight3D.new()
+		bed.light_color = Color(1.0, 0.36, 0.10)
+		bed.light_energy = 1.3
+		bed.omni_range = size * 2.2
+		bed.light_specular = 0.0
+		bed.light_cull_mask = LOGS
+		bed.light_volumetric_fog_energy = 0.0
+		bed.position.y = size * 0.5
+		bed.distance_fade_enabled = true
+		bed.distance_fade_begin = 40.0
+		f.add_child(bed)
 	if energy_ > 0.0:
 		var l := OmniLight3D.new()
 		l.omni_range = reach * (1.35 if big else 1.0)
@@ -45,6 +71,7 @@ static func make(parent: Node, at: Vector3, size := 0.4, energy_ := 3.0, reach :
 		l.light_color = color.lerp(Color.WHITE, 0.22)
 		l.light_size = 0.12
 		l.light_specular = 0.08
+		l.light_cull_mask = 0xFFFFF & ~LOGS
 		l.shadow_enabled = shadow
 		l.shadow_bias = 0.08
 		l.distance_fade_enabled = true

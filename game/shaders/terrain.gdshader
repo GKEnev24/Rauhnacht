@@ -101,7 +101,7 @@ void fragment() {
 		alb = mix(alb, sa * vec3(0.66, 0.63, 0.60), slush * 0.7);
 		rough_ = mix(rough_, 0.42, slush * 0.7);
 		float wet = smoothstep(0.50, 0.70, n1 * 0.55 + vnoise(w * 0.6 + 2.0) * 0.5 - (mr.b - 0.5) * 0.4) * road;
-		alb = mix(alb, mc * vec3(0.78, 0.66, 0.56) * mix(1.0, 0.45, wet), road);
+		alb = mix(alb, mc * vec3(1.22, 1.06, 0.94) * mix(1.0, 0.50, wet), road);
 		rough_ = mix(rough_, mix(mix(0.62, 0.95, mr.g), 0.26, wet), road);
 		n = normalize(mix(n, normalize(gn + vec3(mn.x, 0.0, mn.y) * mix(0.95, 0.3, wet) * (1.0 - far * 0.6)), road));
 		ao = mix(ao, mr.r, road);
@@ -146,10 +146,10 @@ void fragment() {
 		vec2 q = vec2(dot(w, vec2(0.926, 0.377)), dot(w, vec2(-0.377, 0.926)));
 		float blow = TIME * (2.2 + 4.5 * wind_strength);
 		q.y += (vnoise(vec2(q.x * 0.16 - blow * 0.10, q.y * 0.21)) - 0.5) * 3.0;
-		float snake = vnoise(vec2(q.x * 0.30 - blow, q.y * 2.1)) * 0.6 + vnoise(vec2(q.x * 0.85 - blow * 2.1, q.y * 5.5)) * 0.4;
+		float snake = vnoise(vec2(q.x * 0.34 - blow, q.y * 0.95)) * 0.50 + vnoise(vec2(q.x * 0.9 - blow * 2.1, q.y * 2.6)) * 0.28 + vnoise(vec2(q.x * 3.1 - blow * 5.0, q.y * 7.0)) * 0.22;
 		float gust = smoothstep(0.38, 0.72, vnoise(vec2(q.x * 0.035 - blow * 0.06, q.y * 0.05)));
-		float veil = smoothstep(0.50, 0.78, snake) * gust * smoothstep(0.25, 1.0, wind_strength) * smoothstep(90.0, 40.0, dist) * smoothstep(1.5, 5.0, dist);
-		alb = mix(alb, vec3(0.80, 0.83, 0.88), veil * 0.62);
+		float veil = smoothstep(0.42, 0.88, snake) * gust * smoothstep(0.25, 1.0, wind_strength) * smoothstep(90.0, 40.0, dist) * smoothstep(1.5, 5.0, dist);
+		alb = mix(alb, vec3(0.80, 0.83, 0.88), veil * 0.55);
 		n = normalize(mix(n, gn, veil * 0.7));
 		rough_ = mix(rough_, 0.95, veil);
 	}

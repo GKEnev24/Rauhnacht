@@ -43,6 +43,7 @@ var _flakes := GPUParticles3D.new()
 var _streaks := GPUParticles3D.new()
 var _time := 0.0
 var _peaks := MeshInstance3D.new()
+var _lens := ColorRect.new()
 const PEAKS := 1024
 
 
@@ -117,6 +118,13 @@ func _ready() -> void:
 	pm.initial_velocity_min = 15.0
 	pm.initial_velocity_max = 24.0
 	(_streaks.draw_pass_1.material as StandardMaterial3D).billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
+	var over := CanvasLayer.new()
+	over.layer = -1
+	_lens.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_lens.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_lens.material = Mats.shader("film")
+	over.add_child(_lens)
+	add_child(over)
 	_raise_peaks()
 	Game.settings_changed.connect(apply_quality)
 	apply_quality()
@@ -188,6 +196,7 @@ func _snow(p: GPUParticles3D, amount: int, size: Vector2, box: Vector3, life: fl
 
 func apply_quality() -> void:
 	var q: int = Game.settings.quality  # 0 low, 1 medium, 2 high, 3 ultra
+	_lens.visible = q >= 1
 	env.ssao_enabled = q >= 1
 	env.ssao_radius = 1.6
 	env.ssao_intensity = 1.8
@@ -242,6 +251,7 @@ func _blend(k: float) -> void:
 	env.fog_density = clampf(0.50 + _now.fog_d * 110.0, 0.0, 1.0)
 	env.fog_depth_end = 6.0 / _now.fog_d
 	env.volumetric_fog_density = _now.vol
+	_lens.material.set_shader_parameter("frost", smoothstep(0.6, 1.0, _now.gust))
 	env.adjustment_saturation = _now.sat
 	_moon.light_energy = _now.moon
 	_moon.light_color = _now.moon_c

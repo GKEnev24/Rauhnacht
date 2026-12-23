@@ -122,7 +122,7 @@ func material(src: Material) -> Material:
 				made.set_shader_parameter("glow", (Vector3(1.0, 0.26, 0.04) if who == "krampus" else (Vector3(1.0, 0.22, 0.12) if who == "perchta_crone" else Vector3(0.45, 0.78, 1.0))) * 3.0)
 		elif n.begins_with("cloth"):
 			var hide := "boot" in n or "leather" in n or "belt" in n or "glove" in n or "shoe" in n
-			made = Mats.shader("garment", {"albedo_tex": b.albedo_texture, "normal_tex": b.normal_texture if b.normal_enabled else Mats.tex("cloth", "n"), "weave_c": Mats.tex("leather" if hide else "cloth"), "weave_n": Mats.tex("leather" if hide else "cloth", "n"), "leather": 1.0 if hide else 0.0, "over": 1.0 if "apron" in n else 0.0,
+			made = Mats.shader("garment", {"albedo_tex": b.albedo_texture, "normal_tex": b.normal_texture if b.normal_enabled else Mats.tex("cloth", "n"), "weave_c": Mats.tex("leather" if hide else "cloth"), "weave_n": Mats.tex("leather" if hide else "cloth", "n"), "leather": 1.0 if hide else 0.0, "over": 1.0 if "apron" in n else 0.0, "sway": _loose(n),
 				"cut": 0.4 if b.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED else 0.0})
 		elif "brow" in n or "lash" in n:
 			made = Mats.shader("brow", {"albedo_tex": b.albedo_texture, "strength": 0.95 if "brow" in n else 0.6})
@@ -250,6 +250,17 @@ func _process(dt: float) -> void:
 		if n.begins_with("eyeBlink"):
 			v = maxf(v, lid)
 		f[0].set_blend_shape_value(f[1], v)
+
+
+## How freely a garment swings: a boot not at all, a sleeve a little, a skirt fully.
+static func _loose(cloth: String) -> float:
+	for stiff: String in ["boot", "belt", "glove", "shoe", "strap", "hat", "beanie", "cap", "band", "mitre", "tongue"]:
+		if stiff in cloth:
+			return 0.0
+	for free_: String in ["skirt", "robe", "dress", "kimono", "apron", "veil", "scarf"]:
+		if free_ in cloth:
+			return 1.0
+	return 0.3
 
 
 ## The head follows what the eyes want; with nothing to look at, they wander.

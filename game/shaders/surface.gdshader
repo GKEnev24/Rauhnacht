@@ -13,6 +13,8 @@ uniform float metal_map = 0.0;
 uniform float rough = 1.0;
 uniform float normal_depth = 1.0;
 uniform float snow = 0.0;
+uniform float wall = 0.0; // 1 for old masonry and plaster
+uniform float worn = 0.0; // 1 for paved ground: trodden, stained, wet in the hollows
 varying vec3 wpos;
 
 void vertex() {
@@ -28,6 +30,36 @@ void fragment() {
 	vec3 vn = normalize(NORMAL + TANGENT * nm.x + BINORMAL * nm.y);
 	float macro = 0.82 + 0.36 * fbm(wpos.xz * 0.35 + wpos.y * 0.41);
 	a *= macro;
+	float pool = 0.0, gloss = 0.4;
+	if (wall > 0.0) {
+		// Walls: courses laid by different hands, water that ran down them for centuries, soot and damp
+		vec3 wn = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz;
+		float side = 1.0 - smoothstep(0.35, 0.6, abs(wn.y));
+		vec2 q = vec2(dot(wpos.xz, normalize(vec2(-wn.z, wn.x) + vec2(0.0001))), wpos.y);
+		vec2 u2 = UV * 0.31 + 0.37;
+		vec3 b = texture(albedo_tex, u2).rgb;
+		a *= mix(vec3(1.0), b / max(textureLod(albedo_tex, u2, 9.0).rgb, vec3(0.02)), 0.35 * wall);
+		a *= mix(1.0, 0.52 + 0.96 * fbm(q * vec2(0.17, 0.23) + 5.0), wall);
+		float run = smoothstep(0.50, 0.74, fbm(vec2(q.x * 1.5, q.y * 0.10 + 3.0)) * 0.75 + fbm(q * 0.31 + 9.0) * 0.25) * side * wall;
+		a *= mix(vec3(1.0), vec3(0.50, 0.52, 0.48), run);
+		orm.g *= 1.0 - 0.38 * run;
+		float lime = smoothstep(0.60, 0.72, fbm(q * vec2(0.8, 0.5) + 21.0)) * side * wall;
+		a = mix(a, vec3(dot(a, vec3(0.4))) * 1.25, lime * 0.5);
+	}
+	if (worn > 0.0) {
+		// A second, turned and larger copy hides the repeat of the first
+		vec2 u2 = mat2(vec2(0.80, 0.60), vec2(-0.60, 0.80)) * UV * 0.37;
+		vec3 b = texture(albedo_tex, u2).rgb * tint.rgb;
+		a *= mix(vec3(1.0), b / max(textureLod(albedo_tex, u2, 9.0).rgb * tint.rgb, vec3(0.02)), 0.45 * worn);
+		float big = fbm(wpos.xz * 0.13 + 3.0), mid = fbm(wpos.xz * 0.62 + 11.0);
+		a *= mix(1.0, 0.55 + 0.9 * big, worn);
+		a = mix(a, vec3(dot(a, vec3(0.33))) * vec3(0.62, 0.58, 0.52), worn * smoothstep(0.50, 0.70, mid) * 0.7);
+		pool = worn * smoothstep(0.50, 0.56, big * 0.7 + mid * 0.3 + (0.6 - dot(a, vec3(0.8))) * 0.10) * smoothstep(0.9, 0.99, (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y);
+		float damp = worn * smoothstep(0.42, 0.54, big * 0.7 + mid * 0.3);
+		a *= 1.0 - 0.45 * damp;
+		orm.g *= 1.0 - 0.35 * damp;
+		vn = normalize(mix(vn, NORMAL, pool * 0.93));
+	}
 	float up = (INV_VIEW_MATRIX * vec4(vn, 0.0)).y;
 	float s = snow * smoothstep(0.52, 0.72, up + (fbm(wpos.xz * 2.3 + wpos.y) - 0.5) * 0.45);
 	// a little frost clings to edges and rough patches
@@ -36,9 +68,11 @@ void fragment() {
 	vec3 sn = texture(snow_n, wpos.xz * 0.5).xyz * 2.0 - 1.0;
 	ALBEDO = mix(a, vec3(0.68, 0.71, 0.76), s);
 	ROUGHNESS = mix(clamp(orm.g * rough, 0.04, 1.0), 0.72, s);
+	ROUGHNESS = mix(ROUGHNESS, 0.20, pool * (1.0 - s));
+	gloss = mix(0.4, 0.22, pool);
 	METALLIC = mix(max(metal, metal_map * orm.b), 0.0, s);
 	AO = mix(orm.r, 1.0, s * 0.7);
 	AO_LIGHT_AFFECT = 0.4;
-	SPECULAR = 0.4;
+	SPECULAR = gloss;
 	NORMAL = normalize(mix(vn, normalize(NORMAL + (VIEW_MATRIX * vec4(sn.x, 0.0, sn.y, 0.0)).xyz * 0.35), s));
 }

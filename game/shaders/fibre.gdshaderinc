@@ -50,10 +50,11 @@ void fragment() {
 	vec3 c = t.rgb * mix(vec3(1.0), vc, mix(1.0, 0.7, fur)) * gain * (1.0 + mix(0.36, 0.56, fur) * (strand - 0.5));
 	c = min(mix(vec3(dot(c, vec3(0.33))), c, mix(0.70, 1.0, fur)), vec3(0.62));
 	c /= 1.0 + max(c - vec3(0.18), vec3(0.0)) * mix(1.5, 0.0, fur);
+	c /= 1.0 + fur * max(dot(c, vec3(0.333)) - 0.14, 0.0) * 3.0;
 	float up = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y;
 	float ice = frost * (0.35 + 1.6 * settled) * smoothstep(0.25, 0.95, up + (strand - 0.5) * 0.7) * smoothstep(0.3, 0.9, depth);
-	c = mix(c, vec3(0.62, 0.68, 0.76), ice);
-	c = mix(c, vec3(0.055, 0.006, 0.004), fur * smoothstep(1.0 - gore * 0.7, 1.15 - gore * 0.6, hash(floor(UV.x * 90.0) + floor(UV.y * 3.0) * 7.0) + 0.2 * strand) * step(0.01, gore) * 0.85);
+	c = mix(c, mix(vec3(0.62, 0.68, 0.76), vec3(0.40, 0.44, 0.50), fur), ice);
+	c = mix(c, vec3(0.030, 0.005, 0.004), fur * smoothstep(1.05 - gore * 0.4, 1.15 - gore * 0.4, hash(floor(UV.x * 90.0) + floor(UV.y * 3.0) * 7.0) + 0.2 * strand) * step(0.01, gore) * 0.85);
 	// Black fur still shows its hairs
 	ALBEDO = c + fur * 0.016 * strand * depth;
 	ROUGHNESS = mix(0.72, 0.8, ice);
