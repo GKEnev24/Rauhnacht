@@ -1223,6 +1223,97 @@ fit_out("mine", [[p for p, _ in MINE], [(14, 48, 0), (24, 52, 0)], [(-6, 40, 0),
 balls = tube([(0, -4, 2), (0, 16, 2), (6, 30, 2.2), (0, 42, 2.6)], [3, 3, 3.2, 3.6]) + hall(0, 64, 0, 23, 20, 14) + tube([(0, 82, 2), (0, 96, 1.8)], [3, 2.6]) + hall(0, 104, 0, 9, 8, 5)
 cave("lair", balls, lambda x, y: 0.0, .7, .6, 9)
 
+
+def freeze(name, runs, halls, seed):
+    """What the frost built in an ice cave: <name>_timber is solid (frozen falls down the walls, stumps and broken blocks at their foot), <name>_loose hangs from the roof."""
+    me = bpy.data.objects[name].data
+    tree = BVHTree.FromPolygons([v.co.copy() for v in me.vertices], [tuple(p.vertices) for p in me.polygons])
+    dice = np.random.default_rng(seed)
+    solid, loose, ice = Kit(name + "_timber"), Kit(name + "_loose"), "scree_" + name
+
+    def reach(p, d, far=40.0):
+        hit = tree.ray_cast(Vector(p), Vector(d), far)
+        return hit[3] if hit[0] else None
+
+    def spike(k, x, y, z0, z1, r, seg=7, rings=6):
+        """From its root at z0 to its point at z1, knotted and never quite straight."""
+        off, bend = Vector(dice.uniform(0, 90, 3)), Vector((*dice.normal(0, .05, 2), 0)) * abs(z1 - z0)
+        g = []
+        for i in range(rings + 1):
+            t = i / rings
+            w = r * (1 - t) ** .8 * (1 + .35 * noise.noise(off + Vector((0, 0, t * 5)))) + (r * .9 * (1 - t * 6) if t < 1 / 6 else 0)
+            c = Vector((x, y, z0 + (z1 - z0) * t)) + bend * t * t
+            g.append([c + Vector((math.cos(a), math.sin(a), 0)) * w * (1 + .30 * noise.noise(off + Vector((math.cos(a), math.sin(a), t * 2)))) for a in np.arange(seg) / seg * math.tau])
+        for i in range(rings):
+            for j in range(seg):
+                f = [g[i][j], g[i][(j + 1) % seg], g[i + 1][(j + 1) % seg], g[i + 1][j]]
+                k.poly(f if z1 > z0 else f[::-1], ice, True)
+
+    def hang(x, y, n, wide, low):
+        """A family of icicles round one long one; low: no point comes nearer to the floor."""
+        for i in range(n):
+            a, q = dice.uniform(0, 6.3), wide * dice.uniform(0, 1) ** .7 * (i > 0)
+            px, py = x + math.cos(a) * q, y + math.sin(a) * q
+            up = reach((px, py, 1.4), (0, 0, 1))
+            if up is None or up + 1.4 < low + .4:
+                continue
+            top = up + 1.4
+            L = min(top - low, (.30 * top if i == 0 else .16 * top) * dice.uniform(.6, 1.35))
+            spike(loose, px, py, top + .25, top - L, .05 + L * dice.uniform(.055, .085), 7 if L > 1 else 5, 6 if L > 1 else 4)
+
+    for run in runs:
+        for a, b in zip(run, run[1:]):
+            a, b = Vector((*a, 0)), Vector((*b, 0))
+            d = (b - a).normalized()
+            for i in range(int((b - a).length / 1.7)):
+                p = a + d * (i + dice.uniform(.2, .8)) * 1.7 + Vector((-d.y, d.x, 0)) * dice.uniform(-1.9, 1.9)
+                hang(p.x, p.y, dice.integers(3, 8), .7, 2.75)
+    for x, y, rx, ry, around in halls:
+        for i in range(int(rx * ry / 5)):
+            a, q = dice.uniform(0, 6.3), math.sqrt(dice.uniform(.08, 1)) * .93
+            hang(x + math.cos(a) * rx * q, y + math.sin(a) * ry * q, dice.integers(4, 11), 1.5, 3.6)
+        for i in range(around):
+            a = (i + dice.uniform(-.25, .25)) / around * math.tau
+            d, side = Vector((math.cos(a), math.sin(a), 0)), Vector((-math.sin(a), math.cos(a), 0))
+            low = reach((x, y, .6), d)
+            # Not where a tunnel comes in
+            if low is None or low > max(rx, ry) + 3 or any((w := reach((x, y, 1.2), (d + side * q).normalized())) is None or w > low + 2.5 for q in (-.16, .16)):
+                continue
+            c = Vector((x, y, 0)) + d * low
+            if i % 3 == 0:
+                # A fall that froze: pillars side by side, half in the wall
+                for q in np.arange(-2, 2.1, .62):
+                    p = c + side * (q + dice.uniform(-.15, .15)) - d * (.35 + .45 * (1 - abs(q) / 2))
+                    up = reach((p.x, p.y, 1.0), (0, 0, 1))
+                    if up is None:
+                        continue
+                    r, off = dice.uniform(.32, .60) * (1.1 - abs(q) * .22), Vector(dice.uniform(0, 90, 3))
+                    top, seg, g = up + 1.4, 8, []
+                    for j in range(13):
+                        t = j / 12
+                        w = r * (.62 + 1.5 * abs(t - .5) ** 1.6 * 1.4) * (1 + .30 * noise.noise(off + Vector((0, 0, t * 6))))
+                        o = side * .22 * noise.noise(off + Vector((7, 0, t * 3)))
+                        g.append([p + o + Vector((math.cos(b), math.sin(b), 0)) * w * (1 + .25 * noise.noise(off + Vector((math.cos(b), math.sin(b), t * 4)))) + Vector((0, 0, top * t - .2)) for b in np.arange(seg) / seg * math.tau])
+                    for j in range(12):
+                        for m_ in range(seg):
+                            solid.poly([g[j][m_], g[j][(m_ + 1) % seg], g[j + 1][(m_ + 1) % seg], g[j + 1][m_]], ice, True)
+            elif i % 3 == 1:
+                for _ in range(dice.integers(3, 7)):
+                    p = c - d * dice.uniform(.1, .9) + side * dice.uniform(-1.4, 1.4)
+                    h = dice.uniform(.35, 1.5)
+                    spike(solid, p.x, p.y, -.15, h, .16 + h * .20)
+            else:
+                # Blocks that broke off the roof
+                for _ in range(dice.integers(3, 7)):
+                    s_ = dice.uniform(.25, 1.0)
+                    p = c - d * dice.uniform(0, 1.0) + side * dice.uniform(-1.5, 1.5)
+                    solid.box((p.x, p.y, s_ * .25), (s_ * 1.4, s_, s_ * .8), ice, dice.uniform(0, 3), tuple(dice.uniform(-.5, .5, 2)), bevel=s_ * .07, jitter=s_ * .09)
+    solid.done()
+    loose.done()
+
+
+freeze("lair", [[(0, -2), (0, 16), (6, 30), (0, 42)], [(0, 84), (0, 95)]], [(0, 64, 23, 20, 30), (0, 104, 9, 8, 0)], 17)
+
 # The carver's burrow under the Kennels
 balls = tube([(0, -4, 1.7), (0, 12, 1.7), (-5, 24, 1.6)], [2.6, 2.4, 2.6]) + hall(-5, 36, 0, 11, 9, 5) + tube([(-5, 44, 1.6), (4, 54, 1.6), (4, 62, 1.6)], [2.5, 2.4, 2.6]) + hall(4, 84, 0, 22, 21, 11) + tube([(4, 38, 1.5), (12, 34, 1.5), (18, 34, 1.6)], [2.4, 2.3, 3.0])
 cave("burrow", balls, lambda x, y: 0.0, .5, .55, 21)

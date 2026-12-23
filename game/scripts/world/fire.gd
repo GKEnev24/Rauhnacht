@@ -103,11 +103,15 @@ static func make(parent: Node, at: Vector3, size := 0.4, energy_ := 3.0, reach :
 static var _looks := {}
 
 
+## Blue or green: no fire that wood makes.
+static func strange(color: Color) -> bool:
+	return color.b > color.r or color.g > color.r
+
+
 static func _look(big: bool, color: Color, still: bool) -> ShaderMaterial:
-	var strange := color.b > color.r or color.g > color.r
-	var key := "%s%s%s" % [big, still, color if strange else ""]
+	var key := "%s%s%s" % [big, still, color if strange(color) else ""]
 	if not _looks.has(key):
-		_looks[key] = Mats.shader("flame", {"film": load("res://assets/fx/fire.png"), "pyre": 1.0 if big else 0.0, "cold": 1.0 if strange else 0.0, "tint": color, "still": 1.0 if still else 0.0})
+		_looks[key] = Mats.shader("flame", {"film": load("res://assets/fx/fire.png"), "pyre": 1.0 if big else 0.0, "cold": 1.0 if strange(color) else 0.0, "tint": color, "still": 1.0 if still else 0.0})
 	return _looks[key]
 
 

@@ -33,6 +33,8 @@ func _ready() -> void:
 			main.story.stage(main.valley.terrain.ground(Vector3(p.x, 0, p.y)) + Vector3.UP * 0.2, p.z)
 		await get_tree().create_timer(2.5).timeout
 		main.player.yaw = p.z + PI
+		if OS.get_cmdline_user_args().has("ember"):
+			main.player.ember = 9.0
 		print("%-10s %s" % [n, await _read(vp)])
 		if OS.get_cmdline_user_args().has("shots"):
 			get_viewport().get_texture().get_image().save_jpg("res://../.tools/v5/gauge_%s.jpg" % (room + n))

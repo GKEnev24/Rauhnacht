@@ -1054,6 +1054,17 @@ func _build(room: String) -> void:
 				var q := -1.0 if i < 4 else 1.0
 				var at := in_room(room, q * 7.3, -99.8 - (i % 4) * 2.7)
 				valley.bed(main, at, q * PI / 2 + PI, 0.88, i != 3)
+			# What a father without a wife thinks children need
+			for q: Array in [["hide", -5.4, -100.6, 0.4], ["hide", 5.5, -103.4, -0.5], ["hide", -5.3, -106.0, 1.3]]:
+				var rug := Mats.building(q[0], 0.0)
+				main.add_child(rug)
+				rug.global_position = in_room(room, q[1], q[2]) + Vector3.UP * 0.01
+				rug.rotation.y = q[3]
+			for q: Array in [["wooden_crate_01", 3.0, -110.6, 0.3], ["wooden_barrels_01", 4.6, -110.0, 1.2], ["wooden_bucket_01", 2.0, -109.4, 0.0], ["jug_01", -1.2, -102.2, 0.6]]:
+				put.call(q[0], q[1], q[2], q[3])
+			for q: Array in [[-5.6, -103.8], [5.6, -100.9], [5.7, -106.6]]:
+				put.call("wooden_lantern_01", q[0], q[1])
+				Fire.make(main, in_room(room, q[0], q[1], 0.1) + Vector3.UP * 0.12, 0.09, 1.2, 4.0)
 			_horses(o)
 			var bell := Mats.building("shrine", 0.6)
 			bell.position = in_room(room, 0, -80)

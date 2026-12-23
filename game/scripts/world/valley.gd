@@ -149,6 +149,10 @@ static func torch(parent: Node, at: Vector3, high: float, size := 0.3, energy :=
 	post.scale = Vector3(1.0, stem, 1.0)
 	var head := Mats.weapon("torch_head")
 	parent.add_child(head)
+	if Fire.strange(color):
+		for i in head.mesh.get_surface_count():
+			if head.mesh.surface_get_material(i).resource_name == "coals":
+				head.set_surface_override_material(i, Mats.surface("coals_cold"))
 	head.position = post.transform * Vector3.UP + Vector3.UP * 0.10
 	head.rotation = post.rotation
 	Fire.make(head, Vector3.UP * 0.07, size, energy, reach, shadow, true, color)

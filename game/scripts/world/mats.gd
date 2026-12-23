@@ -55,12 +55,12 @@ static func surface(name: String, snow := 0.0) -> Material:
 			m = StandardMaterial3D.new()
 			m.albedo_color = Color(0.012, 0.014, 0.02)
 			m.roughness = 0.08 if name == "glass" else 1.0
-		"coals":
+		"coals", "coals_cold":
 			m = StandardMaterial3D.new()
 			m.albedo_color = Color(0.03, 0.02, 0.02)
 			m.emission_enabled = true
 			m.emission_texture = tex("rock_vein", "r")
-			m.emission = Color(1.0, 0.22, 0.03)
+			m.emission = Color(1.0, 0.22, 0.03) if name == "coals" else Color(0.06, 0.30, 1.0)
 			m.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
 			m.emission_energy_multiplier = 5.0
 		"rune", "rune_edge", "holy":
