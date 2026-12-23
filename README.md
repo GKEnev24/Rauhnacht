@@ -22,7 +22,7 @@ Needs 64-bit Windows 10 or 11, 8 GB of memory and a graphics card with Vulkan su
 
 ## Fighting
 
-Pick Story, Adventure or Hard; Adventure is a normal action-adventure, and you can change it at any time. Enemies in a group take turns: while one attacks, the others circle and wait for an opening.
+Pick Story, Adventure or Hard; Adventure is a normal action-adventure, and you can change it at any time. Enemies in a group take turns: while one attacks, the others spread out round you, taunt and wait for an opening, and you hear the next one come.
 
 - **One axe, five steps.** Silver ore from the valley reforges it. Each step looks different and adds a new trick.
 - **Parry** just before a blow lands and strike back at once. **Dodge** through what can't be parried. Attacking and running cost nothing; only dodging does.
