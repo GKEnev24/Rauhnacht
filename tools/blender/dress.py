@@ -30,6 +30,28 @@ def tree(objs):
     return BVHTree.FromPolygons(V, F) if F else None
 
 
+def skull(body, ears):
+    """What hair is combed over: the head with its ears drawn in. Locks go behind an ear, they do not lie on it like a flap."""
+    co = np.array([v.co for v in body.data.vertices])
+    e = np.array([x.vertices[:] for x in body.data.edges])
+    for _ in range(80):
+        s, k = np.zeros_like(co), np.zeros((len(co), 1))
+        for i, j in ((0, 1), (1, 0)):
+            np.add.at(s, e[:, i], co[e[:, j]])
+            np.add.at(k, e[:, i], 1)
+        co[ears] = (s / np.maximum(k, 1))[ears]
+    return co
+
+
+def around(body, co, wear):
+    V, F = list(map(tuple, co)), [tuple(p.vertices) for p in body.data.polygons]
+    for o in wear:
+        n = len(V)
+        V += [v.co[:] for v in o.data.vertices]
+        F += [tuple(i + n for i in p.vertices) for p in o.data.polygons]
+    return BVHTree.FromPolygons(V, F)
+
+
 def strands(picture, rng):
     """Eight locks of fine hair: four close ones to lie below, three thinner, and one of single stray hairs."""
     W, H = 1024, 1024
@@ -40,7 +62,7 @@ def strands(picture, rng):
         n = (150, 135, 120, 105, 60, 44, 26, 9)[lock]
         cx, half = (lock + .5) * W / 8, W / 16 - 5
         for k in range(n):
-            top = rng.uniform(.72, 1.0) * H
+            top = (rng.uniform(.38, 1.0) ** .8 if 0 < lock < 6 else rng.uniform(.72, 1.0)) * H # hairs end one by one, not as if cut
             x0 = rng.uniform(-1, 1) * half * .96
             x1 = x0 * rng.uniform(.25, .95) + rng.normal(0, 5)
             t = np.clip(y / top, 0, 1)
@@ -66,7 +88,7 @@ class Cards:
     def __init__(self):
         self.V, self.F, self.UV, self.C, self.N, self.W, self.root = [], [], [], [], [], [], []
 
-    def add(self, pts, nor, width, lock, shade, weights, root, soft=None, roll=0.0):
+    def add(self, pts, nor, width, lock, shade, weights, root, soft=None, roll=0.0, dark=.42):
         n = len(pts)
         k = len(self.V)
         for i, p in enumerate(pts):
@@ -78,7 +100,7 @@ class Cards:
             w = width * (.75, 1.0)[i > 0] * (1 - .55 * t ** 2.5) / 2
             self.V += [p - side * w, p + side * w]
             self.UV += [((lock + .03) / 8, .005 + .99 * t), ((lock + .97) / 8, .005 + .99 * t)]
-            c = shade * (.42 + .62 * min(1, t * 1.8))
+            c = shade * (dark + (1.04 - dark) * min(1, t * 1.8))
             self.C += [(c, c, c, 1)] * 2
             m = skel.unit(soft[i]) if soft is not None else nor[i]
             self.N += [skel.unit(m - side * .45), skel.unit(m + side * .45)]
@@ -179,8 +201,9 @@ def rim(body, mask, points, wide):
     return np.array([min(1, max(0, kd.find(Vector(p))[2] - .003) / wide) for p in points])
 
 
-def grow(style, tint, body, rig, scalp, solid, hat, rng, mat, new_mesh, frizz=1.0):
-    """Hair for one head. scalp: which vertices bear hair; solid: everything a lock may lie on; hat: what covers it."""
+def grow(style, tint, body, rig, scalp, solid, hat, rng, mat, new_mesh, frizz=1.0, burn=(0, 0, False)):
+    """Hair for one head. scalp: which vertices bear hair; solid: everything a lock may lie on; hat: what covers it.
+    burn: height and depth below and before which hair stands in front of the ear and falls straight down, if the person has any there."""
     st = STYLES[style]
     B = rig.data.bones
     head, neck = np.array(B["head"].head_local), np.array(B["neck_01"].head_local)
@@ -189,7 +212,9 @@ def grow(style, tint, body, rig, scalp, solid, hat, rng, mat, new_mesh, frizz=1.
     top = S[:, 2].max()
     mid = np.array([0, (S[:, 1].min() + S[:, 1].max()) / 2, top - .10])
     back = S[:, 1].max()
-    knot = {"bun": np.array([0, back + .012, top - .085]), "braid": np.array([0, back - .004, top - .175]), "crown": np.array([0, back - .012, top - .055])}.get(style)
+    size = (top - head[2]) / .185 # a child's head is smaller, and so is everything measured on it
+    knot = {"bun": np.array([0, back + .012, top - .085 * size]), "braid": np.array([0, back - .004, top - .175 * size]), "crown": np.array([0, back - .012, top - .055 * size])}.get(style)
+    side = lambda x: np.array([math.copysign(.066 * size, x), back - .035 * size, top - .165 * size])
     whorl = np.array([.012, back - .045, top + .01])
     chin = head[2] - .005
 
@@ -208,8 +233,9 @@ def grow(style, tint, body, rig, scalp, solid, hat, rng, mat, new_mesh, frizz=1.
             veil = max(0.0, .088 - abs(p[0])) * 24 * (p[1] < mid[1] + .01) * (p[2] > chin - .10)
             return np.array([math.copysign(.9, x0) * (p[2] > top - .06) + math.copysign(veil, x0), .32 if p[2] > chin else .05, -1.0 if p[2] < top - .03 else -.35])
         if style == "braids":
-            return np.array([math.copysign(.085, x0), back - .035, top - .165]) - p
-        return knot - p
+            # In front it is drawn to the side first, clear of the forehead
+            return side(x0) - p + np.array([math.copysign(.05, x0), 0, .13]) * min(1, max(0, (mid[1] - p[1]) / .06))
+        return knot - p + np.array([0, 0, .13 if style == "braid" else 0]) * min(1, max(0, (mid[1] - p[1]) / .06))
     P, N, I = sample(body, scalp, st["n"], rng)
     if style in ("long", "braids"):
         # Along the parting it grows as thick as anywhere, though it falls to both sides
@@ -224,39 +250,54 @@ def grow(style, tint, body, rig, scalp, solid, hat, rng, mat, new_mesh, frizz=1.
             continue
         if style == "tonsure" and np.linalg.norm((p0 - np.array([0, back - .07, top]))[:2]) < .062 and p0[2] > top - .06:
             continue
+        q = solid.find_nearest(Vector(p0))
+        if style != "long" and p0[2] < burn[0] and p0[1] > burn[1] - .01 and np.linalg.norm(p0 - np.array(q[0])) > .009:
+            continue # that is the rim of the ear
+        if full < .08:
+            continue # a single lock out in front looks like a stain
         L = rng.uniform(*st["L"])
         clear = .0015 + st["thick"] * u ** 1.6
+        whisker = burn[2] and style != "long" and p0[2] < burn[0] and p0[1] < burn[1]
+        if whisker:
+            L, clear = rng.uniform(.014, .030), .001 + .003 * u
         steps = 11 if style == "long" else 8 if L > .06 else 6
         seg = L / steps
         x0 = p0[0] + rng.normal(0, .004)
-        lift = {"messy": .45, "crop": .8}.get(style, .15)
+        lift = .05 if whisker else {"messy": .45, "crop": .8}.get(style, .15)
         # Neighbours fall alike: waves run through the whole head of hair, and only a little is left to the single lock
         wave = np.array([math.sin(p0[2] * 95 + p0[1] * 60 + 1), math.sin(p0[0] * 90 + p0[2] * 70), math.sin(p0[1] * 85 + p0[0] * 75 + 2)])
         jitter = (skel.unit(rng.normal(0, 1, 3)) * (.13 if style == "messy" else .09) + wave * (.34 if style == "messy" else .07)) * frizz
         d = None
         p = p0 + n0 * .0005
         pts, nor = [p], [n0]
-        done = False
+        under = 0
         for k in range(steps):
-            f = flow(p, x0)
+            f = np.array([0, .30, -1.0]) if whisker else flow(p, x0)
             f = f / (np.linalg.norm(f) + 1e-6)
             q = solid.find_nearest(Vector(p))
             nq = np.array(q[1]) if q[0] is not None and (np.array(p) - np.array(q[0])) @ np.array(q[1]) > -1e-4 else nor[-1]
             f = f - nq * (f @ nq) * (.9 if p[2] > chin or style != "long" else .2) + jitter + nq * lift * (1 - k / steps) ** 2
             f = skel.unit(f)
             d = f if d is None else skel.unit(d * .45 + f * .55)
-            goal = knot if knot is not None else np.array([math.copysign(.085, x0), back - .035, top - .165]) if style == "braids" else None
+            goal = knot if knot is not None else side(x0) if style == "braids" else None
             if goal is not None and np.linalg.norm(goal - p) < .018:
                 break
             p = p + d * seg
+            # Under a cap or a veil the hair lies flat, and ends where nobody sees it
+            if hat is not None and hat.ray_cast(Vector(p) - Vector(nor[-1]) * .004, Vector(nor[-1]), .08)[0] is not None:
+                under += 1
+                if under > 2:
+                    break
+            if hat is not None and hat.ray_cast(Vector(p), -Vector(nor[-1]), .03)[0] is not None:
+                break # it would come out on top of the cloth
             # No lock hangs over the eyes or the cheeks
-            if abs(p[0]) < .056 and p[1] < S[:, 1].min() + .035 and p[2] < head[2] + .088:
+            if abs(p[0]) < .056 and p[1] < S[:, 1].min() + .035 and p[2] < head[2] + .088 * size:
                 break
             q = solid.find_nearest(Vector(p))
             if q[0] is not None:
                 a, m = np.array(q[0]), np.array(q[1])
                 h = (p - a) @ m
-                c = clear * min(1, (k + 1) / 2.0)
+                c = min(clear * min(1, (k + 1) / 2.0), .002 if under else 1)
                 if np.linalg.norm(p - a) < .06:
                     if h < c:
                         p = a + m * c
@@ -267,31 +308,35 @@ def grow(style, tint, body, rig, scalp, solid, hat, rng, mat, new_mesh, frizz=1.
             nor.append(nq)
         if len(pts) < 3:
             continue
-        lock = rng.integers(4) if u < .55 * full else rng.integers(4, 7) if u < .95 else 7
+        # Towards the bare skin the locks are few hairs each, and their roots no darker than the rest
+        lock = rng.integers(4) if u < .55 * full else rng.integers(4, 7) if u < .95 and full > .35 else rng.integers(6, 8)
         soft = [skel.unit((q - mid) * np.array([1, 1, .8]) if q[2] > chin else m) * .65 + m * .35 for q, m in zip(pts, nor)]
-        cards.add(pts, nor, st["w"] * rng.uniform(.75, 1.25) * (.55 + .45 * full), lock, rng.uniform(.80, 1.12) * (.72 + .30 * u), weights, i, soft, rng.normal(0, .15))
+        cards.add(pts, nor, st["w"] * rng.uniform(.75, 1.25) * (.40 + .60 * full), lock, rng.uniform(.80, 1.12) * (.72 + .30 * u), weights, i, soft, rng.normal(0, .15), .72 - .30 * full)
 
     # The hairline: thin short hairs in front of the first locks, so that the skin does not simply end
     if hat is None:
-        E, M, J = sample(body, scalp, 2600, rng)
+        E, M, J = sample(body, scalp, 4200, rng)
         edge = rim(body, scalp, E, .010)
         for p0, n0, i, full in zip(E, M, J, edge):
-            if full > .8 or p0[2] < chin + .02:
+            down = burn[2] and style != "long" and p0[2] < burn[0] and p0[1] < burn[1]
+            if not .08 < full < .8 or p0[2] < chin + .02:
                 continue
             p, d = p0 + n0 * .0003, None
             pts, nor = [p], [n0]
-            L = rng.uniform(.010, .026) * (.5 + full)
+            L = rng.uniform(.012, .034) * (.5 + full)
             for k in range(4):
-                f = flow(p, p0[0])
+                f = np.array([0, .30, -1.0]) if down else flow(p, p0[0])
                 f = skel.unit(f / (np.linalg.norm(f) + 1e-6) - n0 * (f @ n0) / (np.linalg.norm(f) + 1e-6) + rng.normal(0, .16, 3) + n0 * (.10, .04, 0, -.03)[k])
                 d = f if d is None else skel.unit(d * .5 + f * .5)
                 p = p + d * L / 4
                 pts.append(p)
                 nor.append(n0)
-            cards.add(pts, nor, rng.uniform(.003, .006), rng.integers(6, 8), rng.uniform(.85, 1.1), weights, i, [skel.unit((q - mid)) for q in pts], rng.normal(0, .3))
+            cards.add(pts, nor, rng.uniform(.0025, .005), rng.integers(6, 8), rng.uniform(.85, 1.1), weights, i, [skel.unit((q - mid)) for q in pts], rng.normal(0, .3), .8)
 
     def plait(path, r0, r1, turns):
         """Three ropes over and under each other along a path."""
+        for _ in range(4):
+            path = [path[0]] + [(a + b * 2 + c) / 4 for a, b, c in zip(path, path[1:], path[2:])] + [path[-1]]
         k = np.linspace(0, len(path) - 1, int(turns * 11))
         path = [np.array([np.interp(j, range(len(path)), [q[a] for q in path]) for a in range(3)]) for j in k]
         n = len(path)
@@ -318,7 +363,9 @@ def grow(style, tint, body, rig, scalp, solid, hat, rng, mat, new_mesh, frizz=1.
         q = solid.find_nearest(Vector(p))
         a, m = np.array(q[0]), np.array(q[1])
         return a + m * c if (p - a) @ m < c else p
-    if style == "bun":
+    if hat is not None and style in ("bun", "crown"):
+        pass # put up under the cloth
+    elif style == "bun":
         ax = skel.unit(np.array([0, 1.0, .25]))
         e1, e2 = np.array([1.0, 0, 0]), np.cross(ax, np.array([1.0, 0, 0]))
         for k in range(210):
@@ -336,15 +383,15 @@ def grow(style, tint, body, rig, scalp, solid, hat, rng, mat, new_mesh, frizz=1.
     elif style == "crown":
         path = []
         for a in np.linspace(0, math.tau, 58):
-            # A wreath round the crown, from behind the hairline down to the back of the head
-            e = .046 + .030 * math.cos(a)
-            p = mid + np.array([math.sin(a) * .16, -math.cos(a) * .19, e])
-            h = solid.ray_cast(Vector(p), Vector(mid + np.array([0, 0, e]) - p), .3)
-            path.append(np.array(h[0]) + np.array(h[1]) * .011 if h[0] is not None else p)
-        plait(path, .0135, .0130, 17)
+            # A wreath: over the top of the head like a ribbon, above the ears, low at the back
+            el = .52 + .46 * math.cos(a)
+            d = np.array([math.sin(a) * math.cos(el), -math.cos(a) * math.cos(el), math.sin(el)])
+            h = solid.ray_cast(Vector(mid + d * .3), Vector(-d), .3)
+            path.append(np.array(h[0]) + np.array(h[1]) * .009 if h[0] is not None else mid + d * .1)
+        plait(path, .0088, .0086, 25)
     elif style in ("braid", "braids"):
         for q in ((0,) if style == "braid" else (-1, 1)):
-            a = knot if style == "braid" else np.array([q * .085, back - .035, top - .165])
+            a = knot if style == "braid" else side(q)
             path = [a]
             p = a.copy()
             for i in range(30):
@@ -377,7 +424,7 @@ def beard(kind, body, rig, mask, rng, mat, new_mesh, solid):
                 p = np.array(q[0]) + np.array(q[1]) * .0015
             pts.append(p)
             nor.append(skel.unit(n0 * .7 + np.array([0, -.3, 0])))
-        cards.add(pts, nor, rng.uniform(.0030, .0055) * (1 + b * 9) * (.6 + .4 * full), rng.integers(4 if full > .6 else 6, 8), rng.uniform(.8, 1.12), ws, i, None, rng.normal(0, .5))
+        cards.add(pts, nor, rng.uniform(.0030, .0055) * (1 + b * 9) * (.6 + .4 * full), rng.integers(4 if full > .6 else 6, 8), rng.uniform(.8, 1.12), ws, i, None, rng.normal(0, .5), .68)
     return cards.mesh("hair_beard", rig, mat, new_mesh, body)
 
 

@@ -12,8 +12,8 @@ static var icy := true
 ## Those whose life shows on their skin.
 const ROUGH: Array[String] = ["butcher", "overman", "soldier", "veit", "krampus", "korbinian", "matthias", "matthias_horned", "man_2"]
 ## How deep the years have cut.
-const AGE := {"matthias": 0.22, "matthias_horned": 0.7, "liesl": 0.0, "benedikt": 0.75, "hanne": 0.12, "korbinian": 0.3, "voss": 0.7, "reiss": 0.25, "ottilie": 0.0, "veit": 1.0, "man_1": 0.08, "man_2": 0.75, "woman_1": 0.0, "marta": 0.12,
-	"child_1": 0.0, "child_2": 0.0, "child_3": 0.0, "krampus": 1.4, "perchta": 0.0, "perchta_crone": 1.6, "saint": 0.9, "carver_man": 1.6, "soldier": 0.1, "agnes": 0.0, "jost": 0.45, "butcher": 1.2, "brine": 0.0}
+const AGE := {"matthias": 0.22, "matthias_horned": 0.7, "liesl": 0.0, "benedikt": 0.75, "hanne": 0.22, "korbinian": 0.3, "voss": 0.7, "reiss": 0.25, "ottilie": 0.10, "veit": 1.0, "man_1": 0.08, "man_2": 0.75, "woman_1": 0.04, "marta": 0.26,
+	"child_1": 0.0, "child_2": 0.0, "child_3": 0.0, "krampus": 1.4, "perchta": 0.0, "perchta_crone": 1.6, "saint": 0.9, "carver_man": 1.6, "soldier": 0.1, "agnes": 0.06, "jost": 0.45, "butcher": 1.2, "brine": 0.0}
 const REST_HIPS := 0.9775
 ## Metres a second that each walk really covers when it is played as it was recorded (measured by tests/stride.gd). Played at any other
 ## rate than speed over stride, the soles slide over the ground.
