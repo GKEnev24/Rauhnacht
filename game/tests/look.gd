@@ -2,6 +2,7 @@ extends Node3D
 ## Development only. look.tscn -- people=a,b anim=stance out=file.png [face]
 func _ready() -> void:
 	var a := {}
+	Person.icy = false
 	for s in OS.get_cmdline_user_args():
 		a[s.get_slice("=", 0)] = s.get_slice("=", 1)
 	var e := Environment.new()
@@ -17,7 +18,7 @@ func _ready() -> void:
 	we.environment = e
 	add_child(we)
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-35, 35, 0)
+	sun.rotation_degrees = Vector3(-28, 25, 0)
 	sun.light_color = Color(1, 0.85, 0.68)
 	sun.light_energy = 1.7
 	sun.shadow_enabled = true
@@ -58,11 +59,11 @@ func _ready() -> void:
 		var strip: Image
 		for k in heads.size():
 			var h := heads[k].bone_position("head")
-			cam.position = h + (Vector3(0.45, 0.08, 1.35) if not a.has("zoom") else Vector3(0.24, 0.04, 0.60))
-			cam.fov = 28
+			cam.position = h + (Vector3(0.45, 0.08, 1.35) if not a.has("zoom") else heads[k].global_basis * Vector3(1.4 * sin(float(a.get("turn", "0.35"))), -0.02, 1.4 * cos(float(a.get("turn", "0.35")))))
+			cam.fov = 28 if not a.has("zoom") else 13.5
+			heads[k].gaze = cam.position
 			cam.look_at(h + Vector3(0, 0.05 + 0.02 * float(a.has("zoom")), 0.03))
-			for q in 6:
-				await get_tree().process_frame
+			await get_tree().create_timer(1.3).timeout
 			await RenderingServer.frame_post_draw
 			var im := get_viewport().get_texture().get_image()
 			var s := im.get_height()

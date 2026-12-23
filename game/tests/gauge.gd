@@ -1,0 +1,73 @@
+extends Node
+## What the picture costs: stands at a few places, measures the graphics card's time for one frame, and again with one thing switched off at a time.
+## godot --path game --resolution 1920x1080 res://tests/gauge.tscn -- --sandbox --mission=1 --step=1 [parts] [at=x,z,yaw]
+
+const PLACES := {"village": Vector3(12, 330, 0.3), "forest": Vector3(-150, 205, 2.0), "home": Vector3(41, 570, 0.4), "lake": Vector3(200, 40, -1.2)}
+var main: Main
+
+
+func _ready() -> void:
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	Engine.max_fps = 0
+	main = load("res://scenes/main.tscn").instantiate()
+	add_child(main)
+	await get_tree().create_timer(3.0).timeout
+	var vp := get_viewport().get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(vp, true)
+	var parts := OS.get_cmdline_user_args().has("parts")
+	for n: String in PLACES:
+		var p: Vector3 = PLACES[n]
+		main.story.stage(main.valley.terrain.ground(Vector3(p.x, 0, p.y)) + Vector3.UP * 0.2, p.z)
+		await get_tree().create_timer(2.5).timeout
+		main.player.yaw = p.z + PI
+		print("%-10s %s" % [n, await _read(vp)])
+		if OS.get_cmdline_user_args().has("shots"):
+			get_viewport().get_texture().get_image().save_jpg("res://../.tools/v5/gauge_%s.jpg" % n)
+		if parts:
+			await _parts(vp)
+	var info := {"video MB": RenderingServer.RENDERING_INFO_VIDEO_MEM_USED, "textures MB": RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED, "buffers MB": RenderingServer.RENDERING_INFO_BUFFER_MEM_USED}
+	for k: String in info:
+		print(k, " ", RenderingServer.get_rendering_info(info[k]) / 1048576)
+	Game.leave()
+
+
+func _read(vp: RID) -> String:
+	var gpu := 0.0
+	var cpu := 0.0
+	var from := Time.get_ticks_usec()
+	for i in 90:
+		await get_tree().process_frame
+		gpu += RenderingServer.viewport_get_measured_render_time_gpu(vp) / 90.0
+		cpu += (RenderingServer.viewport_get_measured_render_time_cpu(vp) + RenderingServer.get_frame_setup_time_cpu()) / 90.0
+	return "gpu %5.2f ms  cpu %5.2f ms  fps %4d  draws %5d  triangles %5.2f M" % [gpu, cpu, 90e6 / (Time.get_ticks_usec() - from), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1e6]
+
+
+func _parts(vp: RID) -> void:
+	var env: Environment = main.air.env
+	var v := get_viewport()
+	var tests := {
+		"msaa": func(on: bool) -> void: v.msaa_3d = Viewport.MSAA_4X if on else Viewport.MSAA_DISABLED,
+		"ssao": func(on: bool) -> void: env.ssao_enabled = on,
+		"ssil": func(on: bool) -> void: env.ssil_enabled = on,
+		"ssr": func(on: bool) -> void: env.ssr_enabled = on,
+		"volumetric": func(on: bool) -> void: env.volumetric_fog_enabled = on,
+		"moon shadow": func(on: bool) -> void: main.air._moon.shadow_enabled = on,
+		"glow": func(on: bool) -> void: env.glow_enabled = on,
+		"lens": func(on: bool) -> void: main.air._lens.visible = on,
+		"snow": func(on: bool) -> void: main.air._flakes.visible = on,
+		"cover": func(on: bool) -> void: main.valley.find_children("*", "Cover", true, false)[0].process_mode = Node.PROCESS_MODE_INHERIT if on else Node.PROCESS_MODE_DISABLED; main.valley.find_children("*", "Cover", true, false)[0].visible = on,
+		"terrain": func(on: bool) -> void: main.valley.terrain.process_mode = Node.PROCESS_MODE_INHERIT if on else Node.PROCESS_MODE_DISABLED; main.valley.terrain.visible = on,
+		"trees+rocks": func(on: bool) -> void:
+			for m: Node in main.valley.get_children():
+				if m is MultiMeshInstance3D:
+					m.visible = on,
+		"scale 0.77": func(on: bool) -> void: v.scaling_3d_scale = 1.0 if on else 0.77,
+	}
+	for k: String in tests:
+		tests[k].call(false)
+		for i in 8:
+			await get_tree().process_frame
+		print("   without %-12s %s" % [k, await _read(vp)])
+		tests[k].call(true)
+		for i in 4:
+			await get_tree().process_frame

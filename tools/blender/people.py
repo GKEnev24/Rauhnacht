@@ -33,7 +33,14 @@ TMP.mkdir(parents=True, exist_ok=True)
 
 KEEP_FACE = ["viseme_aa", "viseme_E", "viseme_I", "viseme_O", "viseme_U", "viseme_PP", "viseme_FF", "viseme_SS", "viseme_DD", "eyeBlinkLeft", "eyeBlinkRight",
              "browDownLeft", "browDownRight", "browInnerUp", "jawOpen", "mouthSmileLeft", "mouthSmileRight", "mouthFrownLeft", "mouthFrownRight", "eyeWideLeft", "eyeWideRight", "noseSneerLeft", "noseSneerRight"]
-GRIM = {"mouth-angles-down": .5, "forehead-temple-decr": .3}
+GRIM = {"mouth-angles-down": .15}
+both = lambda t, w: {f"{s}-{t}": w for s in "lr"}
+# The common head has a long nose, small eyes and no lips. Everyone who is not meant to be hideous starts from these instead
+FAIR_M = {"nose-scale-vert-decr": .45, "nose-scale-horiz-decr": .30, "nose-volume-decr": .40, "nose-point-width-decr": .35, "nose-flaring-decr": .3, "mouth-scale-horiz-incr": .25, "mouth-lowerlip-volume-incr": .40, "mouth-upperlip-volume-incr": .30,
+          "chin-width-incr": .35, "chin-prominent-incr": .30, "chin-bones-incr": .25, "forehead-scale-vert-decr": .55, "head-scale-vert-decr": .15, "eyebrows-trans-up": .3, **both("eye-eyefold-up", .25), **both("eye-height2-incr", .2), **both("eye-scale-incr", .35), **both("cheek-bones-incr", .35), **both("cheek-volume-decr", .15)}
+FAIR_W = {"nose-scale-vert-decr": .40, "nose-scale-horiz-decr": .45, "nose-volume-decr": .60, "nose-point-width-decr": .35, "nose-flaring-decr": .5, "nose-point-up": .20, "nose-hump-decr": .35, "mouth-lowerlip-volume-incr": .60, "mouth-upperlip-volume-incr": .60, "mouth-cupidsbow-incr": .3,
+          "chin-width-decr": .35, "chin-bones-decr": .45, "chin-height-decr": .05, "head-oval": .45, "eyebrows-trans-up": .7, "eyebrows-angle-up": .3, **both("eye-eyefold-up", .4), **both("eye-height2-incr", .2), "forehead-scale-vert-decr": .55, **both("eye-scale-incr", .42), **both("cheek-bones-incr", .30), **both("cheek-volume-decr", .15), **both("eye-corner2-up", .2)}
+PLAIN = ("krampus", "butcher", "carver_man", "perchta_crone")
 HAG = {"nose-hump-incr": .9, "nose-scale-vert-incr": .8, "nose-point-down": .8, "chin-prominent-incr": .9, "chin-prognathism-incr": .6, "l-cheek-inner-decr": .9, "r-cheek-inner-decr": .9, "head-age-incr": 1}
 SNEER = {"nose-hump-incr": .9, "noseSneerLeft": .8, "noseSneerRight": .8, "browDownLeft": .5, "browDownRight": .5, "l-cheek-bones-incr": 1, "r-cheek-bones-incr": 1, "l-cheek-inner-decr": 1, "r-cheek-inner-decr": 1, "chin-prominent-incr": .8, "chin-height-incr": .6,
          "nose-point-down": .6, "head-age-incr": 1, "eyeWideLeft": 1, "eyeWideRight": 1, "jawOpen": .12, "mouthUpperUpLeft": .35, "mouthUpperUpRight": .35, "head-scale-vert-incr": .5}
@@ -48,14 +55,14 @@ WOMAN = dict(gender=0, age=.6, muscle=.45, weight=.5, height=.5, proportions=.55
 HIDE = dict(gender=1, age=.5, muscle=.8, weight=.6, height=.65, proportions=.5)
 # clothes: name, tint (r, g, b), keep (how much of the original colour survives)
 CAST = {
-    "matthias": dict(body={**MAN, "age": .66, "muscle": .74}, face={**GRIM, "nose-hump-incr": .5, "chin-width-incr": .4, "l-eye-bag-incr": .8, "r-eye-bag-incr": .8, "l-cheek-inner-decr": .5, "r-cheek-inner-decr": .5, "head-age-incr": .5}, skin="middleage_caucasian_male",
+    "matthias": dict(body={**MAN, "age": .57, "muscle": .74}, face={**GRIM, "nose-hump-incr": .30, "chin-width-incr": .55, "chin-prominent-incr": .45, **both("cheek-inner-decr", .30), **both("eye-bag-incr", .15)}, skin="middleage_caucasian_male",
                      hair=("back", (.16, .11, .08)), brow=("eyebrow012", (.12, .08, .06)), beard=[("scruffy_beard1", (.17, .115, .08))], eyes="grey",
                      wear=[("viking_tunic", (.62, .56, .5), .75), ("wool_pants", (.17, .155, .15), .5), ("viking_boots", (.5, .42, .36), .7)], mantle=((.13, .10, .08), 900, .14)),
     "liesl": dict(body=dict(gender=0, age=.17, muscle=.4, weight=.45, height=.5, proportions=.6), skin="young_caucasian_female", hair=("braids", (.24, .16, .09)), brow=("eyebrow004", (.4, .28, .18)), eyes="grey",
                   wear=[("medieval_dress", (.62, .60, .55), .15), ("medieval_boots", (.4, .3, .24), .6)]),
     "benedikt": dict(body={**MAN, "age": .97, "muscle": .4, "height": .6}, face={"mouth-angles-up": .4, "nose-hump-incr": .4, "l-eye-bag-incr": .8, "r-eye-bag-incr": .8}, skin="old_caucasian_male", hair=("tonsure", (.62, .61, .58)), brow=("eyebrow009", (.6, .6, .57)),
                      beard=[("beard_sigmund_wip", (.62, .61, .58))], eyes="lightblue", wear=[("monk_robe", (.62, .55, .48), .8), ("monk_robe_hood_off", (.62, .55, .48), .8), ("medieval_boots", (.35, .28, .24), .6)]),
-    "hanne": dict(shawl=((.30, .26, .23), (.56, .47, .34), .34), apron=(.42, .39, .34), body={**WOMAN, "age": .72}, face={**GRIM, "nose-hump-incr": .3}, skin="middleage_caucasian_female", hair=("bun", (.34, .22, .14)), brow=("eyebrow004", (.25, .16, .1)), eyes="green",
+    "hanne": dict(shawl=((.30, .26, .23), (.56, .47, .34), .34), apron=(.42, .39, .34), body={**WOMAN, "age": .54}, face={**GRIM}, skin="young_caucasian_female", hair=("bun", (.34, .22, .14)), brow=("eyebrow004", (.25, .16, .1)), eyes="green",
                   wear=[("knitted_sweater_01", (.20, .21, .17), .3), ("long_full_skirt", (.17, .16, .15), .05), ("medieval_boots", (.4, .3, .24), .6)]),
     "korbinian": dict(mantle=((.17, .115, .075), 800, .09), body={**MAN, "age": .7, "muscle": .95, "weight": .72, "height": .64}, face={"nose-scale-horiz-incr": .8, "chin-width-incr": .8, **GRIM}, skin="middleage_caucasian_male", hair=("messy", (.17, .09, .05)), brow=("eyebrow009", (.3, .15, .08)),
                       beard=[("beard_viking", (.24, .12, .065)), ("moustache_viking", (.24, .12, .065))], eyes="brown", wear=[("viking_tunic", (.42, .33, .27), .5), ("wool_pants", (.32, .28, .25), .5), ("viking_boots", (.4, .34, .3), .7), ("gloves_long", (.34, .22, .15), .4)]),
@@ -486,7 +493,10 @@ def build(name):
     bpy.ops.wm.read_homefile(use_empty=True)
     rng = np.random.default_rng(abs(hash(name)) % 2 ** 32 if False else sum(map(ord, name)))
     percht = c.get("percht")
-    b = make_body(name, c["body"], c.get("face"), c.get("skin", "middleage_caucasian_male"))
+    fair = {} if percht or name in PLAIN else FAIR_M if c["body"]["gender"] else FAIR_W
+    if c["body"]["age"] < .3:
+        fair = {k: w * .45 for k, w in fair.items() if "chin" not in k and "cheek" not in k}
+    b = make_body(name, c["body"], {**fair, **c.get("face", {})}, c.get("skin", "middleage_caucasian_male"))
     rig = b.parent
     BONES.clear()
     BONES.update({x.name: 1 for x in rig.data.bones})

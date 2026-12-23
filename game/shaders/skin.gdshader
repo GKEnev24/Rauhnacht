@@ -47,7 +47,8 @@ void fragment() {
 	ALBEDO = a * 0.68;
 	float oil = spot(UV, vec2(0.868, 0.515), vec2(0.03, 0.02)) + spot(UV, vec2(0.80, 0.515), vec2(0.03, 0.05)) * 0.6;
 	ROUGHNESS = clamp(0.53 - oil * 0.12 - lips * 0.16 - lids * 0.08 + (0.5 - fine.b) * 0.5 + (tone.r - 0.45) * 0.2 + grime * 0.15, 0.25, 1.0);
-	SPECULAR = 0.42 * mix(0.4, 1.0, shade) * clamp(pit, 0.4, 1.1);
+	ROUGHNESS = mix(1.0, ROUGHNESS, COLOR.a); // the scalp under the hair does not shine
+	SPECULAR = 0.42 * COLOR.a * mix(0.4, 1.0, shade) * clamp(pit, 0.4, 1.1);
 	SSS_STRENGTH = 0.22;
 	AO = mix(0.35, 1.0, shade) * min(pit, 1.0);
 	AO_LIGHT_AFFECT = 0.35;

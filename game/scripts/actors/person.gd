@@ -12,8 +12,8 @@ static var icy := true
 ## Those whose life shows on their skin.
 const ROUGH: Array[String] = ["butcher", "overman", "soldier", "veit", "krampus", "korbinian", "matthias", "matthias_horned", "man_2"]
 ## How deep the years have cut.
-const AGE := {"matthias": 0.8, "matthias_horned": 1.0, "liesl": 0.0, "benedikt": 1.3, "hanne": 0.55, "korbinian": 0.75, "voss": 1.1, "reiss": 0.6, "ottilie": 0.2, "veit": 1.5, "man_1": 0.3, "man_2": 1.2, "woman_1": 0.15, "marta": 0.5,
-	"child_1": 0.0, "child_2": 0.0, "child_3": 0.0, "krampus": 1.4, "perchta": 0.0, "perchta_crone": 1.6, "saint": 1.3, "carver_man": 1.6, "soldier": 0.35, "agnes": 0.15, "jost": 1.0, "butcher": 1.2, "brine": 0.0}
+const AGE := {"matthias": 0.22, "matthias_horned": 0.7, "liesl": 0.0, "benedikt": 0.75, "hanne": 0.12, "korbinian": 0.3, "voss": 0.7, "reiss": 0.25, "ottilie": 0.0, "veit": 1.0, "man_1": 0.08, "man_2": 0.75, "woman_1": 0.0, "marta": 0.12,
+	"child_1": 0.0, "child_2": 0.0, "child_3": 0.0, "krampus": 1.4, "perchta": 0.0, "perchta_crone": 1.6, "saint": 0.9, "carver_man": 1.6, "soldier": 0.1, "agnes": 0.0, "jost": 0.45, "butcher": 1.2, "brine": 0.0}
 const REST_HIPS := 0.9775
 
 static var _library: AnimationLibrary
