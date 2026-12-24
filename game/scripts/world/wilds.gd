@@ -114,8 +114,7 @@ func _token(i: int) -> void:
 		player.enter("cast")
 		player.person.play("pickup", 0.15, 1.2)
 		Sound.play("name", -4.0)
-		story.hud.banner(n[0], "A lost name", 4.0, Look.FROST)
-		story.hud.gain(n[1], Look.BONE, "names")
+		story.hud.banner(n[0], "A lost name", 5.0, Look.FROST, "n%d" % i, n[1])
 		Game.add_xp(40)
 		_tokens[i].queue_free()
 		save(), 2.0, func() -> bool: return not i in Game.state.names)
@@ -149,7 +148,7 @@ func rest(i: int) -> void:
 	if not i in Game.state.shrines:
 		Game.state.shrines.append(i)
 		_light(i)
-		story.hud.banner(s[0], "Bell rung", 3.0, Look.BRASS)
+		story.hud.banner(s[0], "Bell rung", 3.0, Look.BRASS, "bell")
 		Game.add_xp(25)
 	Sound.play_at("toll", player, 3.0, 1.0, 120.0)
 	player.enter("cast")
@@ -213,7 +212,7 @@ func _physics_process(dt: float) -> void:
 			_leave(key)
 		elif _live.has(key) and not i in Game.state.camps and _all_dead(_live[key]):
 			Game.state.camps.append(i)
-			story.hud.banner(c[0], "Camp cleared", 3.0, Look.BRASS)
+			story.hud.banner(c[0], "Camp cleared", 3.0, Look.BRASS, "camp")
 			Sound.play("victory", -4.0)
 			Game.add_xp(60)
 			Game.add_ore(2)
@@ -232,7 +231,7 @@ func _physics_process(dt: float) -> void:
 				_spawn(key, [h[0]], at, 0.0)
 			elif _live.has(key) and _all_dead(_live[key]):
 				Game.state.hunts.append(i)
-				story.hud.banner(Rules.foe(h[0]).name, "Hunt finished", 3.4, Look.BRASS)
+				story.hud.banner(Rules.foe(h[0]).name, "Hunt finished", 3.4, Look.BRASS, "board")
 				Sound.play("victory", -2.0)
 				Game.state.points += 1
 				Game.add_ore(5)

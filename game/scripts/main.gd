@@ -102,6 +102,7 @@ func _ready() -> void:
 	if args.has("wild"):
 		var w := Tests.Wild.new()
 		w.main = self
+		w.args = args
 		add_child(w)
 	if args.has("bot"):
 		var b: Node = Tests.Runner.new()

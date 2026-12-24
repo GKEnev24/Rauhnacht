@@ -37,7 +37,20 @@ var _boss_ghost := 1.0
 var _hurt := 0.0
 var _bars := 0.0
 var _cine := false
-var _xp_shown := 0.0
+## Level and the way to the next one, as the ring shows it: 6.5 is half way from six to seven.
+var _ring := 1.0
+var _earned := 0
+var _earned_t := 0.0
+var _risen := 0.0
+var _calm := 0.0
+var _near := 1.0
+var _had := []
+var _blows: Array = []
+var _refused := {}
+var _ready_was := {}
+var _pulse := {}
+var _was := VBoxContainer.new()
+var _tick := 0.0
 var _vitals := 1.0
 
 
@@ -56,6 +69,7 @@ func _ready() -> void:
 	_over.draw.connect(_draw_bars)
 	_place(_objective, Vector2(0, 0), Vector2(64, 46), Vector2(410, 200))
 	_objective.add_theme_constant_override("separation", 4)
+	_place(_was, Vector2(0, 0), Vector2(64, 46), Vector2(410, 200))
 	_place(_gains, Vector2(1, 0), Vector2(-424, 46), Vector2(360, 330))
 	_gains.add_theme_constant_override("separation", 6)
 	_place(_banner, Vector2(0.5, 0), Vector2(-530, 230), Vector2(1060, 230))
@@ -65,7 +79,7 @@ func _ready() -> void:
 	_place(_subs, Vector2(0.5, 1), Vector2(-540, -252), Vector2(1080, 180))
 	_subs.alignment = BoxContainer.ALIGNMENT_BEGIN
 	_subs.add_theme_constant_override("separation", 0)
-	_speaker = Look.label("", 26, Look.BRASS, "caps")
+	_speaker = Look.label("", 26, Look.BRASS.lightened(0.25), "caps", 600)
 	_speaker.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_line = Look.para("", 33)
 	_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -105,16 +119,74 @@ func _place(c: Control, anchor: Vector2, at: Vector2, size: Vector2) -> void:
 func watch(p: Player) -> void:
 	player = p
 	_ghost = p.hp
-	p.damaged.connect(func(n: float) -> void: _hurt = clampf(0.35 + n * 0.02, 0.0, 1.0))
+	p.damaged.connect(func(n: float) -> void:
+		_hurt = clampf(0.35 + n * 0.02, 0.0, 1.0)
+		if p.struck != Vector3.INF:
+			_blows.append([p.struck, 1.0])
+			p.struck = Vector3.INF)
+	p.refused.connect(func(action: String) -> void: _refused[action] = 1.0)
+	_ring = _reached()
+
+
+## The level, and how much of the next one is earned.
+func _reached() -> float:
+	return Game.state.level + minf(float(Game.state.xp) / Game.xp_needed(), 0.999)
+
+
+## A fight, a wound or a lesson: whatever the bars and powers are needed for. A quiet walk does without them.
+func _needed() -> bool:
+	var has := [player.wrath, player.flasks, Game.state.abilities.size()]
+	var changed := has != _had
+	_had = has
+	if changed or player.run_only or player.hp < player.max_hp - 0.5 or player.lock or doubt >= 0.0 or _tip.get_child_count() > 0 or not _refused.is_empty() or boss and is_instance_valid(boss) and boss.alive():
+		return true
+	for o: Node in get_tree().get_nodes_in_group("fighters"):
+		var f := o as Foe
+		if f and f.team != 0 and f.awake and f.alive() and f.visible and player.flat_to(f) < 30.0:
+			return true
+	return false
+
+
+func _count(dt: float) -> void:
+	_calm = 0.0 if _needed() else _calm + dt
+	_near = move_toward(_near, 1.0 if _calm < 7.0 else 0.0, dt * (4.0 if _calm < 7.0 else 0.8))
+	_tick = move_toward(_tick, 0.0, dt / 1.2)
+	for b: Array in _blows:
+		b[1] -= dt / 1.1
+	_blows = _blows.filter(func(b: Array) -> bool: return b[1] > 0.0)
+	for d: Dictionary in [_refused, _pulse]:
+		for k: String in d.keys():
+			d[k] -= dt * 2.0
+			if d[k] <= 0.0:
+				d.erase(k)
+	# What was earned while words were spoken is shown when they are over
+	if _vitals < 1.0:
+		return
+	var to := _reached()
+	if _ring > to:
+		_ring = to
+	elif _ring < to:
+		var before := int(_ring)
+		_ring = minf(_ring + maxf(0.3, (to - _ring) * 1.6) * dt, to)
+		_earned_t = maxf(_earned_t, 1.5)
+		if int(_ring) > before:
+			_risen = 6.0
+			Sound.play("level", -4.0)
+	_risen = maxf(_risen - dt, 0.0)
+	_earned_t = maxf(_earned_t - dt, 0.0)
+	if _earned_t <= 0.0:
+		_earned = 0
 
 
 func _process(dt: float) -> void:
 	_hurt = move_toward(_hurt, 0.0, dt * 1.6)
 	_bars = move_toward(_bars, 1.0 if _cine else 0.0, dt * 2.2)
 	_vitals = move_toward(_vitals, 0.0 if _cine else 1.0, dt * 3.0)
-	for c: Control in [_objective, _gains, _prompt, _tip]:
+	for c: Control in [_objective, _was, _gains, _prompt, _tip]:
 		c.modulate.a = _vitals
 	if player and is_instance_valid(player):
+		_count(dt)
+		_gains.offset_top = 46.0 + 92.0 * _earning()
 		_ghost = move_toward(_ghost, player.hp, dt * 45.0) if _ghost > player.hp else player.hp
 		_mat.set_shader_parameter("low", clampf(1.0 - player.hp / (player.max_hp * 0.35), 0.0, 1.0) if player.alive() and not _cine else 0.0)
 		_mat.set_shader_parameter("hour", clampf(player.hour, 0.0, 1.0))
@@ -168,11 +240,14 @@ func _behind_words() -> void:
 		if c is Label and not c.is_queued_for_deletion():
 			var w: float = c.get_theme_font("font").get_string_size(c.text, HORIZONTAL_ALIGNMENT_LEFT, -1, c.get_theme_font_size("font_size")).x
 			var r := c.get_global_rect()
-			_behind(Rect2(r.get_center().x - w / 2, r.position.y, w, r.size.y), c.modulate.a * 0.6, 0.35, 0.7)
+			w = minf(w, r.size.x)
+			_behind(Rect2(r.get_center().x - w / 2, r.position.y, w, r.size.y), c.modulate.a * (0.6 if c.autowrap_mode == TextServer.AUTOWRAP_OFF else 0.95), 0.25, 0.8)
 	if _subs.modulate.a > 0.01 and _line.text != "":
 		var r := _line.get_global_rect()
 		var w := minf(_line.get_theme_font("font").get_string_size(_line.text, HORIZONTAL_ALIGNMENT_LEFT, -1, _line_size).x, r.size.x)
 		_behind(Rect2(r.get_center().x - w / 2, r.position.y, w, r.size.y), _subs.modulate.a * 0.85, 0.12, 0.75)
+		var n := _speaker.get_global_rect()
+		_behind(Rect2(n.get_center().x - 90, n.position.y, 180, n.size.y), _subs.modulate.a * 0.7, 0.3, 0.5)
 
 
 func _text(at: Vector2, s: String, size: int, color: Color, kind := "text", align := 0) -> void:
@@ -184,32 +259,33 @@ func _text(at: Vector2, s: String, size: int, color: Color, kind := "text", alig
 
 
 func _draw_play() -> void:
+	_behind_words()
 	if player == null or not is_instance_valid(player) or _vitals <= 0.01:
 		return
 	var s := _paint.size
 	var a := _vitals
-	_behind_words()
-	if _task != "" and _objective.get_child_count() > 0:
-		Look.sign(_paint, "story", Vector2(40, 67), 15.0, Color(Color("e0402f"), a))
-	# Vitals
-	var o := Vector2(64, s.y - 118)
-	_bar(o, 2.7 * player.max_hp, 15, player.hp / player.max_hp, Color("a3201a"), _ghost / player.max_hp)
-	Look.sign(_paint, "r6" if player.hp < player.max_hp * 0.35 else "heart", o + Vector2(-22, 7), 13.0, Color(Color("d8392c"), a))
+	if _tick > 0.0:
+		Look.sign(_paint, "done", Vector2(40, 67), 15.0, Color(Look.BRASS, a * minf(_tick * 3.0, 1.0)))
+	elif _task != "" and _objective.get_child_count() > 0:
+		Look.sign(_paint, "story", Vector2(40, 67), 15.0, Color(Color("e0402f"), a * _objective.get_child(-1).modulate.a))
+	_draw_ring(Vector2(s.x - 100, 82), a * _earning())
+	_draw_blows(s / 2.0, a)
+	if Game.state.points > 0 and _calm > 0.5 and _risen <= 0.0 and not player.run_only:
+		var at := Vector2(64, s.y - 56)
+		var k := a * minf(_calm - 0.5, 1.0)
+		var words := "%d skill points" % Game.state.points if Game.state.points > 1 else "One skill point"
+		var wide := Look.key_width(Look.key("skills"), 27.0)
+		_behind(Rect2(at + Vector2(-30, -14), Vector2(200 + wide, 28)), k * 0.7, 0.2, 0.7)
+		Look.sign(_paint, "points", at + Vector2(-22, 0), 11.0, Color(Look.BRASS, k))
+		Look.draw_key(_paint, Look.key("skills"), at + Vector2(wide / 2, 0), 27.0, k)
+		_text(at + Vector2(wide + 12, 7), words, 22, Color(Look.BONE, 0.85 * k))
 	if player.stamina < player.max_stamina() - 1.0:
-		_bar(o + Vector2(0, -20), 1.6 * player.max_stamina(), 5, player.stamina / player.max_stamina(), Color("b9ad8c"))
-	if not Game.state.abilities.is_empty():
-		Look.sign(_paint, "winter", o + Vector2(-22, 32), 10.0, Color(Color("7db8dc"), a))
-		_bar(o + Vector2(0, 28), 230, 8, player.wrath / 100.0, Color("5f9fc9"))
-	# Flasks and abilities
-	var r := Vector2(s.x - 92, s.y - 84)
-	_round(r, 34, "flask", Look.key("heal"), player.flasks > 0, 1.0, str(player.flasks))
-	var x := r.x - 96
-	for i in range(3, -1, -1):
-		var id: String = Rules.ABILITY_ORDER[i]
-		if id in Game.state.abilities:
-			var c := Rules.cost(id)
-			_round(Vector2(x, r.y), 28, id, Look.key("ability_%d" % (i + 1)), player.wrath >= c, clampf(player.wrath / c, 0, 1), "")
-			x -= 76
+		_bar(Vector2(64, s.y - 138), 1.6 * player.max_stamina(), 5, player.stamina / player.max_stamina(), Color("b9ad8c"))
+	# Bars and powers step back when nothing calls for them
+	_vitals = a * _near
+	if _vitals > 0.01:
+		_draw_vitals(s)
+	_vitals = a
 	if boss and is_instance_valid(boss) and boss.alive():
 		_draw_boss(s)
 	else:
@@ -221,17 +297,96 @@ func _draw_play() -> void:
 	_draw_world(s, a)
 
 
-func _round(at: Vector2, r: float, id: String, key: String, ready_: bool, k: float, n: String) -> void:
+func _draw_vitals(s: Vector2) -> void:
 	var a := _vitals
+	var o := Vector2(64, s.y - 118)
+	_bar(o, 2.7 * player.max_hp, 15, player.hp / player.max_hp, Color("a3201a"), _ghost / player.max_hp)
+	Look.sign(_paint, "r6" if player.hp < player.max_hp * 0.35 else "heart", o + Vector2(-22, 7), 13.0, Color(Color("d8392c"), a))
+	if not Game.state.abilities.is_empty():
+		var short := 0.0
+		for k: String in _refused:
+			if k != "heal":
+				short = maxf(short, _refused[k])
+		Look.sign(_paint, "winter", o + Vector2(-22, 32), 10.0, Color(Color("7db8dc"), a))
+		_bar(o + Vector2(0, 28), 230, 8, player.wrath / 100.0, Color("5f9fc9").lerp(Color("d0261a"), short))
+	var r := Vector2(s.x - 92, s.y - 84)
+	_round(r, 34, "flask", "heal", player.flasks > 0, 1.0, str(player.flasks))
+	var x := r.x - 96
+	for i in range(3, -1, -1):
+		var id: String = Rules.ABILITY_ORDER[i]
+		if id in Game.state.abilities:
+			var c := Rules.cost(id)
+			_round(Vector2(x, r.y), 28, id, "ability_%d" % (i + 1), player.wrath >= c, clampf(player.wrath / c, 0, 1), "")
+			x -= 76
+
+
+## 0 to 1: whether the ring of the level is on the screen.
+func _earning() -> float:
+	return smoothstep(0.0, 0.5, maxf(_earned_t, _risen))
+
+
+## The level in a ring that fills with what is earned. A new level says what it gives.
+func _draw_ring(at: Vector2, a: float) -> void:
+	if a <= 0.01:
+		return
+	var up := _risen > 0.0
+	var flash := clampf((_risen - 5.0), 0.0, 1.0)
+	_behind(Rect2(at + Vector2(-300, -30), Vector2(330, 60)), a * 0.75, 0.15, 0.6)
+	_paint.draw_circle(at, 37, Color(0.02, 0.02, 0.025, 0.85 * a), true, -1, true)
+	_paint.draw_circle(at, 30, Color(Look.BRASS, (0.10 + 0.6 * flash) * a), true, -1, true)
+	_paint.draw_arc(at, 34, 0, TAU, 64, Color(Look.BONE, 0.16 * a), 3.0, true)
+	_paint.draw_arc(at, 34, -PI / 2, -PI / 2 + TAU * maxf(fmod(_ring, 1.0), 0.001), 64, Color(Look.BRASS, a), 4.0, true)
+	if flash > 0.0:
+		_paint.draw_arc(at, 36 + 34 * (1.0 - flash), 0, TAU, 64, Color(Look.BRASS, flash * a), 2.0, true)
+	_text(at + Vector2(0, 11), str(int(_ring)), 32, Color(Look.BONE, a), "caps", 1)
+	if not up:
+		if _earned > 0:
+			_text(at + Vector2(-54, 8), "+%d experience" % _earned, 25, Color(Look.DIM.lightened(0.2), a), "text", 2)
+		return
+	_text(at + Vector2(-54, -2), "Level %d" % int(_ring), 38, Color(Look.BRASS, a), "caps", 2)
+	var words := "A skill point to spend"
+	_text(at + Vector2(-54, 30), words, 23, Color(Look.BONE, a), "text", 2)
+	var w := Look.font("text", 550).get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, 23).x
+	Look.draw_key(_paint, Look.key("skills"), at + Vector2(-66 - w - Look.key_width(Look.key("skills"), 27.0) / 2, 23), 27.0, a)
+
+
+## A dark red breath round the middle of the picture, on the side a blow came from.
+func _draw_blows(m: Vector2, a: float) -> void:
+	for b: Array in _blows:
+		var v: Vector3 = b[0] - player.global_position
+		var mid := -PI / 2 - angle_difference(player.yaw + PI, atan2(v.x, v.z))
+		var k: float = a * smoothstep(0.0, 0.8, b[1])
+		for i in 24:
+			var pts := PackedVector2Array()
+			var cols := PackedColorArray()
+			for e: Array in [[i, 0.0], [i + 1, 0.0], [i + 1, 1.0], [i, 1.0]]:
+				var t: float = e[0] / 12.0 - 1.0
+				var far: float = 1.0 - t * t
+				pts.append(m + Vector2.from_angle(mid + t * 0.42) * (318.0 + e[1] * (4.0 + 40.0 * far)))
+				cols.append(Color(Color("b01e16"), k * far * (0.85 if e[1] == 0.0 else 0.0)))
+			_paint.draw_polygon(pts, cols)
+
+
+func _round(at: Vector2, r: float, id: String, action: String, ready_: bool, k: float, n: String) -> void:
+	var a := _vitals
+	if ready_ and not _ready_was.get(id, true):
+		_pulse[id] = 1.0
+	_ready_was[id] = ready_
+	var no: float = _refused.get(action, 0.0)
+	at.x += sin(no * 26.0) * 6.0 * no
 	_paint.draw_circle(at, r + 3, Color(0.02, 0.02, 0.025, 0.80 * a), true, -1, true)
 	if ready_:
 		_paint.draw_circle(at, r - 3, Color(Look.BRASS, 0.16 * a), true, -1, true)
 	_paint.draw_arc(at, r, 0, TAU, 48, Color(Look.BONE, 0.16 * a), 2.0, true)
 	_paint.draw_arc(at, r, -PI / 2, -PI / 2 + TAU * k, 48, Color(Look.BRASS if ready_ else Look.FROST.darkened(0.35), a), 3.0, true)
+	if no > 0.0:
+		_paint.draw_arc(at, r, 0, TAU, 48, Color(Color("d8392c"), no * a), 3.0, true)
+	if _pulse.has(id):
+		_paint.draw_arc(at, r + 26 * (1.0 - _pulse[id]), 0, TAU, 48, Color(Look.BRASS, _pulse[id] * a), 2.0, true)
 	Look.sign(_paint, id, at, r * 0.66, Color(Look.BONE if ready_ else Color("8b8579"), a))
 	# The key stands on the rim, on a cap of its own
 	var f := Look.font("text", 600)
-	Look.draw_key(_paint, key, at + Vector2(0, r + 9), 27.0, a)
+	Look.draw_key(_paint, Look.key(action), at + Vector2(0, r + 9), 27.0, a)
 	if n != "":
 		var p := at + Vector2(r, -r) * 0.78
 		_paint.draw_circle(p, 14, Color(0.02, 0.02, 0.025, 0.95 * a), true, -1, true)
@@ -339,16 +494,35 @@ func objective_text() -> String:
 
 func objective(text: String, at := Vector3.INF) -> void:
 	goal = at
+	if text == _task:
+		return
 	_task = text
+	# What was asked is ticked off, then the next thing takes its place
+	var late := 0.0
 	for c in _objective.get_children():
-		c.queue_free()
+		_objective.remove_child(c)
+		if c.modulate.a < 0.5 or c.is_queued_for_deletion():
+			c.queue_free()
+			continue
+		_was.add_child(c)
+		_tick = 1.0
+		late = 1.2
+		var t := c.create_tween()
+		t.tween_property(c, "self_modulate", Look.BRASS, 0.25)
+		t.tween_interval(0.45)
+		t.tween_property(c, "modulate:a", 0.0, 0.5)
+		t.tween_callback(c.queue_free)
 	if text == "":
 		return
 	var l := Look.para(text, 28)
 	l.custom_minimum_size.x = 400
 	_objective.add_child(l)
 	l.modulate.a = 0.0
-	create_tween().tween_property(l, "modulate:a", 1.0, 0.8)
+	l.self_modulate = Look.BRASS
+	var n := l.create_tween()
+	n.tween_interval(late + 0.01)
+	n.tween_property(l, "modulate:a", 1.0, 0.6)
+	n.tween_property(l, "self_modulate", Color.WHITE, 1.4)
 
 
 func prompt(action: String, words: String) -> void:
@@ -379,16 +553,24 @@ func tip(action: String, words: String, secs := 7.0) -> void:
 	t.tween_callback(p.queue_free)
 
 
-func banner(big: String, small := "", secs := 3.6, color := Look.BONE) -> void:
+## With an icon it is something found or won, and the words under it say what.
+func banner(big: String, small := "", secs := 3.6, color := Look.BONE, id := "", words := "") -> void:
 	for c in _banner.get_children():
 		c.queue_free()
 	var parts: Array[Control] = []
+	_banner.offset_top = 230.0 if id == "" or doubt >= 0.0 else 128.0
+	if id != "":
+		var m := Look.medal(id, 100.0, color)
+		m.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		parts.append(m)
 	if small != "":
 		var u := Look.label(small, 24, Look.DIM, "caps")
 		parts.append(u)
 	var b := Look.label(big, 68, color, "caps")
 	parts.append(b)
 	parts.append(Look.ornament())
+	if words != "":
+		parts.append(Look.para(words, 28, Look.BONE, "italic"))
 	for p in parts:
 		if p is Label:
 			(p as Label).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -446,18 +628,15 @@ func _on_gain(what: String, n: int) -> void:
 	var color := Look.DIM
 	var id := what
 	match what:
-		"xp": words = "+%d experience" % n
+		"xp":
+			_earned += n
+			_earned_t = 4.0
 		"ore":
 			words = "+%d silver ore" % n if n > 0 else ""
 			color = Look.FROST
-		"level":
-			words = "Level %d. One skill point" % n
-			color = Look.BRASS
-			Sound.play("level", -4.0)
 		"ability":
 			id = Rules.ABILITY_ORDER[n]
-			words = "Learned: " + Rules.ABILITIES[Rules.ABILITY_ORDER[n]].name
-			color = Look.BRASS
+			banner(Rules.ABILITIES[id].name, "A new power", 4.0, Look.BONE, id)
 	if words != "":
 		gain(words, color, id)
 

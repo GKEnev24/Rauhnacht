@@ -4,6 +4,8 @@ extends Fighter
 
 signal broke_enemy(f: Fighter)
 signal fell
+## A power or a flask was asked for that is not there to give.
+signal refused(action: String)
 
 const WALK := 1.5
 const JOG := 4.6
@@ -15,6 +17,8 @@ const STOP := 19.0
 
 var stamina := 100.0
 var wrath := 0.0
+## Where the last blow came from.
+var struck := Vector3.INF
 var flasks := 3
 var lock: Fighter
 var cam := Camera3D.new()
@@ -456,6 +460,9 @@ func _act(w: Vector3) -> void:
 				_drank = false
 				enter("drink")
 				person.drink()
+			elif flasks <= 0:
+				Sound.play("deny", -8.0)
+				refused.emit(a)
 		_:
 			_ability(int(a.right(1)) - 1)
 
@@ -606,6 +613,7 @@ func take(from: Fighter, dmg: float, m: Dictionary) -> String:
 		dmg = maxf(hp - 1.0, 0.0)
 		_iframes = 1.5
 		Sound.play("last_breath", 0.0)
+	struck = from.global_position if from else Vector3.INF
 	hurt(dmg)
 	_quiet = 0.0
 	var away := (global_position - from.global_position).normalized() if from else -forward()
@@ -649,6 +657,7 @@ func _ability(i: int) -> void:
 	var c := Rules.cost(id)
 	if wrath < c:
 		Sound.play("deny", -8.0)
+		refused.emit("ability_%d" % (i + 1))
 		return
 	match id:
 		"chain":

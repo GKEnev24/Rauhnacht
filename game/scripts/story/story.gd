@@ -156,7 +156,7 @@ func _reforge() -> void:
 		player.person.play("chop", 0.1, 1.2)
 		Sound.play("forge", 0.0)
 		Fx.sparks(player, player.center() + player.forward() * 0.6)
-		hud.banner(Rules.AXES[Game.state.axe - 1].name, "The axe is reforged", 3.4, Look.BRASS)
+		hud.banner(Rules.AXES[Game.state.axe - 1].name, "The axe is reforged", 4.0, Look.BRASS, "axe_%d" % Game.state.axe, Rules.AXES[Game.state.axe - 1].text)
 	elif Game.state.axe < 5:
 		hud.gain("The next edge needs %d silver ore" % Rules.AXES[Game.state.axe].ore, Look.DIM, "ore")
 

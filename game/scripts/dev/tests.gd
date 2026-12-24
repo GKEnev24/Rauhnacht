@@ -264,14 +264,12 @@ class Screens extends Node:
 			for i in 6:
 				h.gain("Level %d. One skill point" % i, Look.BRASS, ["level", "xp", "ore", "points", "flask", "camp"][i])
 			await look("hud", 1.5)
-			var f := Foe.new()
-			f.kind = "krampus"
+			await _rise(h)
 			h.boss = null
 			h._choice.visible = false
 			h.choose("Whose hand closes the bargain?", [["Wear the horns", "The bargains hold. The valley lives. You do not come home.", "father"], ["Burn the book", "No child is ever owed again. The snow comes for Kaltental tonight.", "pyre"]])
 			await look("choice", 0.9)
 			h._choice.visible = false
-			f.free()
 			Game.state.mission = 11
 			Game.state.names = range(9)
 			Game.state.shrines = range(main.valley.land.shrines.size())
@@ -287,6 +285,49 @@ class Screens extends Node:
 			m.death()
 			await look("death", 1.8)
 		Game.leave()
+
+	## What the display does by itself: a level, a find, a blow from behind, a power that is not ready, a quiet walk.
+	func _rise(h: Hud) -> void:
+		var p := main.player
+		for box: Control in [h._tip, h._prompt, h._gains]:
+			for c in box.get_children():
+				c.queue_free()
+		h._prompt_text = ""
+		h.subtitle("", "")
+		Game.state.xp = 0
+		Game.state.points = 0
+		var level: int = Game.state.level
+		Game.add_xp(20)
+		Game.add_xp(14)
+		_tell("experience is added up", h._earned == 34 and h._risen == 0.0)
+		Game.add_xp(Game.xp_needed())
+		Game.add_ore(3)
+		h.objective("Find the carver's hut")
+		_tell("the old task is ticked off", h._was.get_child_count() == 1 and h._tick > 0.9)
+		h.banner("Lisl Brandner", "A lost name", 60.0, Look.FROST, "n3", "A comb with four teeth left. She was combing her sister's hair.")
+		await get_tree().create_timer(2.4).timeout
+		_tell("the ring rises to the new level", int(h._ring) == level + 1 and h._risen > 0.0)
+		p.wrath = 0.0
+		p.struck = p.global_position - p.cam.global_basis.x * 3.0
+		p.hurt(5.0)
+		p.struck = p.global_position + p.cam.global_basis.z * 3.0
+		p.hurt(5.0)
+		p._ability(0)
+		_tell("two blows, and a power refused", h._blows.size() == 2 and h._refused.has("ability_1"))
+		await look("rise", 0.12)
+		p.hp = p.max_hp
+		for c in h._banner.get_children():
+			c.queue_free()
+		await get_tree().create_timer(0.7).timeout
+		h._calm = 6.9
+		await get_tree().create_timer(2.0).timeout
+		_tell("the bars step back on a quiet walk", h._near == 0.0)
+		await look("quiet", 0.0)
+		p.wrath = 60.0
+		await get_tree().create_timer(0.5).timeout
+		_tell("and return when something changes", h._near == 1.0)
+		Game.state.points = 0
+		Game.state.xp = 0
 
 	func look(name_: String, wait := 0.6) -> void:
 		await get_tree().create_timer(wait).timeout
@@ -563,7 +604,17 @@ class Flow extends Node:
 ## The open valley: rests, travels, clears a camp, opens its chest, finds a name, mines silver, finishes a hunt.
 class Wild extends Node:
 	var main: Main
+	var args: Dictionary
 	var bot := Bot.new()
+
+	## Pictures of all of it, when asked for.
+	func _film() -> void:
+		var n := 0
+		while args.has("shots"):
+			await get_tree().create_timer(float(args.get("every", "2"))).timeout
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_jpg("%swild_%03d.jpg" % [args.shots, n], 0.8)
+			n += 1
 
 	func use(at: Vector3) -> void:
 		main.player.global_position = main.story.g(at.x + 1.0, at.z) + Vector3.UP * 0.3
@@ -579,6 +630,7 @@ class Wild extends Node:
 		process_mode = Node.PROCESS_MODE_ALWAYS
 		add_child(bot)
 		bot.p = main.player
+		_film()
 		await get_tree().create_timer(2.5).timeout
 		var land: Dictionary = main.valley.land
 		var g := main.valley.terrain
