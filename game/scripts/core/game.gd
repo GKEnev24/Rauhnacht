@@ -326,10 +326,10 @@ func _read_save() -> Dictionary:
 	return out
 
 
-## Three chapters were added in 4.3. An older save keeps its place; one that had only just reached a new chapter's spot plays it.
+## Four chapters were added in 4.3. An older save keeps its place; one that had only just reached a new chapter's spot plays it.
 static func _moved(mission: int, step: int) -> int:
 	var add := 0
-	for first: int in [12, 16, 18]:
+	for first: int in [10, 12, 16, 18]:
 		if mission > first or mission == first and step > 0:
 			add += 1
 	return mission + add

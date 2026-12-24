@@ -603,7 +603,15 @@ def effects():
     loop("loop_cave", st(40, 160, 98) * .5 + reverb(drip, 3, .8, 5000)[:26 * SR], n, .6)
 
 
-JOBS = {**{k[2:]: v for k, v in list(globals().items()) if k.startswith("m_")}, "effects": effects}
+def snip(slow=.17, sd=0):
+    """Long shears closing: the edges slide along each other, faster and higher, and shut."""
+    n = T(slow)
+    r = np.random.default_rng(sd)
+    slide = band(r.standard_normal(len(n)), 2600, 9500) * (n / slow) ** 1.6 * (1 + .6 * np.sin(TAU * (90 + 240 * n / slow) * n))
+    return mix(.8, (0, slide, .5), (slow - .004, clang(2150, .30, sd + 4, 20), .55), (slow, clang(890, .22, sd + 9, 26), .30))
+
+
+JOBS = {**{k[2:]: v for k, v in list(globals().items()) if k.startswith("m_")}, "effects": effects, "snip": lambda: fx("snip", mix(1.1, (0, snip(), 1), (.33, snip(.13, 3), .7)), .22, .9, .8, 6500)}
 
 
 def run(name):

@@ -100,6 +100,11 @@ CAST = {
     "percht_ringer": dict(body={**HIDE, "height": .85, "weight": .35}, percht=True, mask=HOWL, paint=(.62, .58, .50), horns=("deer_antlers_1", 1.15), fur=((.30, .28, .26), 1700, .2), bells=5, wear=[("monk_robe", (.25, .23, .23), .5)]),
     "percht_brute": dict(body={**HIDE, "muscle": 1.0, "weight": .95, "height": .95}, percht=True, mask={**BOAR, "tongue": .2, "gape": .03}, paint=(.12, .02, .015), horns=("longhorn_steer_horns_1", 1.0), fur=((.075, .05, .04), 3300, .24), bells=4),
     "percht_marksman": dict(body={**HIDE, "weight": .4, "muscle": .6}, percht=True, mask=HOWL, paint=(.16, .18, .15), horns=("faun_horns", .9), fur=((.17, .15, .12), 1500, .13), bells=1, wear=[("viking_tunic", (.35, .33, .3), .4), ("viking_pants", (.35, .3, .27), .5)]),
+    # The Beaked Ones: patched skirts, linen wound round the head, and no eyes at all
+    "beak": dict(scarf=((.26, .10, .075),), apron=(.29, .25, .20), body={**WOMAN, "height": .58, "weight": .28}, percht=True, beak=dict(long=.40), fur=((.11, .095, .085), 0, 0), wear=[("knitted_sweater_02", (.15, .13, .125), .3), ("long_full_skirt", (.13, .10, .085), .1), ("medieval_boots", (.22, .18, .15), .6)]),
+    "beak_mother": dict(apron=(.34, .30, .24), body={**WOMAN, "height": .58, "weight": .28}, percht=True, beak=dict(long=.60, pale=1), fur=((.05, .047, .05), 0, 0), wear=[("knitted_sweater_01", (.10, .09, .095), .2), ("long_full_skirt", (.09, .075, .075), .1), ("medieval_boots", (.2, .16, .14), .6)], mantle=((.035, .033, .037), 1700, .26), bells=2, claws=True),
+    "walburga": dict(apron=(.34, .30, .24), body={**WOMAN, "age": .95, "height": .55, "weight": .2}, face={**HANNE, "head-age-incr": .6, **both("cheek-inner-decr", .8), **both("eye-bag-incr", .8)}, skin="old_caucasian_female", hair=("bun", (.66, .65, .62)), brow=("eyebrow002", (.55, .54, .5)), eyes="green",
+                     wear=[("knitted_sweater_01", (.10, .09, .095), .2), ("long_full_skirt", (.09, .075, .075), .1), ("medieval_boots", (.2, .16, .14), .6)], mantle=((.035, .033, .037), 1100, .2)),
     # Bosses
     "krampus": dict(body=dict(gender=1, age=.72, muscle=1.0, weight=.62, height=1.0, proportions=.4), face=SNEER, skin="zombie_skin", skin_tint=(.23, .17, .16), eyes="brownlight", glow=True,
                     beard=[("beard_viking", (.04, .035, .035))], horns=("gazelle_horns_2", 1.3), horn_tint=(.10, .085, .075), fur=((.045, .036, .036), 3600, .30), fur_parts=("thigh", "calf", "pelvis", "spine_01", "clavicle", "upperarm", "neck"), hooves=True, bells=0, chain=True, hair=("long", (.035, .03, .03)), claws=True),
@@ -468,6 +473,99 @@ def carve(name, rig, b, kind, paint, metal):
         rigid(o, "head")
 
 
+def blur2(a, k):
+    for _ in range(k):
+        q = np.pad(a, ((1, 1), (1, 1), (0, 0)), mode="edge")
+        a = (q[:-2, 1:-1] + q[2:, 1:-1] + q[1:-1, :-2] + q[1:-1, 2:]) / 4
+    return a
+
+
+def beak(name, rig, b, long, pale=0):
+    """Strips of linen wound round a head until nothing is left of the face, and two boards that open and close in front of it."""
+    rng = np.random.default_rng(sum(map(ord, name)))
+    z0 = rig.data.bones["head"].head_local.z
+    co = np.array([v.co for v in b.data.vertices])
+    top = co[co[:, 2] > z0 + .01]
+    lo, hi = top.min(0), top.max(0)
+    # Down over the chin and the top of the neck
+    lo[2] = z0 - .062
+    mid, half = (lo + hi) / 2, (hi - lo) / 2 + .012
+    V, F, C = [], [], []
+
+    def sheet(P, col, ring):
+        m, n = P.shape[:2]
+        k = len(V)
+        V.extend(P.reshape(-1, 3).tolist())
+        C.extend(np.clip(col, 0, 1).reshape(-1, 3).tolist())
+        F.extend((k + j * n + i, k + j * n + (i + 1) % n, k + (j + 1) * n + (i + 1) % n, k + (j + 1) * n + i) for j in range(m - 1) for i in range(n if ring else n - 1))
+    A, T = np.meshgrid(np.linspace(-math.pi, math.pi, 121), np.linspace(-1.45, 1.569, 100))
+    n = np.stack([np.cos(T) * np.sin(A), -np.cos(T) * np.cos(A), np.sin(T)], -1)
+    # Fuller than an egg, so that jaw and brow stay inside
+    P = np.sign(n) * np.abs(n) ** .80 * half
+    # Three windings, each at its own slant; the upper edge of every strip stands proud and lies in its own shadow
+    H, shade = np.zeros(A.shape), np.ones(A.shape)
+    for slant, wide, by in ((.30, .037, 0.0), (-.42, .046, .4), (.05, .041, .7)):
+        q = (P[..., 2] + slant * P[..., 0] + .12 * P[..., 1] + .0035 * np.sin(A * 5 + by * 9)) / wide + by
+        s = q % 1
+        over = np.sin(np.floor(q) * 12.9 + by * 40) > -.1
+        H = np.maximum(H, over * (.003 + .0085 * s))
+        shade *= 1 - over * (.72 * np.exp(-(s / .11) ** 2) + .30 * np.exp(-((1 - s) / .05) ** 2))
+    front = np.clip(-n[..., 1], 0, 1)
+    stain = np.zeros(A.shape)
+    for side in (-1, 1):
+        ex, ez = side * .046, z0 + .088
+        d2 = ((P[..., 0] - ex) / .021) ** 2 + ((P[..., 2] - ez) / .015) ** 2
+        H -= .017 * np.exp(-d2) * (front > 0)
+        stain = np.maximum(stain, np.exp(-d2 * .55) * (front > .2))
+        # What has run down from there over the years
+        stain = np.maximum(stain, .75 * np.exp(-((P[..., 0] - ex - .004 * np.sin(P[..., 2] * 90)) / .008) ** 2) * np.clip((ez - P[..., 2]) / .02, 0, 1) * np.clip(1 - (ez - P[..., 2]) / .085, 0, 1) * (front > .2))
+    linen_ = np.array([.60, .56, .48]) if pale else np.array([.40, .345, .27])
+    dirt = .9 + .26 * np.sin(A * 3 + T * 7) * np.sin(T * 11) + rng.normal(0, .05, A.shape)
+    col = linen_ * (shade * dirt)[..., None]
+    col = col * (1 - stain[..., None] * .9) + np.array([.055, .018, .012]) * stain[..., None] * .9
+    sheet(P + n * H[..., None] + mid, col, False)
+
+    def mesh(part, mat, uv):
+        o = new_mesh(name + part, V, F, rig, [mat], uv)
+        at = o.data.color_attributes.new("Col", "FLOAT_COLOR", "POINT")
+        at.data.foreach_set("color", np.dstack([np.array(C)[None] if part == "_mask" else np.ones((1, len(C), 3)), np.ones((1, len(C)))]).astype("f4").ravel())
+        rigid(o, "head")
+        V.clear(), F.clear(), C.clear()
+    sheet_ = np.repeat(np.repeat(col, 5, 0), 5, 1)
+    sheet_ = np.clip(blur2(sheet_, 6) * (1 + rng.normal(0, .06, sheet_.shape[:2]))[..., None], 0, 1)
+    wrap = material("cloth_wrap", picture("wrap_c", np.dstack([sheet_, np.ones(sheet_.shape[:2])]).astype("f4")), rough=.95)
+    mesh("_linen", wrap, [((i % 121 + .5) / 121, (i // 121 + .5) / 100) for i in range(len(V))])
+    # The two boards
+    root = np.array([0, lo[1] + .026, z0 + .006])
+    for up, L in ((1, long), (-1, long * .90)):
+        t = np.linspace(0, 1, 34)[:, None]
+        a = np.linspace(0, math.tau, 26, endpoint=False)[None]
+        w = .052 * (1 - t) ** .75 + .0045
+        h = (.050 if up > 0 else .026) * (1 - t) ** .8 + .004
+        crown = np.sin(a) * up
+        x = np.cos(a) * w
+        z = np.where(crown > 0, crown * h, crown * .006) * up
+        y = -t * L
+        gape = (.055 if up > 0 else -.16) * t * L
+        droop = -(.15 if up > 0 else .10) * t ** 2.2 * L
+        z = z + gape + droop + up * .005
+        P = np.stack(np.broadcast_arrays(x, y, z), -1) + root
+        grain = 1 + .16 * np.sin(np.cos(a) * 34 + t * 5) + .10 * np.sin(np.cos(a) * 81 + t * 11) + rng.normal(0, .04, x.shape)
+        wood = (np.array([.56, .49, .37]) if pale else np.array([.34, .235, .14])) * grain[..., None]
+        inside = np.clip(-crown * 6, 0, 1)[..., None] * np.ones((34, 1, 1))
+        wood = wood * (1 - inside) + np.array([.17, .018, .014]) * inside
+        tip = np.clip((t - .72) / .28, 0, 1)[..., None] * .75
+        wood = wood * (1 - tip) + np.array([.05, .03, .025]) * tip
+        sheet(P, np.broadcast_to(wood, P.shape), True)
+        k = len(V)
+        F.append(tuple(range(k - 26, k)) if up < 0 else tuple(range(k - 1, k - 27, -1)))
+    src = skel.TOOLS / "src" / "materials" / "Wood049"
+    a = fit(pixels(bpy.data.images.load(str(next(src.glob("*_Color.jpg"))))), 512)[..., :3]
+    a = np.dstack([np.clip(a / a.mean((0, 1)) * .72, 0, 1), np.ones(a.shape[:2])])
+    nim = picture("mask_n", fit(pixels(bpy.data.images.load(str(next(src.glob("*_NormalGL.jpg"))))), 512))
+    mesh("_mask", material("mask", picture("mask_c", a), nim, .75, 0), [(v[1] * 1.6, v[0] * 4.2 + v[2] * 2.0) for v in V])
+
+
 def drop(b):
     rig = b.parent
     for o in ([*rig.children_recursive] if rig else [b]):
@@ -625,10 +723,12 @@ def build(name):
         dress.metric(o)
     dress.shade([b] + wear + over, [b] + wear + over, stains, body=b)
     W = weights(b)
-    if c.get("hooves") or percht:
+    if c.get("hooves") or percht and not c.get("beak"):
         hoof(name, rig, b, W, split=bool(c.get("hooves")))
         W = weights(b)
-    if c.get("fur"):
+    if c.get("beak"):
+        beak(name, rig, b, **c["beak"])
+    if c.get("fur") and c["fur"][1]:
         t, n, L = c["fur"]
         fur("fur_coat", b, rig, t, n, L, c.get("fur_parts", ("pelvis", "spine", "clavicle", "upperarm", "lowerarm", "thigh", "calf", "neck") if not c.get("wear") else ("spine_03", "clavicle", "upperarm", "neck")), W, rng)
     if c.get("mantle"):

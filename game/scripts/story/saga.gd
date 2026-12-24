@@ -15,18 +15,19 @@ const MISSIONS := [
 	["The Drowned Church", "VII", "_drowned_church", "lake"],
 	["Your Own Grave", "VIII", "_grave", "night"],
 	["The Ledger", "IX", "_ledger", "night"],
-	["Magdeburg", "X", "_magdeburg", "night"],
-	["The Other Servant", "XI", "_other_servant", "night"],
-	["The Wild Hunt", "XII", "_wild_hunt", "night"],
-	["The White Wall", "XIII", "_white_wall", "blizzard"],
-	["The Horned Father", "XIV", "_horned_father", "dread"],
-	["The Back Stair", "XV", "_back_stair", "blizzard"],
-	["Midwinter", "XVI", "_midwinter", "dread"],
-	["What Agnes Paid", "XVII", "_agnes", "dread"],
-	["What Lies Under", "XVIII", "_crypt", "dread"],
-	["The Pilgrim Road", "XIX", "_pilgrim_road", "dread"],
-	["The Feast", "XX", "_feast", "dread"],
-	["The Saint", "XXI", "_saint", "dread"],
+	["The Beaked Ones", "X", "_beaks", "dread"],
+	["Magdeburg", "XI", "_magdeburg", "night"],
+	["The Other Servant", "XII", "_other_servant", "night"],
+	["The Wild Hunt", "XIII", "_wild_hunt", "night"],
+	["The White Wall", "XIV", "_white_wall", "blizzard"],
+	["The Horned Father", "XV", "_horned_father", "dread"],
+	["The Back Stair", "XVI", "_back_stair", "blizzard"],
+	["Midwinter", "XVII", "_midwinter", "dread"],
+	["What Agnes Paid", "XVIII", "_agnes", "dread"],
+	["What Lies Under", "XIX", "_crypt", "dread"],
+	["The Pilgrim Road", "XX", "_pilgrim_road", "dread"],
+	["The Feast", "XXI", "_feast", "dread"],
+	["The Saint", "XXII", "_saint", "dread"],
 ]
 
 
@@ -567,7 +568,241 @@ func _grave() -> void:
 		await clear()
 
 
-# ---- X: Magdeburg ----
+# ---- X: The Beaked Ones ----
+
+const DOORS := [["man_2", 14.1, 276.0, -0.7], ["woman_1", -20.2, 280.1, 1.1], ["veit", 10.8, 342.4, -1.7]]
+const BARRELS := [[-16.0, 294.0], [22.0, 297.0], [26.0, 315.0], [-20.0, 336.0]]
+const ROUNDS := [[[-9, 298], [9, 297], [9, 311], [-9, 312]], [[8, 280], [18, 281], [12, 290], [2, 288]], [[-14, 284], [-12, 292], [-24, 291], [-26, 286]], [[4, 338], [6, 348], [-2, 350], [-3, 336]],
+	[[-10, 322], [6, 324], [5, 331], [-9, 332]], [[-22, 312], [-12, 316], [-14, 306], [-24, 305]], [[20, 306], [21, 325], [15, 326], [17, 305]], [[-4, 276], [4, 272], [6, 283], [-6, 284]]]
+
+func _beaks() -> void:
+	people()
+	var square := g(4, 304)
+	var bell := g(14, 316)
+	if at(0):
+		busy = true
+		air.set_mood("dread", 4.0)
+		Sound.music("", 1.5)
+		var h := cast.hanne as Actor
+		await use(h, "Speak with Hanne", 3.0)
+		cine()
+		face_to("matthias", h.global_position)
+		h.look(player.global_position)
+		await say("hanne", "Be quiet a moment. Not you. Everything.", "fear")
+		Sound.play("snip", 0.0, 0.8)
+		await wait(1.4)
+		Sound.play("snip", -5.0, 0.95)
+		await say("matthias", "Shears.")
+		await say("hanne", "My mother used to tell me about them. When a house has eaten what it never paid for, the Beaked Ones come and take it back.")
+		await say("matthias", "Take what back?")
+		await say("hanne", "The bread, Matthias. Out of whoever ate it.", "fear")
+		await say("hanne", "One child a winter, and bread for everyone. Voss kept the book shut. We have just read it aloud in the square.", "grief")
+		await say("matthias", "How do I kill them?")
+		await say("hanne", "They have no eyes. They hear a floorboard. They hear a child holding her breath. Walk softly, and get the others to the church. Nobody has ever been fed in there.")
+		await say("hanne", "Anton. Greta. And Veit, God help us, who is as deaf as his spade.")
+		uncine()
+		await fade_out(0.8)
+		mark(1)
+	if at(1):
+		busy = true
+		await fade_out(0.1)
+		_sweep()
+		_shelter(true)
+		air.set_mood("dread", 0.0)
+		Sound.music("dread", 1.0)
+		if player.global_position.distance_to(square) > 60.0 or player.flat_to_point(g(-14, 306)) > 4.0:
+			stage(g(-20, 303.5), 1.5)
+		for d: Array in DOORS:
+			if not Game.flag("out_" + d[0]):
+				dismiss(d[0], true)
+		for r: Array in ROUNDS:
+			var way := r.map(func(q: Array) -> Vector3: return g(q[0], q[1]))
+			var f := foe("beak", way[0], false)
+			f.patrol = PackedVector3Array(way)
+		await fade_in(1.2)
+		hud.tip("sneak", ("Push gently" if Game.gamepad else "Hold") + " to walk softly. They cannot see you, but they hear every step you run", 14.0)
+		for b: Array in BARRELS:
+			var there := g(b[0], b[1])
+			var rung := [-100.0]
+			var s := spot(there, "Knock on the wood, and get away", func() -> void:
+				rung[0] = Time.get_ticks_msec() * 0.001
+				Sound.play("block", 2.0, 0.6)
+				for f: Foe in alive_foes():
+					if f.flat_to_point(there) < 45.0:
+						f.lure(there, 15.0), 2.4, func() -> bool: return at(1) and Time.get_ticks_msec() * 0.001 - rung[0] > 8.0)
+			s.story = true
+		var told := false
+		while true:
+			var left := DOORS.filter(func(d: Array) -> bool: return not Game.flag("out_" + d[0]))
+			if left.is_empty():
+				break
+			left.sort_custom(func(a: Array, b: Array) -> bool: return player.flat_to_point(g(a[1], a[2])) < player.flat_to_point(g(b[1], b[2])))
+			var opened := [-1]
+			var here_ := []
+			for i in left.size():
+				var s := spot(g(left[i][1], left[i][2]), "Knock softly", func() -> void: opened[0] = i, 2.6)
+				s.story = true
+				here_.append(s)
+			objective("Bring them out of their houses, softly" if left.size() == 3 else ("Two more houses" if left.size() == 2 else "One more house"), g(left[0][1], left[0][2]))
+			while opened[0] < 0:
+				await get_tree().physics_frame
+				var most := 0.0
+				for f: Foe in alive_foes():
+					most = maxf(most, 1.0 if f.awake else f._alarm)
+				hud.doubt = most if most > 0.04 else -1.0
+				if most >= 1.0 and not told:
+					told = true
+					bark("matthias", "It heard me. If I stop, it will lose me again.")
+			for s: Dictionary in here_:
+				spots.erase(s)
+			_let_out(left[opened[0]])
+		hud.doubt = -1.0
+		await go("Go to the church", g(-6, 272), 8.0)
+		await wait(1.5)
+		await fade_out(0.8)
+		mark(2)
+	if at(2):
+		busy = true
+		_sweep()
+		_shelter(true)
+		air.set_mood("dread", 0.0)
+		Sound.music("", 0.5)
+		await fade_out(0.1)
+		cine()
+		stage(g(-2, 291), 0.25)
+		var m := actor("beak", g(8, 311), 3.4, "boss_idle", "beak_mother")
+		m.person.scale = Vector3.ONE * 1.24
+		m.person.hold(Mats.weapon("shears"), "r", 0.0, m.person.skeleton.motion_scale)
+		m.walk(g(3.5, 301), 1.0)
+		for i in 6:
+			var a := -0.9 + i * 0.36
+			actor("beak_%d" % i, g(4 + sin(a) * 9.0, 308 + cos(a) * 6.0), a + PI, "kneel_work", "beak")
+		shot(g(-1.6, 293.0) + Vector3.UP * 0.7, g(6.4, 308) + Vector3.UP * 2.0, 38, 11.0, g(-0.4, 294.6) + Vector3.UP * 0.8)
+		await fade_in(1.0)
+		Sound.play("snip", 3.0, 0.6)
+		await say("matthias", "They have stopped. All of them at once.", "fear", false)
+		await say("beak", "Anton. Feet first. Two days, and his mother never sang again.", "", false)
+		await say("beak", "Greta. Born in the hay, in such a hurry. And little Veit, who was not little.", "", false)
+		m.look(player.global_position)
+		shot(m.global_position + Vector3(-1.9, 1.5, -3.0), _head("beak"), 40, 8.0, m.global_position + Vector3(-1.5, 1.7, -2.4))
+		await say("beak", "And Rauch. Blue as a plum. I had to slap you twice.")
+		await say("matthias", "How does it know that?", "fear")
+		await say("beak", "I brought every one of you in. Now I am sent to take back what was put into you.")
+		hud.banner("The Long Beak", "Who Has Come for the Bread", 2.8, Look.BLOOD)
+		Sound.play("snip", 5.0, 0.5)
+		await wait(2.4)
+		dismiss("beak")
+		for i in 6:
+			dismiss("beak_%d" % i)
+		uncine()
+		fence(square, 21.0, Color(0.55, 0.52, 0.42, 0.12))
+		var f := boss("beak_mother", g(5, 305))
+		f.spare = true
+		f.phase_changed.connect(func(n: int) -> void:
+			bark("beak", "Stand still, child. It is only a snip. It was only a snip the first time." if n == 1 else "Such a noise! You always were such a noise!"))
+		player.lock = f
+		objective("Fight the Long Beak")
+		hud.tip("sneak", "Go quiet, and it loses you. Ring the bell, and it hears nothing at all", 12.0)
+		var rung := [-100.0]
+		var clock := [0.0]
+		var ring := spot(bell, "Ring the bell", func() -> void:
+			rung[0] = clock[0]
+			Sound.play("toll", 4.0)
+			player.shake(0.5)
+			for o: Foe in alive_foes():
+				o.deafen(), 3.6, func() -> bool: return clock[0] - rung[0] > 24.0)
+		ring.story = true
+		ring.battle = true
+		var called := false
+		while f.hp > 1.0:
+			await get_tree().physics_frame
+			clock[0] += get_physics_process_delta_time()
+			if not called and clock[0] > 9.0 and rung[0] < 0.0:
+				called = true
+				bark("hanne", "The bell! Ring the bell, it cannot hear through the bell!")
+		spots.erase(ring)
+		await beat(f)
+		mark(3)
+	if at(3):
+		busy = true
+		air.set_mood("night", 0.0)
+		Sound.music("grief", 1.0)
+		await fade_out(0.4)
+		_sweep()
+		cine()
+		_shelter(true)
+		# On the log by the fire, where old Anton always sits
+		var c := g(-3.4, 302.6)
+		var w := actor("walburga", c, 0.8, "sit")
+		var h := cast.hanne as Actor
+		h.rounds = []
+		h.put(c + Vector3(-0.2, 0, 1.5), 2.9, "idle")
+		h.look(c)
+		stage(c + Vector3(1.9, 0, 0.7), -1.95)
+		var beak := Mats.weapon("shears")
+		main.add_child(beak)
+		beak.global_position = g(c.x + 1.0, c.z - 0.5) + Vector3.UP * 0.05
+		beak.rotation = Vector3(PI / 2, 0.8, 0)
+		shot(c + Vector3(3.4, 1.5, -2.2), c + Vector3(0.1, 0.95, 0.5), 40, 9.0, c + Vector3(2.8, 1.35, -1.6))
+		await fade_in(1.2)
+		await say("hanne", "There is a string at the back. Hold her head. There.", "", false)
+		await say("hanne", "Mother?", "fear")
+		await say("walburga", "Hanne. You have let your hair go.", "warm")
+		await say("hanne", "You went up to the abbey to ask for Elsbeth. You said two days.", "grief")
+		await say("walburga", "He was so kind about it. A little work, he said, and then she could come home. Is it still Advent?")
+		await say("hanne", "No, mother.", "grief")
+		await say("matthias", "You know every one of us. Then you know who wrote my daughter in that book.")
+		await say("walburga", "I held the lamp for it. Half frozen he was, and such a steady hand. I thought, there is a man who does not know what he is writing.", "grief")
+		await say("matthias", "Who?", "anger")
+		await say("walburga", "There is a door shut in this village, boy, and you are the one leaning on it. The blue jar, Hanne. Third shelf. Give him one spoon. Not two.")
+		await say("hanne", "Mother. Stay awake. Look at me.", "fear")
+		await say("walburga", "Sweep that floor, child. What will people think.", "warm")
+		await wait(1.6)
+		shot(c + Vector3(-3.4, 1.5, -2.4), c + Vector3(0.3, 0.9, 0.5), 42, 9.0, c + Vector3(-4.6, 2.2, -3.4))
+		await say("hanne", "She delivered half this valley. They sent her back to cut it open.", "anger", false)
+		await say("hanne", "Help me carry her. And then I will find you that jar.", "", false)
+		await fade_out(1.4)
+		beak.queue_free()
+		dismiss("walburga", true)
+		_shelter(false)
+		people()
+		var home: Array = _homes.hanne
+		h.put(g(home[1], home[2]), home[3], home[4])
+		uncine()
+		Game.state.points += 1
+		hud.gain("A skill point", Look.BRASS, "points")
+		stage(g(-2, 306), 0.9)
+		await fade_in(1.2)
+
+
+## A door opens a hand's breadth, and somebody walks to the church in their socks.
+func _let_out(d: Array) -> void:
+	var who: String = d[0]
+	Game.set_flag("out_" + who)
+	var p := g(d[1], d[2])
+	Sound.play("chest", -10.0, 0.8)
+	var a := actor(who, p, d[3], "idle")
+	a.rounds = []
+	match who:
+		"man_2":
+			bark("man_2", "The floor is swept. Go away. The floor is swept.")
+			bark("matthias", "It is Rauch. Take your boots off, and walk to the church.")
+			bark("man_2", "I ate as little of it as I could. Do you think they count that?")
+		"woman_1":
+			bark("woman_1", "I can tell you what every loaf tasted of. Every single one.")
+			bark("matthias", "Tell God. He is over there, and it is a quiet walk.")
+		"veit":
+			bark("veit", "What? Speak up, boy! I am as deaf as a post!")
+			bark("matthias", "Oh, Veit.")
+			var near := alive_foes()
+			near.sort_custom(func(x: Foe, y: Foe) -> bool: return x.flat_to_point(p) < y.flat_to_point(p))
+			for f: Foe in near.slice(0, 2):
+				f._heard = p
+				f.wake()
+	a.settle_at(g(-9.0 + DOORS.find(d) * 1.5, 266.4), 0.0, "crouch", 1.7)
+
+
+# ---- XI: Magdeburg ----
 
 func _magdeburg() -> void:
 	people()
@@ -580,7 +815,7 @@ func _magdeburg() -> void:
 		cine()
 		face_to("matthias", h.global_position)
 		h.look(player.global_position)
-		await say("matthias", "You have a draught that loosens the tongue of the dying. My mother had it from yours.")
+		await say("matthias", "The blue jar. They say it loosens the tongue of the dying.")
 		await say("hanne", "It does not loosen the tongue. It loosens whatever is holding the door shut. Why?")
 		await say("matthias", "There is a winter missing from my head, and somebody has scraped out a name. I think they are the same hole.")
 		await say("hanne", "It will not take you where you want. It takes you to the lock. The worst thing. The thing all the rest is stacked behind.", "fear")
@@ -741,7 +976,7 @@ func _magdeburg() -> void:
 		hud.gain("A skill point", Look.BRASS, "points")
 
 
-# ---- XI: The Other Servant ----
+# ---- XII: The Other Servant ----
 
 func _other_servant() -> void:
 	claimed = [5]
@@ -925,7 +1160,7 @@ func _other_servant() -> void:
 		hud.gain("A skill point", Look.BRASS, "points")
 
 
-# ---- XII: The Wild Hunt ----
+# ---- XIII: The Wild Hunt ----
 
 ## Stones on the moor to stand behind, on the way from its edge to the Huntsman's fire.
 const STONES := [[431, 327], [444, 332], [447, 349], [463, 351], [469, 368], [485, 373]]
@@ -1173,7 +1408,7 @@ func _charge(hunt: Hunt, f: Foe) -> void:
 	await hunt.ride(p, dir, [0, 1, 2], 1.5, func() -> bool: return not player.alive() or f.hp <= 1.0, 34.0, 30.0)
 
 
-# ---- XV: The Back Stair ----
+# ---- XVI: The Back Stair ----
 
 func _back_stair() -> void:
 	Game.set_flag("no_rest")
@@ -1364,7 +1599,7 @@ func _back_stair() -> void:
 		Game.state.points += 2
 
 
-# ---- XVII: What Agnes Paid ----
+# ---- XVIII: What Agnes Paid ----
 
 func _agnes() -> void:
 	people()
@@ -1582,7 +1817,7 @@ func _winter(i: int, words: String, body: String, lines: Array) -> void:
 	await fade_in(0.6)
 
 
-# ---- XVIII: What Lies Under ----
+# ---- XIX: What Lies Under ----
 
 func _crypt() -> void:
 	people()
@@ -1740,7 +1975,7 @@ func _crypt() -> void:
 		out_to(g(-3, 274), 0.2, "dread")
 
 
-# ---- XIX: The Pilgrim Road ----
+# ---- XX: The Pilgrim Road ----
 
 func _pilgrim_road() -> void:
 	people()
@@ -1903,7 +2138,7 @@ func _with_friends() -> void:
 	_stand("korbinian", "smith")
 	_stand("man_1", "guard")
 
-# ---- XX: The Feast ----
+# ---- XXI: The Feast ----
 
 ## The three great candle stands of the hall: x, z.
 const LIGHTS := [[-2.6, -31.0], [2.6, -44.0], [-2.6, -57.0]]

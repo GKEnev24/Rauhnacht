@@ -6,14 +6,14 @@ static func prepare(a: Dictionary) -> void:
 	var s := Game.state
 	s.mission = m
 	s.step = int(a.get("step", "0"))
-	s.axe = [1, 1, 2, 2, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 4, 5, 5, 5, 5, 5][m]
+	s.axe = [1, 1, 2, 2, 3, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 4, 5, 5, 5, 5, 5][m]
 	s.shrines = [1] if m >= 2 else []
 	if m >= 5:
 		s.shrines = [1, 2, 4]
 	s.level = 1 + m
 	s.skills = ["r1", "b1", "r2", "b2", "w1", "r3", "b3", "r4", "w2", "b4", "r5", "w3", "b5", "w4", "r6", "b6", "w5", "w6"].slice(0, mini(m, 18))
-	s.abilities = Rules.ABILITY_ORDER.slice(0, 0 if m < 3 else (1 if m == 3 else (2 if m < 8 else (3 if m < 14 else 4))))
-	var start: Array = [[41, 586], [40, 588], [12, 312], [-420, 70], [-466, -222], [152, 50], [-414, 252], [128, 60], [345, 15], [112, 306], [0, 312], [4, 306], [8, 300], [16, 292], [30, -552], [34, -546], [12, 262], [2, 310], [0, 300], [-3, 274], [-430, 452], [-430, 452]][m]
+	s.abilities = Rules.ABILITY_ORDER.slice(0, 0 if m < 3 else (1 if m == 3 else (2 if m < 8 else (3 if m < 15 else 4))))
+	var start: Array = [[41, 586], [40, 588], [12, 312], [-420, 70], [-466, -222], [152, 50], [-414, 252], [128, 60], [345, 15], [112, 306], [-14, 306], [0, 312], [4, 306], [8, 300], [16, 292], [30, -552], [34, -546], [12, 262], [2, 310], [0, 300], [-3, 274], [-430, 452], [-430, 452]][m]
 	s.pos = [start[0], 0.0, start[1]]
 	if a.has("at"):
 		s.pos = [float(a.at.get_slice(",", 0)), 0.0, float(a.at.get_slice(",", 1))]
@@ -831,8 +831,8 @@ class Soft extends Node:
 			await RenderingServer.frame_post_draw
 			get_viewport().get_texture().get_image().save_jpg(args.shots + file + ".jpg", 0.85)
 
-	func _stand(from: Vector3, x: float, z: float, face: float) -> Foe:
-		var f := Foe.spawn(main, "reaver", main.valley.terrain.ground(from + Vector3(x, 0, z)) + Vector3.UP * 0.1, face)
+	func _stand(from: Vector3, x: float, z: float, face: float, kind := "reaver") -> Foe:
+		var f := Foe.spawn(main, kind, main.valley.terrain.ground(from + Vector3(x, 0, z)) + Vector3.UP * 0.1, face)
 		main.story.adopt(f)
 		return f
 
@@ -899,6 +899,29 @@ class Soft extends Node:
 		one = _stand(from, 0, -8, PI)
 		await _wait(4.0)
 		_tell("whoever stands still behind it is not noticed", not one.awake)
+		await _back(from)
+		one = _stand(from, 0, -6, 0.0, "beak")
+		await _wait(3.0)
+		_tell("a Beaked One looks right at him and does not know it", not one.awake)
+		one.lure(from + Vector3(12, 0, -8), 8.0)
+		await _wait(5.0)
+		_tell("a knock draws it away", one.global_position.x > from.x + 7.0 and not one.awake)
+		one.wake()
+		await _wait(6.0)
+		_tell("it forgets whoever keeps still", not one.awake)
+		p.global_position = one.global_position + Vector3(0, 0.2, 7)
+		Input.action_press("forward")
+		await _wait(0.8)
+		Input.action_release("forward")
+		_tell("and comes for the first loud step", one.awake or one._alarm > 0.3)
+		await _back(from)
+		one = _stand(from, 0, -7, 0.0, "beak_mother")
+		one.wake()
+		await _wait(0.5)
+		one.deafen()
+		_tell("a bell stops even the Long Beak", one.state in ["stagger", "broken"] and one.groping())
+		var places := {[9, 3]: 9, [10, 0]: 10, [10, 2]: 11, [11, 0]: 12, [12, 0]: 13, [12, 1]: 14, [15, 1]: 17, [16, 0]: 18, [16, 1]: 19, [18, 0]: 21, [18, 1]: 22}
+		_tell("an older save keeps its chapter", places.keys().all(func(k: Array) -> bool: return Game._moved(k[0], k[1]) == places[k]))
 		var file := "user://keys_test.cfg"
 		var cfg := ConfigFile.new()
 		for a: String in Game.KEYS:

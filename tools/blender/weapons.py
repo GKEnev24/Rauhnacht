@@ -308,6 +308,19 @@ for i in range(9):
     w.rod(k[4:], [r * .9, r * .6], "coals", 7, .85, False)
 w.done()
 
+# Shears as long as an arm, for the Beaked Ones. They hang half open from the hand
+w = Piece("shears")
+for q in (-1, 1):
+    turn = lambda y, z, a=q * .13: (y * math.cos(a) + (z - .14) * math.sin(a), .14 + (z - .14) * math.cos(a) - y * math.sin(a))
+    n = len(w.parts)
+    w.blade([turn(q * y, z) for y, z in ((-.006, .16), (-.007, .50), (-.004, .90), (.022, .82), (.044, .50), (.046, .20), (.024, .12))], 3, .0055, "steel")
+    path = [(q * .020, .16), (-q * .004, .08), (-q * .030, -.02), (-q * .040, -.12)]
+    loop = [(-q * (.040 + .042 * (1 - math.cos(a))), -.12 - .085 * math.sin(a) - .02 * (1 - math.cos(a))) for a in np.linspace(0, math.tau * .97, 18)]
+    pts = [(q * .004, *turn(*p)) for p in path + loop[1:]]
+    w.rod(pts, [.013, .012, .011, .010] + [.0095] * (len(pts) - 4), "iron", 7)
+w.rod([(-.017, 0, .14), (-.012, 0, .14), (.012, 0, .14), (.017, 0, .14)], [.008, .016, .016, .008], "iron", 9)
+w.done()
+
 for o in bpy.context.scene.objects:
     o.select_set(True)
 bpy.ops.export_scene.gltf(filepath=str(OUT / "weapons.glb"), export_animations=False, export_materials="EXPORT")

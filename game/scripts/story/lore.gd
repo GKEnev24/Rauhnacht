@@ -13,6 +13,7 @@ const QUESTS := [
 	["Ring the bell in the drowned church.", "Frau Perchta had two faces, and she showed you both. The second bell rang."],
 	["Old Veit wants to show you a grave in the Crow Field.", "The grave is yours. The lid of the coffin is scratched from the inside."],
 	["There is smoke over Kaltental. Go back.", "Voss kept a ledger: a child each year, for bread. Your Liesl is the first name in it."],
+	["The Beaked Ones have come for the bread. Get your neighbours to the church, and be quiet.", "The Long Beak was Walburga, Hanne's mother. She held the lamp the night Liesl's name was written."],
 	["Drink what Hanne gives you, and remember Magdeburg.", "You held the cathedral door shut. You opened another one, and Agnes stood behind it."],
 	["Anni is gone. Follow her thread to the old salt workings.", "Knecht Ruprecht fills the sack. Krampus got there first, and gave Anni back."],
 	["The Wild Hunt rides on the high moor. Go to it before it comes to you.", "The Huntsman struck your name off his list. Somebody has paid seven winters for Liesl."],
@@ -35,9 +36,10 @@ const KEEPSAKES := [
 	[6, "Mask of a father", "Father of Liesl. Reaver. 1641. It would fit you.", "father"],
 	[9, "Half a page", "Received of M. Rauch, being dead. Whatever first. The rest is burnt.", "half"],
 	[10, "The ledger", "Every winter, one name. The first of them is Liesl's.", "ledger"],
-	[13, "The Huntsman's horn", "Blow it once, when a door has shut behind you and there are people sitting who ought to be lying down.", "hunthorn"],
-	[18, "Seven candle ends", "A winter scratched into each. The last one is hardly burnt.", "candles"],
-	[19, "The bishop's ring", "It was buried with the three children. It is the part of him that is sorry.", "bishop"],
+	[11, "The Long Beak's shears", "A midwife's knot in the thread round the handle. She cut every cord in Kaltental.", "beak"],
+	[14, "The Huntsman's horn", "Blow it once, when a door has shut behind you and there are people sitting who ought to be lying down.", "hunthorn"],
+	[19, "Seven candle ends", "A winter scratched into each. The last one is hardly burnt.", "candles"],
+	[20, "The bishop's ring", "It was buried with the three children. It is the part of him that is sorry.", "bishop"],
 ]
 
 # name, line, x, z

@@ -2,7 +2,7 @@ class_name Director
 extends Node
 ## The machinery the story is told with: lines, shots, objectives, fights, chases, places to use, interiors.
 
-const NAMES := {"matthias": "Matthias", "liesl": "Liesl", "benedikt": "Father Benedikt", "hanne": "Hanne", "korbinian": "Korbinian", "voss": "Burgomaster Voss", "reiss": "Captain Reiss", "ottilie": "Ottilie", "veit": "Old Veit", "perchta": "Frau Perchta", "krampus": "Krampus", "saint": "Nikolaus", "marta": "Marta", "man_1": "Jakob", "man_2": "Old Anton", "woman_1": "Greta", "child_1": "Emil", "child_2": "Anni", "percht": "Masked man", "stranger": "The stranger", "carver": "Sepp the carver", "ruprecht": "Knecht Ruprecht", "jost": "Jost", "agnes": "Agnes", "soldier": "The man you were", "child_3": "Leni", "brine": "The boy in the barrel", "trooper": "Tilly's soldier", "huntsman": "The Huntsman", "anselm": "Brother Anselm", "cellarer": "The Cellarer"}
+const NAMES := {"matthias": "Matthias", "liesl": "Liesl", "benedikt": "Father Benedikt", "hanne": "Hanne", "korbinian": "Korbinian", "voss": "Burgomaster Voss", "reiss": "Captain Reiss", "ottilie": "Ottilie", "veit": "Old Veit", "perchta": "Frau Perchta", "krampus": "Krampus", "saint": "Nikolaus", "marta": "Marta", "man_1": "Jakob", "man_2": "Old Anton", "woman_1": "Greta", "beak": "The Long Beak", "walburga": "Walburga", "child_1": "Emil", "child_2": "Anni", "percht": "Masked man", "stranger": "The stranger", "carver": "Sepp the carver", "ruprecht": "Knecht Ruprecht", "jost": "Jost", "agnes": "Agnes", "soldier": "The man you were", "child_3": "Leni", "brine": "The boy in the barrel", "trooper": "Tilly's soldier", "huntsman": "The Huntsman", "anselm": "Brother Anselm", "cellarer": "The Cellarer"}
 const VISEME := {"a": "viseme_aa", "e": "viseme_E", "i": "viseme_I", "o": "viseme_O", "u": "viseme_U", "p": "viseme_PP", "f": "viseme_FF", "s": "viseme_SS", "d": "viseme_DD"}
 const FACE := {
 	"anger": {"browDownLeft": 0.9, "browDownRight": 0.9, "noseSneerLeft": 0.4, "noseSneerRight": 0.4},
@@ -194,8 +194,11 @@ func _near_spot(p: Vector3) -> void:
 	var best := {}
 	var near := 1e9
 	spots = spots.filter(func(s: Dictionary) -> bool: return typeof(s.at) == TYPE_VECTOR3 or is_instance_valid(s.at))
-	if player.control and player.alive() and not hud.in_cinema() and not chasing and not player.fighting():
+	if player.control and player.alive() and not hud.in_cinema() and not chasing:
+		var fights := player.fighting()
 		for s: Dictionary in spots:
+			if fights and not s.get("battle", false):
+				continue
 			var d := p.distance_to(s.at.global_position if s.at is Node3D else s.at)
 			# What the story waits for comes before small talk with the same person
 			if s.get("story", false):

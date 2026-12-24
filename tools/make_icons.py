@@ -1239,6 +1239,16 @@ def t_leap(i):  # The Woodcutter's Leap
     for x in (30, 42, 54):
         i.line((x, 61), (x + 3, 55), w=2.6)
 
+
+@icon
+def beak(i):  # Shears, half open
+    for s in (-1, 1):
+        i.poly((32 + s * 1, 38), (32 + s * 13, 4), (32 + s * 17, 8), (32 + s * 7, 38))
+        i.line((32 + s * 3, 36), (32 - s * 9, 47), w=4.6)
+        i.line(*loop((32 - s * 9, 47), (32 - s * 19, 49), (32 - s * 18, 60), (32 - s * 8, 58)), w=4.2)
+    i.dot((32, 37), 2.2, cut=True) if hasattr(i, "dot") else None
+
+
 def finish(im, seed):
     """The knife rounds every corner a little and never runs quite straight."""
     rng = np.random.default_rng(seed)

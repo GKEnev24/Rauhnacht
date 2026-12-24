@@ -13,6 +13,11 @@ var kind := ""
 var data: Dictionary
 var target: Fighter
 var awake := false
+## Only for those without eyes: how long since they last heard whom they hunt, where that was, and a sound that draws them away.
+var _lost := 0.0
+var _heard := Vector3.INF
+var _drawn := Vector3.INF
+var _drawn_t := 0.0
 var home := Vector3.ZERO
 var patrol: PackedVector3Array = []
 var sight := 17.0
@@ -154,7 +159,7 @@ func _physics_process(raw: float) -> void:
 		_look()
 	match state:
 		"move":
-			want = _calmly(dt) if not awake else _hunt(dt)
+			want = _calmly(dt) if not awake else (_grope(dt) if groping() else _hunt(dt))
 		"attack":
 			want = _attack(dt)
 		"stagger":
@@ -216,6 +221,76 @@ func unaware() -> bool:
 	return not awake and alive() and state == "move" and not boss()
 
 
+## Awake, but it has lost whoever it was after.
+func groping() -> bool:
+	return awake and _lost > 1.2
+
+
+## How far away somebody can be heard.
+static func loud(f: Fighter) -> float:
+	if f.state in ["attack", "roll", "charge"]:
+		return 14.0
+	var pace := Vector2(f.velocity.x, f.velocity.z).length()
+	return 0.9 if pace < 0.4 else (1.7 if pace < 2.6 else (8.5 if pace < 5.6 else 15.0))
+
+
+## The blind listen. A quiet step loses them again.
+func _listen(near: float) -> void:
+	if randf() < 0.05:
+		Sound.play_at("snip", self, -5.0, randf_range(0.85, 1.1), 26.0)
+	var hears := near < loud(target)
+	if not awake:
+		if hears:
+			_doubt(0.25 / lerpf(0.3, 1.3, clampf(near / 14.0, 0.0, 1.0)))
+			_drawn_t = 0.0
+		else:
+			_alarm = maxf(_alarm - 0.06, 0.0)
+	elif hears or near < 2.4 or state == "attack":
+		_lost = 0.0
+		_heard = target.global_position
+	else:
+		_lost += 0.25
+		if _lost > 4.0 and not boss() and not _hold:
+			awake = false
+			_lost = 0.0
+			_alarm = 0.0
+
+
+## Something rings or falls over there: whoever has not heard anything better goes to see.
+func lure(to: Vector3, secs: float) -> void:
+	if data.get("blind", false) and unaware():
+		_drawn = to
+		_drawn_t = secs
+		_alarm = 0.0
+
+
+## A bell close by fills its head and leaves room for nothing else.
+func deafen() -> void:
+	if not alive() or state in ["broken", "gone", "spring"]:
+		return
+	_lost = 2.0
+	_bruise(max_posture * 0.5)
+	if posture >= max_posture:
+		_break()
+	else:
+		stagger(2.2)
+
+
+## Feels its way to the last sound, and from there to wherever the next one may have been.
+func _grope(dt: float) -> Vector3:
+	if _heard == Vector3.INF or Vector2(_heard.x - global_position.x, _heard.z - global_position.z).length() < 1.4:
+		person.loop("lurk", 0.35)
+		_wait -= dt
+		if _wait <= 0.0:
+			_wait = randf_range(1.2, 2.2)
+			_heard = target.global_position + Vector3(randf_range(-7, 7), 0, randf_range(-7, 7))
+			Sound.play_at("snip", self, 0.0, 0.8, 40.0)
+		return Vector3.ZERO
+	turn_to(_heard, 3.0, dt)
+	_go("walk_f", 2.0)
+	return _apart(_steer(_heard - global_position)) * 2.0
+
+
 func _doubt(n: float) -> void:
 	var was := _alarm
 	_alarm += n
@@ -242,7 +317,9 @@ func _look() -> void:
 	if target == null:
 		awake = false
 		return
-	if not awake:
+	if data.get("blind", false):
+		_listen(near)
+	elif not awake:
 		var d := target.global_position - global_position
 		var a := absf(angle_difference(facing, atan2(d.x, d.z)))
 		# Running is heard from afar, a soft step only at arm's length, and it is harder to see as well
@@ -289,6 +366,18 @@ func _calmly(dt: float) -> Vector3:
 		turn_to(target.global_position, 1.6, dt)
 		person.loop("stance", 0.3)
 		return Vector3.ZERO
+	if _drawn_t > 0.0:
+		_drawn_t -= dt
+		if Vector2(_drawn.x - global_position.x, _drawn.z - global_position.z).length() < 1.8:
+			person.loop("lurk", 0.35)
+			return Vector3.ZERO
+		_way_t -= dt
+		if _way_t <= 0.0:
+			_way_t = 0.4
+			_way = Paths.toward(global_position, _drawn)
+		turn_to(_way, 4.0, dt)
+		_go("jog_f", 3.2)
+		return _apart(_steer(_way - global_position)) * 3.2
 	if patrol.is_empty():
 		if global_position.distance_to(home) > 3.0:
 			turn_to(home, 4.0, dt)
@@ -1145,7 +1234,10 @@ func take(from: Fighter, dmg: float, post: float, m: Dictionary) -> bool:
 	if not alive() or state == "gone":
 		return false
 	target = from if target == null or from is Player else target
+	if groping():
+		dmg *= 1.5
 	wake()
+	_lost = 0.0
 	var d := from.global_position - global_position
 	var front := absf(angle_difference(facing, atan2(d.x, d.z))) < 1.2
 	_calm = 0.0
