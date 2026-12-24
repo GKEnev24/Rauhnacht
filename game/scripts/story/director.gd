@@ -128,6 +128,7 @@ func _process(dt: float) -> void:
 		if _hold > 0.9:
 			_hurry()
 	hud.skipping = clampf((_hold - 0.15) / 0.75, 0.0, 1.0)
+	_pass_time(dt)
 	_lips(dt)
 	if cam.current:
 		if not _move.is_empty():
@@ -141,6 +142,23 @@ func _process(dt: float) -> void:
 			if is_instance_valid(_subject):
 				cam.global_position += _subject.global_position - _subject_at
 				_subject_at = _subject.global_position
+
+
+func weather() -> String:
+	return "night"
+
+
+## An hour lasts a minute and a half by day and half as long by night. Under a roof and in scenes the clock stands still.
+func _pass_time(dt: float) -> void:
+	if Game.state.hour < 0.0 or inside != "" or hud.in_cinema():
+		return
+	var h := fposmod(Game.state.hour, 24.0)
+	var was := Atmosphere.at_hour(Game.state.hour)
+	Game.state.hour += dt / (90.0 if h > 6.5 and h < 17.0 else 45.0)
+	# The sky moves on only where it was the hour's own: storms and chapters with a sky of their own keep theirs
+	var now := Atmosphere.at_hour(Game.state.hour)
+	if now != was and air.current == was and weather() == now:
+		air.set_mood(now, 40.0)
 
 
 func _physics_process(dt: float) -> void:

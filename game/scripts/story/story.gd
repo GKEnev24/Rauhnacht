@@ -4,10 +4,6 @@ extends Director
 ## The order of play, and the other eight, are in saga.gd.
 
 ## The weather a mission is played in; saga.gd knows the order.
-func weather() -> String:
-	return "night"
-
-
 func _outside(song := "wander") -> void:
 	if inside == "":
 		air.set_mood(weather(), 8.0)
@@ -312,7 +308,7 @@ func _empty_bed() -> void:
 		busy = true
 		player.immortal = false
 		player.rest()
-		air.set_mood("night", 0.0)
+		air.set_mood(weather(), 0.0)
 		Sound.music("grief", 1.0)
 		stage(g(40, 588), 0.0)
 		player.person.play("broken", 0.0)
@@ -456,7 +452,7 @@ func _bell_road() -> void:
 		mark(1)
 	if at(1):
 		busy = true
-		air.set_mood("forest", 4.0)
+		air.set_mood(weather(), 4.0)
 		Sound.music("dread")
 		bark("matthias", "Cages. Every one of them child sized. Every one of them open.")
 		objective("Search the hanged camp", hanged)
@@ -488,7 +484,7 @@ func _bell_road() -> void:
 	if at(3):
 		busy = true
 		_bell_at(bell)
-		air.set_mood("forest", 2.0)
+		air.set_mood(weather(), 2.0)
 		Sound.music("", 2.0)
 		await use(bell, "Ring the bell in the clearing", 4.0)
 		cine()
@@ -523,7 +519,7 @@ func _bell_road() -> void:
 		mark(4)
 	if at(4):
 		busy = true
-		air.set_mood("forest", 2.0)
+		air.set_mood(weather(), 2.0)
 		_bell_at(bell)
 		await wait(2.0)
 		var b := actor("benedikt", g(-420, 70), -2.4, "idle")

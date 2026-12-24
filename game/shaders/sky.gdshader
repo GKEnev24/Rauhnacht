@@ -1,11 +1,14 @@
 shader_type sky;
-// Winter night: stars, moon, drifting cloud, aurora and a ring of distant peaks.
+// The winter sky: by night stars, moon, drifting cloud and aurora; by day the low sun behind bright cloud.
 uniform vec3 zenith : source_color = vec3(0.012, 0.025, 0.07);
 uniform vec3 horizon : source_color = vec3(0.09, 0.14, 0.25);
 uniform float stars = 0.5;
 uniform float aurora = 0.0;
 uniform float cloud = 0.6;
 uniform vec3 moon_dir = vec3(-0.45, 0.42, -0.6);
+// 0 by night, 1 by day; and the colour of the light
+uniform float day = 0.0;
+uniform vec3 light_c : source_color = vec3(1.0, 0.94, 0.86);
 
 float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float noise2(vec2 p) {
@@ -40,12 +43,16 @@ void sky() {
 		float s = smoothstep(0.86, 1.0, r) * smoothstep(0.11 * r, 0.0, length(o)) * (0.65 + 0.35 * sin(TIME * (1.0 + r * 4.0) + r * 90.0));
 		col += mix(vec3(0.75, 0.85, 1.0), vec3(1.0, 0.86, 0.7), hash(id + 1.0)) * s * stars * 1.7 * smoothstep(0.04, 0.3, h) * (1.0 - c);
 		// Moon with halo
-		float disc = smoothstep(0.99988, 0.99993, md);
+		float disc = smoothstep(0.99988, 0.99993, md) * (1.0 - day);
 		float mare = 0.78 + 0.22 * fbm(d.xy * 60.0);
 		col += vec3(0.95, 0.96, 1.0) * disc * mare * 1.7 * (1.0 - c * 0.7);
-		col += vec3(0.35, 0.48, 0.75) * (pow(max(md, 0.0), 220.0) * 0.45 + pow(max(md, 0.0), 14.0) * 0.10);
-		col = mix(col, horizon * 0.85 + vec3(0.10, 0.13, 0.19) * pow(max(md, 0.0), 6.0), c * 0.72);
-		col += vec3(0.30, 0.38, 0.55) * rim * pow(max(md, 0.0), 10.0) * 0.55;
+		col += (1.0 - day) * vec3(0.35, 0.48, 0.75) * (pow(max(md, 0.0), 220.0) * 0.45 + pow(max(md, 0.0), 14.0) * 0.10);
+		vec3 night_cloud = horizon * 0.85 + vec3(0.10, 0.13, 0.19) * pow(max(md, 0.0), 6.0);
+		vec3 day_cloud = mix(horizon, vec3(0.82, 0.86, 0.92), 0.55) * (0.72 + 0.28 * body) + light_c * pow(max(md, 0.0), 5.0) * 0.35;
+		// The sun: a blinding core, and a glow that the cloud swallows only in part
+		col += day * light_c * (smoothstep(0.99975, 0.99992, md) * 9.0 * (1.0 - c) + pow(max(md, 0.0), 420.0) * 1.4 + pow(max(md, 0.0), 24.0) * 0.28 * (1.0 - 0.6 * c));
+		col = mix(col, mix(night_cloud, day_cloud, day), c * mix(0.72, 0.85, day));
+		col += mix(vec3(0.30, 0.38, 0.55), light_c, day) * rim * pow(max(md, 0.0), 10.0) * 0.55;
 		// Now and then a star falls
 		float n_ = floor(TIME / 23.0), k_ = fract(TIME / 23.0) * 23.0;
 		vec3 s0 = normalize(vec3(hash(vec2(n_, 1.0)) - 0.5, 0.35 + 0.3 * hash(vec2(n_, 2.0)), hash(vec2(n_, 3.0)) - 0.5));

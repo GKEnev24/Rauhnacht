@@ -90,7 +90,8 @@ One continuous valley, about 1.5 km across, open after mission 1.
 - **Neighbours on the road (3):** cornered by Perchten, and grateful.
 - **Lost names (12):** a child's token and one line about them. They change the last scene.
 - **Ore seams and chests:** material for the axe.
-- Night, blizzards and roaming patrols.
+- **Day and night:** morning, clear day, golden afternoon, dusk and moonlit night pass while the player is out of doors, a whole day in about 26 minutes; every third day it snows softly. Nine chapters begin at an hour of the day; the others keep the sky their story needs (`saga.gd`, `Atmosphere.HOURS`).
+- Blizzards and roaming patrols.
 
 ## Combat
 

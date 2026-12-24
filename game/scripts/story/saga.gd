@@ -6,19 +6,19 @@ extends Story
 # title, numeral, function, weather
 const MISSIONS := [
 	["Christmas Eve", "Prologue", "_eve", "dusk"],
-	["The Empty Bed", "I", "_empty_bed", "night"],
-	["The Bell Road", "II", "_bell_road", "forest"],
-	["Silver", "III", "_silver", "forest"],
+	["The Empty Bed", "I", "_empty_bed", 7.0],
+	["The Bell Road", "II", "_bell_road", 9.0],
+	["Silver", "III", "_silver", 12.5],
 	["Do Not Run", "IV", "_hunted", "dread"],
-	["The Man Who Carved Faces", "V", "_carver", "forest"],
+	["The Man Who Carved Faces", "V", "_carver", 7.0],
 	["The Procession", "VI", "_procession", "dread"],
 	["The Drowned Church", "VII", "_drowned_church", "lake"],
-	["Your Own Grave", "VIII", "_grave", "night"],
-	["The Ledger", "IX", "_ledger", "night"],
+	["Your Own Grave", "VIII", "_grave", 9.5],
+	["The Ledger", "IX", "_ledger", 13.5],
 	["The Beaked Ones", "X", "_beaks", "dread"],
-	["Magdeburg", "XI", "_magdeburg", "night"],
-	["The Other Servant", "XII", "_other_servant", "night"],
-	["The Wild Hunt", "XIII", "_wild_hunt", "night"],
+	["Magdeburg", "XI", "_magdeburg", 16.6],
+	["The Other Servant", "XII", "_other_servant", 8.6],
+	["The Wild Hunt", "XIII", "_wild_hunt", 16.6],
 	["The White Wall", "XIV", "_white_wall", "blizzard"],
 	["The Horned Father", "XV", "_horned_father", "dread"],
 	["What Liesl Saw", "XVI", "_liesl", "night"],
@@ -44,11 +44,22 @@ func run() -> void:
 		await call(MISSIONS[m][2])
 		busy = false
 		Game.state.mission = m + 1
+		var sky: Variant = MISSIONS[mini(m + 1, MISSIONS.size() - 1)][3]
+		if sky is float:
+			# On to that hour, today or tomorrow
+			Game.state.hour = maxf(Game.state.hour, 0.0)
+			Game.state.hour += fposmod(sky - Game.state.hour, 24.0)
 		Game.state.step = 0
 
 
+## Some chapters have a sky of their own. The others begin at an hour of the day, and from there time passes.
 func weather() -> String:
-	return MISSIONS[mini(Game.state.mission, MISSIONS.size() - 1)][3]
+	var sky: Variant = MISSIONS[mini(Game.state.mission, MISSIONS.size() - 1)][3]
+	if sky is String:
+		return sky
+	if Game.state.hour < 0.0:
+		Game.state.hour = sky
+	return Atmosphere.at_hour(Game.state.hour)
 
 
 ## Foes that wait on the road until the player comes near.
@@ -468,7 +479,7 @@ func _grave() -> void:
 		mark(2)
 	if at(2):
 		busy = true
-		air.set_mood("night", 3.0)
+		air.set_mood(weather(), 3.0)
 		Sound.music("dread")
 		var hole := g(272, 358)
 		var stone := Mats.building("grave")
@@ -512,7 +523,7 @@ func _grave() -> void:
 	if at(3):
 		busy = true
 		_sweep()
-		air.set_mood("night", 0.0)
+		air.set_mood(weather(), 0.0)
 		Sound.music("", 0.5)
 		cine()
 		stage(field + Vector3(0, 0, 7), PI)
@@ -810,7 +821,7 @@ func _magdeburg() -> void:
 	people()
 	if at(0):
 		busy = true
-		air.set_mood("night", 3.0)
+		air.set_mood(weather(), 3.0)
 		Sound.music("grief")
 		var h := cast.hanne as Actor
 		await use(h, "Ask Hanne about the page", 3.0)
@@ -990,7 +1001,7 @@ func _other_servant() -> void:
 	if at(0):
 		busy = false
 		_outside("dread")
-		air.set_mood("night", 2.0)
+		air.set_mood(weather(), 2.0)
 		bark("matthias", "One set of tracks, going east. Deep ones. It is carrying something.")
 		_trap(g(140, 310), [["runner", 158, 316], ["runner", 162, 308], ["reaver", 166, 322]])
 		ambush(g(300, 332), 30, func() -> void:

@@ -17,6 +17,8 @@ static func prepare(a: Dictionary) -> void:
 	s.pos = [start[0], 0.0, start[1]]
 	if a.has("at"):
 		s.pos = [float(a.at.get_slice(",", 0)), 0.0, float(a.at.get_slice(",", 1))]
+	if a.has("hour"):
+		s.hour = float(a.hour)
 	if a.has("names"):
 		s.names = range(12)
 	if a.has("level"):

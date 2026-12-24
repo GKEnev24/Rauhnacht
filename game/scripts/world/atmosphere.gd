@@ -3,24 +3,36 @@ extends Node3D
 ## Sky, moonlight, fog, snowfall and wind. Moods blend into one another.
 
 const MOODS := {
-	"dusk": {"zenith": Color("0b1022"), "horizon": Color("4a3040"), "stars": 0.35, "cloud": 0.75, "moon": 0.83, "moon_c": Color("a9b4e0"), "ambient": Color("6a6880"), "ambient_e": 0.7, "fog": Color("30283a"), "fog_d": 0.002, "vol": 0.006, "snow": 0.35, "gust": 0.18, "sat": 0.94},
+	"dusk": {"zenith": Color("1a1f33"), "horizon": Color("6b5362"), "stars": 0.35, "cloud": 0.75, "moon": 1.20, "moon_c": Color("a9b4e0"), "ambient": Color("7d7a97"), "ambient_e": 0.94, "fog": Color("4d4556"), "fog_d": 0.002, "vol": 0.006, "snow": 0.35, "gust": 0.18, "sat": 0.94},
 	"title": {"zenith": Color("05070d"), "horizon": Color("2c2024"), "stars": 0.2, "cloud": 0.85, "moon": 1.08, "moon_c": Color("9fb2dc"), "ambient": Color("4c5468"), "ambient_e": 0.5, "fog": Color("1c1a20"), "fog_d": 0.004, "vol": 0.014, "snow": 1.0, "gust": 0.35, "sat": 0.82},
-	"night": {"zenith": Color("04070f"), "horizon": Color("131d2e"), "stars": 0.8, "cloud": 0.45, "moon": 1.05, "moon_c": Color("a8c0f0"), "ambient": Color("506080"), "ambient_e": 0.8, "fog": Color("141d2c"), "fog_d": 0.0016, "vol": 0.005, "snow": 0.30, "gust": 0.2, "sat": 0.90},
-	"forest": {"zenith": Color("050a15"), "horizon": Color("1b2b35"), "stars": 0.4, "cloud": 0.6, "moon": 1.2, "moon_c": Color("a5c3e8"), "ambient": Color("4c6474"), "ambient_e": 1.05, "fog": Color("16222a"), "fog_d": 0.0038, "vol": 0.01, "snow": 0.25, "gust": 0.15, "sat": 0.84},
-	"lake": {"zenith": Color("061022"), "horizon": Color("2a4058"), "stars": 1.1, "cloud": 0.25, "moon": 1.44, "moon_c": Color("b5cdf8"), "ambient": Color("5d7698"), "ambient_e": 0.5, "fog": Color("1b2a3a"), "fog_d": 0.0016, "vol": 0.005, "snow": 0.2, "gust": 0.35, "sat": 0.86},
-	"blizzard": {"zenith": Color("141c2c"), "horizon": Color("3a4658"), "stars": 0.0, "cloud": 1.0, "moon": 0.59, "moon_c": Color("a8b8d4"), "ambient": Color("66758e"), "ambient_e": 1.0, "fog": Color("3f4c60"), "fog_d": 0.030, "vol": 0.040, "snow": 1.0, "gust": 1.0, "sat": 0.72},
-	"dread": {"zenith": Color("0a0508"), "horizon": Color("3a1a18"), "stars": 0.0, "cloud": 1.0, "moon": 1.23, "moon_c": Color("c69c92"), "ambient": Color("5c4a50"), "ambient_e": 0.95, "fog": Color("33201f"), "fog_d": 0.0034, "vol": 0.011, "snow": 0.55, "gust": 0.5, "sat": 0.88},
-	"cave": {"zenith": Color("000000"), "horizon": Color("020304"), "stars": 0.0, "cloud": 1.0, "moon": 0.0, "moon_c": Color("a8c0f0"), "ambient": Color("4c5c78"), "ambient_e": 0.85, "fog": Color("07090c"), "fog_d": 0.018, "vol": 0.016, "snow": 0.0, "gust": 0.0, "sat": 0.88},
-	"ice_cave": {"zenith": Color("000000"), "horizon": Color("04121c"), "stars": 0.0, "cloud": 1.0, "moon": 0.0, "moon_c": Color("a8c0f0"), "ambient": Color("5a86b0"), "ambient_e": 0.62, "fog": Color("0c2030"), "fog_d": 0.010, "vol": 0.015, "snow": 0.05, "gust": 0.0, "sat": 0.88},
-	"nave": {"zenith": Color("000000"), "horizon": Color("060404"), "stars": 0.0, "cloud": 1.0, "moon": 0.0, "moon_c": Color("a8c0f0"), "ambient": Color("586072"), "ambient_e": 0.7, "fog": Color("140e0b"), "fog_d": 0.006, "vol": 0.011, "snow": 0.0, "gust": 0.0, "sat": 0.94},
-	"burrow": {"zenith": Color("000000"), "horizon": Color("060403"), "stars": 0.0, "cloud": 1.0, "moon": 0.0, "moon_c": Color("ffd0a0"), "ambient": Color("667084"), "ambient_e": 0.6, "fog": Color("120c07"), "fog_d": 0.010, "vol": 0.012, "snow": 0.0, "gust": 0.0, "sat": 0.88},
-	"crypt": {"zenith": Color("000000"), "horizon": Color("030303"), "stars": 0.0, "cloud": 1.0, "moon": 0.0, "moon_c": Color("a8c0f0"), "ambient": Color("6a7868"), "ambient_e": 0.9, "fog": Color("0a0d0a"), "fog_d": 0.016, "vol": 0.017, "snow": 0.0, "gust": 0.0, "sat": 0.80},
-	"salt": {"zenith": Color("000000"), "horizon": Color("060404"), "stars": 0.0, "cloud": 1.0, "moon": 0.0, "moon_c": Color("ffd0c0"), "ambient": Color("6a7086"), "ambient_e": 0.7, "fog": Color("150f0e"), "fog_d": 0.012, "vol": 0.013, "snow": 0.0, "gust": 0.0, "sat": 0.82},
-	"city": {"zenith": Color("0a0606"), "horizon": Color("7a3214"), "stars": 0.0, "cloud": 1.0, "moon": 0.98, "moon_c": Color("f09058"), "ambient": Color("5a5058"), "ambient_e": 1.05, "fog": Color("4a2414"), "fog_d": 0.006, "vol": 0.011, "snow": 0.6, "gust": 0.35, "sat": 0.86},
+	"night": {"zenith": Color("070c1b"), "horizon": Color("1d2c47"), "stars": 0.8, "cloud": 0.45, "moon": 1.52, "moon_c": Color("a8c0f0"), "ambient": Color("5e7197"), "ambient_e": 1.08, "fog": Color("202e46"), "fog_d": 0.0016, "vol": 0.005, "snow": 0.30, "gust": 0.2, "sat": 0.90},
+	"forest": {"zenith": Color("091225"), "horizon": Color("294252"), "stars": 0.4, "cloud": 0.6, "moon": 1.74, "moon_c": Color("a5c3e8"), "ambient": Color("597688"), "ambient_e": 1.42, "fog": Color("233643"), "fog_d": 0.0038, "vol": 0.01, "snow": 0.25, "gust": 0.15, "sat": 0.84},
+	"lake": {"zenith": Color("0a1c3d"), "horizon": Color("416388"), "stars": 1.1, "cloud": 0.25, "moon": 2.09, "moon_c": Color("b5cdf8"), "ambient": Color("6d8bb3"), "ambient_e": 0.68, "fog": Color("2b435c"), "fog_d": 0.0016, "vol": 0.005, "snow": 0.2, "gust": 0.35, "sat": 0.86},
+	"blizzard": {"zenith": Color("24324f"), "horizon": Color("596c88"), "stars": 0.0, "cloud": 1.0, "moon": 0.86, "moon_c": Color("a8b8d4"), "ambient": Color("788aa7"), "ambient_e": 1.35, "fog": Color("647999"), "fog_d": 0.030, "vol": 0.040, "snow": 1.0, "gust": 1.0, "sat": 0.72},
+	"dread": {"zenith": Color("12090e"), "horizon": Color("592825"), "stars": 0.0, "cloud": 1.0, "moon": 1.78, "moon_c": Color("c69c92"), "ambient": Color("6c575e"), "ambient_e": 1.28, "fog": Color("513331"), "fog_d": 0.0034, "vol": 0.011, "snow": 0.55, "gust": 0.5, "sat": 0.88},
+	"cave": {"zenith": Color("000000"), "horizon": Color("020304"), "stars": 0.0, "cloud": 1.0, "moon": 0.00, "moon_c": Color("a8c0f0"), "ambient": Color("596c8d"), "ambient_e": 1.15, "fog": Color("090c10"), "fog_d": 0.018, "vol": 0.016, "snow": 0.0, "gust": 0.0, "sat": 0.88},
+	"ice_cave": {"zenith": Color("000000"), "horizon": Color("04121c"), "stars": 0.0, "cloud": 1.0, "moon": 0.00, "moon_c": Color("a8c0f0"), "ambient": Color("6a9ecf"), "ambient_e": 0.84, "fog": Color("102b40"), "fog_d": 0.010, "vol": 0.015, "snow": 0.05, "gust": 0.0, "sat": 0.88},
+	"nave": {"zenith": Color("000000"), "horizon": Color("060404"), "stars": 0.0, "cloud": 1.0, "moon": 0.00, "moon_c": Color("a8c0f0"), "ambient": Color("677186"), "ambient_e": 0.94, "fog": Color("1b120e"), "fog_d": 0.006, "vol": 0.011, "snow": 0.0, "gust": 0.0, "sat": 0.94},
+	"burrow": {"zenith": Color("000000"), "horizon": Color("060403"), "stars": 0.0, "cloud": 1.0, "moon": 0.00, "moon_c": Color("ffd0a0"), "ambient": Color("78849b"), "ambient_e": 0.81, "fog": Color("181009"), "fog_d": 0.010, "vol": 0.012, "snow": 0.0, "gust": 0.0, "sat": 0.88},
+	"crypt": {"zenith": Color("000000"), "horizon": Color("030303"), "stars": 0.0, "cloud": 1.0, "moon": 0.00, "moon_c": Color("a8c0f0"), "ambient": Color("7d8d7a"), "ambient_e": 1.22, "fog": Color("0d110d"), "fog_d": 0.016, "vol": 0.017, "snow": 0.0, "gust": 0.0, "sat": 0.80},
+	"salt": {"zenith": Color("000000"), "horizon": Color("060404"), "stars": 0.0, "cloud": 1.0, "moon": 0.00, "moon_c": Color("ffd0c0"), "ambient": Color("7d849e"), "ambient_e": 0.94, "fog": Color("1c1412"), "fog_d": 0.012, "vol": 0.013, "snow": 0.0, "gust": 0.0, "sat": 0.82},
+	"city": {"zenith": Color("120a0a"), "horizon": Color("bd4d1f"), "stars": 0.0, "cloud": 1.0, "moon": 1.42, "moon_c": Color("f09058"), "ambient": Color("6a5e67"), "ambient_e": 1.42, "fog": Color("763920"), "fog_d": 0.006, "vol": 0.011, "snow": 0.6, "gust": 0.35, "sat": 0.86},
 	"dawn": {"zenith": Color("23344f"), "horizon": Color("c08a68"), "stars": 0.08, "cloud": 0.35, "moon": 1.88, "moon_c": Color("ffc79a"), "ambient": Color("8c94ac"), "ambient_e": 0.85, "fog": Color("927c78"), "fog_d": 0.0016, "vol": 0.007, "snow": 0.12, "gust": 0.05, "sat": 1.0},
+	# By day "moon" is the sun; dir says where it stands
+	"morning": {"zenith": Color("6484b4"), "horizon": Color("f2c4a0"), "stars": 0.0, "cloud": 0.35, "moon": 2.7, "moon_c": Color("ffc99a"), "ambient": Color("b4c0da"), "ambient_e": 1.45, "fog": Color("cdbab2"), "fog_d": 0.0016, "vol": 0.005, "snow": 0.10, "gust": 0.1, "sat": 1.0, "day": 0.8, "dir": Vector3(0.8, 0.24, -0.25)},
+	"day": {"zenith": Color("3d6ca8"), "horizon": Color("b9cfe6"), "stars": 0.0, "cloud": 0.3, "moon": 2.5, "moon_c": Color("fff0dc"), "ambient": Color("a9bddc"), "ambient_e": 1.15, "fog": Color("b4c6dc"), "fog_d": 0.0014, "vol": 0.003, "snow": 0.08, "gust": 0.12, "sat": 1.02, "day": 1.0, "dir": Vector3(0.3, 0.45, 0.6)},
+	"flurry": {"zenith": Color("a9b5c4"), "horizon": Color("d8dfe7"), "stars": 0.0, "cloud": 0.95, "moon": 1.4, "moon_c": Color("e6ebf2"), "ambient": Color("bcc6d4"), "ambient_e": 1.9, "fog": Color("ccd4de"), "fog_d": 0.0045, "vol": 0.008, "snow": 0.70, "gust": 0.3, "sat": 0.94, "day": 1.0, "dir": Vector3(0.3, 0.45, 0.6)},
+	"gold": {"zenith": Color("4b638f"), "horizon": Color("f0b070"), "stars": 0.0, "cloud": 0.4, "moon": 2.3, "moon_c": Color("ffb870"), "ambient": Color("aab4d0"), "ambient_e": 1.25, "fog": Color("c9a48c"), "fog_d": 0.0018, "vol": 0.006, "snow": 0.12, "gust": 0.15, "sat": 1.04, "day": 0.9, "dir": Vector3(-0.75, 0.22, 0.4)},
 }
+## What the sky does through a day: from this hour on, this mood. Every third day it snows softly.
+const HOURS := [[0.0, "night"], [6.5, "morning"], [8.5, "day"], [14.0, "gold"], [16.5, "dusk"], [18.5, "night"]]
 const INSIDE := ["cave", "ice_cave", "nave", "crypt", "salt", "burrow"]
 const MOON := Vector3(-0.45, 0.42, -0.6)
+
+## Where the light comes from, before and after a change.
+var _dir_from := MOON
+var _dir_to := MOON
+var _dir := MOON
 
 var env := Environment.new()
 var current := ""
@@ -220,12 +232,23 @@ func _mirror() -> void:
 	env.ssr_enabled = Game.settings.quality >= 2 and (current == "lake" or current in INSIDE)
 
 
+static func at_hour(hour: float) -> String:
+	var mood := "night"
+	for h: Array in HOURS:
+		if fposmod(hour, 24.0) >= h[0]:
+			mood = h[1]
+	return "flurry" if mood == "day" and int(hour / 24.0) % 3 == 1 else mood
+
+
 func set_mood(name: String, seconds := 6.0) -> void:
 	if name == current:
 		return
 	var cut := (name in INSIDE) != (current in INSIDE)
 	current = name
-	_to = MOODS[name]
+	_to = {"day": 0.0}.merged(MOODS[name], true)
+	_dir_from = _dir
+	_dir_to = _to.get("dir", MOON)
+	_to.erase("dir")
 	_from = _now.duplicate() if _now.has("moon") else _to
 	_t = 0.0
 	_dur = maxf(seconds, 0.001)
@@ -246,8 +269,13 @@ func _blend(k: float) -> void:
 	for key: String in _to:
 		var a: Variant = _from[key]
 		_now[key] = a.lerp(_to[key], k) if a is Color else lerpf(a, _to[key], k)
-	for u: String in ["zenith", "horizon", "stars", "cloud"]:
+	for u: String in ["zenith", "horizon", "stars", "cloud", "day"]:
 		_sky.set_shader_parameter(u, _now[u])
+	# Sun and moon do not swing across the sky: one fades away, and then the other comes up
+	_dir = _dir_from if k < 0.5 else _dir_to
+	_sky.set_shader_parameter("moon_dir", _dir)
+	_sky.set_shader_parameter("light_c", _now.moon_c)
+	_moon.basis = Basis.looking_at(-_dir, Vector3.UP)
 	env.ambient_light_color = _now.ambient
 	env.ambient_light_energy = _now.ambient_e
 	env.fog_light_color = _now.fog
@@ -257,11 +285,13 @@ func _blend(k: float) -> void:
 	env.volumetric_fog_density = _now.vol
 	_lens.material.set_shader_parameter("frost", smoothstep(0.6, 1.0, _now.gust))
 	env.adjustment_saturation = _now.sat
-	_moon.light_energy = _now.moon
+	_moon.light_energy = _now.moon * (1.0 if _dir_from == _dir_to else absf(2.0 * k - 1.0))
 	_moon.light_color = _now.moon_c
+	# A low sun would burn a hole into wet stone
+	_moon.light_specular = lerpf(0.22, 0.05, _now.day)
 	_bounce.light_energy = _now.moon * 0.34 if _moon.visible else 0.75
 	_near.light_color = Color(_now.ambient).lerp(Color(1.0, 0.85, 0.7), 0.4)
-	_near.light_energy = 2.6
+	_near.light_energy = 2.9
 	_bounce.light_color = _now.moon_c.lerp(_now.ambient, 0.5)
 
 
@@ -270,7 +300,7 @@ func _process(delta: float) -> void:
 		_t = minf(_t + delta / _dur, 1.0)
 		_blend(smoothstep(0.0, 1.0, _t))
 	flash = move_toward(flash, 0.0, delta * 2.5)
-	env.tonemap_exposure = (1.62 if _moon.visible else 1.9) + flash
+	env.tonemap_exposure = (lerpf(1.62, 1.3, _now.day) if _moon.visible else 1.9) + flash
 	_time += delta
 	# Wind comes in gusts that everything in the open feels together
 	var gust := 0.72 + 0.28 * sin(_time * 0.37) * sin(_time * 0.21 + 1.3) + 0.22 * maxf(sin(_time * 0.83) * sin(_time * 0.17), 0.0)
@@ -279,13 +309,13 @@ func _process(delta: float) -> void:
 	if cam == null:
 		return
 	# Beams are only looked for while the moon is in the picture or just beside it
-	var up_there := cam.global_position + MOON.normalized() * 1000.0
+	var up_there := cam.global_position + _dir.normalized() * 1000.0
 	var beams := 0.0
 	var spot := Vector2(0.5, 0.5)
 	if _moon.visible and Game.settings.quality >= 2 and not cam.is_position_behind(up_there):
 		spot = cam.unproject_position(up_there) / get_viewport().get_visible_rect().size
 		var out := (spot - Vector2(0.5, 0.5)).abs()
-		beams = smoothstep(0.85, 0.5, maxf(out.x, out.y)) * _now.moon * (1.0 - 0.45 * _now.cloud)
+		beams = smoothstep(0.85, 0.5, maxf(out.x, out.y)) * _now.moon * (1.0 - 0.45 * _now.cloud) * (1.0 - 0.8 * _now.day)
 	_lens.material.set_shader_parameter("moon", Vector3(spot.x, spot.y, beams))
 	_lens.material.set_shader_parameter("moon_c", _now.moon_c)
 	var side := cam.global_basis.x
