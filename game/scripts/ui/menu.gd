@@ -358,7 +358,7 @@ func settings() -> void:
 # ---- Keys ----
 
 const HANDS := [
-	[["Walking"], ["forward", "Forward", "go_up"], ["back", "Back", "go_down"], ["left", "Left", "go_left"], ["right", "Right", "go_right"], ["sprint", "Sprint", "r4"], ["interact", "Use, talk, rest", "use"],
+	[["Walking"], ["forward", "Forward", "go_up"], ["back", "Back", "go_down"], ["left", "Left", "go_left"], ["right", "Right", "go_right"], ["sprint", "Sprint", "r4"], ["sneak", "Walk softly", "sneak"], ["interact", "Use, talk, rest", "use"],
 		["Books"], ["map", "Map", "map"], ["skills", "Skills", "skills"], ["quests", "Quests", "quests"], ["inventory", "Inventory", "inventory"]],
 	[["Fighting"], ["light", "Light attack", "axe_1"], ["heavy", "Heavy attack", "b6"], ["dodge", "Dodge", "dodge"], ["parry", "Parry", "b2"], ["lock", "Lock on", "target"], ["heal", "Drink a flask", "flask"],
 		["Powers"], ["ability_1", "chain"], ["ability_2", "ember"], ["ability_3", "frost"], ["ability_4", "hour"]]]

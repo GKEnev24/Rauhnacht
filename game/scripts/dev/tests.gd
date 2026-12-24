@@ -728,6 +728,104 @@ class Again extends Node:
 				Game.leave()
 
 
+## Coming up on someone who does not know it.
+class Soft extends Node:
+	var main: Main
+	var args: Dictionary
+	var p: Player
+
+	func _tell(what: String, good: bool) -> void:
+		print("SOFT %s: %s" % ["ok" if good else "FAIL", what])
+
+	func _wait(sec: float) -> void:
+		await get_tree().create_timer(sec, true, false, true).timeout
+
+	func _shot(file: String) -> void:
+		if args.has("shots"):
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_jpg(args.shots + file + ".jpg", 0.85)
+
+	func _stand(from: Vector3, x: float, z: float, face: float) -> Foe:
+		var f := Foe.spawn(main, "reaver", main.valley.terrain.ground(from + Vector3(x, 0, z)) + Vector3.UP * 0.1, face)
+		main.story.adopt(f)
+		return f
+
+	func _back(from: Vector3) -> void:
+		Input.action_release("forward")
+		for f: Foe in main.story.alive_foes():
+			f._die(null)
+		p.global_position = from
+		p.yaw = 0.0
+		await _wait(1.5)
+
+	func _ready() -> void:
+		await _wait(2.5)
+		p = main.player
+		main.story.busy = true
+		p.control = true
+		p.immortal = true
+		var from := main.story.g(-414, 130) + Vector3.UP * 0.2
+		await _back(from)
+		var one := _stand(from, 0, -9, PI)
+		var other := _stand(from, 5, -15, PI)
+		Input.action_press("sneak")
+		Input.action_press("forward")
+		await _wait(1.6)
+		await _shot("walk")
+		for i in 60:
+			await _wait(0.1)
+			if p.unaware_near():
+				break
+		Input.action_release("forward")
+		_tell("a soft step comes within reach unheard", p.unaware_near() == one and not one.awake)
+		await _wait(0.3)
+		_tell("the display offers the blow", main.story._prey)
+		await _shot("behind")
+		p.press_key("light")
+		await _wait(0.35)
+		await _shot("strike")
+		await _wait(1.2)
+		_tell("one blow is enough", not one.alive())
+		_tell("the one who looks away goes on dreaming", other.alive() and not other.awake and other._alarm < 0.3)
+		Input.action_release("sneak")
+		await _back(from)
+		one = _stand(from, 0, -14, PI)
+		Input.action_press("forward")
+		Input.action_press("sprint")
+		var near := 99.0
+		for i in 60:
+			await _wait(0.05)
+			near = p.flat_to(one)
+			if one.awake:
+				break
+		Input.action_release("sprint")
+		_tell("running feet are heard, at %.1f m" % near, one.awake and near > 2.5)
+		await _back(from)
+		one = _stand(from, 0, -8, 0.0)
+		var secs := 0.0
+		while not one.awake and secs < 6.0:
+			await _wait(0.1)
+			secs += 0.1
+			if absf(secs - 0.9) < 0.05:
+				await _shot("doubt")
+		_tell("before its eyes nobody stays unseen, %.1f s" % secs, secs > 0.6 and secs < 4.0)
+		await _back(from)
+		one = _stand(from, 0, -8, PI)
+		await _wait(4.0)
+		_tell("whoever stands still behind it is not noticed", not one.awake)
+		var file := "user://keys_test.cfg"
+		var cfg := ConfigFile.new()
+		for a: String in Game.KEYS:
+			if a != "sneak":
+				cfg.set_value("keys", a, Game.KEYS[a])
+		cfg.set_value("keys", "dodge", KEY_CTRL)
+		cfg.save(file)
+		Game.read_settings(file)
+		_tell("a key already in use is left alone", Game.keys.dodge == KEY_CTRL and Game.keys.sneak == KEY_C)
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
+		Game.leave()
+
+
 ## The controls themselves: running, locking on and changing over, a dodge at the right moment, the way to the goal, the last blow.
 class Hands extends Node:
 	var main: Main

@@ -1089,6 +1089,14 @@ def dodge(i):  # out of the way of a blade
 
 
 @icon
+def sneak(i):  # two soft footprints
+    for x, y in ((21, 38), (43, 24)):
+        i.disc(x, y - 6, 8)
+        i.poly((x - 7.5, y - 5), (x + 7.5, y - 5), (x + 5, y + 7), (x - 5, y + 7))
+        i.disc(x, y + 14, 5.5)
+
+
+@icon
 def target(i):
     i.arc(32, 32, 20, w=5)
     i.disc(32, 32, 5.5)

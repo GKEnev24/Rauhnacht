@@ -62,6 +62,7 @@ var _fence_r := 20.0
 var _fence_mesh: MeshInstance3D
 var _holes: Array = []
 var _spot: Dictionary = {}
+var _prey := false
 var _safe := Vector3.ZERO
 var _attr := CameraAttributesPractical.new()
 
@@ -202,9 +203,14 @@ func _near_spot(p: Vector3) -> void:
 			if d < s.r - (100.0 if s.get("story", false) else 0.0) and d < near and (not s.has("on") or s.on.call()):
 				best = s
 				near = d
-	if best != _spot:
+	var prey := best.is_empty() and player.unaware_near() != null
+	if best != _spot or prey != _prey:
 		_spot = best
-		hud.prompt("interact", best.get("words", ""))
+		_prey = prey
+		if prey:
+			hud.prompt("light", "Strike from behind")
+		else:
+			hud.prompt("interact", best.get("words", ""))
 
 
 ## A place or person that can be used. on decides whether it is available.
@@ -688,7 +694,8 @@ func foe(kind: String, at_: Vector3, awake := true) -> Foe:
 		else:
 			digs = true
 	var d := player.global_position - at_
-	var f := Foe.spawn(main, kind, at_ + Vector3.UP * 0.1, atan2(d.x, d.z))
+	# Whoever is not waiting for him is busy with something else, more or less the other way
+	var f := Foe.spawn(main, kind, at_ + Vector3.UP * 0.1, atan2(d.x, d.z) + (0.0 if awake else PI + randf_range(-0.8, 0.8)))
 	adopt(f)
 	if _fence_at != Vector3.INF:
 		f.arena = _fence_at

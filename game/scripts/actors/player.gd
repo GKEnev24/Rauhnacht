@@ -11,6 +11,8 @@ signal sought
 
 const WALK := 1.5
 const JOG := 4.6
+## Slower than this his steps are not heard.
+const SOFT := 2.3
 const RUN := 6.9
 ## On an open road with nothing to fear he settles into a longer stride.
 const STRIDE := 8.6
@@ -443,6 +445,8 @@ func _move(w: Vector3, dt: float) -> Vector3:
 	var speed := lerpf(RUN, STRIDE, smoothstep(1.5, 4.0, _stride)) if _sprint else JOG
 	if w.length() < 0.55:
 		speed = WALK / 0.55
+	if held("sneak") and not _sprint and not hushed and not run_only:
+		speed = minf(speed, SOFT)
 	if hushed:
 		w = w.normalized() * 0.5 if w.length() > 0.1 else w
 		speed = 3.4
@@ -528,7 +532,7 @@ func _act(w: Vector3) -> void:
 				_riposte = 0.0
 				_reach_for(Rules.RIPOSTE)
 				return
-			var v := broken_near()
+			var v := _at_mercy()
 			if v:
 				_execute(v)
 				return
@@ -541,7 +545,7 @@ func _act(w: Vector3) -> void:
 			_combo = (_combo + 1) % 4
 			_rest_combo = Time.get_ticks_msec() + 1400
 		"heavy":
-			var v := broken_near()
+			var v := _at_mercy()
 			if v:
 				_execute(v)
 				return
@@ -585,6 +589,24 @@ func broken_near() -> Fighter:
 	return null
 
 
+## Someone who has not noticed him and has his back to him, within reach.
+func unaware_near() -> Fighter:
+	if not control or unarmed or hushed or run_only:
+		return null
+	for o: Node in get_tree().get_nodes_in_group("fighters"):
+		var f := o as Foe
+		if f and f.team != team and f.unaware() and flat_to(f) < 2.2 + f.radius and absf(f.global_position.y - global_position.y) < 1.5:
+			var d := global_position - f.global_position
+			if absf(angle_difference(f.facing, atan2(d.x, d.z))) > 1.6 and absf(angle_difference(facing, atan2(-d.x, -d.z))) < 1.2:
+				return f
+	return null
+
+
+func _at_mercy() -> Fighter:
+	var v := broken_near()
+	return v if v else unaware_near()
+
+
 func _release() -> void:
 	var m := Rules.HEAVY.duplicate()
 	var full := _charge > 0.7
@@ -616,6 +638,7 @@ func _execute(v: Fighter) -> void:
 	_victim = v
 	enter("execute")
 	_iframes = 1.6
+	var softly: bool = (v as Foe).unaware()
 	var d := (global_position - v.global_position) * Vector3(1, 0, 1)
 	d = d.normalized() if d.length() > 0.1 else -forward()
 	global_position = v.global_position + d * (1.05 + v.radius) + Vector3.UP * 0.05
@@ -625,9 +648,9 @@ func _execute(v: Fighter) -> void:
 	await get_tree().create_timer(0.52, false).timeout
 	if not is_instance_valid(v) or state != "execute":
 		return
-	Sound.play_at("execute", v, 2.0)
+	Sound.play_at("execute", v, -6.0 if softly else 2.0)
 	Fx.blood(self, v.center(), forward(), 2.2)
-	shake(0.5)
+	shake(0.2 if softly else 0.5)
 	hitstop(0.12)
 	gain_wrath(18.0)
 	if Game.has("b4"):

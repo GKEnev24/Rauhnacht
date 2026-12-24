@@ -25,6 +25,9 @@ var arena_r := 20.0
 var summons := 0
 ## Someone to walk beside when there is nobody to fight.
 var friend: Fighter
+## How sure a sleeper is that somebody is there: from 0.3 it looks round, at 1 it wakes.
+var _alarm := 0.0
+var _silenced := false
 var _wait := 1.0
 var _side := 1.0
 var _side_t := 0.0
@@ -116,7 +119,7 @@ func _physics_process(raw: float) -> void:
 	if frozen > 0.0:
 		settle(raw, Vector3.ZERO)
 		return
-	person.gaze = target if awake and is_instance_valid(target) else null
+	person.gaze = target if (awake or _alarm > 0.3) and is_instance_valid(target) else null
 	if state == "dead":
 		t += raw
 		if t > 0.5 and t < 2.6:
@@ -193,7 +196,22 @@ func emerge() -> void:
 	Sound.play_at("rock", self, -4.0, randf_range(1.2, 1.5))
 
 
+func unaware() -> bool:
+	return not awake and alive() and state == "move" and not boss()
+
+
+func _doubt(n: float) -> void:
+	var was := _alarm
+	_alarm += n
+	if _alarm >= 1.0:
+		wake()
+	elif was <= 0.3 and _alarm > 0.3:
+		Sound.play_at("percht_%d" % (randi() % 3) if not data.get("human", kind in ["guard", "reiss", "smith"]) else "grunt", self, -12.0, randf_range(0.7, 0.8), 25.0)
+
+
 func _look() -> void:
+	if _hold:
+		return
 	var best: Fighter = null
 	var near := 1e9
 	for o: Node in get_tree().get_nodes_in_group("fighters"):
@@ -211,8 +229,14 @@ func _look() -> void:
 	if not awake:
 		var d := target.global_position - global_position
 		var a := absf(angle_difference(facing, atan2(d.x, d.z)))
-		if near < 5.0 or near < sight and a < 1.25 and _sees():
-			wake()
+		# Running is heard from afar, a soft step only at arm's length, and it is harder to see as well
+		var pace := Vector2(target.velocity.x, target.velocity.z).length()
+		var soft := pace < 2.6
+		var heard := 1.2 if soft else (5.0 if pace < 5.6 else 9.0)
+		if near < heard or near < sight * (0.6 if soft else 1.0) and a < 1.25 and _sees():
+			_doubt(0.25 / lerpf(0.35, 1.5, clampf(near / sight, 0.0, 1.0)) * (0.6 if soft else 1.0))
+		else:
+			_alarm = maxf(_alarm - 0.06, 0.0)
 	elif near > 60.0 and not boss():
 		awake = false
 
@@ -244,6 +268,10 @@ func _calmly(dt: float) -> Vector3:
 			_go("sprint" if d > 9.0 else "jog_f", 8.8 if d > 9.0 else 4.6)
 			return _apart(_steer(_way - global_position)) * (8.8 if d > 9.0 else 4.6)
 		person.loop(data.idle, 0.3)
+		return Vector3.ZERO
+	if _alarm > 0.3 and is_instance_valid(target):
+		turn_to(target.global_position, 1.6, dt)
+		person.loop("stance", 0.3)
 		return Vector3.ZERO
 	if patrol.is_empty():
 		if global_position.distance_to(home) > 3.0:
@@ -1206,11 +1234,23 @@ func _break(final := false) -> void:
 
 
 func held_for_execution(_by: Player) -> void:
+	if unaware():
+		_silenced = true
+		enter("broken")
+		person.play("broken", 0.1)
 	_hold = true
 
 
 func executed(by: Player) -> void:
 	_hold = false
+	if _silenced:
+		# Nobody hears it; but whoever is looking this way turns to see what fell
+		for o: Node in get_tree().get_nodes_in_group("fighters"):
+			var f := o as Foe
+			if f and f != self and f.team == team and f.unaware() and f.flat_to(self) < 12.0:
+				var d := global_position - f.global_position
+				if f.flat_to(self) < 3.0 or absf(angle_difference(f.facing, atan2(d.x, d.z))) < 1.25:
+					f._doubt(maxf(0.7 - f._alarm, 0.0))
 	if boss():
 		hurt(60.0 + by.power() * 4.0)
 		posture = 0.0
@@ -1243,7 +1283,7 @@ func _die(by: Fighter) -> void:
 	collision_mask = 1
 	person.player.speed_scale = 1.0
 	person.play(["death_1", "death_2", "death_3"][randi() % 3] if not boss() else "death_3", 0.1)
-	Sound.play_at("percht_die" if not data.get("human", kind in ["guard", "reiss"]) else "grunt", self, 0.0, randf_range(0.85, 1.1))
+	Sound.play_at("percht_die" if not data.get("human", kind in ["guard", "reiss"]) else "grunt", self, -16.0 if _silenced else 0.0, randf_range(0.85, 1.1))
 	if team == 1 and data.xp > 0:
 		Game.add_xp(data.xp)
 		if by is Player and Game.has("r5"):

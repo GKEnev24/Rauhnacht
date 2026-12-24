@@ -107,6 +107,11 @@ func _ready() -> void:
 		w.main = self
 		w.args = args
 		add_child(w)
+	if args.has("soft"):
+		var r := Tests.Soft.new()
+		r.main = self
+		r.args = args
+		add_child(r)
 	if args.has("again"):
 		var r := Tests.Again.new()
 		r.main = self

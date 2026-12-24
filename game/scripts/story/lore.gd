@@ -56,6 +56,7 @@ const DEATHS := [
 	"Break their guard and the axe will do the rest.",
 	"A flask is worth more before you need it.",
 	"Parry late, not early.",
+	"Walk softly. A blow from behind ends the fight before it begins.",
 	"Dodge through a blow as it falls, then strike at once.",
 	"Flick the mouse or the stick sideways to watch another enemy.",
 	"The bells raise the dead. Silence the bellringer first.",

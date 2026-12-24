@@ -180,6 +180,9 @@ func _spawn(key: String, kinds: Array, c: Vector3, r := 6.0) -> Array:
 	for i in kinds.size():
 		var a := i * TAU / kinds.size() + 0.4
 		var f := Foe.spawn(story.main, kinds[i], valley.terrain.ground(c + Vector3(cos(a) * r, 0, sin(a) * r)) + Vector3.UP * 0.1, a)
+		if r > 0.0:
+			# One keeps watch, the others look into the fire
+			f.facing = atan2(cos(a), sin(a)) + (0.0 if i == 0 else PI)
 		f.terrain = valley.terrain
 		f.set_meta("wild", true)
 		out.append(f)

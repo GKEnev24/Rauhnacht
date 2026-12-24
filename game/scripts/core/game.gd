@@ -11,7 +11,7 @@ const FPS: Array[int] = [30, 60, 120, 0]
 const CONFIG := "user://settings.cfg"
 
 ## The keys the player may change: a key by its place on the board, or a mouse button as a number below zero.
-const KEYS := {"forward": KEY_W, "back": KEY_S, "left": KEY_A, "right": KEY_D, "sprint": KEY_SHIFT, "interact": KEY_E, "light": -MOUSE_BUTTON_LEFT, "heavy": -MOUSE_BUTTON_RIGHT, "dodge": KEY_SPACE, "parry": KEY_Q, "lock": KEY_TAB, "heal": KEY_R, "ability_1": KEY_1, "ability_2": KEY_2, "ability_3": KEY_3, "ability_4": KEY_4, "map": KEY_M, "skills": KEY_K, "quests": KEY_J, "inventory": KEY_I}
+const KEYS := {"forward": KEY_W, "back": KEY_S, "left": KEY_A, "right": KEY_D, "sprint": KEY_SHIFT, "sneak": KEY_CTRL, "interact": KEY_E, "light": -MOUSE_BUTTON_LEFT, "heavy": -MOUSE_BUTTON_RIGHT, "dodge": KEY_SPACE, "parry": KEY_Q, "lock": KEY_TAB, "heal": KEY_R, "ability_1": KEY_1, "ability_2": KEY_2, "ability_3": KEY_3, "ability_4": KEY_4, "map": KEY_M, "skills": KEY_K, "quests": KEY_J, "inventory": KEY_I}
 const BUTTONS: Array[int] = [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE, MOUSE_BUTTON_XBUTTON1, MOUSE_BUTTON_XBUTTON2]
 
 ## Everything a playthrough remembers.
@@ -41,6 +41,7 @@ func _enter_tree() -> void:
 	_bind("look_left", [], [], [[JOY_AXIS_RIGHT_X, -1.0]])
 	_bind("look_right", [], [], [[JOY_AXIS_RIGHT_X, 1.0]])
 	_bind("sprint", [], [JOY_BUTTON_LEFT_STICK])
+	_bind("sneak", []) # a stick pushed gently does the same
 	_bind("dodge", [], [JOY_BUTTON_B])
 	_bind("light", [], [JOY_BUTTON_RIGHT_SHOULDER])
 	_bind("heavy", [], [], [[JOY_AXIS_TRIGGER_RIGHT, 1.0]])
@@ -75,6 +76,13 @@ func read_settings(path: String) -> void:
 	for a: String in KEYS:
 		var c: Variant = cfg.get_value("keys", a, KEYS[a])
 		keys[a] = c if c is int and (c > 0 or -c in BUTTONS) else KEYS[a]
+	# This action came later: its first key may be in use for something else already
+	if cfg.has_section("keys") and not cfg.has_section_key("keys", "sneak"):
+		for c: int in [KEY_CTRL, KEY_C, KEY_X, KEY_Z, KEY_V]:
+			keys.sneak = 0
+			if keys.find_key(c) == null:
+				keys.sneak = c
+				break
 	# Two actions on one key can only come from a damaged file
 	if keys.values().any(func(c: int) -> bool: return keys.values().count(c) > 1):
 		keys = KEYS.duplicate()

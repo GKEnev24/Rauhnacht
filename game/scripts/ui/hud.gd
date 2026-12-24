@@ -173,6 +173,9 @@ func _guide(dt: float) -> void:
 
 ## Shown the first time there is a choice of enemies.
 func _teach() -> void:
+	if not Game.flag("softly") and _calm > 1.0 and player.control and not player.unarmed and _tip.get_child_count() == 0 and get_tree().get_nodes_in_group("fighters").any(func(f: Fighter) -> bool: return f is Foe and (f as Foe).unaware() and f.visible and player.flat_to(f) < 32.0):
+		Game.set_flag("softly")
+		tip("sneak", ("Push gently to walk softly." if Game.gamepad else "Hold to walk softly.") + " Strike from behind before they notice you", 9.0)
 	if player.lock and not Game.flag("switched") and get_tree().get_nodes_in_group("fighters").filter(func(f: Fighter) -> bool: return f.team != 0 and f.alive() and f.visible and player.flat_to(f) < 16.0).size() > 1 and _tip.get_child_count() == 0:
 		Game.set_flag("switched")
 		tip("lock", "Locked on. Flick the %s sideways to change enemy" % ("right stick" if Game.gamepad else "mouse"), 6.0)
