@@ -400,10 +400,10 @@ func _procession() -> void:
 		Sound.music("grief", 1.0)
 		await wait(0.8)
 		cine()
-		player.person.play("broken", 0.2)
+		player.person.play("broken_say", 0.2)
 		var p := player.global_position
 		var f := player.forward()
-		shot(p + f * 1.9 + Vector3.UP * 0.9, p + Vector3.UP * 0.95, 36, 9.0, p + f * 1.5 + Vector3.UP * 0.95)
+		shot(p + f * 2.1 + Vector3.UP * 0.72, p + f * 0.2 + Vector3.UP * 0.86, 36, 9.0, p + f * 1.7 + Vector3.UP * 0.74)
 		await say("matthias", "She has brown hair. She has a wooden horse. She folds her blanket.", "fear", false)
 		await say("matthias", "Her name. What is her name?", "fear", false)
 		await wait(1.6)

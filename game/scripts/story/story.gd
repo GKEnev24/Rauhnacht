@@ -685,7 +685,7 @@ func _silver() -> void:
 		Sound.music("grief", 1.0)
 		var mask := Mats.prop("kite_shield") if false else Node3D.new()
 		main.add_child(mask)
-		shot(c + Vector3(1.0, 1.4, 1.9), c + Vector3(0, 0.95, 0), 36, 7.0, c + Vector3(0.7, 1.25, 1.6))
+		shot(c + Vector3(-0.95, 0.62, 2.0), c + Vector3(0.05, 0.72, 0.2), 36, 9.0, c + Vector3(-0.75, 0.58, 1.65))
 		await fade_in(1.2)
 		await say("matthias", "The mask comes away in my hands. There is a strap. There is a face.", "", false)
 		await say("marta", "Is it morning? I lost the lamps. I was only going to be a minute.", "", false)
@@ -1274,7 +1274,7 @@ func _horned_father() -> void:
 		cine()
 		stage(c + Vector3(0, 0, 1.6), 0.4)
 		dismiss("benedikt")
-		var s := actor("saint", c + Vector3(1.6, 0, 4.6), PI, "boss_idle")
+		var s := actor("saint", c + Vector3(1.6, 0, 4.6), PI, "idle")
 		s.person.scale = Vector3.ONE * 1.08
 		s.person.hold(Mats.weapon("crozier"), "r", 0.0, 1.0)
 		var k := actor("krampus", c + Vector3(0, 0, -1.4), 0.0, "broken")
@@ -1471,7 +1471,7 @@ func _saint() -> void:
 		await into("nave", 0, 25, PI)
 		Sound.music("", 1.0)
 		var c := in_room("nave", 0, -4)
-		var s := actor("saint", in_room("nave", 0, -17), 0.0, "boss_idle")
+		var s := actor("saint", in_room("nave", 0, -17), 0.0, "idle")
 		s.person.scale = Vector3.ONE * 1.08
 		s.person.hold(Mats.weapon("crozier"), "r", 0.0, 1.0)
 		var l := actor("liesl", in_room("nave", -1.6, -19), 0.2, "idle")

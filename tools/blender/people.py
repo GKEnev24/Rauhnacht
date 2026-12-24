@@ -744,7 +744,8 @@ def build(name):
         ExportService.bake_modifiers_remove_helpers(whole, bake_masks=True, remove_helpers=True)
         co = np.array([v.co for v in whole.data.vertices])
         hy = rig.data.bones["head"].head_local.y
-        ww = [w if co[i][1] > hy - .045 else [("Root", 1)] for i, w in enumerate(weights(whole))]
+        brow = co[:, 2].max() - .075  # above the mask the hood comes forward over the forehead
+        ww = [w if co[i][1] > hy - .045 or co[i][2] > brow else [("Root", 1)] for i, w in enumerate(weights(whole))]
         fur("fur_hood", whole, rig, c["fur"][0], 520, .16, ("head", "neck"), ww, rng, .018, comb=(0, 1.1, .2))
         drop(whole)
     if c.get("bells"):
@@ -1012,32 +1013,41 @@ def chain(rig):
 
 def mitre(rig, b):
     h = rig.data.bones["head"].head_local
-    top = max(v.co.z for v in b.data.vertices)
-    V, F, n = [], [], 24
-    # Two stiff leaves, front and back: broad from the front, a wedge from the side, meeting in one point at the top
-    rows = 9
-    for i in range(rows):
-        t = i / (rows - 1)
-        wide = 1 + .06 * math.sin(math.pi * min(t / .55, 1)) if t < .45 else 1.055 * max(1 - ((t - .45) / .55) ** 1.7, .02)
-        deep = max(1 - t ** 1.25, .03)
-        for k in range(n):
-            a = k / n * math.tau
-            V.append((math.cos(a) * .094 * wide, h.y - .012 + math.sin(a) * .112 * deep, top - .062 + .335 * t))
+    base = max(v.co.z for v in b.data.vertices) - .062
+    n, rows, tall, low = 48, 10, .285, .115
+    # Two stiff leaves, before and behind, each running up to its own point; from the side a deep notch stands open between them
+    crown = lambda c: low + (tall - low) * (1 - abs(c) ** 1.35)
+
+    def leaf(k, z, out=0.0):
+        a = k / n * math.tau
+        r = 1 + .10 * math.sin(min(z / tall, 1) * math.pi * .62)
+        lean = 1 - .30 * max(z / tall - .25, 0) ** 1.5
+        return (math.cos(a) * (.094 * r + out), h.y - .012 + math.sin(a) * (.114 * lean + out), base + z)
+    V = [leaf(k, crown(math.cos(k / n * math.tau)) * i / (rows - 1)) for i in range(rows) for k in range(n)]
     F = [(i * n + k, i * n + (k + 1) % n, (i + 1) * n + (k + 1) % n, (i + 1) * n + k) for i in range(rows - 1) for k in range(n)]
-    F.append(tuple((rows - 1) * n + k for k in range(n)))
+    # The lining sags from one leaf to the other
+    top, mid = (rows - 1) * n, len(V)
+    for k in range(n // 2 + 1):
+        x, _, _ = V[top + k]
+        V.append((x * .97, h.y - .012, base + low - .012))
+    for k in range(n // 2):
+        F.append((top + k, top + k + 1, mid + k + 1, mid + k))
+        F.append((mid + k, mid + k + 1, top + (n - k - 1) % n, top + (n - k) % n))
     rigid(new_mesh("mitre", V, F, rig, [material("cloth_mitre", color=(.15, .014, .022), rough=.7)]), "head")
-    gold = material("brass_gold", color=(.80, .52, .18), rough=.35, metal=.65)
-    V, F = lathe([(1.03, 0), (1.08, .02), (1.03, .04)], n)
-    rigid(new_mesh("band", [(x * .096, h.y - .012 + y * .114, top - .062 + z) for x, y, z in V], F, rig, [gold]), "head")
-    for w, hh, dz in ((.012, .16, .15), (.07, .016, .175)):
-        bpy.ops.mesh.primitive_cube_add(size=1)
-        o = bpy.context.object
-        t = dz / .335
-        o.data.transform(Matrix.Translation((0, h.y - .012 - .112 * (1 - t ** 1.25) - .003, top - .062 + dz)) @ Matrix.Rotation(-math.atan(.112 * 1.25 * t ** .25 / .335), 4, "X") @ Matrix.Diagonal((w, .008, hh, 1)))
-        o.data.materials.append(gold)
-        o.parent = rig
-        o.modifiers.new("Armature", "ARMATURE").object = rig
-        rigid(o, "head")
+    gold = material("brass_gold", color=(.52, .33, .12), rough=.48, metal=.7)
+    V, F = [], []
+
+    def strip(rail):
+        m = len(V)
+        for lo, hi in rail:
+            V.extend((lo, hi))
+        F.extend((m + 2 * i, m + 2 * i + 2, m + 2 * i + 3, m + 2 * i + 1) for i in range(len(rail) - 1))
+    edge = lambda k: crown(math.cos(k / n * math.tau))
+    strip([(leaf(k, .002, .003), leaf(k, .036, .003)) for k in range(n + 1)])
+    strip([(leaf(k, edge(k) - .014, .003), leaf(k, edge(k) + .002, .003)) for k in range(n + 1)])
+    for c in (n / 4, 3 * n / 4):
+        strip([(leaf(c + 1.1, z, .003), leaf(c - 1.1, z, .003)) for z in (.036 + (tall - .05) * i / 9 for i in range(10))])
+    rigid(new_mesh("band", V, F, rig, [gold]), "head")
 
 
 def claws(rig, b):

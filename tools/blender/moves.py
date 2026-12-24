@@ -169,6 +169,8 @@ def author(made, heads, TR, TA, parents):
     out["getup"] = C["LayToIdle"]
     kneel = C["Fixing_Kneeling"]
     out["broken"] = kneel.hold(1.2, 2.0).turn("spine_01", X, 16).turn("neck_01", X, 22).turn("upperarm_l", X, 26).turn("upperarm_r", X, 24).wobble("spine_02", X, 3, 1.0)
+    # On the knees, but the face comes up to speak
+    out["broken_say"] = kneel.hold(1.2, 3.0).turn("spine_01", X, -12).turn("neck_01", X, -20).turn("upperarm_l", X, 14).turn("upperarm_r", X, 12).wobble("spine_02", X, 2.5, 1.5)
     out["death_1"], out["death_2"] = C["Death01"], C["Hit_Knockback"].in_place().then(C["Hit_Knockback"].hold(.83, .3), .05)
     out["death_3"] = stance.cut(0, .1).then(out["broken"].cut(0, .6), .4).then(C["Death01"].hold(2.4, .3).in_place(), .6)
     # Bigger things
@@ -201,7 +203,11 @@ def author(made, heads, TR, TA, parents):
                 flat = r[q] @ np.array(TR[q]).T @ np.array(TR[k])
                 r[k] = slerp(r[k], flat, np.full(len(c), open_))
         return Clip(r, c.h).shift((0, 0, before - after))
-    out |= {"idle": ease(idle), "talk": ease(C["Idle_Talking_Loop"], 7, .35), "arms_folded": ease(C["Idle_FoldArms_Loop"], 7, 0), "lantern": C["Idle_Lantern_Loop"], "sit": C["Sitting_Idle_Loop"], "sit_talk": C["Sitting_Talking_Loop"],
+    # The library's talker flings a fist at whoever listens: half of that, with open hands
+    said = ease(C["Idle_Talking_Loop"])
+    still = ease(idle).hold(0, len(said) / 30)
+    said = Clip({k: slerp(still.r[k][:len(said)], v, np.full(len(said), .45)) for k, v in said.r.items() if k in still.r}, still.h[:len(said)] * .55 + said.h * .45)
+    out |= {"idle": ease(idle), "talk": said, "arms_folded": ease(C["Idle_FoldArms_Loop"], 7, 0), "lantern": C["Idle_Lantern_Loop"], "sit": C["Sitting_Idle_Loop"], "sit_talk": C["Sitting_Talking_Loop"],
             "kneel_work": kneel, "interact": C["Interact"], "pickup": C["PickUp_Table"], "nod": C["Yes"], "no": C["Idle_No_Loop"], "lean": C["Idle_Rail_Loop"], "call": C["Idle_Rail_Call"], "carry": C["Walk_Carry_Loop"],
             "pray": kneel.hold(1.2, 3.0).turn("neck_01", X, 18).wobble("spine_02", X, 1.5, 3), "open": C["Chest_Open"], "push": C["Push_Loop"], "chop": C["TreeChopping_Loop"], "walk_old": ease(walk.speed(.75).turn("spine_01", X, 14).turn("neck_01", X, -8), 0),
             "shoot_idle": C["Pistol_Idle_Loop"], "shoot": C["Pistol_Shoot"], "reload": C["Pistol_Reload"], "throw": slam, "shield": C["Idle_Shield_Loop"], "shield_break": C["Idle_Shield_Break"], "shield_dash": C["Shield_Dash_RM"].in_place(),

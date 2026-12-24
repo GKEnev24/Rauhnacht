@@ -474,7 +474,9 @@ func _frame(who: String) -> void:
 		b = a + d
 	var low := 0.0
 	if here(who) and cast[who] is Actor and cast[who].rest == "broken":
-		low = 0.55
+		low = 0.22
+	elif here(who) and cast[who] is Actor and cast[who].rest == "prowl":
+		low = 0.16
 	var side := 1.0 if who < other else -1.0
 	var n := d.normalized()
 	var perp := Vector3(n.z, 0, -n.x) * side
@@ -498,6 +500,9 @@ func _frame(who: String) -> void:
 	# From under the brim of his hat
 	if who == "reiss":
 		low += 0.30
+	# Bent over whoever he speaks to: from below, or there is only his hood
+	elif who == "ruprecht":
+		low += 0.60
 	pos.y -= low
 	_beat += 1
 	# Somebody in the way? Try the other side, then step closer
@@ -604,7 +609,12 @@ func say(who: String, text: String, mood := "", film := true) -> void:
 	if b:
 		b.mood = FACE[mood]
 		if here(who) and cast[who] is Actor and cast[who].rest in ["idle", "stance", "talk"]:
-			cast[who].person.loop("talk", 0.35)
+			# Few words need no hands, and nobody begins every sentence with the same gesture
+			if text.length() > 34:
+				cast[who].person.loop("talk", 0.45)
+				cast[who].person.player.seek(randf() * cast[who].person.length("talk"))
+		elif here(who) and cast[who] is Actor and cast[who].rest == "broken":
+			cast[who].person.loop("broken_say", 0.5)
 	if film and hud.in_cinema():
 		_frame(who)
 	if rush:
@@ -1084,7 +1094,7 @@ func _avalanche() -> Node3D:
 		p.process_material = m
 		var q := QuadMesh.new()
 		q.size = Vector2.ONE * (4.0 + i * 2.5)
-		q.material = Mats.sprite(Color.WHITE)
+		q.material = Mats.shader("avalanche")
 		p.draw_pass_1 = q
 		p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		p.position = Vector3(0, 1.5 + i * 3.0, -2.0 - i * 2.0)

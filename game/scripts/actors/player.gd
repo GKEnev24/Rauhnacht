@@ -64,6 +64,11 @@ var focus := Vector3.ZERO
 var _focus_on: Fighter
 var _cam_dist := 3.7
 var _cam_at := Vector3.ZERO
+## The shoulder the camera looks over: 1 is the right one. It changes where a post or a wall leaves no room behind that shoulder.
+var _over := 1.0
+var _over_to := 1.0
+## Those who are left out of the picture because they stand between the lens and him.
+var _aside: Array[Person] = []
 var _drank := false
 var _sprint := false
 var _flame: Node3D
@@ -1072,6 +1077,25 @@ func _sweep(a: Vector3, b: Vector3) -> Vector3:
 	return a.lerp(b, get_world_3d().direct_space_state.cast_motion(ball)[0])
 
 
+## Someone big who walks beside him must not fill the picture: they keep their shadow and are not drawn while they stand in it.
+func _clear_view(lens: Vector3, head: Vector3) -> void:
+	var near := lens + (head - lens).limit_length(maxf(lens.distance_to(head) - 1.0, 0.0))
+	var now: Array[Person] = []
+	for a: Actor in get_tree().get_nodes_in_group("actors"):
+		if cam.current and a.visible and a.global_position.distance_squared_to(lens) < 36.0:
+			var at := Vector3(a.global_position.x, lens.y, a.global_position.z)
+			var on := Geometry3D.get_closest_point_to_segment(at, lens, Vector3(near.x, lens.y, near.z))
+			if on.distance_to(at) < (0.75 if a.person in _aside else 0.6) * a.person.skeleton.motion_scale:
+				now.append(a.person)
+	for p in now:
+		if p not in _aside:
+			p.unseen(true)
+	for p: Variant in _aside:
+		if is_instance_valid(p) and p not in now:
+			p.unseen(false)
+	_aside = now
+
+
 func _camera(dt: float) -> void:
 	var stick := Input.get_vector("look_left", "look_right", "look_up", "look_down")
 	# Small movements of the stick aim finely, large ones turn quickly
@@ -1103,8 +1127,16 @@ func _camera(dt: float) -> void:
 	var want := (2.5 if small else (3.9 if _fighting() else 3.3)) + close * 5.0
 	if state == "execute":
 		want = 2.7
-	var shoulder := _sweep(_cam_at, _cam_at + b.x * (0.72 if lock else 0.5))
+	var wide := 0.72 if lock else 0.5
+	_over = move_toward(_over, _over_to, dt * 5.0)
+	var shoulder := _sweep(_cam_at, _cam_at + b.x * wide * _over)
 	var room := shoulder.distance_to(_sweep(shoulder, shoulder + b.z * want))
+	if (room < 1.4 or _over_to < 0.0) and is_equal_approx(_over, _over_to):
+		var other := _sweep(_cam_at, _cam_at - b.x * wide * _over)
+		var there := other.distance_to(_sweep(other, other + b.z * want))
+		# Away from the right shoulder only for much more room, back to it as soon as it is free
+		if (there > room + 0.8) if _over > 0.0 else (there > want - 0.2):
+			_over_to = -_over
 	_cam_dist = minf(lerpf(_cam_dist, want, 1.0 - exp(-4.0 * dt)), room)
 	RenderingServer.global_shader_parameter_set("hero_pos", global_position)
 	_shake = maxf(_shake - dt * 1.7, 0.0)
@@ -1113,4 +1145,5 @@ func _camera(dt: float) -> void:
 	cam.global_transform = Transform3D(b * Basis(Vector3.FORWARD, sin(tm * 41.0) * s * 0.12), shoulder + b.z * _cam_dist + b.x * sin(tm * 53.0) * s + b.y * cos(tm * 47.0) * s)
 	# Pressed against a wall the camera would sit in the head: hide the body instead of showing its inside
 	person.visible = _cam_dist > 0.75
+	_clear_view(cam.global_position, head)
 	cam.fov = lerpf(cam.fov, 50.0 if state == "execute" else (69.0 + 4.0 * smoothstep(1.5, 4.0, _stride) if _sprint else 62.0), 1.0 - exp(-5.0 * dt))
