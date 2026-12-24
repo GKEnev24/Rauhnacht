@@ -2,7 +2,7 @@ class_name Director
 extends Node
 ## The machinery the story is told with: lines, shots, objectives, fights, chases, places to use, interiors.
 
-const NAMES := {"matthias": "Matthias", "liesl": "Liesl", "benedikt": "Father Benedikt", "hanne": "Hanne", "korbinian": "Korbinian", "voss": "Burgomaster Voss", "reiss": "Captain Reiss", "ottilie": "Ottilie", "veit": "Old Veit", "perchta": "Frau Perchta", "krampus": "Krampus", "saint": "Nikolaus", "marta": "Marta", "man_1": "Jakob", "man_2": "Old Anton", "woman_1": "Greta", "child_1": "Emil", "child_2": "Anni", "percht": "Masked man", "stranger": "The stranger", "carver": "Sepp the carver", "ruprecht": "Knecht Ruprecht", "jost": "Jost", "agnes": "Agnes", "soldier": "The man you were", "child_3": "Leni", "brine": "The boy in the barrel", "trooper": "Tilly's soldier"}
+const NAMES := {"matthias": "Matthias", "liesl": "Liesl", "benedikt": "Father Benedikt", "hanne": "Hanne", "korbinian": "Korbinian", "voss": "Burgomaster Voss", "reiss": "Captain Reiss", "ottilie": "Ottilie", "veit": "Old Veit", "perchta": "Frau Perchta", "krampus": "Krampus", "saint": "Nikolaus", "marta": "Marta", "man_1": "Jakob", "man_2": "Old Anton", "woman_1": "Greta", "child_1": "Emil", "child_2": "Anni", "percht": "Masked man", "stranger": "The stranger", "carver": "Sepp the carver", "ruprecht": "Knecht Ruprecht", "jost": "Jost", "agnes": "Agnes", "soldier": "The man you were", "child_3": "Leni", "brine": "The boy in the barrel", "trooper": "Tilly's soldier", "huntsman": "The Huntsman", "anselm": "Brother Anselm", "cellarer": "The Cellarer"}
 const VISEME := {"a": "viseme_aa", "e": "viseme_E", "i": "viseme_I", "o": "viseme_O", "u": "viseme_U", "p": "viseme_PP", "f": "viseme_FF", "s": "viseme_SS", "d": "viseme_DD"}
 const FACE := {
 	"anger": {"browDownLeft": 0.9, "browDownRight": 0.9, "noseSneerLeft": 0.4, "noseSneerRight": 0.4},
@@ -11,8 +11,8 @@ const FACE := {
 	"warm": {"mouthSmileLeft": 0.5, "mouthSmileRight": 0.5, "browInnerUp": 0.2},
 	"": {},
 }
-const ROOMS := {"mine": Vector3(-1200, -300, 0), "lair": Vector3(0, -300, 0), "nave": Vector3(1200, -300, 0), "burrow": Vector3(-2400, -300, 0), "salt": Vector3(-3600, -300, 0), "crypt": Vector3(2400, -300, 0), "city": Vector3(3600, -300, 0)}
-const AIR := {"mine": "cave", "lair": "ice_cave", "nave": "nave", "burrow": "burrow", "salt": "salt", "crypt": "crypt", "city": "city"}
+const ROOMS := {"mine": Vector3(-1200, -300, 0), "lair": Vector3(0, -300, 0), "nave": Vector3(1200, -300, 0), "burrow": Vector3(-2400, -300, 0), "salt": Vector3(-3600, -300, 0), "crypt": Vector3(2400, -300, 0), "city": Vector3(3600, -300, 0), "hall": Vector3(4800, -300, 0)}
+const AIR := {"mine": "cave", "lair": "ice_cave", "nave": "nave", "burrow": "burrow", "salt": "salt", "crypt": "crypt", "city": "city", "hall": "nave"}
 
 var main: Main
 var valley: Valley
@@ -1236,6 +1236,25 @@ func _build(room: String) -> void:
 				Fire.make(main, o + Vector3(q[0], 0.2, q[1]), 3.0, 8.0, 30.0, true, true)
 			for q: Array in [["cannon_01", -5, -30], ["wooden_crate_01", 6, -18], ["wine_barrel_01", -7, -52], ["wooden_ladder", 8, -66], ["wooden_barrels_01", 7, -90], ["cannon_01", 9, -122], ["dead_tree_trunk", -6, -78]]:
 				put.call(q[0], q[1], q[2], randf() * TAU)
+		"hall":
+			for i in 3:
+				stake.call(1.9 if i % 2 else -1.9, -2 - i * 7.0, 1.7, 0.22, 2.4, 10.0, i == 1)
+			for q: float in [-1.0, 1.0]:
+				Fire.make(main, o + Vector3(q * 13.9, 0.2, -41.7), 1.0, 5.0, 22.0, true, true)
+				for z: float in [-64.0, -80.0]:
+					stake.call(q * 12.6, z, 2.0, 0.32, 3.4, 17.0, z < -70.0)
+				# What is on the tables: it never runs out and nobody is ever full
+				for i in 15:
+					var z := -28.2 - i * 1.96
+					for e: float in [-1.0, 1.0]:
+						valley.place(["carved_wooden_plate", "wooden_bowl_01"][(i + int(e > 0.0)) % 2], o + Vector3(q * 6.2 + e * 0.42, 0.84, z + e * 0.2), i * 1.3, 1.0, -1, 0.0, false)
+					if i % 3 == 1:
+						valley.place("jug_01", o + Vector3(q * 6.2 + 0.05, 0.84, z + 0.9), i * 2.1, 1.0, -1, 0.0, false)
+					if i % 5 == 2:
+						valley.place("wooden_candlestick", o + Vector3(q * 6.2, 0.84, z - 0.6), 0.0, 1.1, -1, 0.0, false)
+						Fire.make(main, o + Vector3(q * 6.2, 1.16, z - 0.6), 0.05, 0.9, 5.0)
+				for q2: Array in [["wine_barrel_01", 13.2, -24.0], ["wine_barrel_01", 13.0, -25.6], ["wooden_crate_01", 12.9, -60.5]]:
+					put.call(q2[0], q * q2[1], q2[2], q2[2])
 		"nave":
 			for i in 5:
 				for q: float in [-17.0, 17.0]:

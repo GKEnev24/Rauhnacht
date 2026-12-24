@@ -15,12 +15,15 @@ const QUESTS := [
 	["There is smoke over Kaltental. Go back.", "Voss kept a ledger: a child each year, for bread. Your Liesl is the first name in it."],
 	["Drink what Hanne gives you, and remember Magdeburg.", "You held the cathedral door shut. You opened another one, and Agnes stood behind it."],
 	["Anni is gone. Follow her thread to the old salt workings.", "Knecht Ruprecht fills the sack. Krampus got there first, and gave Anni back."],
+	["The Wild Hunt rides on the high moor. Go to it before it comes to you.", "The Huntsman struck your name off his list. Somebody has paid seven winters for Liesl."],
 	["Climb to the white fortress and ring the last bell.", "The third bell rang, and the mountain came down."],
 	["Go into the ice and kill Krampus.", "He was hiding the children, not eating them. The kind old priest was the one to fear."],
 	["Follow the seven children down the mountain and keep them alive.", "Under Ruprecht's mask was Jost, the son Krampus had been looking for."],
 	["They are coming for Kaltental. Hold the square.", "The village burned, and it held."],
+	["Agnes left something under the stove. Go home.", "Seven winters, one candle for each. She bought them with her own years, and never said."],
 	["Something lies under the church. Go down.", "The miracle of the three children was a lie. His ring was buried with them."],
 	["Lead your neighbours up the pilgrim road to the abbey.", "They put a mask on Korbinian. You broke the mask and not the man."],
+	["Everyone who ever signed is still sitting at his table. Get past them.", "You blew the horn, and the Hunt took its own. The table is empty."],
 	["Go in, and end it.", "It is over."],
 ]
 
@@ -32,7 +35,9 @@ const KEEPSAKES := [
 	[6, "Mask of a father", "Father of Liesl. Reaver. 1641. It would fit you.", "father"],
 	[9, "Half a page", "Received of M. Rauch, being dead. Whatever first. The rest is burnt.", "half"],
 	[10, "The ledger", "Every winter, one name. The first of them is Liesl's.", "ledger"],
-	[17, "The bishop's ring", "It was buried with the three children. It is the part of him that is sorry.", "bishop"],
+	[13, "The Huntsman's horn", "Blow it once, when a door has shut behind you and there are people sitting who ought to be lying down.", "hunthorn"],
+	[18, "Seven candle ends", "A winter scratched into each. The last one is hardly burnt.", "candles"],
+	[19, "The bishop's ring", "It was buried with the three children. It is the part of him that is sorry.", "bishop"],
 ]
 
 # name, line, x, z

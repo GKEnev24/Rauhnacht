@@ -15,7 +15,7 @@ const KEYS := {"forward": KEY_W, "back": KEY_S, "left": KEY_A, "right": KEY_D, "
 const BUTTONS: Array[int] = [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE, MOUSE_BUTTON_XBUTTON1, MOUSE_BUTTON_XBUTTON2]
 
 ## Everything a playthrough remembers.
-const NEW_GAME := {"mission": 0, "step": 0, "waves": 0, "xp": 0, "points": 0, "level": 1, "skills": [], "ore": 0, "axe": 1, "abilities": [], "flasks": 3, "shrines": [], "camps": [], "names": [], "hunts": [], "chests": [], "flags": {}, "pos": null, "inside": "", "ending": "", "time": 0.0, "deaths": 0}
+const NEW_GAME := {"tale": 2, "mission": 0, "step": 0, "waves": 0, "xp": 0, "points": 0, "level": 1, "skills": [], "ore": 0, "axe": 1, "abilities": [], "flasks": 3, "shrines": [], "camps": [], "names": [], "hunts": [], "chests": [], "flags": {}, "pos": null, "inside": "", "ending": "", "time": 0.0, "deaths": 0}
 
 var state := NEW_GAME.duplicate(true)
 var settings := {"quality": 2, "fullscreen": true, "vsync": true, "fps": 1, "master": 0.9, "music": 0.7, "sfx": 0.9, "voice": 1.0, "sensitivity": 1.0, "invert_y": false, "subtitles": true, "subtitle_size": 1, "difficulty": 1, "shake": true}
@@ -308,7 +308,7 @@ func _read_save() -> Dictionary:
 		return {}
 	var out := NEW_GAME.duplicate(true)
 	for k: String in out:
-		if k == "waves" and not parsed.has(k):
+		if k in ["waves", "tale"] and not parsed.has(k):
 			continue # saved before 4.3
 		var v: Variant = parsed.get(k)
 		if k == "pos":
@@ -319,6 +319,17 @@ func _read_save() -> Dictionary:
 			out[k] = v
 		else:
 			return {}
+	if not parsed.has("tale"):
+		out.mission = _moved(out.mission, out.step)
 	for k: String in ["shrines", "camps", "names", "hunts", "chests"]:
 		out[k] = out[k].map(func(v: Variant) -> int: return int(v))
 	return out
+
+
+## Three chapters were added in 4.3. An older save keeps its place; one that had only just reached a new chapter's spot plays it.
+static func _moved(mission: int, step: int) -> int:
+	var add := 0
+	for first: int in [12, 16, 18]:
+		if mission > first or mission == first and step > 0:
+			add += 1
+	return mission + add

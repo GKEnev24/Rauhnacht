@@ -1371,6 +1371,116 @@ for i in range(9):
     k.box((0, -.84 + i * .21, .395), (.88, .13, .025), "plank_old_in", bevel=0)
 k.done()
 
+# The dining hall of the abbey: a cloister passage, then two long tables under an open timber roof, and a dais kept clear at the end
+k = Kit("hall")
+over = Kit("hall_loose")
+W, Y0, Y1, H = 15, 20.7, 86, 9.5
+k.box((0, 7.8, -.3), (7, 24.9, .6), "flag")
+k.box((0, 7.8, 4.7), (7, 25.4, .6), "stone")
+for q in (-1, 1):
+    k.wall((q * 3, -4), (q * 3, Y0), 0, 4.4, .7, "stone")
+    for y in range(-2, 20, 4):
+        k.box((q * 2.55, y, 1.6), (.34, .5, 3.2), "ashlar", bevel=.05)
+for y in range(-2, 20, 4):
+    for s in range(8):
+        t0, t1 = s / 8 * math.pi, (s + 1) / 8 * math.pi
+        k.beam((-2.5 * math.cos(t0), y, 3.1 + 1.2 * math.sin(t0)), (-2.5 * math.cos(t1), y, 3.1 + 1.2 * math.sin(t1)), .34, "ashlar")
+k.wall((-3, -4), (3, -4), 0, 4.4, .7, "stone")
+k.door((0, -3.6, 0), math.pi, 2.0, 3.0)
+k.box((0, (Y0 + Y1) / 2, -.3), (W * 2 + 2, Y1 - Y0 + 2, .6), "slab")
+k.wall((-W, Y0), (W, Y0), 0, 20, .9, "masonry", [(W, 0, 2.8, 3.4)])
+k.wall((-W, Y1), (W, Y1), 0, 20, .9, "masonry")
+bays = [Y0 + 5 + i * 8 for i in range(8)]
+for q in (-1, 1):
+    k.wall((q * W, Y0), (q * W, Y1), 0, H + .6, .9, "masonry", [(y - Y0, 3.6, 1.9, 4.4) for y in bays])
+    for z, h, d in ((.25, .5, .24), (3.25, .22, .20)):
+        k.box((q * (W - .45 - d / 2), (Y0 + Y1) / 2, z), (d, Y1 - Y0, h), "ashlar", bevel=.05)
+    # Wainscot of dark boards, as high as a seated monk leans
+    k.box((q * (W - .52), (Y0 + Y1) / 2, 1.35), (.10, Y1 - Y0, 1.7), "pit_plank")
+    for y in np.arange(Y0 + .8, Y1, 1.6):
+        k.box((q * (W - .60), y, 1.35), (.10, .14, 1.75), "pit_beam", bevel=.02)
+    for y in bays:
+        k.box((q * (W + .2), y, 5.8), (.1, 1.9, 4.4), "glass_lit")
+        for z in np.arange(3.9, 8, .7):
+            k.box((q * (W + .1), y, z), (.05, 1.9, .035), "iron")
+        k.box((q * (W + .05), y, 5.8), (.16, .13, 4.4), "ashlar", bevel=.03)
+        k.box((q * (W - .52), y, 3.52), (.44, 2.4, .20), "ashlar", bevel=.05)
+        for e in (-1, 1):
+            k.box((q * (W - .50), y + e * 1.05, 5.8), (.26, .24, 4.6), "ashlar", bevel=.05)
+            k.beam((q * (W - .50), y + e * 1.15, 7.95), (q * (W - .50), y, 9.15), .26, "ashlar")
+# Hammer beams: posts on corbels, a brace, the beam, a tie across, rafters to the ridge
+for y in [Y0 + 1 + i * 8 for i in range(9)]:
+    for q in (-1, 1):
+        k.box((q * (W - .7), y, 5.2), (.7, .8, .6), "ashlar", bevel=.08)
+        k.beam((q * (W - .62), y, 5.4), (q * (W - .62), y, H + .4), .42, "pit_beam")
+        over.beam((q * (W - .4), y, H), (q * (W - 5.4), y, H), .46, "pit_beam")
+        for s in range(5):
+            t0, t1 = s / 5 * math.pi / 2, (s + 1) / 5 * math.pi / 2
+            over.beam((q * (W - .7 - 4.2 * (1 - math.cos(t0))), y, 6.0 + 3.7 * math.sin(t0)), (q * (W - .7 - 4.2 * (1 - math.cos(t1))), y, 6.0 + 3.7 * math.sin(t1)), .30, "pit_beam")
+        over.beam((q * (W - 5.2), y, H), (q * (W - 5.2), y, 14.6), .38, "pit_beam")
+        for s in range(5):
+            t0, t1 = s / 5 * math.pi / 2, (s + 1) / 5 * math.pi / 2
+            over.beam((q * (W - 5.2) * math.cos(t0) , y, 11.0 + 5.2 * math.sin(t0)), (q * (W - 5.2) * math.cos(t1), y, 11.0 + 5.2 * math.sin(t1)), .28, "pit_beam")
+        over.beam((q * W, y, H + .3), (0, y, 19.4), .36, "pit_beam")
+    over.beam((-(W - 5.2), y, 14.6), (W - 5.2, y, 14.6), .36, "pit_beam")
+for q in (-1, 1):
+    for s in range(1, 6):
+        x, z = q * W * (1 - s / 6), H + .55 + (19.4 - H) * s / 6
+        over.beam((x, Y0, z), (x, Y1, z), .24, "pit_beam")
+    f = [(q * (W + .5), Y0, H + .3), (q * (W + .5), Y1, H + .3), (0, Y1, 19.9), (0, Y0, 19.9)]
+    over.poly(f if q < 0 else f[::-1], "pit_plank")
+# Two tables of one length, worn hollow, with benches; the cloths hang to the bench
+TABLES, T0, T1 = 6.2, 27.0, 57.0
+for q in (-1, 1):
+    for i in range(3):
+        k.box((q * TABLES + (i - 1) * .42, (T0 + T1) / 2, .80 + rng.uniform(-.006, .006)), (.40, T1 - T0, .075), "plank_old_in", bevel=.012)
+    for y in np.arange(T0 + .8, T1, 3.55):
+        for e in (-1, 1):
+            k.beam((q * TABLES + e * .50, y, 0), (q * TABLES + e * .30, y, .78), .13, "beam_in")
+        k.box((q * TABLES, y, .66), (1.05, .14, .13), "beam_in", bevel=.02)
+    k.box((q * TABLES, (T0 + T1) / 2, .20), (.10, T1 - T0 - 1.6, .14), "beam_in", bevel=.02)
+    for e in (-1, 1):
+        x = q * TABLES + e * 1.05
+        k.box((x, (T0 + T1) / 2, .445), (.34, T1 - T0, .06), "plank_old_in", bevel=.012)
+        for y in np.arange(T0 + .5, T1, 3.3):
+            k.box((x, y, .21), (.28, .09, .42), "beam_in", bevel=.02)
+# The hearths, one in the middle of each long wall
+for q in (-1, 1):
+    y = 41.7
+    x = q * (W - 1.05)
+    for e in (-1, 1):
+        k.box((x, y + e * 1.75, 1.25), (1.2, .55, 2.5), "ashlar", bevel=.06)
+    k.box((x, y, 2.72), (1.5, 4.5, .5), "ashlar", bevel=.08)
+    for i in range(5):
+        k.box((q * (W - .95 + i * .09), y, 3.2 + i * .62), (1.2 - i * .16, 3.6 - i * .55, .64), "masonry")
+    k.box((x + q * .30, y, 1.25), (.3, 3.0, 2.4), "charred")
+    k.box((x, y, .07), (1.7, 3.9, .14), "flag")
+# The dais and the abbot's chair, and the door behind it that leads to the church
+k.box((0, 82.6, .11), (15, 5.6, .22), "marble", bevel=.02)
+for x in (-4.6, 4.6):
+    k.box((x, 84.6, 1.0), (.9, .8, 1.5), "pit_beam", bevel=.03)
+    k.box((x, 85.0, 2.2), (1.1, .14, 3.4), "pit_plank", bevel=.02)
+    for e in (-1, 1):
+        k.beam((x + e * .55, 85.0, 3.9), (x, 85.0, 4.9), .12, "pit_beam")
+k.door((0, 85.5, 0), 0, 2.4, 3.8)
+for e in (-1, 1):
+    sweep(k, [(e * 1.6, 85.4, 0), (e * 1.6, 85.4, 3.9)] + [(e * 1.6 * (1 - (t / 6) ** 2), 85.4, 3.9 + 1.7 * math.sin(t / 6 * math.pi / 2)) for t in range(1, 7)], .42, "ashlar")
+for i in range(5): # what the walls were hung with
+    for q in (-1, 1):
+        y, n = Y0 + 9 + i * 16 if i < 4 else Y1 - 7, 6
+        if abs(y - 41.7) < 3:
+            continue
+        hem = [1.2 + rng.uniform(-.4, .6) for _ in range(n + 1)]
+        put = lambda i_, z: (q * (W - .62 + .07 * math.sin(i_ * 1.9 + z)), y + (i_ / n - .5) * 2.0, z)
+        for i_ in range(n):
+            zs = [np.linspace(8.6, h, 6) for h in (hem[i_], hem[i_ + 1])]
+            for r in range(5):
+                f = [put(i_, zs[0][r]), put(i_ + 1, zs[1][r]), put(i_ + 1, zs[1][r + 1]), put(i_, zs[0][r + 1])]
+                over.poly(f if q > 0 else f[::-1], "wool", True)
+        over.beam((q * (W - .62), y - 1.15, 8.65), (q * (W - .62), y + 1.15, 8.65), .07, "iron")
+k.done()
+over.done()
+
 for o in bpy.context.scene.objects:
     o.select_set(True)
 bpy.ops.export_scene.gltf(filepath=str(OUT / "buildings.glb"), export_animations=False, export_materials="EXPORT", export_apply=True)

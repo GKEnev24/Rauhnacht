@@ -24,7 +24,7 @@ class Beast:
     def __init__(self, name):
         self.name, self.V, self.F, self.C = name, [], [], []
 
-    def loft(self, rings, seg=14, move=(0, 0, 0), grow=None):
+    def loft(self, rings, seg=14, move=(0, 0, 0), grow=None, side_on=False):
         """rings: (x, y, z, half width, half height); move: what the vertex colours say, or a function of t."""
         rings = np.array(rings, float)
         # through a smooth curve, so that few rings make a round body
@@ -39,7 +39,7 @@ class Beast:
             q = R[min(k + 1, len(R) - 1)][:3] - R[max(k - 1, 0)][:3]
             q = q / (np.linalg.norm(q) + 1e-9)
             side = np.cross(q, (0, 0, 1)) if abs(q[2]) < .92 else np.cross(q, (0, 1, 0))
-            side /= np.linalg.norm(side)
+            side = np.array((1., 0, 0)) if side_on else side / np.linalg.norm(side)
             up = np.cross(side, q)
             m = move(k / (len(R) - 1)) if callable(move) else move
             for s in range(seg):
@@ -126,5 +126,49 @@ for s in (-1, 1):
     b.loft([(s * .015, .175, .262, .010, .006), (s * .024, .140, .315, .017, .006), (s * .030, .100, .362, .014, .005), (s * .032, .078, .385, .003, .002)], 10, lambda t: (t, 0, 0))
     b.loft([(s * .040, -.150, .185, .036, .060), (s * .052, -.120, .125, .026, .036), (s * .054, -.170, .070, .014, .015), (s * .052, -.130, .018, .012, .010), (s * .052, -.055, .010, .012, .008)], 10, lambda t: (0, 0, min(t * 1.6, 1)))
     b.loft([(s * .028, .100, .165, .022, .030), (s * .032, .105, .105, .012, .014), (s * .032, .098, .045, .009, .009), (s * .032, .125, .010, .010, .007)], 10, lambda t: (0, min(t * 1.5, 1), 0))
+b.done()
+
+# ---- The horse of the Wild Hunt: gaunt, sixteen hands, mane and tail in rags. red: how loosely it hangs; green, blue: fore and hind legs
+b = Beast("horse")
+S = dict(seg=20, side_on=True)
+b.loft([(0, -.88, 1.26, .02, .03), (0, -.83, 1.27, .13, .17), (0, -.68, 1.24, .235, .29), (0, -.46, 1.17, .245, .30), (0, -.22, 1.12, .245, .29), (0, .05, 1.08, .265, .325), (0, .30, 1.10, .265, .36), (0, .50, 1.17, .225, .35), (0, .66, 1.22, .165, .27), (0, .78, 1.23, .07, .14)], **S)
+b.loft([(0, .42, 1.30, .13, .30), (0, .62, 1.45, .105, .245), (0, .80, 1.62, .082, .185), (0, .95, 1.78, .070, .145), (0, 1.05, 1.90, .060, .105), (0, 1.09, 1.96, .02, .03)], **S)
+b.loft([(0, .99, 1.955, .03, .03), (0, 1.05, 1.93, .070, .085), (0, 1.14, 1.875, .088, .125), (0, 1.25, 1.785, .080, .122), (0, 1.36, 1.685, .058, .088), (0, 1.47, 1.585, .048, .066), (0, 1.55, 1.515, .050, .062), (0, 1.60, 1.470, .040, .046), (0, 1.625, 1.450, .01, .012)], **S)
+for s in (-1, 1):
+    b.loft([(s * .045, 1.02, 1.96, .024, .018), (s * .055, 1.015, 2.02, .028, .014), (s * .060, 1.03, 2.075, .018, .009), (s * .058, 1.05, 2.12, .002, .002)], 10)
+    # eye ridges and nostrils
+    b.loft([(s * .066, 1.10, 1.925, .008, .008), (s * .084, 1.145, 1.905, .018, .017), (s * .080, 1.19, 1.875, .008, .008)], 10)
+    b.loft([(s * .032, 1.545, 1.555, .008, .008), (s * .046, 1.575, 1.525, .014, .017), (s * .036, 1.60, 1.49, .006, .008)], 10)
+    leg = lambda z0, z1, fore: lambda t: (0, min(max(t - .10, 0) * 3.2, 1), 0) if fore else (0, 0, min(max(t - .10, 0) * 3.2, 1))
+    b.loft([(s * .13, .50, 1.26, .070, .17), (s * .155, .49, 1.02, .080, .135), (s * .150, .50, .82, .058, .085), (s * .145, .515, .64, .042, .055), (s * .145, .525, .54, .046, .054), (s * .145, .52, .45, .032, .038), (s * .145, .515, .28, .027, .034), (s * .145, .515, .17, .036, .044), (s * .145, .545, .10, .030, .035), (s * .145, .565, .065, .048, .052), (s * .145, .575, .005, .056, .064)], 12, leg(0, 0, True), side_on=True)
+    b.loft([(s * .12, -.60, 1.28, .09, .24), (s * .155, -.56, 1.05, .105, .21), (s * .155, -.56, .86, .078, .14), (s * .150, -.64, .68, .050, .078), (s * .148, -.735, .56, .040, .058), (s * .148, -.735, .47, .035, .046), (s * .148, -.70, .30, .029, .036), (s * .148, -.68, .18, .037, .045), (s * .148, -.65, .105, .031, .036), (s * .148, -.63, .065, .048, .052), (s * .148, -.62, .005, .056, .064)], 12, leg(0, 0, False), side_on=True)
+    # Ribs that show
+    for i in range(6):
+        y = .22 - i * .085
+        b.loft([(s * .150, y + .02, 1.36, .004, .006), (s * .262, y, 1.20, .010, .011), (s * .262, y - .02, 1.02, .010, .011), (s * .16, y - .035, .84, .003, .004)], 6, side_on=False)
+import random
+random.seed(9)
+for k in range(46): # mane
+    t = k / 45
+    y, z = .44 + .60 * t, 1.60 + .40 * t - .02 * math.sin(t * math.pi)
+    L, side = random.uniform(.22, .42) * (1 - .35 * t), (-1 if k % 4 else 1)
+    P, C = np.zeros((7, 2, 3)), np.zeros((7, 2, 4))
+    for i in range(7):
+        v = i / 6
+        w = .030 * (1 - v) ** .7 + .002
+        for j in (0, 1):
+            P[i, j] = (side * (.02 + .115 * min(v * 1.8, 1)) + random.uniform(-.006, .006), y - .10 * v * v + (j - .5) * 2 * w, z + .03 * (1 - v) - L * v ** 1.15)
+            C[i, j] = (v, 0, 0, .55 + .45 * v)
+    b.sheet(P, C, .003)
+for k in range(38): # tail
+    a, L = random.uniform(0, math.tau), random.uniform(.65, 1.0)
+    P, C = np.zeros((9, 2, 3)), np.zeros((9, 2, 4))
+    for i in range(9):
+        v = i / 8
+        r = .018 + .075 * v
+        for j in (0, 1):
+            P[i, j] = (math.cos(a) * r + (j - .5) * .03 * (1 - v * .8), -.86 - .20 * math.sin(min(v * 1.7, 1) * 1.57) + math.sin(a) * r, 1.32 - L * v ** 1.3)
+            C[i, j] = (min(v * 1.2, 1), 0, 0, .55 + .45 * v)
+    b.sheet(P, C, .003)
 b.done()
 bpy.ops.export_scene.gltf(filepath=str(OUT / "animals.glb"), export_animations=False, export_vertex_color="ACTIVE", export_materials="EXPORT")

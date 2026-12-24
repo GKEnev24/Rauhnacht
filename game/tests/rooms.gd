@@ -1,7 +1,7 @@
 extends Node3D
 ## Development only. Measures the open floor of every boss room. rooms.tscn
 func _ready() -> void:
-	for q: Array in [["mine", -14, -108, -1], ["lair", 0, -62, 3], ["nave", 0, -4, 3], ["burrow", 4, -82, 3], ["salt", -10, -92, 3], ["crypt", 0, -100, -3], ["city", 0, -138, 3]]:
+	for q: Array in [["mine", -14, -108, -1], ["lair", 0, -62, 3], ["nave", 0, -4, 3], ["burrow", 4, -82, 3], ["salt", -10, -92, 3], ["crypt", 0, -100, -3], ["city", 0, -138, 3], ["hall", 0, -70, 3]]:
 		var b := Mats.building(q[0], 0.0)
 		add_child(b)
 		Mats.solid(b)

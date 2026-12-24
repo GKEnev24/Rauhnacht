@@ -1457,11 +1457,13 @@ func _saint() -> void:
 	Game.state.flags.erase("no_rest")
 	people()
 	if at(0):
-		busy = false
-		_outside("dread")
-		hud.tip("skills", "This is the last road. Spend what you have", 9.0)
-		bark("matthias", "Midnight. One more door.")
-		await go("Go to the abbey before midnight", g(-438, 462), 7.0)
+		busy = true
+		if inside != "hall":
+			await into("hall", 0, -73, PI)
+			fade_in(0.8)
+		Sound.music("dread")
+		hud.tip("skills", "This is the last door. Spend what you have", 9.0)
+		await use(in_room("hall", 0, -83.4), "Open the last door", 3.2)
 		mark(1)
 	if at(1):
 		busy = true

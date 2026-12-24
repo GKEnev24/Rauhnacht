@@ -222,6 +222,15 @@ for q in (-1, 1):
 w.add(bm, "steel")
 w.done()
 
+# What the Huntsman carries: a boar spear, with two wings below the blade so that nothing runs up the shaft
+w = Piece("boar_spear")
+haft(w, -1.15, .95, .019, "bark", (-.30, .12), (.70, .90))
+w.rod([(0, 0, .88), (0, 0, 1.00), (0, 0, 1.06)], [.024, .020, .015], "steel", 10)
+w.blade([(0, 1.02), (-.052, 1.12), (-.046, 1.24), (0, 1.46), (.046, 1.24), (.052, 1.12)], 1, .011, "steel")
+for q in (-1, 1):
+    w.rod([(0, 0, .97), (0, q * .07, .985), (0, q * .125, 1.02)], [.011, .008, .002], "steel", 7)
+w.done()
+
 w = Piece("crozier")
 haft(w, -1.05, .85, .021, "brass", None, (.0, .4, .8))
 pts = [(0, -.155 * (1 - t * .13) * math.sin(t) * (1 - t / 14) + 0, .95 + .16 * (1 - math.cos(t)) * (1 - t / 12)) for t in np.linspace(0, 6.6, 34)]

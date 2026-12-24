@@ -554,6 +554,20 @@ def effects():
     fx("death", mix(4.5, (0, bell(26, 4.5), 1.6), (0, drum(28, 2.6, .3), 1.2), (.2, scrape(3.6, 330, 12), .9)), .5, 3.4, .9, 2000)
     fx("last_breath", mix(2.2, (0, drum(40, .8, .2), 1), (.35, drum(38, .8, .2), .8), (0, scrape(2.0, 620, 13), .8)), .4, 2.2, .85)
     fx("heart", mix(3.4, *[(b * 1.05 + o, drum(41, .7, .06), v) for b in range(3) for o, v in ((0, 1), (.26, .7))]), .15, 1.2, .9, 1200)
+    # A hunting horn blown far too low, three calls; and hooves that come over frozen ground and go again
+    call = lambda s0, notes, sd: [(s0 + a, brass(m, d, .09, .35, .75, sd), v) for a, m, d, v in notes]
+    fx("horn", mix(6.4, *call(0, [(0, 45, 1.0, .8), (.95, 52, 2.3, 1.0)], 3), *call(.02, [(0, 45.12, 1.0, .5), (.95, 51.9, 2.3, .6)], 9), (.9, brass(33, 2.6, .3, .9, .5, 5), .5)), .8, 4.6, .7, 2300)
+    beat = []
+    rng_ = np.random.default_rng(12)
+    for h in range(5):
+        at = rng_.uniform(0, .4)
+        while at < 8.2:
+            swell = np.exp(-((at - 4.1) / 1.45) ** 2)
+            for k, q in enumerate((0, .085, .165)):
+                beat.append((at + q, drum(58 + 9 * k + 4 * h, .26, .8, h * 9 + k) + .0, .06 + swell * rng_.uniform(.6, 1.0)))
+            at += .40 + rng_.uniform(-.015, .015)
+    wash = band(noise(8.8, 31), 180, 1500) * np.exp(-((t(8.8) - 4.15) / 1.0) ** 2)
+    fx("gallop", mix(9.0, *beat, (0, wash, .35), (3.4, growl(1.0, 230, 14, 17, (900, 2100)), .16)), .3, 1.6, .95, 3000)
     fx("toll", mix(8, (0, bell(45, 8.0), 1), (0, bell(57, 5.0), .3)), .4, 4.5, .85, 3800)
     fx("bells_far", mix(4, *[(i * .23 + (i % 3) * .05, cowbell(330 + (i * 97) % 260, .9, i), .7) for i in range(14)]), .9, 3.4, .6, 2000)
     fx("title_hit", mix(7, (0, bell(38, 6.5), 1.2), (0, drum(30, 2.6, .6), 1.3), (.02, brass(38, 2.6, .04, 1.8, 1.1), .8), (.02, brass(45, 2.6, .04, 1.8, 1.0), .5), (0, choir(50, 3.0, "o", 8, .3, 2.0), .6)), .45, 4.4, .95, 2800)

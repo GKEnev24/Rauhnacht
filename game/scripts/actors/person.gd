@@ -391,7 +391,7 @@ func _sway(dt: float) -> void:
 	_lag = (_lag + _lag_v * h).limit_length(9.0)
 	for m in meshes:
 		m.set_instance_shader_parameter("drag", _lag * -0.028)
-		m.set_instance_shader_parameter("settled", settled)
+		m.set_instance_shader_parameter("settled", settled if global_position.y > -100.0 else 0.0)
 		m.set_instance_shader_parameter("gore", gore)
 
 

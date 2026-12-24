@@ -1097,6 +1097,23 @@ def cross(i):  # a wayside cross under its small roof
 
 
 @icon
+def hunthorn(i):  # a curved horn on its strap
+    pts = [(9, 20), (12, 34), (22, 45), (36, 48), (50, 42)]
+    for k, (a, b) in enumerate(zip(pts, pts[1:])):
+        i.line(a, b, w=5 + k * 3.4)
+    i.line((47, 31), (57, 51), w=5)
+    i.line((14, 17), (34, 9), w=3.4)
+    i.line((34, 9), (50, 29), w=3.4)
+
+
+@icon
+def candles(i):  # three candle ends, burnt to different heights
+    for x, top in ((15, 34), (32, 22), (49, 42)):
+        i.poly((x - 6, top), (x + 6, top), (x + 6, 58), (x - 6, 58))
+        i.poly((x, top - 19), (x + 5, top - 9), (x, top - 4), (x - 5, top - 9))
+
+
+@icon
 def sneak(i):  # two soft footprints
     for x, y in ((21, 38), (43, 24)):
         i.disc(x, y - 6, 8)

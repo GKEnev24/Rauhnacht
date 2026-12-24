@@ -102,7 +102,17 @@ static func scanned(src: Material, snow: float) -> Material:
 	if not _cache.has(key):
 		_owned.get_or_add(_for, []).append(key)
 		var b: BaseMaterial3D = src
-		if b.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED or b.albedo_texture == null:
+		if "flame" in src.resource_name:
+			# A candle's flame only adds light; its picture has a dark edge that must not show
+			var f := StandardMaterial3D.new()
+			f.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			f.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+			f.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			f.cull_mode = BaseMaterial3D.CULL_DISABLED
+			f.albedo_texture = b.emission_texture
+			f.albedo_color = Color(2.6, 2.2, 1.7)
+			_cache[key] = f
+		elif b.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED or b.albedo_texture == null:
 			_cache[key] = src
 		else:
 			_cache[key] = shader("surface", {"albedo_tex": b.albedo_texture, "normal_tex": b.normal_texture if b.normal_enabled else tex("plaster", "n"), "orm_tex": b.roughness_texture, "snow_n": tex("snow", "n"), "metal_map": b.metallic if b.metallic_texture else 0.0, "snow": snow, "rough": 1.0})

@@ -1,7 +1,7 @@
 extends Node3D
 ## Development only. Runs the hero through every building with the camera swinging and checks that the lens never leaves the room. lens.tscn (headless)
 func _ready() -> void:
-	for kind: String in ["mine", "lair", "nave", "burrow", "salt", "crypt", "city"]:
+	for kind: String in ["mine", "lair", "nave", "burrow", "salt", "crypt", "city", "hall"]:
 		var b := Mats.building(kind, 0.0)
 		add_child(b)
 		Mats.solid(b)
