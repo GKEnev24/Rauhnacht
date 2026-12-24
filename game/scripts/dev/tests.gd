@@ -516,9 +516,21 @@ class Screens extends Node:
 		await press.call("ui_up")
 		_tell("up climbs the limb", m._entry.get("skills", "") == "b4")
 		await press.call("ui_right")
-		_tell("right goes to the next limb", m._entry.get("skills", "") == "w4")
+		_tell("right finds the skill beside the limb", m._entry.get("skills", "") == "b9")
+		await press.call("ui_right")
+		await press.call("ui_right")
+		_tell("and then the next limb", m._entry.get("skills", "") == "w4")
 		await press.call("ui_accept")
 		_tell("a locked skill stays locked", not Game.has("w4") and Game.state.points == 1)
+		m._tree = 1
+		m._entry.erase("skills")
+		m.journal(1)
+		await look("wanderer", 1.0)
+		await press.call("ui_accept")
+		_tell("the second tree teaches too", Game.has("s1") and Game.state.points == 0)
+		m._tree = 0
+		m.fighting()
+		await look("fighting", 0.8)
 		for q: String in ["ember", "The ledger", "n7"]:
 			m._entry["inventory"] = q
 			m.journal(3)
@@ -1317,6 +1329,53 @@ class Duel extends Node:
 		await _look("leap")
 		await _until(func() -> bool: return p.t > p._hit[1])
 		_tell("and it lands", f.hp < 900.0)
+		await _over([f])
+		# What the skill tree unlocks
+		Game.state.skills.append_array(["b7", "b8", "b9", "w7", "r7", "w9"])
+		ring = [_foe("runner", 0, 1.9), _foe("reaver", 1.7, -0.8), _foe("reaver", -1.7, -0.8)]
+		p.lock = ring[0]
+		# Someone broken open would be executed instead
+		for o: Foe in ring:
+			o.max_posture = 900.0
+		await _chain(4)
+		_tell("four and a heavy one is the mill", p.move.has("again"))
+		await _until(func() -> bool: return p.move.get("knock", false))
+		await _until(func() -> bool: return p.t > p._hit[0])
+		await _look("mill")
+		await _until(func() -> bool: return p.t > p._hit[1] + 0.06)
+		_tell("it goes round twice and throws them down", ring.all(func(o: Foe) -> bool: return o.state in ["down", "broken"]))
+		await _over(ring)
+		ring = [_foe("runner", 0, 1.9), _foe("runner", 0, -1.7)]
+		p.lock = ring[0]
+		p._riposte = 1.0
+		p.press_key("heavy")
+		await _until(func() -> bool: return p.state == "attack")
+		await _until(func() -> bool: return p.t > p._hit[1] + 0.06)
+		await _look("answer")
+		_tell("a heavy answer to a parry throws down all round: %s" % [ring.map(func(o: Foe) -> String: return "%s %.1f m" % [o.state, p.flat_to(o)])], ring.all(func(o: Foe) -> bool: return o.state in ["down", "broken"]))
+		await _over(ring)
+		ring = [_foe("reaver", 0, 8.0), _foe("reaver", 4.0, 11.0)]
+		p.lock = ring[0]
+		p.bot = {"on": true, "parry": true}
+		p.press_key("parry")
+		await _until(func() -> bool: return p.state == "guard")
+		p.press_key("heavy")
+		await _until(func() -> bool: return ring[0].hp < 900.0)
+		_tell("cold iron freezes whoever it hits", ring[0].frozen > 0.0)
+		await _until(func() -> bool: return ring[1].hp < 900.0)
+		_tell("and the axe leaps on to a second", ring[1].hp < 900.0)
+		p.bot = {}
+		await _over(ring)
+		f = _foe("reaver", 0, 6.0)
+		p.lock = f
+		p.bot = {"on": true, "move": Vector2(0, -1), "sprint": true}
+		await _wait(0.45)
+		p.press_key("parry")
+		await _until(func() -> bool: return p.state == "attack")
+		p.bot = {}
+		await _until(func() -> bool: return f.state in ["down", "broken"], 1.0)
+		await _look("ram")
+		_tell("at a run the shoulder throws him down, %.1f m off, %s after %s" % [p.flat_to(f), f.state, p.move.anim], f.state in ["down", "broken"])
 		await _over([f])
 		# Light blows alone against someone who can guard
 		f = _foe("gravekeeper", 0, 2.0, true)

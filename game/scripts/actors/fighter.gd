@@ -186,7 +186,7 @@ func in_reach(f: Fighter, reach: float, arc: float) -> bool:
 	var l := d.length()
 	if l > reach * size + f.radius:
 		return false
-	return l < 0.7 or absf(angle_difference(facing, atan2(d.x, d.z))) < deg_to_rad(arc) * 0.5
+	return l < 0.7 or absf(angle_difference(facing, atan2(d.x, d.z))) < deg_to_rad(arc) * 0.5 + 0.01
 
 
 func land(_f: Fighter) -> void:

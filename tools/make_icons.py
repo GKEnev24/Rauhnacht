@@ -1249,6 +1249,230 @@ def beak(i):  # Shears, half open
     i.dot((32, 37), 2.2, cut=True) if hasattr(i, "dot") else None
 
 
+# ---- What grows beside the limbs, and the wanderer's tree ----
+
+def _small_flake(i, x, y, r):
+    for a in range(0, 180, 60):
+        c, s = math.cos(math.radians(a + 30)) * r, math.sin(math.radians(a + 30)) * r
+        i.line((x - c, y - s), (x + c, y + s), w=3)
+        for k in (-1, 1):
+            for t in (-35, 35):
+                e = math.radians(a + 30 + t)
+                i.line((x + k * c * .5, y + k * s * .5), (x + k * (c * .5 + math.cos(e) * r * .42), y + k * (s * .5 + math.sin(e) * r * .42)), w=2.2)
+
+
+@icon
+def b7(i):  # The Mill
+    i.arc(32, 32, 28, 10, 160, w=5, taper=1.2)
+    i.arc(32, 32, 28, 190, 340, w=5, taper=1.2)
+    _swung(i, 45, .62)
+
+
+@icon
+def b8(i):  # The Answer
+    i.line((4, 8), (46, 58), w=5)
+    i.over(lambda o: _swung(o, 45, .8, 3, -3))
+    star(i, 14, 48, 11, inner=.25)
+
+
+@icon
+def b9(i):  # The Second Tree
+    i.line((7, 62), (7, 22), w=7)
+    i.line((57, 62), (57, 22), w=7)
+    i.line(*curve((9, 22), (20, 7), (40, 5), (55, 20)), w=2, taper=4.5)
+    _swung(i, 25, .52, 0, 8)
+
+
+@icon
+def w7(i):  # Cold Iron
+    _swung(i, 25, .82, 8, 2)
+
+    def cold(o):
+        _small_flake(o, 17, 47, 14)
+    i.over(cold)
+
+
+@icon
+def w8(i):  # Midwinter Fire
+    for a in range(0, 360, 60):
+        i.turned(a, k=.36, dx=math.sin(math.radians(a)) * 21, dy=-math.cos(math.radians(a)) * 21)
+        flame(i, False)
+    i.straight()
+    i.disc(32, 32, 6)
+
+
+@icon
+def w9(i):  # White Breath
+    for y, x, r in ((20, 44, 9), (34, 53, 8), (47, 38, 7)):
+        i.line((4, y), (x, y), w=2, taper=4.6)
+        i.arc(x, y - r, r, 90, -150, w=4.6, taper=2)
+
+
+@icon
+def r7(i):  # The Ram
+    i.line(*curve((20, 60), (24, 44), (34, 34)), w=15, taper=13)
+    i.disc(43, 22, 9)
+    i.poly(*loop((30, 26), (44, 32), (50, 44), (42, 54), (30, 46)))
+    for x in (57, 62):
+        i.line((x, 34), (x, 52), w=2.6)
+    for y, a in ((22, 4), (34, 1), (46, 5)):
+        i.line((a, y), (18, y), w=3.2, taper=1.6)
+
+
+@icon
+def r8(i):  # Oak Haft
+    i.line((10, 58), (54, 6), w=9)
+    for a, b in (((15, 49), (29, 33)), ((22, 48), (36, 31)), ((36, 24), (48, 10))):
+        i.line(a, b, w=1.4, cut=True)
+    for x, y, d in ((16, 26, 20), (48, 42, 200)):
+        i.turned(d, x, y, 1)
+        i.poly(*loop((x, y - 14), (x + 6, y - 8), (x + 4, y - 2), (x + 8, y + 4), (x + 2, y + 12), (x - 2, y + 12), (x - 8, y + 4), (x - 4, y - 2), (x - 6, y - 8)))
+        i.line((x, y - 9), (x, y + 13), w=1.4, cut=True)
+        i.straight()
+
+
+@icon
+def r9(i):  # Cornered
+    heart(i)
+    i.poly((33, 2), (26, 24), (36, 32), (27, 60), (42, 30), (33, 23), (40, 8), cut=True)
+
+
+@icon
+def s1(i):  # Dead Men's Pockets
+    i.poly(*loop((14, 22), (50, 22), (57, 42), (48, 60), (16, 60), (7, 42)))
+    i.line((16, 22), (48, 22), w=3, cut=True)
+    i.poly((18, 18), (12, 6), (24, 10), (32, 4), (40, 10), (52, 6), (46, 18))
+    i.disc(32, 42, 10, cut=True)
+    i.disc(32, 42, 7)
+
+
+@icon
+def s2(i):  # Careful Hands
+    i.line((14, 60), (42, 20), w=5)
+    i.line(*curve((18, 10), (36, 12), (52, 26), (56, 42)), w=6, taper=2)
+    star(i, 14, 28, 11, inner=.22)
+
+
+@icon
+def s3(i):  # Nose for Silver
+    i.disc(28, 28, 23)
+    i.disc(28, 28, 17.5, cut=True)
+    i.line((45, 45), (60, 60), w=7)
+    star(i, 28, 28, 14, inner=.24)
+
+
+@icon
+def s4(i):  # Leftovers
+    i.turned(28, k=.86)
+    flask_(i)
+    i.straight()
+    for x, y in ((8, 54), (18, 60), (54, 58)):
+        i.disc(x, y, 3)
+
+
+def chest_(i):
+    i.poly(*curve((6, 30), (8, 16), (18, 11), (32, 11)), *curve((32, 11), (46, 11), (56, 16), (58, 30)))
+    i.poly((6, 33), (58, 33), (58, 57), (6, 57))
+    for x in (16, 48):
+        i.line((x, 13), (x, 57), w=1.8, cut=True)
+    i.disc(32, 35, 7, cut=True)
+    i.disc(32, 35, 4.4)
+
+
+@icon
+def chest(i):
+    chest_(i)
+
+
+@icon
+def s5(i):  # False Bottom
+    i.turned(0, k=.86, dy=-8)
+    chest_(i)
+    i.straight()
+    i.line((9, 56), (55, 56), w=4)
+    for x in (18, 32, 46):
+        star(i, x, 61, 4, inner=.3)
+
+
+@icon
+def s6(i):  # Smith's Friend
+    i.poly((4, 34), (18, 38), (18, 34), (58, 34), (58, 43), (42, 47), (44, 56), (52, 61), (14, 61), (22, 56), (24, 47), (12, 44))
+    i.turned(-28, k=1, dx=4, dy=-3)
+    i.line((30, 28), (54, 28), w=3.6)
+    i.poly((18, 20), (31, 20), (31, 36), (18, 36))
+    i.straight()
+
+
+@icon
+def scavenger(i):  # an open sack with silver in it
+    i.poly(*loop((14, 26), (50, 26), (59, 46), (48, 61), (16, 61), (5, 46)))
+    i.line(*curve((12, 26), (32, 32), (52, 26)), w=2, cut=True)
+    for x, y, r in ((22, 17, 7), (35, 12, 8), (45, 19, 6)):
+        i.poly(*[(x + math.cos(a) * r, y + math.sin(a) * r) for a in np.linspace(.4, math.tau + .4, 6)[:-1]])
+
+
+@icon
+def road(i):  # a road to the mountains
+    i.poly((2, 34), (18, 10), (28, 24), (40, 6), (62, 34))
+    i.poly((29, 38), (35, 38), (56, 62), (8, 62))
+    for y, h, w in ((42, 3, 1.6), (49, 4, 2.4), (57, 5, 3.4)):
+        i.line((32, y), (32, y + h), w=w, cut=True)
+
+
+@icon
+def y1(i):  # Road Legs
+    i.turned(-12, k=.8, dx=8, dy=-3)
+    boot(i)
+    i.straight()
+    i.line(*curve((4, 58), (24, 62), (44, 58), (62, 60)), w=3.6)
+    for y, a in ((20, 3), (32, 6)):
+        i.line((a, y), (18, y), w=3, taper=1.6)
+
+
+@icon
+def y2(i):  # Open Ears
+    i.line(*curve((18, 58), (30, 58), (34, 46), (44, 36), (48, 22), (38, 8), (22, 8), (14, 24)), w=5.5)
+    i.line(*curve((24, 26), (28, 17), (37, 19), (37, 28), (29, 36), (31, 43)), w=4)
+    for r in (9, 17):
+        i.arc(48, 40, r, -20, 60, w=3)
+
+
+@icon
+def y3(i):  # Snow Eyes
+    i.poly(*curve((2, 32), (16, 17), (32, 13), (48, 17), (62, 32)), *curve((62, 32), (48, 47), (32, 51), (16, 47), (2, 32)))
+    i.disc(32, 32, 15.5, cut=True)
+    _small_flake(i, 32, 32, 11)
+
+
+@icon
+def y4(i):  # Bell Song
+    i.turned(0, k=.74)
+    bell_(i)
+    i.straight()
+    for r in (29,):
+        i.arc(32, 32, r, -38, 38, w=3.4)
+        i.arc(32, 32, r, 142, 218, w=3.4)
+
+
+@icon
+def y5(i):  # Weather Sense
+    i.poly(*loop((12, 30), (20, 16), (34, 11), (46, 19), (57, 24), (57, 37), (44, 41), (16, 41), (6, 37)))
+    for x, y in ((16, 51), (32, 56), (48, 51)):
+        i.turned(0, x, y, 1)
+        for a in range(3):
+            c, s = math.cos(a * math.pi / 3) * 6, math.sin(a * math.pi / 3) * 6
+            i.line((x - c, y - s), (x + c, y + s), w=1.9)
+        i.straight()
+
+
+@icon
+def y6(i):  # The Old Paths
+    i.line((32, 62), (32, 6), w=5)
+    i.poly((32, 9), (54, 9), (62, 16), (54, 23), (32, 23))
+    i.poly((32, 27), (10, 27), (2, 34), (10, 41), (32, 41))
+    i.line((18, 62), (46, 62), w=4)
+
+
 def finish(im, seed):
     """The knife rounds every corner a little and never runs quite straight."""
     rng = np.random.default_rng(seed)

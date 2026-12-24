@@ -21,6 +21,13 @@ const FINISHERS := [
 	{"anim": "sweep", "reach": 2.7, "arc": 360, "dmg": 1.7, "post": 24, "wind": 1.7, "rec": 0.45, "lunge": 0.8, "heavy": true, "knock": true, "tire": 18.0},
 	{"anim": "slam", "reach": 2.6, "arc": 90, "dmg": 3.0, "post": 50, "wind": 1.6, "rec": 0.6, "lunge": 1.4, "heavy": true, "pierce": true, "ring": 2.3, "tire": 24.0},
 ]
+# Techniques the skill tree unlocks.
+## Twice round, after the whole chain.
+const WHIRL := {"anim": "sweep", "reach": 3.0, "arc": 360, "dmg": 1.5, "post": 24, "wind": 1.8, "rec": 0.35, "lunge": 0.6, "heavy": true, "again": true, "tire": 26.0}
+const WHIRL_END := {"anim": "sweep", "reach": 3.2, "arc": 360, "dmg": 1.7, "post": 28, "wind": 2.2, "rec": 0.6, "lunge": 0.6, "heavy": true, "knock": true}
+## The heavy answer to a parried blow.
+const ANSWER := {"anim": "backhand", "reach": 3.4, "arc": 360, "dmg": 2.4, "post": 30, "wind": 1.6, "rec": 0.4, "lunge": 0.8, "heavy": true, "knock": true}
+const RAM := {"anim": "charge", "reach": 2.1, "arc": 130, "dmg": 0.6, "post": 26, "wind": 1.0, "rec": 0.35, "lunge": 4.0, "heavy": true, "knock": true, "tire": 16.0}
 const LEAP := {"anim": "leap", "reach": 2.4, "arc": 110, "dmg": 2.4, "post": 38, "wind": 1.9, "rec": 0.6, "lunge": 4.5, "heavy": true, "pierce": true, "ring": 1.9, "tire": 22.0}
 const SHOVE := {"anim": "shield_dash", "reach": 1.9, "arc": 110, "dmg": 0.25, "post": 16, "wind": 0.25, "rec": 0.35, "lunge": 1.4, "shove": true, "open": true, "tire": 14.0}
 const HURL := {"anim": "throw", "reach": 0.0, "arc": 1.0, "dmg": 1.4, "post": 26, "wind": 1.3, "rec": 0.25, "lunge": 0.0, "hurl": true, "tire": 16.0}
@@ -52,7 +59,8 @@ const ABILITIES := {
 	"hour": {"name": "Black Hour", "cost": 90.0, "text": "The world slows. You do not."},
 }
 
-## branch, name, what it does. A skill needs the one before it in its branch.
+## branch, name, what it does; for those beside a limb also the skill they grow from, and for techniques their keys.
+## A skill on a limb needs the one before it.
 const SKILLS := {
 	"b1": ["Blade", "Keen Edge", "Light attacks deal 15% more damage."],
 	"b2": ["Blade", "Long Arm", "Heavy attacks reach further and cannot be stopped by shields."],
@@ -72,7 +80,44 @@ const SKILLS := {
 	"r4": ["Blood", "Light Feet", "Dodging tires you a third less."],
 	"r5": ["Blood", "Blood Price", "Each kill restores 7 health."],
 	"r6": ["Blood", "Not Yet", "Once per rest, a killing blow leaves you standing."],
+	"b7": ["Blade", "The Mill", "After the whole chain: twice round, and whoever is left standing goes down.", "b5", ["light", "light", "light", "light", "heavy"]],
+	"b8": ["Blade", "The Answer", "Parry, then strike heavily: it throws down everyone around you.", "b3", ["parry", "heavy"]],
+	"b9": ["Blade", "The Second Tree", "The thrown axe leaps on to another enemy before it comes back.", "b4"],
+	"w7": ["Winter", "Cold Iron", "The thrown axe freezes whoever it hits for a moment.", "w2"],
+	"w8": ["Winter", "Midwinter Fire", "While Ember Edge burns, every full circle sets those around you alight.", "w3"],
+	"w9": ["Winter", "White Breath", "Slip a blow at the last moment, and whoever struck it freezes.", "w4"],
+	"r7": ["Blood", "The Ram", "At a run: shoulder first, and down they go.", "r2", ["sprint", "parry"]],
+	"r8": ["Blood", "Oak Haft", "Behind the axe, blows cost half as much breath.", "r3"],
+	"r9": ["Blood", "Cornered", "Below a third of your health, your blows hit a quarter harder.", "r5"],
+	"s1": ["Scavenger", "Dead Men's Pockets", "The fallen sometimes carry silver ore."],
+	"s2": ["Scavenger", "Careful Hands", "Every seam gives one more piece of silver."],
+	"s3": ["Scavenger", "Nose for Silver", "Silver seams and closed chests nearby show on the compass."],
+	"s4": ["Scavenger", "Leftovers", "The fallen sometimes carry a flask."],
+	"s5": ["Scavenger", "False Bottom", "You find twice as much in every chest."],
+	"s6": ["Scavenger", "Smith's Friend", "Work on the axe takes a quarter less silver."],
+	"y1": ["Wayfarer", "Road Legs", "You run faster while nobody is after you."],
+	"y2": ["Wayfarer", "Open Ears", "You gain 15% more experience from everything."],
+	"y3": ["Wayfarer", "Snow Eyes", "Lost names and wayside crosses show from twice as far."],
+	"y4": ["Wayfarer", "Bell Song", "You leave a bell with half your wrath already awake."],
+	"y5": ["Wayfarer", "Weather Sense", "The White Wind blows itself out in half the time."],
+	"y6": ["Wayfarer", "The Old Paths", "Travel to every bell, even one you have never rung."],
 }
+
+
+## The skill that has to be learned first, or "".
+static func needs(id: String) -> String:
+	if SKILLS[id].size() > 3:
+		return SKILLS[id][3]
+	return "" if id[1] == "1" else id[0] + str(int(id[1]) - 1)
+
+
+static func can_learn(id: String) -> bool:
+	return not Game.has(id) and (needs(id) == "" or Game.has(needs(id)))
+
+
+## Silver for the next axe.
+static func forging() -> int:
+	return ceili(AXES[Game.state.axe].ore * (0.75 if Game.has("s6") else 1.0))
 
 const FOES := {
 	"runner": {"who": "percht_runner", "name": "Percht Runner", "hp": 48, "post": 34, "speed": 5.6, "weapon": "sickle", "xp": 14, "idle": "prowl", "size": 1.0, "rest": [0.5, 1.4], "evades": 0.5,

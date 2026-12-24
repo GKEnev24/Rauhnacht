@@ -163,6 +163,8 @@ func _wear(dt: float, pace: float) -> void:
 
 func rest() -> void:
 	person.gore = 0.0
+	if Game.has("y4"):
+		wrath = maxf(wrath, 50.0)
 	hp = max_hp
 	stamina = max_stamina()
 	flasks = full_flasks()
@@ -223,6 +225,11 @@ func slowly(k: float, sec: float) -> void:
 ## An enemy fell by his hand. The last of several, and every great one, falls slowly.
 func felled(great: bool) -> void:
 	_felled += 1
+	if Game.has("s1") and randf() < 0.2:
+		Game.add_ore(1)
+	if Game.has("s4") and flasks < full_flasks() and randf() < 0.15:
+		flasks += 1
+		Game.gained.emit("flask", 1)
 	if great:
 		slowly(0.25, 0.8)
 	elif _felled >= 2 and not _fighting():
@@ -496,6 +503,8 @@ func _run(dt: float) -> void:
 func _move(w: Vector3, dt: float) -> Vector3:
 	_sprint = not hushed and (held("sprint") or _latched) and w.length() > 0.5 and state == "move"
 	var speed := lerpf(RUN, STRIDE, smoothstep(1.5, 4.0, _stride)) if _sprint else JOG
+	if _sprint and _peace > 0.0 and Game.has("y1"):
+		speed *= 1.12
 	if w.length() < 0.55:
 		speed = WALK / 0.55
 	if held("sneak") and not _sprint and not hushed and not run_only:
@@ -624,6 +633,11 @@ func _act(w: Vector3) -> void:
 			if v:
 				_execute(v)
 				return
+			if _riposte > 0.0 and Game.has("b8"):
+				_riposte = 0.0
+				_combo = 0
+				_reach_for(Rules.ANSWER)
+				return
 			if state == "guard":
 				if _afford(Rules.HURL):
 					strike(Rules.HURL)
@@ -632,7 +646,7 @@ func _act(w: Vector3) -> void:
 				_reach_for(Rules.LEAP)
 				return
 			if state == "attack" and move.has("chain"):
-				var m: Dictionary = Rules.FINISHERS[mini(move.chain, 3) - 1]
+				var m: Dictionary = Rules.WHIRL if move.chain == 4 and Game.has("b7") else Rules.FINISHERS[mini(move.chain, 3) - 1]
 				if _afford(m):
 					_combo = 0
 					_reach_for(m)
@@ -652,6 +666,9 @@ func _act(w: Vector3) -> void:
 				if global_position.y > -50.0:
 					Fx.snow(self, global_position, 12, 0.7)
 		"parry":
+			if _sprint and state == "move" and Game.has("r7") and _afford(Rules.RAM):
+				_reach_for(Rules.RAM)
+				return
 			enter("parry")
 			_parry_t = [0.34, 0.28, 0.24][Game.settings.difficulty] * (1.5 if Game.has("b3") else 1.0)
 			person.play("parry", 0.04, 1.0)
@@ -755,6 +772,13 @@ func on_swing() -> void:
 		Fx.snow(self, at, 30, 1.4)
 		Sound.play_at("slam", self, -2.0, randf_range(1.1, 1.25))
 		shake(0.35)
+	if move.has("again"):
+		_mill(move)
+	if move.anim == "sweep" and ember > 0.0 and Game.has("w8"):
+		Fx.ring(self, global_position, 5.0, Color(1.8, 0.7, 0.2), 0.5)
+		Sound.play_at("ignite", self, -2.0)
+		for f: Foe in _around(4.6):
+			f.burning = 4.0
 	if move.get("full", false):
 		shake(0.25)
 		if Game.state.axe >= 3:
@@ -767,6 +791,13 @@ func on_swing() -> void:
 				land(f)
 	if move.anim == "dash_attack" and Game.state.axe >= 4:
 		get_tree().create_timer(0.16, false).timeout.connect(func() -> void: _struck.clear())
+
+
+## Round once more, unless something stopped him.
+func _mill(first: Dictionary) -> void:
+	await get_tree().create_timer(0.3, false).timeout
+	if alive() and state == "attack" and is_same(move, first):
+		strike(Rules.WHIRL_END)
 
 
 ## The axe flies straight, stops at the first thing it meets, and comes back to the hand.
@@ -786,6 +817,7 @@ func _hurl(m: Dictionary) -> void:
 	var gone := 0.0
 	var back := false
 	var stuck := 0.0
+	var met := []
 	while is_inside_tree() and is_instance_valid(a):
 		var dt := get_physics_process_delta_time()
 		spin += dt * (22.0 if stuck <= 0.0 else 0.0)
@@ -807,14 +839,24 @@ func _hurl(m: Dictionary) -> void:
 				Fx.sparks(self, at)
 				Sound.play_at("hit_stone", self, -6.0)
 			for o: Fighter in _around(24.0):
-				if not back and o.heart().distance_to(at) < 0.65 + o.radius:
-					back = true
-					stuck = 0.08
+				if not back and not o in met and o.heart().distance_to(at) < 0.65 + o.radius:
+					met.append(o)
+					var on := _second_tree(at, met) if Game.has("b9") and met.size() == 1 else null
+					if on:
+						way = (on.heart() - at).normalized()
+						gone = 8.0
+					else:
+						back = true
+						stuck = 0.08
 					if (o as Foe).take(self, power() * m.dmg, m.post, {"heavy": true, "hurl": true}):
 						gain_wrath(5.0)
 						hitstop(0.05)
 						if ember > 0.0:
 							o.burning = 2.6
+						if Game.has("w7") and o.alive():
+							(o as Foe).frozen = 0.7 if (o as Foe).boss() else 1.6
+					if on:
+						break
 			if gone > 19.0:
 				back = true
 		a.global_transform = Transform3D(Basis(Vector3.UP, turn) * Basis(Vector3.RIGHT, spin), at)
@@ -827,6 +869,17 @@ func _hurl(m: Dictionary) -> void:
 	if is_inside_tree() and weapon:
 		weapon.visible = true
 		Sound.play_at("block", self, -12.0, 1.5)
+
+
+## The next one the axe can reach from where it is, with nothing solid between.
+func _second_tree(at: Vector3, met: Array) -> Fighter:
+	var best: Fighter = null
+	for o: Fighter in _around(24.0):
+		var far := o.heart().distance_to(at)
+		if not o in met and far < (best.heart().distance_to(at) if best else 10.0) \
+				and get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(at, o.heart(), 1)).is_empty():
+			best = o
+	return best
 
 
 func _around(r: float) -> Array:
@@ -852,6 +905,8 @@ func _frost_line() -> void:
 func land(f: Fighter) -> void:
 	var dmg: float = power() * move.dmg
 	var post: float = move.post * (1.0 + 0.15 * (Game.state.axe - 1))
+	if hp < max_hp / 3.0 and Game.has("r9"):
+		dmg *= 1.25
 	if move.anim.begins_with("light") and Game.has("b1"):
 		dmg *= 1.15
 	if move.anim == "light_4" and Game.has("b5"):
@@ -879,6 +934,10 @@ func take(from: Fighter, dmg: float, m: Dictionary) -> String:
 			if from and t < 0.38:
 				_slipped = true
 				_riposte = 1.1
+				if Game.has("w9") and from is Foe:
+					(from as Foe).frozen = 0.6 if (from as Foe).boss() else 1.5
+					Fx.spikes(self, from.global_position, 0.8, 7, "ice_clear", 0.9)
+					Sound.play_at("frost", from, -4.0, 1.3)
 				gain_wrath(8.0)
 				Sound.play_at("swing_big", self, -2.0, 0.6)
 				Fx.glow(self, center(), Color(0.6, 0.8, 1.0), 0.5, 0.35, 3.0)
@@ -908,7 +967,7 @@ func take(from: Fighter, dmg: float, m: Dictionary) -> String:
 		if absf(angle_difference(facing, atan2(d.x, d.z))) < 1.4:
 			_quiet = 0.0
 			_rest = 0.0
-			stamina -= dmg * 1.5
+			stamina -= dmg * (0.75 if Game.has("r8") else 1.5)
 			struck = from.global_position
 			Sound.play_at("block", self, 1.0, randf_range(0.85, 1.0))
 			Fx.sparks(self, center() + forward() * 0.6)

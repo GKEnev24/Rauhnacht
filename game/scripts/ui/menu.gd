@@ -288,8 +288,15 @@ func fighting() -> void:
 	g.columns = 2
 	g.add_theme_constant_override("h_separation", 60)
 	g.add_theme_constant_override("v_separation", 26)
-	middle.call(g)
-	for q: Array in [["b1", "The Chain", ["light", "light", "light", "light"], "Four quick blows. The last is the hardest."], ["b3", "Parry and Strike Back", ["parry", "light"], "Parry just as the blow lands, then answer at once."]] + Rules.TECHNIQUES:
+	var sc := ScrollContainer.new()
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.follow_focus = true
+	sc.add_child(g)
+	middle.call(sc, 1520.0)
+	# What the tree has unlocked stands with the rest
+	var own := Rules.SKILLS.keys().filter(func(id: String) -> bool: return Rules.SKILLS[id].size() > 4 and Game.has(id)).map(func(id: String) -> Array: return [id, Rules.SKILLS[id][1], Rules.SKILLS[id][4], Rules.SKILLS[id][2]])
+	sc.custom_minimum_size.y = minf(122.0 * ceilf((10 + own.size()) / 2.0), 740.0)
+	for q: Array in [["b1", "The Chain", ["light", "light", "light", "light"], "Four quick blows. The last is the hardest."], ["b3", "Parry and Strike Back", ["parry", "light"], "Parry just as the blow lands, then answer at once."]] + Rules.TECHNIQUES + own:
 		var row := HBoxContainer.new()
 		row.custom_minimum_size = Vector2(720, 96)
 		row.add_theme_constant_override("separation", 22)
@@ -302,7 +309,7 @@ func fighting() -> void:
 		var name_ := Look.label(q[1], 29, Look.BONE, "caps")
 		name_.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		top.add_child(name_)
-		top.add_child(Look.keys_of(q[2], 19, q[0] != "b3"))
+		top.add_child(Look.keys_of(q[2], 19, not q[0] in ["b3", "b8"]))
 		words.add_child(top)
 		words.add_child(Look.para(q[3], 22, Look.DIM))
 		row.add_child(words)
@@ -584,80 +591,112 @@ func _side(body: HBoxContainer) -> VBoxContainer:
 	return v
 
 
-## Where the six skills of each branch sit on the tree, from its foot upwards.
-const LIMBS := {
-	"b": [Vector2(328, 634), Vector2(268, 526), Vector2(222, 414), Vector2(192, 300), Vector2(150, 188), Vector2(176, 68)],
-	"w": [Vector2(580, 640), Vector2(566, 528), Vector2(592, 416), Vector2(568, 304), Vector2(590, 190), Vector2(580, 68)],
-	"r": [Vector2(832, 634), Vector2(892, 526), Vector2(938, 414), Vector2(968, 300), Vector2(1010, 188), Vector2(984, 68)],
-}
-const BRANCHES := {"b": ["Blade", "blade"], "w": ["Winter", "winter"], "r": ["Blood", "blood"]}
+## Where the six skills of each branch sit on the tree, from its foot upwards. Each tree has a left, a middle and a right limb.
+const LEFT := [Vector2(328, 634), Vector2(268, 526), Vector2(222, 414), Vector2(192, 300), Vector2(150, 188), Vector2(176, 68)]
+const MIDDLE := [Vector2(580, 640), Vector2(566, 528), Vector2(592, 416), Vector2(568, 304), Vector2(590, 190), Vector2(580, 68)]
+const RIGHT := [Vector2(832, 634), Vector2(892, 526), Vector2(938, 414), Vector2(968, 300), Vector2(1010, 188), Vector2(984, 68)]
+const TREES := [["Fighter", "blade", {"b": LEFT, "w": MIDDLE, "r": RIGHT}], ["Wanderer", "road", {"s": LEFT, "y": RIGHT}]]
+## The skills that grow beside a limb, and how far from the one they grow from.
+const TWIGS := {"b8": Vector2(122, -34), "b9": Vector2(124, -32), "b7": Vector2(124, -30), "w7": Vector2(-116, -32), "w8": Vector2(112, -32), "w9": Vector2(-114, -32), "r7": Vector2(-122, -34), "r8": Vector2(-122, -32), "r9": Vector2(-124, -30)}
+const BRANCHES := {"b": ["Blade", "blade"], "w": ["Winter", "winter"], "r": ["Blood", "blood"], "s": ["Scavenger", "scavenger"], "y": ["Wayfarer", "road"]}
 const ROOT := Vector2(580, 806)
+var _tree := 0
+
+
+## Where a skill sits on the tree it belongs to.
+static func _seat(limbs: Dictionary, id: String) -> Vector2:
+	if TWIGS.has(id):
+		return _seat(limbs, Rules.needs(id)) + TWIGS[id]
+	return limbs[id[0]][int(id[1]) - 1]
 
 
 func _skills(body: HBoxContainer) -> void:
 	var room := CenterContainer.new()
 	room.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	body.add_child(room)
+	var limbs: Dictionary = TREES[_tree][2]
 	var tree := Control.new()
 	tree.custom_minimum_size = Vector2(1160, 816)
-	tree.draw.connect(_draw_tree.bind(tree))
+	tree.draw.connect(_draw_tree.bind(tree, limbs))
 	room.add_child(tree)
 	var side := _side(body)
 	var nodes := {}
 	var first: Button = null
-	for br: String in LIMBS:
+	for br: String in limbs:
 		var head := HBoxContainer.new()
-		head.alignment = BoxContainer.ALIGNMENT_END if br == "b" else BoxContainer.ALIGNMENT_BEGIN
+		head.alignment = BoxContainer.ALIGNMENT_END if limbs[br] == LEFT else BoxContainer.ALIGNMENT_BEGIN
 		head.add_theme_constant_override("separation", 10)
 		head.add_child(Look.pic(BRANCHES[br][1], 34, Look.BRASS))
 		head.add_child(Look.label(BRANCHES[br][0], 30, Look.BRASS, "caps"))
 		tree.add_child(head)
-		head.size = Vector2(150, 40)
-		head.position = LIMBS[br][0] + Vector2(-208 if br == "b" else 54, -20)
-		for i in 6:
-			var id: String = br + str(i + 1)
-			var own := Game.has(id)
-			var can: bool = not own and (i == 0 or Game.has(br + str(i)))
-			var b := _skill_node(id, own, can, 52.0 if i == 5 else 43.0)
-			b.position = LIMBS[br][i] - b.size / 2.0
-			tree.add_child(b)
-			nodes[id] = b
-			b.focus_entered.connect(func() -> void:
-				_entry["skills"] = id
-				_skill_side(side, id, own, can))
-			b.pressed.connect(func() -> void: _learn(id, can))
-			if first == null or can and not first.has_meta("can"):
-				first = b
-				if can:
-					b.set_meta("can", true)
-	# Up and down along a limb, left and right from limb to limb
-	for br: String in LIMBS:
-		var others: Array = LIMBS.keys()
-		var n := others.find(br)
-		for i in range(1, 7):
-			var b: Button = nodes[br + str(i)]
-			if i < 6:
-				b.focus_neighbor_top = b.get_path_to(nodes[br + str(i + 1)])
-			if i > 1:
-				b.focus_neighbor_bottom = b.get_path_to(nodes[br + str(i - 1)])
-			if n > 0:
-				b.focus_neighbor_left = b.get_path_to(nodes[others[n - 1] + str(i)])
-			if n < 2:
-				b.focus_neighbor_right = b.get_path_to(nodes[others[n + 1] + str(i)])
+		head.size = Vector2(190, 40)
+		head.position = limbs[br][0] + Vector2(-248 if limbs[br] == LEFT else 54, -20)
+	for id: String in Rules.SKILLS:
+		if not limbs.has(id[0]):
+			continue
+		var own := Game.has(id)
+		var can := Rules.can_learn(id)
+		var b := _skill_node(id, own, can, 35.0 if TWIGS.has(id) else (52.0 if id[1] == "6" else 43.0))
+		b.position = _seat(limbs, id) - b.size / 2.0
+		tree.add_child(b)
+		nodes[id] = b
+		b.focus_entered.connect(func() -> void:
+			_entry["skills"] = id
+			_skill_side(side, id, own, can))
+		b.pressed.connect(func() -> void: _learn(id, can))
+		if first == null or can and not first.has_meta("can"):
+			first = b
+			if can:
+				b.set_meta("can", true)
+	# The other trees stand beside the root
+	var doors := []
+	for i in TREES.size():
+		var b := Look.mark(Look.button(TREES[i][0], 30, true), TREES[i][1], 32, Look.BRASS if i == _tree else Look.DIM)
+		if i == _tree:
+			for st: String in ["font_color", "font_focus_color", "font_hover_color"]:
+				b.add_theme_color_override(st, Look.BRASS)
+		b.pressed.connect(func() -> void:
+			_tree = i
+			_entry.erase("skills")
+			journal(1))
+		tree.add_child(b)
+		b.reset_size()
+		b.position = Vector2(150 if i == 0 else 1010 - b.size.x, 756)
+		doors.append(b)
+	doors[0].focus_neighbor_right = doors[0].get_path_to(doors[1])
+	doors[1].focus_neighbor_left = doors[1].get_path_to(doors[0])
+	# Up and down along a limb; left and right through everything at one height, twigs too
+	for i in range(1, 7):
+		var row := []
+		for br: String in limbs:
+			row.append(br + str(i))
+		for id: String in TWIGS:
+			if nodes.has(id) and Rules.needs(id)[1] == str(i):
+				row.append(id)
+		row.sort_custom(func(x: String, y: String) -> bool: return _seat(limbs, x).x < _seat(limbs, y).x)
+		for k in row.size():
+			var b: Button = nodes[row[k]]
+			var from: String = Rules.needs(row[k]) if TWIGS.has(row[k]) else row[k]
+			b.focus_neighbor_top = b.get_path_to(nodes[from[0] + str(mini(i + 1, 6))])
+			b.focus_neighbor_bottom = b.get_path_to(nodes[from[0] + str(i - 1)] if i > 1 else doors[0 if limbs[from[0]] == LEFT else 1])
+			b.focus_neighbor_left = b.get_path_to(nodes[row[maxi(k - 1, 0)]])
+			b.focus_neighbor_right = b.get_path_to(nodes[row[mini(k + 1, row.size() - 1)]])
+	doors[0].focus_neighbor_top = doors[0].get_path_to(nodes[limbs.keys()[0] + "1"])
+	doors[1].focus_neighbor_top = doors[1].get_path_to(nodes[limbs.keys()[-1] + "1"])
 	first = nodes.get(_entry.get("skills", ""), first)
 	first.grab_focus.call_deferred()
 
 
 ## The tree itself: brass as far as it has been climbed, bare wood above.
-func _draw_tree(c: Control) -> void:
+func _draw_tree(c: Control, limbs: Dictionary) -> void:
 	var bare := Color("3a342d")
 	for q: float in [-1.0, -0.45, 0.4, 1.0]:
 		_limb(c, [ROOT + Vector2(0, -14), ROOT + Vector2(q * 60, -4), ROOT + Vector2(q * 130, 8)], 9.0, 1.5, bare)
-	for br: String in LIMBS:
-		var pts: Array = [ROOT, ROOT + Vector2(0, -52)] + LIMBS[br]
+	for br: String in limbs:
+		var pts: Array = [ROOT, ROOT + Vector2(0, -52)] + limbs[br]
 		_limb(c, pts, 17.0, 5.0, bare)
 		for i in 5:
-			var a: Vector2 = LIMBS[br][i].lerp(LIMBS[br][i + 1], 0.5)
+			var a: Vector2 = limbs[br][i].lerp(limbs[br][i + 1], 0.5)
 			for out: float in [-1.0, 1.0]:
 				var d := Vector2(out, -0.75 - 0.2 * (i % 2))
 				_limb(c, [a, a + d * 26, a + Vector2(out * 62, -30 - 8 * (i % 3))], 5.0 - i * 0.5, 1.0, bare)
@@ -667,6 +706,14 @@ func _draw_tree(c: Control) -> void:
 			climbed += 1
 		if climbed > 0:
 			_limb(c, pts.slice(0, 2 + climbed), 7.0, 4.0, Look.BRASS)
+	for id: String in TWIGS:
+		if limbs.has(id[0]):
+			var from := _seat(limbs, Rules.needs(id))
+			var to := _seat(limbs, id)
+			var way := [from, from.lerp(to, 0.5) + Vector2(0, 9), to]
+			_limb(c, way, 7.0, 4.0, bare)
+			if Game.has(id):
+				_limb(c, way, 4.0, 3.0, Look.BRASS)
 
 
 func _limb(c: Control, pts: Array, from: float, to: float, color: Color) -> void:
@@ -731,11 +778,17 @@ func _skill_side(side: VBoxContainer, id: String, own: bool, can: bool) -> void:
 	var s: Array = Rules.SKILLS[id]
 	_portrait(side, id, s[0], s[1], Color("f3dfb4") if own else (Look.BONE if can else Look.DIM))
 	side.add_child(Look.para(s[2], 28))
+	if s.size() > 4:
+		var keys := HBoxContainer.new()
+		keys.add_theme_constant_override("separation", 14)
+		keys.add_child(Look.label("Technique", 23, Look.BRASS, "caps"))
+		keys.add_child(Look.keys_of(s[4], 21, id != "b8"))
+		side.add_child(keys)
 	side.add_child(Look.gap(8))
 	if own:
 		side.add_child(_noted("done", "Learned", Look.BRASS))
 	elif not can:
-		side.add_child(_noted("lock", "Learn %s first." % Rules.SKILLS[id[0] + str(int(id[1]) - 1)][1], Look.DIM))
+		side.add_child(_noted("lock", "Learn %s first." % Rules.SKILLS[Rules.needs(id)][1], Look.DIM))
 	elif Game.state.points < 1:
 		side.add_child(_noted("points", "You need a skill point. Fight, find and finish things to earn experience.", Look.DIM))
 	else:
@@ -863,13 +916,13 @@ func _map(body: HBoxContainer) -> void:
 	side.add_child(Look.gap(8))
 	side.add_child(Look.rule())
 	side.add_child(Look.label("Travel by bell", 28, Look.BRASS, "caps"))
-	if valley.land.shrines.size() > 0 and Game.state.shrines.is_empty():
+	if valley.land.shrines.size() > 0 and Game.state.shrines.is_empty() and not Game.has("y6"):
 		side.add_child(Look.para("Rest at a bell shrine, and you can come back to it from anywhere.", 24, Look.DIM, "italic"))
 	elif not _may_travel():
 		side.add_child(Look.para("Not now. Finish what is in front of you.", 24, Look.DIM, "italic"))
 	else:
 		for i in valley.land.shrines.size():
-			if i in Game.state.shrines:
+			if i in Game.state.shrines or Game.has("y6"):
 				var b := _add(side, "bell", valley.land.shrines[i][0], func() -> void:
 					close()
 					travel.emit(i), 25)
@@ -1147,13 +1200,13 @@ func _axe_page(side: Control) -> void:
 	side.add_child(Look.rule())
 	side.add_child(Look.label("Next: %s, %d damage" % [b.name, int(b.dmg)], 28, Look.BRASS, "caps"))
 	side.add_child(Look.para(b.text, 23, Look.DIM))
-	var u := _add(side, "ore", "Work in %d silver ore. You have %d" % [int(b.ore), int(Game.state.ore)], func() -> void:
+	var u := _add(side, "ore", "Work in %d silver ore. You have %d" % [Rules.forging(), int(Game.state.ore)], func() -> void:
 		if Game.forge():
 			Sound.play("forge", 0.0)
 			if player:
 				player.refresh()
 			journal(3), 26)
-	u.disabled = Game.state.ore < b.ore or Game.state.mission < 1 or player != null and player.fighting()
+	u.disabled = Game.state.ore < Rules.forging() or Game.state.mission < 1 or player != null and player.fighting()
 
 
 # ---- Death and the end ----

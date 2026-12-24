@@ -227,14 +227,16 @@ func has(skill: String) -> bool:
 
 ## Works the silver into the axe. False when there is not enough, or nothing left to do.
 func forge() -> bool:
-	if state.axe >= 5 or state.ore < Rules.AXES[state.axe].ore:
+	if state.axe >= 5 or state.ore < Rules.forging():
 		return false
-	state.ore -= Rules.AXES[state.axe].ore
+	state.ore -= Rules.forging()
 	state.axe += 1
 	return true
 
 
 func add_xp(n: int) -> void:
+	if has("y2"):
+		n = ceili(n * 1.15)
 	state.xp += n
 	gained.emit("xp", n)
 	while state.xp >= xp_needed():

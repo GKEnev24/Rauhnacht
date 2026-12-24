@@ -4,8 +4,8 @@ extends CanvasLayer
 ## top left objective, top middle compass or boss, top right gains, centre banners, lower middle prompt then subtitles,
 ## bottom left vitals, bottom right abilities.
 
-const PIP := {"shrine": "bell", "camp": "camp", "hunt": "board", "name": "names", "cross": "cross", "trouble": "voice", "smith": "sfx", "talk": "subtitles"}
-const MARK := {"goal": Look.BLOOD, "shrine": Look.BRASS, "camp": Color("c9583a"), "hunt": Color("d8d2c4"), "name": Look.FROST, "cross": Look.BONE, "trouble": Look.BLOOD, "smith": Look.BRASS, "talk": Look.BONE}
+const PIP := {"shrine": "bell", "camp": "camp", "hunt": "board", "name": "names", "cross": "cross", "seam": "ore", "chest": "chest", "trouble": "voice", "smith": "sfx", "talk": "subtitles"}
+const MARK := {"goal": Look.BLOOD, "shrine": Look.BRASS, "camp": Color("c9583a"), "hunt": Color("d8d2c4"), "name": Look.FROST, "cross": Look.BONE, "seam": Look.FROST, "chest": Look.BRASS, "trouble": Look.BLOOD, "smith": Look.BRASS, "talk": Look.BONE}
 
 ## A choice is put to the player: whatever hurries must stop.
 signal asked
@@ -727,6 +727,9 @@ func _on_gain(what: String, n: int) -> void:
 		"ore":
 			words = "+%d silver ore" % n if n > 0 else ""
 			color = Look.FROST
+		"flask":
+			words = "+%d flask" % n
+			color = Look.BRASS
 		"ability":
 			id = Rules.ABILITY_ORDER[n]
 			banner(Rules.ABILITIES[id].name, "A new power", 4.0, Look.BONE, id)

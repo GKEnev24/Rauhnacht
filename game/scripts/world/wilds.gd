@@ -19,6 +19,8 @@ var _called := false
 var _storm := 260.0
 var _storming := false
 var _tokens := {}
+## Silver seams not yet broken out.
+var _veins := {}
 
 
 func _ready() -> void:
@@ -111,6 +113,7 @@ func _seams() -> void:
 		var id := n + k
 		if id in Game.state.chests:
 			continue
+		_veins[id] = at
 		var holder := Node3D.new()
 		add_child(holder)
 		holder.global_position = at
@@ -140,11 +143,12 @@ func _seams() -> void:
 		holder.add_child(l)
 		story.spot(at, "Break out the silver", func() -> void:
 			Game.state.chests.append(id)
+			_veins.erase(id)
 			player.enter("cast")
 			player.person.play("chop", 0.1, 1.3)
 			Sound.play_at("hit_stone", player, 0.0)
 			Fx.sparks(player, at + Vector3.UP * 0.6)
-			Game.add_ore(2)
+			Game.add_ore(3 if Game.has("s2") else 2)
 			holder.queue_free(), 2.4, func() -> bool: return not id in Game.state.chests and not player.unarmed)
 
 
@@ -184,7 +188,7 @@ func _chest(i: int, chest: Node3D) -> void:
 	Game.state.chests.append(i)
 	Sound.play_at("chest", player, 0.0)
 	Fx.glow(player, chest.global_position + Vector3.UP, Look.BRASS, 3.0, 1.2)
-	Game.add_ore(3)
+	Game.add_ore(6 if Game.has("s5") else 3)
 	Game.add_xp(30)
 	save()
 
@@ -312,6 +316,14 @@ func _all_dead(list: Array) -> bool:
 
 func _marks(p: Vector3) -> void:
 	var m := []
+	var sight := 2.0 if Game.has("y3") else 1.0
+	if Game.has("s3"):
+		for id: int in _veins:
+			m.append(["seam", _veins[id], 90.0])
+		for i in valley.land.camps.size():
+			if not i in Game.state.chests:
+				var c: Array = valley.land.camps[i]
+				m.append(["chest", Vector3(c[1] + 4.0, c[2], c[3] + 3.0), 120.0])
 	for i in valley.land.shrines.size():
 		var s: Array = valley.land.shrines[i]
 		m.append(["shrine", Vector3(s[1], s[2], s[3]), 1e9 if i in Game.state.shrines else 170.0])
@@ -321,12 +333,12 @@ func _marks(p: Vector3) -> void:
 			m.append(["camp", Vector3(c[1], c[2], c[3]), 150.0])
 	for i in Lore.NAMES.size():
 		if not i in Game.state.names:
-			m.append(["name", Vector3(Lore.NAMES[i][2], p.y, Lore.NAMES[i][3]), 70.0])
+			m.append(["name", Vector3(Lore.NAMES[i][2], p.y, Lore.NAMES[i][3]), 70.0 * sight])
 	if _live.has("trouble") and _called:
 		m.append(["trouble", story.cast["trouble"].global_position, 90.0])
 	for i in Lore.CROSSES.size():
 		if not Game.flag("cross%d" % i):
-			m.append(["cross", Vector3(Lore.CROSSES[i][2], p.y, Lore.CROSSES[i][3]), 110.0])
+			m.append(["cross", Vector3(Lore.CROSSES[i][2], p.y, Lore.CROSSES[i][3]), 110.0 * sight])
 	if Game.flag("board"):
 		for i in HUNTS.size():
 			if not i in Game.state.hunts:
@@ -412,7 +424,7 @@ func _roam(step: float, p: Vector3) -> void:
 	_storm -= step
 	if _storm <= 0.0 and not story.busy:
 		_storming = not _storming
-		_storm = randf_range(60.0, 90.0) if _storming else randf_range(240.0, 420.0)
+		_storm = randf_range(60.0, 90.0) * (0.5 if Game.has("y5") else 1.0) if _storming else randf_range(240.0, 420.0)
 		story.air.set_mood("blizzard" if _storming else story.weather(), 14.0)
 		if _storming:
 			story.hud.banner("The White Wind", "", 2.4, Look.FROST)

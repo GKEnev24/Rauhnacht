@@ -114,7 +114,7 @@ A normal action-adventure, not a punishing one: easy to pick up, spectacular to 
 - **Boss fights** happen on wide, flat, open ground, and a boss cannot be pinned to a wall.
 - **People stay.** When a fight starts, villagers run for shelter and the smith and the guard fight.
 - **The axe** is the only weapon. Five tiers, each changing its look and its moves.
-- **Skill tree:** Blade, Winter, Blood; six skills each.
+- **Skill trees:** two so far. *Fighter*: Blade, Winter, Blood, with six skills on each limb and three beside it, four of them new techniques or new uses of old ones (the Mill, the Answer, the Ram, the Second Tree, Cold Iron). *Wanderer*: Scavenger (more silver, flasks from the fallen, chests and seams on the compass, cheaper forging) and Wayfarer (faster roads, more experience, shorter storms, travel to every bell). Fishing, hunting, trade and dice get their limbs when they exist. `Rules.SKILLS` holds them all, `Rules.needs()` what each grows from.
 - Enemies: Runner, Reaver, Shieldbearer, Bellringer (raises the others), Brute, Marksman, Gravekeeper, and the Beaked One, which is blind: it hears a walk at 8 m and a run at 15, forgets whoever keeps still, and goes to any other noise.
 
 ## Screens
