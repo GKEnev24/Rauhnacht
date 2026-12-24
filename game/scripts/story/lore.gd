@@ -19,6 +19,7 @@ const QUESTS := [
 	["The Wild Hunt rides on the high moor. Go to it before it comes to you.", "The Huntsman struck your name off his list. Somebody has paid seven winters for Liesl."],
 	["Climb to the white fortress and ring the last bell.", "The third bell rang, and the mountain came down."],
 	["Go into the ice and kill Krampus.", "He was hiding the children, not eating them. The kind old priest was the one to fear."],
+	["You are eight years old, and something with horns has you by the hand.", "Krampus made soup, and learned your name. He dug Papa out of the snow because you asked him to."],
 	["Follow the seven children down the mountain and keep them alive.", "Under Ruprecht's mask was Jost, the son Krampus had been looking for."],
 	["They are coming for Kaltental. Hold the square.", "The village burned, and it held."],
 	["Agnes left something under the stove. Go home.", "Seven winters, one candle for each. She bought them with her own years, and never said."],
@@ -38,8 +39,8 @@ const KEEPSAKES := [
 	[10, "The ledger", "Every winter, one name. The first of them is Liesl's.", "ledger"],
 	[11, "The Long Beak's shears", "A midwife's knot in the thread round the handle. She cut every cord in Kaltental.", "beak"],
 	[14, "The Huntsman's horn", "Blow it once, when a door has shut behind you and there are people sitting who ought to be lying down.", "hunthorn"],
-	[19, "Seven candle ends", "A winter scratched into each. The last one is hardly burnt.", "candles"],
-	[20, "The bishop's ring", "It was buried with the three children. It is the part of him that is sorry.", "bishop"],
+	[20, "Seven candle ends", "A winter scratched into each. The last one is hardly burnt.", "candles"],
+	[21, "The bishop's ring", "It was buried with the three children. It is the part of him that is sorry.", "bishop"],
 ]
 
 # name, line, x, z

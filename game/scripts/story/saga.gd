@@ -21,13 +21,14 @@ const MISSIONS := [
 	["The Wild Hunt", "XIII", "_wild_hunt", "night"],
 	["The White Wall", "XIV", "_white_wall", "blizzard"],
 	["The Horned Father", "XV", "_horned_father", "dread"],
-	["The Back Stair", "XVI", "_back_stair", "blizzard"],
-	["Midwinter", "XVII", "_midwinter", "dread"],
-	["What Agnes Paid", "XVIII", "_agnes", "dread"],
-	["What Lies Under", "XIX", "_crypt", "dread"],
-	["The Pilgrim Road", "XX", "_pilgrim_road", "dread"],
-	["The Feast", "XXI", "_feast", "dread"],
-	["The Saint", "XXII", "_saint", "dread"],
+	["What Liesl Saw", "XVI", "_liesl", "night"],
+	["The Back Stair", "XVII", "_back_stair", "blizzard"],
+	["Midwinter", "XVIII", "_midwinter", "dread"],
+	["What Agnes Paid", "XIX", "_agnes", "dread"],
+	["What Lies Under", "XX", "_crypt", "dread"],
+	["The Pilgrim Road", "XXI", "_pilgrim_road", "dread"],
+	["The Feast", "XXII", "_feast", "dread"],
+	["The Saint", "XXIII", "_saint", "dread"],
 ]
 
 
@@ -1408,7 +1409,250 @@ func _charge(hunt: Hunt, f: Foe) -> void:
 	await hunt.ride(p, dir, [0, 1, 2], 1.5, func() -> bool: return not player.alive() or f.hp <= 1.0, 34.0, 30.0)
 
 
-# ---- XVI: The Back Stair ----
+# ---- XVI: What Liesl Saw ----
+
+func _liesl() -> void:
+	Game.set_flag("no_rest")
+	busy = true
+	var from := g(-7, 456)
+	var to := g(-6, 396)
+	if at(0):
+		await fade_out(0.1)
+		_sweep()
+		for who: String in cast.keys():
+			dismiss(who, true)
+		player.become("liesl")
+		player.rest()
+		out_to(g(33, 562), PI + 0.35, "night")
+		Sound.music("grief", 1.0)
+		var man := actor("matthias", g(39, 580), PI, "knockdown")
+		_lie("matthias")
+		var k := _giant("krampus", g(30.6, 561), 1.4)
+		cine()
+		shot(g(41.4, 583.4) + Vector3.UP * 0.5, g(34, 566) + Vector3.UP * 0.9, 44, 9.0, g(40.6, 583.0) + Vector3.UP * 0.7)
+		await fade_in(1.8)
+		await say("liesl", "Papa only knows this part from the outside. So I am going to tell it.", "", false)
+		await say("liesl", "Is he dead?", "fear")
+		await say("krampus", "No. I hit him as softly as I know how. He will have a headache, and he will have an axe.")
+		await say("liesl", "Then he will come and get me.")
+		await say("krampus", "They all come.", "grief")
+		uncine()
+		await _beside(k, [g(28, 539), g(20, 517), g(12, 497), g(2, 474), g(-6, 458)], [
+			["liesl", "Are you going to eat me?"], ["krampus", "No."], ["liesl", "Do you eat anybody?"], ["krampus", "Turnips. I am not a good cook."],
+			["liesl", "What is the chain for?"], ["krampus", "So that I do not forget whose I am. Do not hold it. It bites."],
+			["krampus", "There is a book, and your name is in it. An old man comes at Christmas for whoever is in the book. I come first. That is all I do."],
+			["liesl", "You could just tell people."], ["krampus", "I told forty fathers. They hear a door break, and they see horns."]])
+		dismiss("matthias", true)
+		mark(1)
+	if at(1):
+		player.become("liesl")
+		await fade_out(0.4)
+		_sweep()
+		out_to(from, PI, "night")
+		Sound.music("dread", 1.0)
+		var k := _giant("krampus", from + Vector3(-1.5, 0, 0.4), PI)
+		var r := _giant("ruprecht", g(-15.5, 429), 1.6)
+		# He has stuck a torch in the snow, so that he sees whoever comes, and whoever comes sees him
+		var light := Node3D.new()
+		main.add_child(light)
+		Valley.torch(light, g(-14.4, 431.2), 1.9, 0.3, 3.2, 14.0, true)
+		r.person.hold(Mats.weapon("bell_staff"), "r", 0.0, r.person.skeleton.motion_scale)
+		cine()
+		shot(from + Vector3(1.6, 1.2, 2.2), g(-14.5, 431) + Vector3.UP * 1.5, 38, 8.0, from + Vector3(1.2, 1.1, 1.4))
+		await fade_in(0.8)
+		await say("krampus", "Down. That is the other one.", "", false)
+		await say("liesl", "What is in his sack?", "fear")
+		await say("krampus", "Nobody, yet. He counts, and while he counts, he does not look. Go when he is counting. When he stops, be a tree.")
+		await say("liesl", "Where will you be?", "fear")
+		await say("krampus", "On the other side of the hill, making a great deal of noise.")
+		uncine()
+		k.walk(g(-40, 470), 3.4)
+		_drop_later("krampus")
+		await _statues(from, to, r)
+		light.queue_free()
+		dismiss("ruprecht")
+		mark(2)
+	if at(2):
+		player.become("liesl")
+		await fade_out(0.5)
+		_sweep()
+		out_to(g(-15.5, 399.4), 0.9, "forest")
+		Sound.music("grief", 1.0)
+		var k := _giant("krampus", g(-17.2, 398), 0.9)
+		var man := actor("matthias", g(-9.6, 420), PI, "idle")
+		man.person.hold(Mats.weapon("axe_1"), "r", 0.2, man.person.skeleton.motion_scale)
+		man.walk(g(-6, 399), 1.5)
+		cine()
+		shot(g(-12.6, 397.5) + Vector3.UP * 1.5, g(-9, 414) + Vector3.UP * 1.1, 34, 10.0, g(-12.4, 397.9) + Vector3.UP * 1.45)
+		await fade_in(1.0)
+		await say("liesl", "That is Papa! Papa is up!", "warm", false)
+		await say("krampus", "Quietly. If he hears you, the other one hears him.", "", false)
+		await say("liesl", "He forgot his scarf.", "grief")
+		await say("krampus", "Then we shall have to be quick, and let him be angry. An angry man keeps warm.")
+		await fade_out(1.2)
+		dismiss("matthias", true)
+		dismiss("krampus", true)
+		await into("lair", 0, -96, PI)
+		Sound.music("hope", 1.0)
+		actor("child_3", in_room("lair", 1.9, -103.0), -2.4, "sit")
+		actor("child_1", in_room("lair", -1.6, -104.2), 1.0, "sit")
+		k = _giant("krampus", in_room("lair", 0.6, -107.4), 0.0)
+		uncine()
+		await fade_in(1.6)
+		bark("liesl", "There were eight beds, and seven of them were somebody's.")
+		await use(cast.child_3, "Sit down by the fire", 2.6)
+		cine()
+		face_to("liesl", cast.child_3.global_position)
+		await say("child_3", "I am Leni. That is Emil. The soup is horrible, and you have to say that it is nice.")
+		await say("child_1", "Mine has a whole carrot in it.", "warm")
+		await say("liesl", "It is very nice, thank you.")
+		await say("krampus", "It is not. But thank you.", "warm")
+		await say("child_3", "He tried to do my hair once. He was so frightened of breaking me that he cried.", "warm")
+		uncine()
+		await use(in_room("lair", -4.6, -107.4), "Look at the horses on the wall", 2.6)
+		cine()
+		shot(in_room("lair", -2.2, -104.6) + Vector3.UP * 1.3, in_room("lair", -5.6, -111) + Vector3.UP * 1.7, 48, 12.0, in_room("lair", -3.4, -106) + Vector3.UP * 1.4)
+		await say("liesl", "Who made all these?", "", false)
+		await say("krampus", "I did. My boy likes horses.", "", false)
+		await say("liesl", "Where is he?")
+		await say("krampus", "I am still looking.", "grief")
+		await say("liesl", "How long have you been looking?")
+		await say("krampus", "What year is it?")
+		uncine()
+		await use(in_room("lair", -5.6, -107.9), "Fold the blanket", 2.8)
+		cine()
+		player.person.play("pickup", 0.2)
+		await say("liesl", "Papa says that a folded blanket means you are coming back.", "", false)
+		await say("liesl", "So I folded it very well.", "grief", false)
+		await fade_out(1.4)
+		uncine()
+		mark(3)
+	if at(3):
+		player.become("liesl")
+		await fade_out(0.1)
+		if inside != "lair":
+			await into("lair", 0.4, -102.4, 0.0)
+		else:
+			stage(in_room("lair", 0.4, -102.4), 0.0)
+		Sound.music("grief", 1.0)
+		actor("child_3", in_room("lair", 2.6, -104.6), -0.6, "sit")
+		actor("child_1", in_room("lair", -1.9, -105.0), 0.5, "crouch")
+		var k := _giant("krampus", in_room("lair", 0.2, -92), PI)
+		k.walk(in_room("lair", 0.2, -99.6), 1.3)
+		cine()
+		shot(in_room("lair", 2.6, -105.4) + Vector3.UP * 1.3, in_room("lair", 0.2, -98) + Vector3.UP * 1.5, 44, 9.0, in_room("lair", 2.2, -104.8) + Vector3.UP * 1.25)
+		await fade_in(1.4)
+		await say("krampus", "Child. He has rung the last bell, and the mountain has come down on him.", "grief", false)
+		await say("liesl", "Then dig him out!", "fear")
+		await say("krampus", "He is on his way here to kill me.")
+		await say("liesl", "I know. Dig him out anyway.")
+		await wait(1.4)
+		await say("krampus", "Yes.", "grief")
+		await say("liesl", "And give him my horse. He made it. Then he will know that you are nice.")
+		await say("krampus", "He will think that I took it out of your hand.")
+		await say("liesl", "Then he is being silly. Give it to him anyway.")
+		await fade_out(1.2)
+		Sound.play("rock", -6.0, 0.6)
+		await wait(1.6)
+		k.put(in_room("lair", 0.2, -99.8), PI, "boss_idle")
+		shot(in_room("lair", -1.6, -103.6) + Vector3.UP * 1.0, _head("krampus"), 42, 9.0, in_room("lair", -1.3, -103.2) + Vector3.UP * 1.0)
+		await fade_in(1.0)
+		await say("krampus", "He is at the door. Behind the beds, all of you, and whatever you hear, stay there.", "", false)
+		await say("liesl", "You promised you would tell him.", "fear")
+		await say("krampus", "I will say it as well as I can. I have not had much practice at being listened to.")
+		k.walk(in_room("lair", 0, -74), 1.5)
+		shot(player.global_position + Vector3(0.7, 1.15, -1.5), in_room("lair", 0, -90) + Vector3.UP * 1.7, 40, 8.0, player.global_position + Vector3(0.6, 1.15, -1.1))
+		await wait(2.6)
+		await say("liesl", "I counted to a hundred. Then it was very loud.", "", false)
+		await fade_out(1.0)
+		Sound.play("roar", -4.0, 0.7)
+		await wait(1.6)
+		Sound.play("break", -2.0, 0.7)
+		await say("liesl", "And then I stopped counting, and I ran.", "grief", false)
+		await wait(0.8)
+		for who: String in ["krampus", "child_1", "child_3"]:
+			dismiss(who, true)
+		player.become("matthias")
+		uncine()
+
+
+## Goes a way together with somebody who waits for slow legs. What there is to say is shared out along it.
+func _beside(a: Actor, way: Array, lines: Array) -> void:
+	objective("Walk with him")
+	var said := 0
+	for i in way.size():
+		a.walk(way[i], 2.0)
+		for n in range(said, roundi(lines.size() * (i + 1.0) / way.size())):
+			bark(lines[n][0], lines[n][1])
+			said = n + 1
+		while a.flat_to_point(way[i]) > 1.0:
+			await get_tree().physics_frame
+			hud.goal = a.global_position
+			var far := player.flat_to(a)
+			if far > 11.0 and a._goal != Vector3.INF:
+				a.walk(a.global_position, 2.0)
+				a.look(player.global_position)
+			elif far < 7.0 and a._goal == Vector3.INF:
+				a.walk(way[i], 2.0)
+	while _barking and not fast:
+		await get_tree().physics_frame
+	hud.goal = Vector3.INF
+
+
+## Past somebody who counts with his eyes shut. Whoever still moves when he looks up has to begin again.
+func _statues(from: Vector3, to: Vector3, him: Actor) -> void:
+	objective("Move while he counts. Be still when he looks", to)
+	quiet = true
+	hud.doubt = 0.0
+	var away := him.facing + PI
+	var n := 0
+	while player.flat_to_point(to) > 5.0:
+		still = false
+		him.facing = away
+		him.person.loop("boss_idle", 0.3)
+		match n % 4:
+			0: bark("ruprecht", "One. Two. Three. Four.")
+			1: bark("ruprecht", "Five. Six. Seven. Eight.")
+			2: bark("ruprecht", "Nine. Ten. That is not all of them.")
+			3: bark("ruprecht", "I will begin again. One. Two.")
+		n += 1
+		var t := randf_range(3.4, 4.8)
+		while t > 0.0 and player.flat_to_point(to) > 5.0:
+			await get_tree().physics_frame
+			t -= get_physics_process_delta_time()
+			hud.goal = to
+			hud.doubt = maxf(hud.doubt - get_physics_process_delta_time() * 0.05, 0.0)
+		if player.flat_to_point(to) <= 5.0:
+			break
+		still = true
+		Sound.play("tell", 2.0, 0.7)
+		hud.banner("Be still", "", 1.0, Look.BLOOD)
+		him.look(player.global_position)
+		t = randf_range(2.2, 3.2)
+		var grace := 0.55
+		while t > 0.0 and hud.doubt < 1.0:
+			await get_tree().physics_frame
+			var dt := get_physics_process_delta_time()
+			t -= dt
+			grace -= dt
+			him.look(player.global_position)
+			if grace < 0.0 and Vector2(player.velocity.x, player.velocity.z).length() > 0.5:
+				hud.doubt += dt * 1.5
+		if hud.doubt >= 1.0:
+			player.shake(0.8)
+			Sound.play("roar", 0.0, 0.8)
+			bark("ruprecht", "There is one. Into the sack.")
+			await fade_out(0.5)
+			await wait(1.2)
+			hud.doubt = 0.0
+			stage(from, PI)
+			await fade_in(0.8)
+	still = false
+	quiet = false
+	hud.doubt = -1.0
+
+
+# ---- XVII: The Back Stair ----
 
 func _back_stair() -> void:
 	Game.set_flag("no_rest")
@@ -1599,7 +1843,7 @@ func _back_stair() -> void:
 		Game.state.points += 2
 
 
-# ---- XVIII: What Agnes Paid ----
+# ---- XIX: What Agnes Paid ----
 
 func _agnes() -> void:
 	people()
@@ -1817,7 +2061,7 @@ func _winter(i: int, words: String, body: String, lines: Array) -> void:
 	await fade_in(0.6)
 
 
-# ---- XIX: What Lies Under ----
+# ---- XX: What Lies Under ----
 
 func _crypt() -> void:
 	people()
@@ -1975,7 +2219,7 @@ func _crypt() -> void:
 		out_to(g(-3, 274), 0.2, "dread")
 
 
-# ---- XX: The Pilgrim Road ----
+# ---- XXI: The Pilgrim Road ----
 
 func _pilgrim_road() -> void:
 	people()
@@ -2138,7 +2382,7 @@ func _with_friends() -> void:
 	_stand("korbinian", "smith")
 	_stand("man_1", "guard")
 
-# ---- XXI: The Feast ----
+# ---- XXII: The Feast ----
 
 ## The three great candle stands of the hall: x, z.
 const LIGHTS := [[-2.6, -31.0], [2.6, -44.0], [-2.6, -57.0]]

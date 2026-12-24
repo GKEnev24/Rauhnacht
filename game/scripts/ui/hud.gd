@@ -191,6 +191,8 @@ func _needed() -> bool:
 	var has := [player.wrath, player.flasks, Game.state.abilities.size()]
 	var changed := has != _had
 	_had = has
+	if player.small:
+		return false
 	if changed or player.run_only or player.hp < player.max_hp - 0.5 or player.lock or doubt >= 0.0 or _tip.get_child_count() > 0 or not _refused.is_empty() or boss and is_instance_valid(boss) and boss.alive():
 		return true
 	for o: Node in get_tree().get_nodes_in_group("fighters"):

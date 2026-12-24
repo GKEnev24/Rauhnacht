@@ -370,7 +370,7 @@ func stage(at_: Vector3, face := 0.0) -> void:
 
 
 func face_to(who: String, p: Vector3) -> void:
-	if who == "matthias":
+	if who == player.person.who:
 		var d := p - player.global_position
 		player.facing = atan2(d.x, d.z)
 	elif cast.has(who):
@@ -440,7 +440,7 @@ func shot(from: Vector3, look: Vector3, fov := 40.0, secs := 0.0, to := Vector3.
 
 
 func _body(who: String) -> Person:
-	if who == "matthias":
+	if who == player.person.who:
 		return player.person
 	# The one met on the road speaks with a voice that also lives in the village
 	if here("trouble") and (cast.trouble as Actor).person.who == who and not hud.in_cinema():
@@ -460,7 +460,7 @@ func _frame(who: String) -> void:
 	var a := _head(who)
 	if a == Vector3.INF:
 		return
-	var other := _prev if _prev != "" and _prev != who else ("matthias" if who != "matthias" else "")
+	var other := _prev if _prev != "" and _prev != who else (player.person.who if who != player.person.who else "")
 	var b := _head(other) if other != "" else Vector3.INF
 	var body := _body(who)
 	if b == Vector3.INF or b.distance_to(a) > 14.0:
@@ -536,7 +536,7 @@ func _pictured(who: String) -> bool:
 ## Whether a body stands between the lens and a face, or in the lens.
 func _hidden(from: Vector3, face: Vector3, who: String) -> bool:
 	var line := (face - from) * Vector3(1, 0, 1)
-	for k: String in cast.keys() + ["matthias"]:
+	for k: String in cast.keys() + [player.person.who]:
 		var b := _body(k)
 		if k == who or b == null:
 			continue

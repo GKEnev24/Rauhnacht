@@ -6,14 +6,14 @@ static func prepare(a: Dictionary) -> void:
 	var s := Game.state
 	s.mission = m
 	s.step = int(a.get("step", "0"))
-	s.axe = [1, 1, 2, 2, 3, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 4, 5, 5, 5, 5, 5][m]
+	s.axe = [1, 1, 2, 2, 3, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 4, 4, 5, 5, 5, 5, 5][m]
 	s.shrines = [1] if m >= 2 else []
 	if m >= 5:
 		s.shrines = [1, 2, 4]
 	s.level = 1 + m
 	s.skills = ["r1", "b1", "r2", "b2", "w1", "r3", "b3", "r4", "w2", "b4", "r5", "w3", "b5", "w4", "r6", "b6", "w5", "w6"].slice(0, mini(m, 18))
 	s.abilities = Rules.ABILITY_ORDER.slice(0, 0 if m < 3 else (1 if m == 3 else (2 if m < 8 else (3 if m < 15 else 4))))
-	var start: Array = [[41, 586], [40, 588], [12, 312], [-420, 70], [-466, -222], [152, 50], [-414, 252], [128, 60], [345, 15], [112, 306], [-14, 306], [0, 312], [4, 306], [8, 300], [16, 292], [30, -552], [34, -546], [12, 262], [2, 310], [0, 300], [-3, 274], [-430, 452], [-430, 452]][m]
+	var start: Array = [[41, 586], [40, 588], [12, 312], [-420, 70], [-466, -222], [152, 50], [-414, 252], [128, 60], [345, 15], [112, 306], [-14, 306], [0, 312], [4, 306], [8, 300], [16, 292], [30, -552], [31, 556], [34, -546], [12, 262], [2, 310], [0, 300], [-3, 274], [-430, 452], [-430, 452]][m]
 	s.pos = [start[0], 0.0, start[1]]
 	if a.has("at"):
 		s.pos = [float(a.at.get_slice(",", 0)), 0.0, float(a.at.get_slice(",", 1))]
@@ -920,7 +920,7 @@ class Soft extends Node:
 		await _wait(0.5)
 		one.deafen()
 		_tell("a bell stops even the Long Beak", one.state in ["stagger", "broken"] and one.groping())
-		var places := {[9, 3]: 9, [10, 0]: 10, [10, 2]: 11, [11, 0]: 12, [12, 0]: 13, [12, 1]: 14, [15, 1]: 17, [16, 0]: 18, [16, 1]: 19, [18, 0]: 21, [18, 1]: 22}
+		var places := {[9, 3]: 9, [10, 0]: 10, [10, 2]: 11, [11, 0]: 12, [12, 0]: 13, [12, 1]: 14, [13, 2]: 15, [14, 0]: 16, [14, 2]: 17, [15, 1]: 18, [16, 0]: 19, [16, 1]: 20, [18, 0]: 22, [18, 1]: 23}
 		_tell("an older save keeps its chapter", places.keys().all(func(k: Array) -> bool: return Game._moved(k[0], k[1]) == places[k]))
 		var file := "user://keys_test.cfg"
 		var cfg := ConfigFile.new()

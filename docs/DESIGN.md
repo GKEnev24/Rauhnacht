@@ -2,7 +2,7 @@
 
 > Full spoilers.
 
-Dark third-person action game, open world. Alpine valley of Kaltental, Christmas Eve 1648, the first winter after the Thirty Years War. Tone: folk horror, grief, dread. Nothing cute. Main story: about 100 minutes for a test bot that never explores or hesitates, so roughly 2.5 to 3 hours for a person, more with side content.
+Dark third-person action game, open world. Alpine valley of Kaltental, Christmas Eve 1648, the first winter after the Thirty Years War. Tone: folk horror, grief, dread. Nothing cute. Main story: 24 chapters. The first 19 took a test bot that never explores or hesitates about 100 minutes; with the five added since, roughly 3 to 4 hours for a person, more with side content.
 
 ## Premise
 
@@ -21,7 +21,8 @@ Matthias Rauch came home from the war with an axe, a limp and gaps in his memory
 9. **Ruprecht is that son.** Jost, taken small and masked, has hunted his own father every winter for two hundred years. Neither knew.
 10. **The first miracle was a lie.** The bishop of the legend never raised the three children from the barrel. He could not say so to the crowd at the door, and something under the floor offered to make it true. His ring, buried with them, is the part of him that is sorry, and he cannot die while it lies there.
 11. **Matthias signed too.** Dying in the snow in 1641 he promised a kind stranger "whatever first greets me at my door". The price included the memory of it. The hand in the ledger is his own.
-12. **Somebody has to wear the horns.** When Krampus is dead, the chain needs a neck.
+12. **Agnes knew.** She found out, and paid for Liesl with seven of her own winters, one candle for each.
+13. **Somebody has to wear the horns.** When Krampus is dead, the chain needs a neck.
 
 ## Cast
 
@@ -40,7 +41,11 @@ Matthias Rauch came home from the war with an axe, a limp and gaps in his memory
 | Krampus | Boss | deep, slow, tired |
 | Sepp Holzer | Carves the masks, boss | thin, delighted |
 | Knecht Ruprecht / Jost | The other servant, boss; then the man inside | muffled iron, then a young voice |
-| Agnes | Matthias's wife, seen once, in 1631 | plain, unafraid |
+| Agnes | Matthias's wife, seen in 1631, and in the winters she paid for | plain, unafraid |
+| Walburga / the Long Beak | Hanne's mother, who delivered half the valley; boss | cracked, warm; rasping under the beak |
+| The Huntsman | Leads the Wild Hunt, boss | hollow, grand, amused |
+| Brother Anselm | Kept the abbey's accounts | whispering, ashamed |
+| The Cellarer | Lays the Saint's table, boss | plummy, hearty |
 | Leni | Oldest of the hidden children | fierce |
 | The boy in the barrel | One of the three from the legend | small, far away |
 
@@ -58,15 +63,20 @@ Matthias Rauch came home from the war with an axe, a limp and gaps in his memory
 | 7 | The Drowned Church | Frozen lake, second bell | **Boss: Frau Perchta**, two phases, breaking ice |
 | 8 | Your Own Grave | The gravedigger's confession, the coffin | **Boss: the Two Sextons**, both at once |
 | 9 | The Ledger | Raid on the village, Voss's house | Horde, then **Boss: Captain Reiss**, a human duel |
-| 10 | Magdeburg | Hanne's draught, the burning street, the door | **Boss: the Man You Were**, who parries |
-| 11 | The Other Servant | Anni's thread, the salt mine, the empty cages | **Boss: Knecht Ruprecht**, interrupted |
-| 12 | The White Wall | Climb to the fortress, avalanche | Gauntlet and escape |
-| 13 | The Horned Father | Third bell, the children alive | **Boss: Krampus**, three phases, then the truth |
-| 14 | The Back Stair | Seven children, one bell to defend, the run to the lake | Siege, chase, **Boss: Ruprecht**, three phases |
-| 15 | Midwinter | The village burns; the smith holds the gate | Horde with allies |
-| 16 | What Lies Under | The crypt, two seals, the first barrel | **Boss: the Butcher** |
-| 17 | The Pilgrim Road | The march on the abbey; the smith is masked | Horde with allies, then **Boss: Korbinian**, who must be spared |
-| 18 | The Saint | The abbey, the ledger, the choice | **Boss: Nikolaus**, three phases, two endings |
+| 10 | The Beaked Ones | They come for the bread. They are blind and hunt by sound: three neighbours to bring out in silence, barrels to knock on to draw them off | **Boss: the Long Beak**, who loses whoever goes quiet and hears nothing through the bell; under the beak, Hanne's mother |
+| 11 | Magdeburg | Hanne's draught, the burning street, the door | **Boss: the Man You Were**, who parries |
+| 12 | The Other Servant | Anni's thread, the salt mine, the empty cages | **Boss: Knecht Ruprecht**, interrupted |
+| 13 | The Wild Hunt | The dead ride on the high moor. Matthias goes to them before they come to him | **Boss: the Huntsman**, with riders charging through the ring; he gives up a horn |
+| 14 | The White Wall | Climb to the fortress, avalanche | Gauntlet and escape |
+| 15 | The Horned Father | Third bell, the children alive | **Boss: Krampus**, three phases, then the truth |
+| 16 | What Liesl Saw | The same nights, played as Liesl: the walk with Krampus, past Ruprecht while he counts, eight beds under the ice. She has him dig her father out of the snow | No fight; move while he counts, be still when he looks |
+| 17 | The Back Stair | Seven children, one bell to defend, the run to the lake | Siege, chase, **Boss: Ruprecht**, three phases |
+| 18 | Midwinter | The village burns; the smith holds the gate | Horde with allies |
+| 19 | What Agnes Paid | Home. Seven candles, a winter in each: she bought Liesl's years with her own | **Boss: Voss**, back under a mask |
+| 20 | What Lies Under | The crypt, two seals, the first barrel | **Boss: the Butcher** |
+| 21 | The Pilgrim Road | The march on the abbey; the smith is masked | Horde with allies, then **Boss: Korbinian**, who must be spared |
+| 22 | The Feast | The abbey hall, where everyone who ever signed still sits at table. Put out the candles | **Boss: the Cellarer**; the horn calls the Hunt to its own |
+| 23 | The Saint | The abbey, the ledger, the choice | **Boss: Nikolaus**, three phases, two endings |
 
 **Endings.** *Wear the horns*: Matthias takes the chain, the valley lives, and every Christmas Eve he watches Liesl's window. *Burn the book*: every bargain ends at once, the snow comes for Kaltental, and Matthias walks out with the children and the few who follow.
 
@@ -77,6 +87,7 @@ One continuous valley, about 1.5 km across, open after mission 1.
 - **Bell shrines (8):** rest, refill, save, fast travel.
 - **Percht camps (8):** clear for ore and experience.
 - **Hunts (4):** named elites from Ottilie's board; each gives a skill point and silver.
+- **Neighbours on the road (3):** cornered by Perchten, and grateful.
 - **Lost names (12):** a child's token and one line about them. They change the last scene.
 - **Ore seams and chests:** material for the axe.
 - Night, blizzards and roaming patrols.
@@ -103,7 +114,7 @@ A normal action-adventure, not a punishing one: easy to pick up, spectacular to 
 - **People stay.** When a fight starts, villagers run for shelter and the smith and the guard fight.
 - **The axe** is the only weapon. Five tiers, each changing its look and its moves.
 - **Skill tree:** Blade, Winter, Blood; six skills each.
-- Enemies: Runner, Reaver, Shieldbearer, Bellringer (raises the others), Brute, Marksman.
+- Enemies: Runner, Reaver, Shieldbearer, Bellringer (raises the others), Brute, Marksman, Gravekeeper, and the Beaked One, which is blind: it hears a walk at 8 m and a run at 15, forgets whoever keeps still, and goes to any other noise.
 
 ## Screens
 

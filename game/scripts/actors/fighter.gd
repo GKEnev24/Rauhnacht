@@ -40,6 +40,15 @@ var _burn_tick := 0.0
 
 
 func setup(who: String, scale_ := 1.0) -> void:
+	embody(who, scale_)
+	floor_snap_length = 0.5
+	floor_max_angle = deg_to_rad(54)
+	add_child(trail)
+	add_to_group("fighters")
+
+
+## The body somebody goes about in, and the room it takes up.
+func embody(who: String, scale_ := 1.0) -> void:
 	size = scale_
 	person = Person.create(who)
 	person.scale = Vector3.ONE * scale_
@@ -52,10 +61,6 @@ func setup(who: String, scale_ := 1.0) -> void:
 	c.shape = s
 	c.position.y = s.height / 2.0
 	add_child(c)
-	floor_snap_length = 0.5
-	floor_max_angle = deg_to_rad(54)
-	add_child(trail)
-	add_to_group("fighters")
 
 
 func arm(mesh: String, up := 0.2) -> void:

@@ -1,6 +1,6 @@
 # Rauhnacht
 
-A dark, story-driven action game for Windows, set on Christmas Eve 1648. Nineteen story missions, thirteen boss fights, an open valley and two endings. The main story takes roughly 2.5 to 3 hours.
+A dark, story-driven action game for Windows, set on Christmas Eve 1648. Twenty-four story missions, seventeen boss fights, an open valley and two endings. The main story takes roughly 3 to 4 hours.
 
 ![Title screen](docs/images/title.jpg)
 
@@ -25,7 +25,9 @@ Needs 64-bit Windows 10 or 11, 8 GB of memory (16 is better) and a graphics card
 Pick Story, Adventure or Hard; Adventure is a normal action-adventure, and you can change it at any time. Enemies in a group take turns: while one attacks, the others spread out round you, taunt and wait for an opening, and you hear the next one come.
 
 - **One axe, five steps.** Silver ore from the valley reforges it. Each step looks different and adds a new trick.
-- **Parry** just before a blow lands and strike back at once. **Dodge** through what can't be parried. Attacking and running cost nothing; only dodging does.
+- **Parry** just before a blow lands and strike back at once. **Dodge** through what can't be parried. Hold the same key to guard behind the axe.
+- **Eight techniques** beyond the plain chain: hook a shield aside, shove, throw the axe, sweep a full circle, leap in from a run and more. Each is shown in the first fight that calls for it, and all are listed under Pause, Fighting.
+- **Enemies learn.** Strike the same quick blows over and over, and the better ones catch them and answer.
 - Every enemy has a guard as well as health. Break it, then execute them.
 - **Four abilities**, won from the story, are paid for with the wrath you build by fighting well.
 - **Eighteen skills** in three branches: Blade, Winter and Blood.
@@ -38,7 +40,7 @@ Pick Story, Adventure or Hard; Adventure is a normal action-adventure, and you c
 | Light attack, execute | Left button | RB |
 | Heavy attack, hold to charge | Right button | RT |
 | Dodge | Space | B |
-| Parry | Q | LB |
+| Parry, hold to guard | Q | LB |
 | Lock on | Tab | R3 |
 | Drink a flask | R | X |
 | Use, talk, rest | E | A |

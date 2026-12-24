@@ -42,6 +42,8 @@ var immortal := false
 var run_only := false
 ## Walking among the Perchten: no running, no fighting.
 var hushed := false
+## A child, for as long as the story is hers.
+var small := false
 var _combo := 0
 var _buffer := ""
 var _buffer_t := 0.0
@@ -107,6 +109,26 @@ func _ready() -> void:
 	add_child(cam)
 	cam.make_current()
 	_cam_at = global_position + Vector3.UP * 1.5
+
+
+## The story is played by somebody else for a while. A child carries nothing, strikes nobody, and sees the world from lower down.
+func become(who: String) -> void:
+	if person.who == who:
+		return
+	small = who != "matthias"
+	ember = 0.0
+	_timers(0.0)
+	weapon = null
+	trail.tip = null
+	person.queue_free()
+	for c in get_children():
+		if c is CollisionShape3D:
+			c.queue_free()
+	embody(who)
+	unarmed = small
+	refresh()
+	enter("move")
+	person.loop("idle", 0.0)
 
 
 ## Re-reads health, flasks and the axe after an upgrade, a skill or a rest.
@@ -476,6 +498,8 @@ func _move(w: Vector3, dt: float) -> Vector3:
 	if hushed:
 		w = w.normalized() * 0.5 if w.length() > 0.1 else w
 		speed = 3.4
+	if small:
+		speed *= 0.72
 	return _walk(w, w.length() * speed * (0.88 if lock and not _sprint else 1.0), dt)
 
 
@@ -555,7 +579,7 @@ func _act(w: Vector3) -> void:
 		return
 	var a := _buffer
 	_buffer = ""
-	if hushed or run_only and a != "dodge":
+	if hushed or small or run_only and a != "dodge":
 		return
 	if unarmed and a in ["light", "heavy", "parry"] or unarmed and a.begins_with("ability"):
 		return
@@ -1073,10 +1097,10 @@ func _camera(dt: float) -> void:
 		close = lock.size - 1.0
 	_focus_on = lock
 	# Head, lagging pivot, shoulder, lens: each step is swept, so the lens can never end up behind a wall
-	var head := global_position + Vector3.UP * 1.52
+	var head := global_position + Vector3.UP * (1.10 if small else 1.52)
 	_cam_at = _sweep(head, _cam_at.lerp(head, 1.0 - exp(-15.0 * dt)))
 	var b := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch)
-	var want := (3.9 if _fighting() else 3.3) + close * 5.0
+	var want := (2.5 if small else (3.9 if _fighting() else 3.3)) + close * 5.0
 	if state == "execute":
 		want = 2.7
 	var shoulder := _sweep(_cam_at, _cam_at + b.x * (0.72 if lock else 0.5))

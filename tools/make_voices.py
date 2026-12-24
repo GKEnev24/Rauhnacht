@@ -18,6 +18,7 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS = ROOT / "game" / "scripts"
+VOICE = ROOT / "game" / "assets" / "voice"
 
 # who: (how the voice is described to the designer, what it says as its sample, pitch, treatment)
 CAST = {
@@ -49,18 +50,32 @@ CAST = {
     "trooper": ("A coarse, shouting soldier in his thirties with a harsh, hoarse voice and a working-class English accent, yelling across a battlefield. Natural film acting.", "Hold the line, you dogs! Nobody gets out through this street! I want that gate open before the bells ring again!", 1.0, ""),
     "brine": ("A faint, distant seven year old boy with a pale, whispering, sorrowful voice and a slight British accent. Very still and very slow. A natural child actor, never cartoonish.", "It is dark in here, and it is always cold. We used to be three. Sometimes somebody comes down the stairs, and then they go away again.", 1.0, "dream"),
     "percht": ("A hoarse, confused man in his forties speaking from inside a wooden mask, a low strained whisper, in pain, half awake. Natural film acting.", "Somebody is in the way. I was going somewhere. I had a name when I came up here. I had it with me. Where did I put it?", .94, "mask"),
+    "huntsman": ("A dead nobleman of the old wars, about sixty, with a grand, hollow, ringing bass-baritone and an aristocratic British accent. Amused, proud, weary of riding, like a king calling across a frozen moor. Natural film acting, not a narrator.", "I have ridden down kings on this moor, and they all said the same thing. They said, not yet. Tell me, woodcutter, what is it that you will say?", .93, "holy"),
+    "anselm": ("A timid monk in his forties with a dry, light, trembling tenor voice and an educated British accent. Whispering, exact, ashamed, as if he were reading out his own sentence. Natural film acting.", "I kept the accounts for him. I was very careful with the figures. I never once wrote down what it was that we were counting.", 1.0, ""),
+    "cellarer": ("An enormously fat, jovial monk in his fifties with a rich, wet, plummy bass voice and a hearty British accent. A greedy host, delighted with his table, smacking his lips, with menace under the laughter. Natural film acting.", "Come in, come in, there is always room for one more! Sit down, my dear fellow. You have hardly touched your plate, and there are nine more courses to come!", .95, ""),
+    "walburga": ("A very old midwife, past eighty, with a thin, warm, cracked alto voice and a northern English accent. Practical, wry and tender, short of breath, drifting in and out. Natural film acting.", "Push, girl, and do not look at the door, he is no use to you now. There. There she is. Ten fingers, I have counted them. Somebody put the kettle on.", 1.0, ""),
+    "beak": ("", "", .86, "crone"),
 }
 # The same throat under another mask
-SAME = {"stranger": "benedikt", "saint": "benedikt", "soldier": "matthias"}
+SAME = {"beak": "walburga", "stranger": "benedikt", "saint": "benedikt", "soldier": "matthias"}
 CRONE = ("That was the face I wear for guests.",)
 
 
 def lines():
+    """Everything said through say() or bark(), and the lines handed over in lists: ["agnes", "She is eleven weeks old."]"""
     out = {}
     for f in sorted(SCRIPTS.rglob("*.gd")):
-        for who, text in re.findall(r'\b(?:say|bark)\("(\w+)",\s*"((?:[^"\\]|\\.)*)"', f.read_text(encoding="utf8")):
+        for call, who, text in re.findall(r'(\bsay\(|\bbark\(|\[)"(\w+)",\s*"((?:[^"\\]|\\.)*)"', f.read_text(encoding="utf8")):
+            if call == "[" and (who not in CAST or text[-1:] not in tuple(".!?")):
+                continue
             out[who + "_" + hashlib.md5((who + text).encode()).hexdigest()[:10]] = (who, text)
     return out
+
+
+def spoken():
+    """What the game already has. Only new lines are recorded; to record one again, delete its .ogg."""
+    f = VOICE / "index.json"
+    return {k: v for k, v in json.loads(f.read_text()).items() if (VOICE / f"{k}.ogg").exists()} if f.exists() else {}
 
 
 def resample(a, k):
@@ -144,13 +159,6 @@ def mouth(ph, a, sr):
     return out
 
 
-def index(folder):
-    have = lines()
-    data = {i: json.loads((folder / f"{i}.json").read_text()) for i in have if (folder / f"{i}.json").exists()}
-    print("INDEX", len(data), "of", len(have), "lines,", round(sum(d["len"] for d in data.values()) / 60, 1), "minutes")
-    return data
-
-
 def model(path):
     import torch
     from qwen_tts import Qwen3TTSModel
@@ -185,9 +193,9 @@ def speak(path, work, size=20):
     codec.decode = one_by_one
     raw = work / "raw"
     raw.mkdir(parents=True, exist_ok=True)
-    by = {}
+    by, done = {}, spoken()
     for key, (who, text) in sorted(lines().items(), key=lambda q: len(q[1][1])):
-        if not (raw / f"{key}.wav").exists():
+        if key not in done and not (raw / f"{key}.wav").exists():
             by.setdefault(SAME.get(who, who), []).append((key, text))
     for who, part in by.items():
         prompt = m.create_voice_clone_prompt(ref_audio=str(work / "ref" / f"{who}.wav"), ref_text=CAST[who][1])
@@ -211,7 +219,8 @@ def check(path, work):
     import torch
     from transformers import pipeline
     asr = pipeline("automatic-speech-recognition", model=path, device=0, dtype=torch.float16)
-    have = [(k, w, t) for k, (w, t) in lines().items() if (work / "raw" / f"{k}.wav").exists()]
+    done = spoken()
+    have = [(k, w, t) for k, (w, t) in lines().items() if k not in done and (work / "raw" / f"{k}.wav").exists()]
     def audio():
         for k, _, _ in have:
             a, sr = sf.read(work / "raw" / f"{k}.wav", dtype="float32")
@@ -233,12 +242,11 @@ def finish(onnx, voices, work, out):
     import soundfile as sf
     from kokoro_onnx import Kokoro
     k = Kokoro(onnx, voices)
-    made = work / "ogg"
-    made.mkdir(exist_ok=True)
     out.mkdir(exist_ok=True)
+    data = spoken()
     for key, (who, text) in lines().items():
         src = work / "raw" / f"{key}.wav"
-        if not src.exists():
+        if key in data or not src.exists():
             continue
         a, sr = sf.read(src)
         _, _, pitch, how = CAST[who]
@@ -254,8 +262,11 @@ def finish(onnx, voices, work, out):
         a = np.tanh(a * (.12 / loud) * 1.1) / 1.1
         a *= min(1, .93 / np.abs(a).max())
         sf.write(out / f"{key}.ogg", a.astype("f4"), sr, format="OGG", subtype="VORBIS")
-        (made / f"{key}.json").write_text(json.dumps({"len": round(len(a) / sr, 2), "v": shapes}))
-    (out / "index.json").write_text(json.dumps(index(made)))
+        data[key] = {"len": round(len(a) / sr, 2), "v": shapes}
+    have = lines()
+    data = {i: data[i] for i in have if i in data}
+    print("INDEX", len(data), "of", len(have), "lines,", round(sum(d["len"] for d in data.values()) / 60, 1), "minutes; missing", [i for i in have if i not in data][:5])
+    (out / "index.json").write_text(json.dumps(data))
 
 
 if __name__ == "__main__":
