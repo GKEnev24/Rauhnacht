@@ -282,7 +282,7 @@ class Screens extends Node:
 				await look("journal%d" % i, 1.2)
 			await _wander()
 			await _climb()
-			m.death()
+			m.death(true)
 			await look("death", 1.8)
 		Game.leave()
 
@@ -599,6 +599,108 @@ class Flow extends Node:
 	func check(what: String) -> void:
 		for k: String in ["mission", "step", "ore", "skills", "axe"]:
 			print("FLOW %s %s: %s" % [what, k, "ok" if str(Game.state[k]) == str(want[k]) else "WRONG %s wanted %s" % [Game.state[k], want[k]]])
+
+
+## The controls themselves: running, locking on and changing over, a dodge at the right moment, the way to the goal, the last blow.
+class Hands extends Node:
+	var main: Main
+	var args: Dictionary
+
+	func _tell(what: String, good: bool) -> void:
+		print("HANDS %s: %s" % ["ok" if good else "FAIL", what])
+
+	func _wait(sec: float) -> void:
+		await get_tree().create_timer(sec, true, false, true).timeout
+
+	func _ready() -> void:
+		await _wait(2.5)
+		var p := main.player
+		var hud := main.hud
+		main.story.busy = true
+		p.global_position = main.story.g(-414, 130) + Vector3.UP * 0.2
+		p.control = true
+		p.immortal = true
+		p.yaw = 0.0
+		await _wait(0.5)
+		Input.action_press("forward")
+		Input.action_press("sprint")
+		await _wait(0.12)
+		Input.action_release("sprint")
+		await _wait(1.0)
+		_tell("a tap keeps him running", p._sprint)
+		await _wait(4.5)
+		var v := Vector2(p.velocity.x, p.velocity.z).length()
+		_tell("an open road lengthens the stride, %.1f m/s" % v, v > Player.RUN + 0.8)
+		if args.has("shots"):
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_jpg(args.shots + "run.jpg", 0.85)
+		Input.action_release("forward")
+		await _wait(0.6)
+		Input.action_press("forward")
+		await _wait(0.4)
+		_tell("standing still ends the run", not p._sprint)
+		Input.action_release("forward")
+		await _wait(0.4)
+		var goal := p.global_position + Vector3(60, 0, 5)
+		hud.objective("Somewhere", goal)
+		p.yaw = 2.0
+		p.toggle_lock()
+		await _wait(1.0)
+		var d := goal - p.global_position
+		_tell("with no enemy near, the key looks toward the goal", p.lock == null and absf(angle_difference(p.yaw, atan2(-d.x, -d.z))) < 0.1)
+		p.yaw = 0.0
+		var foes: Array[Foe] = []
+		for x: float in [-4.0, 0.0, 4.0]:
+			var at := main.valley.terrain.ground(p.global_position + Vector3(x, 0, -7))
+			var f := Foe.spawn(main, "reaver", at + Vector3.UP * 0.1, 0.0)
+			main.story.adopt(f)
+			f.set_physics_process(false)
+			foes.append(f)
+		await _wait(0.3)
+		p.toggle_lock()
+		_tell("it locks on to the one in front", p.lock == foes[1])
+		p._flick(140.0)
+		_tell("a flick to the right changes over", p.lock == foes[2])
+		await _wait(0.5)
+		p._flick(-140.0)
+		await _wait(0.5)
+		p._flick(-140.0)
+		_tell("and two to the left", p.lock == foes[0])
+		await _wait(0.5)
+		for i in 30:
+			p._flick(8.0 if i % 2 else -6.0)
+		_tell("a trembling hand changes nothing", p.lock == foes[0])
+		p.press_key("dodge")
+		await _wait(0.12)
+		var hp := p.hp
+		var got := p.take(foes[0], 20.0, {"hard": true})
+		_tell("a dodge in time slows the moment and costs nothing", got == "dodged" and p.hp == hp and Engine.time_scale < 0.5 and p._riposte > 0.0)
+		if args.has("shots"):
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_jpg(args.shots + "dodge.jpg", 0.85)
+		await _wait(0.45)
+		p.press_key("light")
+		await _wait(0.35)
+		_tell("a strike after it is a counter", p.move.get("anim", "") == "riposte")
+		_tell("time runs on", is_equal_approx(Engine.time_scale, 1.0) or p._stop > 0.0)
+		await _wait(1.5)
+		foes[2].awake = true
+		foes[0]._die(p)
+		foes[1]._die(p)
+		_tell("one is left, nothing slows", p._drag == 1.0)
+		foes[2]._die(p)
+		_tell("the last one falls slowly", Engine.time_scale < 0.5)
+		await _wait(1.2)
+		_tell("and time runs on again", Engine.time_scale == 1.0)
+		# The lesson about changing over must have gone first
+		await _wait(3.0)
+		hud.goal = p.global_position + Vector3(90, 0, 0)
+		while hud._aim != hud.goal:
+			await get_tree().process_frame
+		hud._astray = 49.0
+		await _wait(2.5)
+		_tell("a wanderer is told of the way", hud._astray < 0.0)
+		Game.leave()
 
 
 ## The open valley: rests, travels, clears a camp, opens its chest, finds a name, mines silver, finishes a hunt.

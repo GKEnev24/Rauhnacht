@@ -241,8 +241,8 @@ func _calmly(dt: float) -> Vector3:
 				_way_t = 0.35
 				_way = Paths.toward(global_position, friend.global_position)
 			turn_to(_way, 7.0, dt)
-			_go("sprint" if d > 9.0 else "jog_f", 7.0 if d > 9.0 else 4.6)
-			return _apart(_steer(_way - global_position)) * (7.0 if d > 9.0 else 4.6)
+			_go("sprint" if d > 9.0 else "jog_f", 8.8 if d > 9.0 else 4.6)
+			return _apart(_steer(_way - global_position)) * (8.8 if d > 9.0 else 4.6)
 		person.loop(data.idle, 0.3)
 		return Vector3.ZERO
 	if patrol.is_empty():
@@ -1250,6 +1250,7 @@ func _die(by: Fighter) -> void:
 			by.hp = minf(by.hp + 7.0, by.max_hp)
 	died.emit(self)
 	if team == 1 and by is Player:
+		(by as Player).felled(boss())
 		by.hp = minf(by.hp + Rules.spoils(), by.max_hp)
 	if not boss():
 		# The snow takes the fallen; they do not blink out

@@ -261,7 +261,7 @@ func pause() -> void:
 	g.add_theme_constant_override("v_separation", 7)
 	in_.add_child(g)
 	var books := [["map", "Map, skills, quests, inventory"]] if Game.gamepad else [["map", "Map"], ["skills", "Skills"], ["quests", "Quests"], ["inventory", "Inventory"]]
-	for k: Array in [["move", "Walk"], ["sprint", "Sprint"], ["light", "Light attack, execute a broken enemy"], ["heavy", "Heavy attack, hold to charge"], ["dodge", "Dodge"], ["parry", "Parry"], ["lock", "Lock on to an enemy"], ["heal", "Drink a flask"], ["interact", "Use, talk, rest"]] + books:
+	for k: Array in [["move", "Walk"], ["sprint", "Run: hold, or tap once"], ["light", "Light attack, execute a broken enemy"], ["heavy", "Heavy attack, hold to charge"], ["dodge", "Dodge, then strike back"], ["parry", "Parry, then strike back"], ["lock", "Lock on, or look toward the goal"], ["heal", "Drink a flask"], ["interact", "Use, talk, rest"]] + books:
 		var cap := Look.cap(Look.key(k[0]))
 		cap.size_flags_horizontal = Control.SIZE_SHRINK_END
 		g.add_child(cap)
@@ -276,7 +276,7 @@ const SETTINGS := [
 	["words", "Difficulty", "difficulty", ["Story", "Adventure", "Hard"], ["For the story. Enemies hit softly, wait longer and leave wide openings to parry.", "The way the game is meant to be played. Fights ask for attention, not for perfection.", "Enemies hit harder and press you in pairs. Parries and dodges must be exact."]],
 	["words", "Subtitles", "subtitles", ["Off", "On"], "Shows what people say."],
 	["words", "Subtitle size", "subtitle_size", ["Small", "Normal", "Large"], "How large the words of the people are written."],
-	["words", "Camera shake", "shake", ["Off", "On"], "The picture trembles under heavy blows. Turn it off if it bothers you."],
+	["words", "Camera shake", "shake", ["Off", "On"], "The picture trembles under heavy blows, and a gamepad with it. Turn it off if it bothers you."],
 	["share", "Camera speed", "sensitivity", [0.2, 3.0], "How fast the view follows the mouse or the right stick."],
 	["words", "Invert camera height", "invert_y", ["Off", "On"], "Pushing up looks down, as in a cockpit."],
 	["Picture"],
@@ -1103,7 +1103,8 @@ func _axe_page(side: Control) -> void:
 
 # ---- Death and the end ----
 
-func death() -> void:
+## After several deaths in one place an easier road is offered, never forced.
+func death(easier := false) -> void:
 	_from_title = false
 	_show("death", 0.0)
 	create_tween().tween_property(_dim, "color:a", 0.88, 1.2)
@@ -1130,7 +1131,13 @@ func death() -> void:
 				t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 				v.add_child(t)
 	v.add_child(Look.gap(30))
-	for b: Array in [["new", "Rise", func() -> void: retry.emit()], ["quit", "Quit to title", func() -> void: to_title.emit()]]:
+	var ways := [["new", "Rise", func() -> void: retry.emit()], ["quit", "Quit to title", func() -> void: to_title.emit()]]
+	if easier:
+		var to: int = Game.settings.difficulty - 1
+		ways.insert(1, ["heart", "Rise, on %s difficulty" % SETTINGS[1][3][to], func() -> void:
+			Game.set_setting("difficulty", to)
+			retry.emit()])
+	for b: Array in ways:
 		var c := CenterContainer.new()
 		var x := Look.mark(Look.button(b[1], 34, true), b[0], 34)
 		x.custom_minimum_size.x = 340

@@ -51,6 +51,11 @@ var _ready_was := {}
 var _pulse := {}
 var _was := VBoxContainer.new()
 var _tick := 0.0
+var _sought := 0.0
+## How near he has come to the goal, and how long he has not come nearer.
+var _nearest := INF
+var _astray := 0.0
+var _aim := Vector3.INF
 var _vitals := 1.0
 
 
@@ -125,7 +130,35 @@ func watch(p: Player) -> void:
 			_blows.append([p.struck, 1.0])
 			p.struck = Vector3.INF)
 	p.refused.connect(func(action: String) -> void: _refused[action] = 1.0)
+	p.sought.connect(func() -> void:
+		if goal != Vector3.INF:
+			p.look_toward(goal)
+			_sought = 1.0
+			_astray = minf(_astray, 0.0))
 	_ring = _reached()
+
+
+## Whoever has wandered long without coming nearer is told once in a while how to find the way.
+func _guide(dt: float) -> void:
+	_sought = move_toward(_sought, 0.0, dt / 1.4)
+	if _vitals < 1.0 or goal == Vector3.INF or _calm < 1.0:
+		return
+	var d := player.global_position.distance_to(goal)
+	if goal.distance_to(_aim) > 6.0 or d < _nearest - 5.0:
+		_aim = goal
+		_nearest = d
+		_astray = minf(_astray, 0.0)
+	_astray += dt
+	if _astray > 50.0 and d > 20.0 and _tip.get_child_count() == 0:
+		_astray = -240.0
+		tip("lock", "Look toward your goal", 7.0)
+
+
+## Shown the first time there is a choice of enemies.
+func _teach() -> void:
+	if player.lock and not Game.flag("switched") and get_tree().get_nodes_in_group("fighters").filter(func(f: Fighter) -> bool: return f.team != 0 and f.alive() and f.visible and player.flat_to(f) < 16.0).size() > 1 and _tip.get_child_count() == 0:
+		Game.set_flag("switched")
+		tip("lock", "Locked on. Flick the %s sideways to change enemy" % ("right stick" if Game.gamepad else "mouse"), 6.0)
 
 
 ## The level, and how much of the next one is earned.
@@ -149,6 +182,8 @@ func _needed() -> bool:
 
 func _count(dt: float) -> void:
 	_calm = 0.0 if _needed() else _calm + dt
+	_guide(dt)
+	_teach()
 	_near = move_toward(_near, 1.0 if _calm < 7.0 else 0.0, dt * (4.0 if _calm < 7.0 else 0.8))
 	_tick = move_toward(_tick, 0.0, dt / 1.2)
 	for b: Array in _blows:
@@ -435,6 +470,9 @@ func _draw_compass(s: Vector2) -> void:
 	if goal != Vector3.INF:
 		var v := goal - player.global_position
 		_pip(c, w, head, v, Color("e0402f"), "story", 12.0, a, true)
+		if _sought > 0.0:
+			var x := c.x - clampf(angle_difference(head, atan2(v.x, v.z)), -1.15, 1.15) / 1.2 * w / 2
+			_paint.draw_arc(Vector2(x, c.y + 26), 15.0 + 30.0 * (1.0 - _sought), 0, TAU, 48, Color(Color("e0402f"), _sought * a), 2.0, true)
 		if v.length() > 7.0:
 			var d := clampf(angle_difference(head, atan2(v.x, v.z)), -1.15, 1.15)
 			_behind(Rect2(c.x - d / 1.2 * w / 2 - 30, c.y + 42, 60, 22), a, 0.5, 0.6)

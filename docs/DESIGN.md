@@ -88,6 +88,10 @@ A normal action-adventure, not a punishing one: easy to pick up, spectacular to 
 - Light chain (4), heavy and charged heavy, sprint attack, dodge, parry, riposte, execution on a broken guard, lock-on.
 - Only dodging costs **stamina**; health comes back from kills and between fights. **Posture** breaks before health does if you press the attack.
 - **Wrath**, earned by fighting well, pays for abilities: *Chain* (drag an enemy in), *Ember* (burning blade), *Frostbreak* (ground slam), *Black Hour* (time slows, damage up).
+- **A dodge at the right moment** draws time out and opens a counter, as a parry does. The last enemy of several, and every boss, falls slowly.
+- **Lock-on** changes enemy with a sideways flick. With no enemy near, the same key looks toward the goal.
+- **Running:** hold, or tap once to keep going. On an open road without danger the stride grows longer.
+- **Help, never forced:** whoever wanders long is told how to find the way; after two deaths in one place the death screen offers an easier difficulty.
 - **Attack tokens:** a group takes turns. The rest circle, sidestep and taunt.
 - **Boss fights** happen on wide, flat, open ground, and a boss cannot be pinned to a wall.
 - **People stay.** When a fight starts, villagers run for shelter and the smith and the guard fight.

@@ -6,10 +6,14 @@ signal broke_enemy(f: Fighter)
 signal fell
 ## A power or a flask was asked for that is not there to give.
 signal refused(action: String)
+## Asked for an enemy to lock on to when there is none.
+signal sought
 
 const WALK := 1.5
 const JOG := 4.6
 const RUN := 6.9
+## On an open road with nothing to fear he settles into a longer stride.
+const STRIDE := 8.6
 ## Metres a second gained or lost in a second: a heavy man in a fur coat takes a step or two to get going, and one to stop.
 const START := 15.0
 const SPURT := 7.0
@@ -65,6 +69,22 @@ var _eye := SphereShape3D.new()
 var _rest_combo := 0
 var _quiet := 0.0
 var _danger := false
+## How long he has been running undisturbed.
+var _stride := 0.0
+## A short tap on the key keeps him running until he stops.
+var _latched := false
+var _run_key := 0.0
+## Time as a whole, when a moment is drawn out.
+var _drag := 1.0
+var _drags := 0
+var _slipped := false
+var _flung := 0.0
+var _flick_wait := 0.0
+var _stick_over := false
+var _look_to := Vector3.INF
+var _look_t := 0.0
+var _felled := 0
+var _peace := 0.0
 
 
 func _ready() -> void:
@@ -133,8 +153,12 @@ func gain_wrath(n: float) -> void:
 
 
 func shake(n: float) -> void:
-	if Game.settings.shake:
-		_shake = maxf(_shake, n)
+	if not Game.settings.shake:
+		return
+	_shake = maxf(_shake, n)
+	var pads := Input.get_connected_joypads()
+	if Game.gamepad and not pads.is_empty():
+		Input.start_joy_vibration(pads[0], clampf(n * 1.2, 0.1, 0.8), clampf(n * n * 1.6, 0.0, 1.0), 0.10 + minf(n, 1.0) * 0.25)
 
 
 ## Freezes the action for a blink when a blow lands.
@@ -143,8 +167,31 @@ func hitstop(sec: float) -> void:
 		_stop = sec
 		Engine.time_scale = 0.05
 		await get_tree().create_timer(sec, true, false, true).timeout
-		Engine.time_scale = 1.0
 		_stop = 0.0
+		Engine.time_scale = _drag
+
+
+## Draws a moment out, then lets time run on.
+func slowly(k: float, sec: float) -> void:
+	_drags += 1
+	var mine := _drags
+	for step: Array in [[k, sec], [lerpf(k, 1.0, 0.35), 0.06], [lerpf(k, 1.0, 0.7), 0.06], [1.0, 0.0]]:
+		_drag = step[0]
+		if _stop <= 0.0:
+			Engine.time_scale = _drag
+		if step[1] > 0.0:
+			await get_tree().create_timer(step[1], true, false, true).timeout
+		if mine != _drags:
+			return
+
+
+## An enemy fell by his hand. The last of several, and every great one, falls slowly.
+func felled(great: bool) -> void:
+	_felled += 1
+	if great:
+		slowly(0.25, 0.8)
+	elif _felled >= 2 and not _fighting():
+		slowly(0.35, 0.4)
 
 
 func _unhandled_input(e: InputEvent) -> void:
@@ -152,6 +199,9 @@ func _unhandled_input(e: InputEvent) -> void:
 		var k: float = 0.0022 * Game.settings.sensitivity
 		yaw -= e.relative.x * k
 		pitch = clampf(pitch - e.relative.y * k * (-1.0 if Game.settings.invert_y else 1.0), -1.15, 0.75)
+		if e.relative.length() > 4.0:
+			_look_t = 0.0
+		_flick(e.relative.x)
 	if not control:
 		return
 	for a: String in ["light", "heavy", "dodge", "parry", "heal", "ability_1", "ability_2", "ability_3", "ability_4"]:
@@ -171,6 +221,46 @@ func toggle_lock() -> void:
 		lock = null
 		return
 	lock = pick_target(24.0, 1.1)
+	if lock == null and not _fighting():
+		sought.emit()
+
+
+## Turns his eyes to a place far off.
+func look_toward(p: Vector3) -> void:
+	_look_to = p
+	_look_t = 0.9
+
+
+## A quick sideways throw of the mouse goes over to the next enemy on that side.
+func _flick(by: float) -> void:
+	if not is_instance_valid(lock) or _flick_wait > 0.0:
+		return
+	_flung += by
+	if absf(_flung) > 130.0:
+		change_lock(signf(_flung))
+		_flung = 0.0
+		_flick_wait = 0.35
+
+
+## To the nearest enemy right (1) or left (-1) of the one he watches.
+func change_lock(side: float) -> void:
+	if not is_instance_valid(lock):
+		return
+	var now := lock.global_position - global_position
+	var best: Fighter = null
+	var score := 1e9
+	for o: Node in get_tree().get_nodes_in_group("fighters"):
+		var f := o as Fighter
+		if f == lock or f.team == team or not f.alive() or not f.visible or flat_to(f) > 24.0:
+			continue
+		var d := f.global_position - global_position
+		var a := -side * angle_difference(atan2(now.x, now.z), atan2(d.x, d.z))
+		if a > 0.02 and a < 1.9 and a + d.length() * 0.03 < score:
+			score = a + d.length() * 0.03
+			best = f
+	if best:
+		lock = best
+		Sound.play("ui_move", -12.0)
 
 
 func pick_target(reach: float, half_angle: float) -> Fighter:
@@ -209,6 +299,12 @@ func _physics_process(dt: float) -> void:
 	_riposte = maxf(_riposte - dt, 0.0)
 	_rest += dt
 	_quiet += dt
+	_flung = move_toward(_flung, 0.0, dt * 600.0)
+	_flick_wait = maxf(_flick_wait - dt, 0.0)
+	_peace = 0.0 if _fighting() else _peace + dt
+	if _peace > 4.0:
+		_felled = 0
+	_run(dt)
 	if _rest > 0.35 and state != "roll":
 		stamina = minf(stamina + dt * 55.0, max_stamina())
 	# Out of danger, wounds close by themselves
@@ -253,7 +349,7 @@ func _physics_process(dt: float) -> void:
 			_pace = want.limit_length(JOG)
 			if t > 0.66:
 				_free()
-			elif t > 0.48 and _buffer != "":
+			elif t > 0.48 and _buffer != "" or _slipped and t > 0.32 and _buffer == "light":
 				_act(w)
 		"parry":
 			_parry_t -= dt
@@ -329,9 +425,22 @@ func pick_near(reach: float) -> Fighter:
 	return best
 
 
+## Held, the key makes him run; tapped, he goes on running until he stops, fights or is tapped again.
+func _run(dt: float) -> void:
+	if held("sprint"):
+		_run_key += dt
+	else:
+		if _run_key > 0.0:
+			_latched = _run_key < 0.25 and not _latched
+		_run_key = 0.0
+	if not state in ["move", "roll"] or wish().length() < 0.3 or not control:
+		_latched = false
+	_stride = _stride + dt if _sprint and state == "move" and _peace > 0.0 and not lock and not run_only and _pace.length() > JOG else 0.0
+
+
 func _move(w: Vector3, dt: float) -> Vector3:
-	_sprint = not hushed and held("sprint") and w.length() > 0.5 and state == "move"
-	var speed := RUN if _sprint else JOG
+	_sprint = not hushed and (held("sprint") or _latched) and w.length() > 0.5 and state == "move"
+	var speed := lerpf(RUN, STRIDE, smoothstep(1.5, 4.0, _stride)) if _sprint else JOG
 	if w.length() < 0.55:
 		speed = WALK / 0.55
 	if hushed:
@@ -444,6 +553,7 @@ func _act(w: Vector3) -> void:
 				_dir = w.normalized() if w.length() > 0.2 else -forward()
 				enter("roll")
 				_iframes = 0.52
+				_slipped = false
 				facing = atan2(_dir.x, _dir.z)
 				person.play("roll", 0.06, 2.0)
 				Sound.play_at("roll", self, -8.0)
@@ -586,8 +696,17 @@ func take(from: Fighter, dmg: float, m: Dictionary) -> String:
 	if not alive() or state == "execute" or not control and not run_only:
 		return "miss"
 	if _iframes > 0.0:
-		if state == "roll":
-			gain_wrath(2.0)
+		if state == "roll" and not _slipped:
+			# A blow that finds him already gone leaves whoever struck it open
+			if from and t < 0.38:
+				_slipped = true
+				_riposte = 1.1
+				gain_wrath(8.0)
+				Sound.play_at("swing_big", self, -2.0, 0.6)
+				Fx.glow(self, center(), Color(0.6, 0.8, 1.0), 0.5, 0.35, 3.0)
+				slowly(0.35, 0.28)
+			else:
+				gain_wrath(2.0)
 		return "dodged"
 	if state == "parry" and _parry_t > 0.0 and not m.get("hard", false) and from:
 		var d := from.global_position - global_position
@@ -765,9 +884,20 @@ func _sweep(a: Vector3, b: Vector3) -> Vector3:
 
 func _camera(dt: float) -> void:
 	var stick := Input.get_vector("look_left", "look_right", "look_up", "look_down")
-	if stick.length() > 0.12 and control:
-		yaw -= stick.x * 2.9 * dt * Game.settings.sensitivity
-		pitch = clampf(pitch - stick.y * 2.0 * dt * (-1.0 if Game.settings.invert_y else 1.0), -1.15, 0.75)
+	# Small movements of the stick aim finely, large ones turn quickly
+	stick *= stick.length()
+	if stick.length() > 0.02 and control:
+		yaw -= stick.x * 3.4 * dt * Game.settings.sensitivity
+		pitch = clampf(pitch - stick.y * 2.3 * dt * (-1.0 if Game.settings.invert_y else 1.0), -1.15, 0.75)
+		_look_t = 0.0
+	if lock and absf(stick.x) > 0.55 and not _stick_over:
+		change_lock(signf(stick.x))
+	_stick_over = absf(stick.x) > (0.2 if _stick_over else 0.55)
+	if _look_t > 0.0 and not lock:
+		_look_t -= dt
+		var d := _look_to - global_position
+		yaw = lerp_angle(yaw, atan2(-d.x, -d.z), 1.0 - exp(-7.0 * dt))
+		pitch = lerpf(pitch, -0.10, 1.0 - exp(-5.0 * dt))
 	var close := 0.0
 	if lock:
 		focus = lock.heart() if _focus_on != lock else focus.lerp(lock.heart(), 1.0 - exp(-20.0 * dt))
@@ -793,4 +923,4 @@ func _camera(dt: float) -> void:
 	cam.global_transform = Transform3D(b * Basis(Vector3.FORWARD, sin(tm * 41.0) * s * 0.12), shoulder + b.z * _cam_dist + b.x * sin(tm * 53.0) * s + b.y * cos(tm * 47.0) * s)
 	# Pressed against a wall the camera would sit in the head: hide the body instead of showing its inside
 	person.visible = _cam_dist > 0.75
-	cam.fov = lerpf(cam.fov, 50.0 if state == "execute" else (69.0 if _sprint else 62.0), 1.0 - exp(-5.0 * dt))
+	cam.fov = lerpf(cam.fov, 50.0 if state == "execute" else (69.0 + 4.0 * smoothstep(1.5, 4.0, _stride) if _sprint else 62.0), 1.0 - exp(-5.0 * dt))

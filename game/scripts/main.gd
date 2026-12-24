@@ -3,6 +3,9 @@ extends Node3D
 ## Puts the valley, the player, the story and the screens together. A death or a return to the title rebuilds the scene.
 
 static var mode := "title"
+## Deaths in a row at one place in the story.
+static var falls := 0
+static var _fell_at := ""
 
 var valley := Valley.new()
 var air := Atmosphere.new()
@@ -104,6 +107,11 @@ func _ready() -> void:
 		w.main = self
 		w.args = args
 		add_child(w)
+	if args.has("hands"):
+		var n := Tests.Hands.new()
+		n.main = self
+		n.args = args
+		add_child(n)
 	if args.has("bot"):
 		var b: Node = Tests.Runner.new()
 		b.main = self
@@ -187,6 +195,9 @@ func finish() -> void:
 
 func _died(_f: Fighter) -> void:
 	Game.state.deaths += 1
+	var here := "%d.%d" % [Game.state.mission, Game.state.step]
+	falls = falls + 1 if here == _fell_at else 1
+	_fell_at = here
 	if Game._kept:
 		Game._kept.deaths = Game.state.deaths
 	hud.boss = null
@@ -194,7 +205,7 @@ func _died(_f: Fighter) -> void:
 	await get_tree().create_timer(2.4, true, false, true).timeout
 	if Game.sandbox and OS.get_cmdline_user_args().has("--bot"):
 		return
-	menu.death()
+	menu.death(falls >= 2 and Game.settings.difficulty > 0)
 
 
 func _unhandled_input(e: InputEvent) -> void:
