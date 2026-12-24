@@ -107,6 +107,16 @@ func _ready() -> void:
 		w.main = self
 		w.args = args
 		add_child(w)
+	if args.has("rescue"):
+		var r := Tests.Rescue.new()
+		r.main = self
+		r.args = args
+		add_child(r)
+	if args.has("wedge"):
+		var r := Tests.Wedge.new()
+		r.main = self
+		r.args = args
+		add_child(r)
 	if args.has("soft"):
 		var r := Tests.Soft.new()
 		r.main = self

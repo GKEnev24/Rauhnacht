@@ -439,6 +439,9 @@ func shot(from: Vector3, look: Vector3, fov := 40.0, secs := 0.0, to := Vector3.
 func _body(who: String) -> Person:
 	if who == "matthias":
 		return player.person
+	# The one met on the road speaks with a voice that also lives in the village
+	if here("trouble") and (cast.trouble as Actor).person.who == who and not hud.in_cinema():
+		return cast.trouble.person
 	if cast.has(who) and is_instance_valid(cast[who]) and cast[who].visible:
 		return cast[who].person
 	return null
@@ -976,7 +979,7 @@ func chase(points: Array, kind: String, head_start := 20.0, lead := "") -> void:
 				along = maxf(along, s) if d < 12.0 else along
 		hud.goal = on.call(along + 26.0)
 		if int(along / total * 3.0) > int(float(Game.state.waves) / total * 3.0) and player.is_on_floor() and player.alive():
-			Game.state.waves = int(along)
+			Game.state.waves = ceili(along)
 			remember()
 		if here(lead):
 			var l: Actor = cast[lead]

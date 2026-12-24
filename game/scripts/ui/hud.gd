@@ -4,8 +4,8 @@ extends CanvasLayer
 ## top left objective, top middle compass or boss, top right gains, centre banners, lower middle prompt then subtitles,
 ## bottom left vitals, bottom right abilities.
 
-const PIP := {"shrine": "bell", "camp": "camp", "hunt": "board", "name": "names", "cross": "cross", "smith": "sfx", "talk": "subtitles"}
-const MARK := {"goal": Look.BLOOD, "shrine": Look.BRASS, "camp": Color("c9583a"), "hunt": Color("d8d2c4"), "name": Look.FROST, "cross": Look.BONE, "smith": Look.BRASS, "talk": Look.BONE}
+const PIP := {"shrine": "bell", "camp": "camp", "hunt": "board", "name": "names", "cross": "cross", "trouble": "voice", "smith": "sfx", "talk": "subtitles"}
+const MARK := {"goal": Look.BLOOD, "shrine": Look.BRASS, "camp": Color("c9583a"), "hunt": Color("d8d2c4"), "name": Look.FROST, "cross": Look.BONE, "trouble": Look.BLOOD, "smith": Look.BRASS, "talk": Look.BONE}
 
 ## A choice is put to the player: whatever hurries must stop.
 signal asked

@@ -57,7 +57,7 @@ const CROSSES := [
 	["Barbara Lang, 8", "She ran ahead to meet the good bishop. Her shoes stood here, filled with nuts. 5 December 1598.", -77.3, 243.2, -0.55],
 	["Veit Kranz, shepherd", "A stranger with a sack asked him the way, and he showed it. 5 December 1611.", -342.9, 111.5, -0.45],
 	["Three burners", "They heard a church bell where there is no church. 5 December 1574.", -347.4, -138.6, -0.97],
-	["Elias Moser, baker", "He would not give a name. 6 December 1640.", 56.3, 214.1, -2.09],
+	["Elias Moser, baker", "He would not give a name. 6 December 1643.", 56.3, 214.1, -2.09],
 	["The miller's wife", "She followed her son's voice up the stream. He was nine years dead. 5 December 1622.", 87.6, -225.0, -1.91],
 	["Caspar, pedlar", "He had turned back. They found him facing the other way. 5 December 1633.", 256.3, -402.1, -2.57],
 	["Brother Anselm", "He left the abbey by night with a book under his coat. The book was not found. 6 December 1587.", 53.8, -525.4, -0.67],

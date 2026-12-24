@@ -728,6 +728,85 @@ class Again extends Node:
 				Game.leave()
 
 
+## Meets all three neighbours who need help on the road.
+class Rescue extends Node:
+	var main: Main
+	var args: Dictionary
+
+	func _wait(sec: float) -> void:
+		await get_tree().create_timer(sec, true, false, true).timeout
+
+	func _ready() -> void:
+		await _wait(3.0)
+		var w := main.wilds
+		var p := main.player
+		p.immortal = true
+		main.story.busy = false
+		for n in 3:
+			w._cry = 0.5
+			p.global_position = main.story.g(-150, 226) + Vector3.UP * 0.3
+			for i in 40:
+				p.velocity = Vector3(-6, 0, -2.4)
+				w._trouble(0.5, p.global_position)
+				if w._live.has("trouble"):
+					break
+				await _wait(0.1)
+			if not w._live.has("trouble"):
+				print("RESCUE FAIL %d: nobody came" % n)
+				continue
+			var a: Actor = main.story.cast.trouble
+			var foes: Array = w._live.trouble
+			await _wait(2.0)
+			print("RESCUE %s at %s, %.0f m off, foes %s, awake %s" % [a.person.who, a.global_position, a.global_position.distance_to(p.global_position), foes.map(func(f: Foe) -> String: return "%s %.1f" % [f.kind, a.global_position.distance_to(f.global_position)]), foes.any(func(f: Foe) -> bool: return f.awake)])
+			var d := (p.global_position - a.global_position) * Vector3(1, 0, 1)
+			p.global_position = main.story.g(a.global_position.x + d.normalized().x * 9.0, a.global_position.z + d.normalized().z * 9.0) + Vector3.UP * 0.3
+			p.yaw = atan2(d.x, d.z)
+			await _wait(1.0)
+			if args.has("shots"):
+				await RenderingServer.frame_post_draw
+				get_viewport().get_texture().get_image().save_jpg("%srescue_%d.jpg" % [args.shots, n], 0.85)
+			var ore: int = Game.state.ore
+			for f: Foe in foes:
+				f._die(null)
+			await _wait(4.0)
+			if args.has("shots"):
+				await RenderingServer.frame_post_draw
+				get_viewport().get_texture().get_image().save_jpg("%srescue_%d_thanks.jpg" % [args.shots, n], 0.85)
+			print("RESCUE %s: ore %d to %d, helped %s, he is %s" % ["ok" if Game.flag("helped%d" % n) else "FAIL", ore, Game.state.ore, Game.flag("helped%d" % n), a.person.current])
+			await _wait(8.0)
+			main.story.dismiss("trouble", true)
+			await _wait(0.5)
+		Game.leave()
+
+
+## --wedge=x,y,z: can he get away from there? Walks off in eight directions and tells how far he came each time.
+class Wedge extends Node:
+	var main: Main
+	var args: Dictionary
+
+	func _ready() -> void:
+		await get_tree().create_timer(3.0).timeout
+		while main.hud.in_cinema():
+			await get_tree().process_frame
+		var c: PackedStringArray = args.wedge.split(",")
+		var at := Vector3(float(c[0]), float(c[1]), float(c[2]))
+		var p := main.player
+		p.immortal = true
+		var out := []
+		for i in 8:
+			p.global_position = at + Vector3.UP * 0.1
+			p.velocity = Vector3.ZERO
+			p.yaw = i * TAU / 8.0
+			p.bot = {"on": true}
+			await get_tree().create_timer(0.3).timeout
+			var from := p.global_position
+			p.bot = {"on": true, "move": Vector2(0, -1)}
+			await get_tree().create_timer(1.0).timeout
+			out.append("%.1f" % Vector2(p.global_position.x - from.x, p.global_position.z - from.z).length())
+		print("WEDGE %s: %s" % [at, " ".join(out)])
+		Game.leave()
+
+
 ## Coming up on someone who does not know it.
 class Soft extends Node:
 	var main: Main

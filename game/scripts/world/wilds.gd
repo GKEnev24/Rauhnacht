@@ -13,6 +13,9 @@ var _t := 0.0
 var _patrol := 60.0
 ## The camp last announced.
 var _camp := -1
+## Until the next neighbour is met who needs help on the road.
+var _cry := 100.0
+var _called := false
 var _storm := 260.0
 var _storming := false
 var _tokens := {}
@@ -319,6 +322,8 @@ func _marks(p: Vector3) -> void:
 	for i in Lore.NAMES.size():
 		if not i in Game.state.names:
 			m.append(["name", Vector3(Lore.NAMES[i][2], p.y, Lore.NAMES[i][3]), 70.0])
+	if _live.has("trouble") and _called:
+		m.append(["trouble", story.cast["trouble"].global_position, 90.0])
 	for i in Lore.CROSSES.size():
 		if not Game.flag("cross%d" % i):
 			m.append(["cross", Vector3(Lore.CROSSES[i][2], p.y, Lore.CROSSES[i][3]), 110.0])
@@ -329,8 +334,65 @@ func _marks(p: Vector3) -> void:
 	story.hud.marks = m
 
 
+const TROUBLE := [["man_1", ["runner", "runner"]], ["woman_1", ["runner", "reaver"]], ["man_2", ["reaver", "runner", "runner"]]]
+
+
+## A neighbour on the road, cornered by masked ones who have eyes for nobody else. Three times in a playthrough.
+func _trouble(step: float, p: Vector3) -> void:
+	var n := range(TROUBLE.size()).filter(func(i: int) -> bool: return Game.flag("helped%d" % i)).size()
+	if _live.has("trouble"):
+		var a: Actor = story.cast.get("trouble")
+		var d: float = a.global_position.distance_to(player.global_position)
+		if not _called and d < 38.0:
+			_called = true
+			match n:
+				0: story.bark("man_1", "Help! Somebody! Over here!")
+				1: story.bark("woman_1", "Get away from me! Help! Help me!")
+				2: story.bark("man_2", "Leave an old man be, you devils!")
+		if _all_dead(_live["trouble"]):
+			_live.erase("trouble")
+			_cry = randf_range(260.0, 400.0)
+			Game.set_flag("helped%d" % n)
+			a.rest = "idle"
+			a.person.loop("idle", 0.6)
+			a.watch = player
+			match n:
+				0: story.bark("man_1", "I only went for firewood. Take this. It was meant for the church, and the church can wait.")
+				1: story.bark("woman_1", "They asked me my name. They kept asking me my name. Here, take it, I do not want to carry it any more.")
+				2: story.bark("man_2", "Seventy winters I have walked this road. Take it, lad. You will need it more than I.")
+			Sound.play("victory", -8.0)
+			Game.add_xp(50)
+			Game.add_ore(3)
+			save()
+			await get_tree().create_timer(9.0, false).timeout
+			if is_instance_valid(a) and story.cast.get("trouble") == a:
+				story.dismiss("trouble")
+		elif d > 120.0:
+			_leave("trouble")
+			story.dismiss("trouble", true)
+			_cry = 60.0
+		return
+	_cry -= step
+	if _cry > 0.0 or n >= TROUBLE.size() or story.here("trouble"):
+		return
+	_cry = 5.0
+	var go := Vector3(player.velocity.x, 0, player.velocity.z)
+	if go.length() < 3.0 or valley.land.camps.any(func(c: Array) -> bool: return p.distance_to(Vector3(c[1], c[2], c[3])) < 140.0):
+		return
+	var at := Paths.hidden(p + go.normalized() * 46.0, 0.0, 16.0)
+	if at == Vector3.INF or at.y < 0.5:
+		return
+	_called = false
+	story.actor("trouble", at, atan2(p.x - at.x, p.z - at.z), "crouch", TROUBLE[n][0])
+	for f: Foe in _spawn("trouble", TROUBLE[n][1], at, 2.3):
+		var to := at - f.global_position
+		f.facing = atan2(to.x, to.z)
+
+
 func _roam(step: float, p: Vector3) -> void:
 	var town := Vector2(p.x, p.z - 300).length() < 110
+	if Game.state.mission >= 2 and not story.busy and (_live.has("trouble") or not town and not player.fighting()):
+		_trouble(step, p)
 	if Game.state.mission >= 2 and not town and not story.busy and not player.fighting():
 		_patrol -= step
 		if _patrol <= 0.0:
