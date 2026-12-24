@@ -101,7 +101,66 @@ const SKILLS := {
 	"y4": ["Wayfarer", "Bell Song", "You leave a bell with half your wrath already awake."],
 	"y5": ["Wayfarer", "Weather Sense", "The White Wind blows itself out in half the time."],
 	"y6": ["Wayfarer", "The Old Paths", "Travel to every bell, even one you have never rung."],
+	"m1": ["Merchant", "Haggler", "Everything costs you a tenth less."],
+	"m2": ["Merchant", "Heavy Purses", "The fallen carry half as many coins again."],
+	"m3": ["Merchant", "Second Helping", "Food, drink and a fresh edge last twice as long."],
+	"m4": ["Merchant", "Fair Scales", "Traders pay you a third more for silver."],
+	"m5": ["Merchant", "Hard Head", "Drink goes to your head half as fast, and does you as much good."],
+	"m6": ["Merchant", "Made to Measure", "Armor protects you a quarter better."],
 }
+
+
+# ---- Trade ----
+
+## What can be bought. kind: weapon, body and arms are kept and worn; food, drink and edge last a while, one of each at a time;
+## now works at the counter. gives: guard (part of a blow kept off), brace (breath a blocked blow does not cost), breath (more of it),
+## wind (how fast breath comes back), hp, dmg, heal (how much faster wounds close), wrath (gained), open (blows hurt more).
+## A weapon's dmg, post, wind, rec and reach stand beside those of the axe; what the smith makes of the axe counts for all of them.
+const GOODS := {
+	"axe": {"kind": "weapon", "name": "The axe", "price": 0, "text": ""},
+	"estoc": {"kind": "weapon", "name": "Estoc", "price": 110, "mesh": "antique_estoc", "dmg": 0.84, "post": 0.7, "wind": 1.14, "rec": 0.84, "reach": 0.35, "text": "A long, stiff blade made to find the gaps in armor. Quick, and it reaches far, but it breaks no one's guard in a hurry."},
+	"mace": {"kind": "weapon", "name": "Flanged Mace", "price": 130, "mesh": "ornate_medieval_mace", "dmg": 0.94, "post": 1.45, "wind": 0.97, "rec": 1.0, "reach": -0.15, "text": "Some officer's pride, once. It cuts nothing. Whoever it hits forgets how to stand."},
+	"hammer": {"kind": "weapon", "name": "War Hammer", "price": 170, "mesh": "ornate_war_hammer", "dmg": 1.24, "post": 1.3, "wind": 0.84, "rec": 1.18, "reach": 0.0, "text": "It is slow to rise and slow to come back. In between, there is very little that can be done about it."},
+	"jack": {"kind": "body", "name": "Quilted Jack", "price": 60, "gives": {"guard": 0.06}, "text": "Eleven layers of linen, stitched by somebody patient."},
+	"buff": {"kind": "body", "name": "Buff Coat", "price": 130, "gives": {"guard": 0.11}, "text": "Ox hide, cured in oil until a sword only annoys it. Half of Europe was fought over in coats like this."},
+	"plate": {"kind": "body", "name": "Breastplate", "price": 260, "gives": {"guard": 0.18, "wind": -0.15}, "text": "Breast and back in good Augsburg steel. There is a dent over the heart, from the inside."},
+	"bracers": {"kind": "arms", "name": "Leather Bracers", "price": 40, "gives": {"brace": 0.12}, "text": "Boiled leather for the forearms. The haft bites less when a blow lands on it."},
+	"vambraces": {"kind": "arms", "name": "Steel Vambraces", "price": 110, "gives": {"brace": 0.25, "guard": 0.03}, "text": "Two plates and four straps for each arm. Whoever wore them last took good care of them."},
+	"bread": {"kind": "food", "name": "Bread and Cheese", "price": 3, "gives": {"hp": 10}, "text": "Rye bread, mountain cheese, an onion. You have marched on less."},
+	"gingerbread": {"kind": "food", "name": "Gingerbread", "price": 5, "gives": {"wrath": 0.2}, "text": "Honey, cloves and pepper, cut in the shape of a star. Liesl eats the points first."},
+	"soup": {"kind": "food", "name": "Barley Soup", "price": 7, "gives": {"hp": 15, "breath": 10}, "text": "There is a ham bone in it, somewhere. Do not be rude about it."},
+	"ham": {"kind": "food", "name": "Smoked Ham", "price": 11, "gives": {"hp": 30}, "text": "A year in the chimney over beech smoke. It was meant for the feast."},
+	"ale": {"kind": "drink", "name": "Dark Ale", "price": 4, "gives": {"wind": 0.25}, "drunk": 0.4, "text": "Winter ale, black as the lake. Your breath comes back easier, and your worries later."},
+	"wine": {"kind": "drink", "name": "Mulled Wine", "price": 7, "gives": {"heal": 1.0, "hp": 10}, "drunk": 0.55, "text": "Red wine with cinnamon and orange peel, hot enough to hurt. Wounds close twice as fast."},
+	"schnapps": {"kind": "drink", "name": "Gentian Schnapps", "price": 9, "gives": {"dmg": 0.12, "open": 0.1}, "drunk": 0.8, "text": "Dug out of the mountain by the root, and it tastes like it. You hit harder. You also notice less when you are hit."},
+	"tea": {"kind": "food", "name": "Thyme Tea", "price": 5, "gives": {"breath": 15, "heal": 0.5}, "text": "Thyme, ribwort and honey. It opens the chest, Hanne says, and closes the rest."},
+	"root": {"kind": "now", "name": "Bitter Root", "price": 3, "sober": true, "text": "Chew it and do not ask. Your head will be clear before your mouth forgives you."},
+	"refill": {"kind": "now", "name": "Fill the Flasks", "price": 6, "fill": true, "text": "Every flask you carry, filled to the neck."},
+	"whetstone": {"kind": "edge", "name": "Whetstone", "price": 8, "gives": {"dmg": 0.08}, "text": "A slip of blue stone from Belgium, good for one long evening. A fresh edge bites deeper."},
+	"candle": {"kind": "now", "name": "Blessed Candle", "price": 10, "wrath": 60.0, "text": "Lit at both ends of Advent, it says on the paper. Hold it until it goes out, and you remember exactly what you are angry about."},
+	"ore": {"kind": "now", "name": "Silver Ore", "price": 11, "ore": 1, "text": "From the Kaltental mine. The peddler does not say who dug it."},
+}
+## Who sells what, and what they say about themselves. Whoever buys silver pays in coin.
+const SHOPS := {
+	"korbinian": {"name": "Korbinian's Forge", "goods": {"Weapons": ["estoc", "mace", "hammer"], "Armor": ["jack", "buff", "plate", "bracers", "vambraces"]}},
+	"ottilie": {"name": "Ottilie's Inn", "goods": {"Food": ["bread", "gingerbread", "soup", "ham"], "Drink": ["ale", "wine", "schnapps"]}},
+	"hanne": {"name": "Hanne's Still-Room", "goods": {"Draughts": ["refill", "tea", "root"]}},
+	"peddler": {"name": "Ignaz the Peddler", "goods": {"Odds and ends": ["whetstone", "candle", "ore"]}, "buys": true},
+}
+const GEAR := ["weapon", "body", "arms"]
+## Seconds that a meal, a drink or a fresh edge lasts.
+const LASTS := 600.0
+## More than this, and he cannot take another drop.
+const FULL := 2.0
+
+
+static func asks(id: String) -> int:
+	return maxi(roundi(GOODS[id].price * (0.9 if Game.has("m1") else 1.0)), 1)
+
+
+## Coins for a piece of silver ore.
+static func pays() -> int:
+	return 4 if Game.has("m4") else 3
 
 
 ## The skill that has to be learned first, or "".

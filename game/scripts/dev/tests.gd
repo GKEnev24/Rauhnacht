@@ -289,6 +289,9 @@ class Screens extends Node:
 			for i in 4:
 				m.journal(i)
 				await look("journal%d" % i, 1.2)
+			for who: String in Rules.SHOPS:
+				m.shop(who)
+				await look("shop_" + who, 1.0)
 			await _wander()
 			await _climb()
 			m.death(true)
@@ -1161,6 +1164,177 @@ class Wild extends Node:
 			f._die(null)
 		await get_tree().create_timer(1.5).timeout
 		print("WILD hunts done %s points %d" % [Game.state.hunts, Game.state.points])
+		Game.leave()
+
+
+## Coins and shops, armor and weapons, food and drink: --mission=6 --trade [--shots=dir/]
+class Trade extends Duel:
+	func _ready() -> void:
+		process_mode = Node.PROCESS_MODE_ALWAYS
+		await _wait(3.0)
+		p = main.player
+		p.control = true
+		Game.settings.difficulty = 1
+		var m := main.menu
+		# The purse
+		Game.state.coins = 40
+		_tell("what costs too much is not sold", not Game.buy("plate") and Game.state.coins == 40 and not Game.owns("plate"))
+		_tell("a jack for 60 is too dear, bracers for 40 are not", not Game.buy("jack") and Game.buy("bracers") and Game.state.coins == 0)
+		Game.state.coins = 1000
+		for id: String in ["estoc", "mace", "hammer", "jack", "buff", "plate", "vambraces"]:
+			Game.buy(id)
+		_tell("nobody buys the same coat twice", not Game.buy("buff") and Game.state.coins == 1000 - 110 - 130 - 170 - 60 - 130 - 260 - 110)
+		Game.state.ore = 7
+		var had: int = Game.state.coins
+		Game.sell_ore(5)
+		_tell("silver becomes coins", Game.state.ore == 2 and Game.state.coins == had + 15)
+		had = Game.state.coins
+		p.felled(false)
+		_tell("the fallen carry coins", Game.state.coins > had)
+		# Armor
+		var sore := func() -> float:
+			p.hp = p.max_hp
+			p._iframes = 0.0
+			p.enter("move")
+			var f := _foe("runner", 0, 3)
+			p.take(f, 40.0, {"anim": "light_1"})
+			var lost := p.max_hp - p.hp
+			f.queue_free()
+			p.enter("move")
+			return lost
+		var bare: float = sore.call()
+		for id: String in ["jack", "buff", "plate"]:
+			Game.wear(id)
+			p.refresh()
+			var worn: float = sore.call()
+			_tell("%s: a blow of %.0f becomes %.0f" % [id, bare, worn], is_equal_approx(worn, bare * (1.0 - Rules.GOODS[id].gives.guard)))
+			_tell("%s is on him, moved by his own bones" % id, not p.person._armor.is_empty() and p.person._armor.all(func(q: MeshInstance3D) -> bool: return q.skin != null and q.get_node(q.skeleton) == p.person.skeleton))
+			for pose: Array in [["idle", 0.6], ["jog_f", 0.25], ["heavy", 0.42], ["roll", 0.3]]:
+				p.set_physics_process(false)
+				p.person.play(pose[0], 0.0)
+				await _wait(pose[1])
+				await _look("%s_%s" % [id, pose[0]])
+			p.set_physics_process(true)
+		Game.wear("plate")
+		Game.wear("vambraces")
+		p.refresh()
+		_tell("what is taken off is off", Game.state.body == "" and p.person._armor.size() > 0)
+		Game.wear("vambraces")
+		# Weapons
+		var axe := p.power()
+		for id: String in ["estoc", "mace", "hammer"]:
+			Game.wear(id)
+			p.refresh()
+			p.enter("move")
+			var f := _foe("brute", 0, 1.9)
+			p.facing = PI
+			p.press_key("light")
+			var hit := await _until(func() -> bool: return f.hp < 900.0, 2.5)
+			_tell("%s: it lands, %.0f damage a blow beside %.0f" % [id, p.power(), axe], hit and is_equal_approx(p.power(), axe * Rules.GOODS[id].dmg))
+			await _look(id)
+			f.queue_free()
+			await _until(func() -> bool: return p.state == "move", 2.5)
+		p.press_key("parry")
+		await _wait(0.2)
+		Game.wear("axe")
+		p.refresh()
+		# Food and drink
+		for id: String in ["ham", "bread", "ale", "wine", "schnapps", "schnapps", "root", "whetstone", "candle"]:
+			Game.state.goods[id] = Game.count(id) + 1
+		var full := p.max_hp
+		p.consume("ham")
+		_tell("ham gives 30 health", p.max_hp == full + 30.0 and Game.count("ham") == 0)
+		p.consume("bread")
+		_tell("a second meal takes the place of the first", p.max_hp == full + 10.0)
+		p.consume("whetstone")
+		_tell("a fresh edge bites deeper", is_equal_approx(p.power(), axe * 1.08))
+		p.consume("ale")
+		_tell("one ale leaves him steady", Game.tipsy() == 0.0)
+		p.consume("wine")
+		_tell("a second drink does not", Game.tipsy() > 0.2)
+		p.consume("schnapps")
+		_tell("after the third there is no fourth", not p.consume("schnapps") and Game.count("schnapps") == 1)
+		_tell("he hits harder and is hit harder", is_equal_approx(p.power(), axe * 1.20) and is_equal_approx(sore.call(), bare * 1.1))
+		await _wait(1.0)
+		await RenderingServer.frame_post_draw
+		if args.has("shots"):
+			get_viewport().get_texture().get_image().save_jpg(args.shots + "tipsy.jpg", 0.85)
+		p.consume("root")
+		_tell("bitter root clears the head", Game.tipsy() == 0.0)
+		p.small = true
+		_tell("a child is served nothing", not p.consume("candle") and Game.count("candle") == 1)
+		p.small = false
+		for k: String in Game.state.meal:
+			Game.state.meal[k][1] = 0.05
+		await _wait(0.5)
+		_tell("everything wears off", Game.state.meal.is_empty() and p.max_hp == full and is_equal_approx(p.power(), axe))
+		# The skills of the merchant and the wayfarer
+		Game.state.skills = ["m1", "m2", "m3", "m4", "m5", "m6", "s6", "y2", "y4"]
+		_tell("a haggler pays a tenth less", Rules.asks("plate") == 234 and Rules.pays() == 4)
+		Game.state.xp = 0
+		Game.add_xp(20)
+		_tell("open ears learn more", Game.state.xp == 23)
+		Game.wear("plate")
+		_tell("armor made to measure", is_equal_approx(Game.boon("guard"), 0.225))
+		p.wrath = 0.0
+		p.rest()
+		_tell("a bell wakes his wrath", p.wrath == 50.0)
+		Game.state.skills = []
+		# The save
+		var kept: Dictionary = JSON.parse_string(JSON.stringify(Game.state))
+		Game.save_path = "user://trade_test.json"
+		Game.save()
+		var back := Game._read_save()
+		_tell("what he owns is saved", back.get("body", "") == "plate" and back.gear.size() == Game.state.gear.size() and back.coins == Game.state.coins)
+		for k: String in ["coins", "goods", "gear", "weapon", "body", "arms", "meal", "drunk"]:
+			kept.erase(k)
+		var f := FileAccess.open(Game.save_path, FileAccess.WRITE)
+		f.store_string(JSON.stringify(kept))
+		f.close()
+		back = Game._read_save()
+		_tell("an older save has a purse and an axe", back.get("coins", 0) == 12 and back.weapon == "axe" and back.gear == ["axe"])
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(Game.save_path))
+		Game.save_path = Game.SAVE
+		# The shops
+		Game.state.gear = ["axe", "jack"]
+		Game.state.body = "jack"
+		Game.state.coins = 150
+		p.refresh()
+		for who: String in Rules.SHOPS:
+			m.shop(who)
+			await _wait(1.0)
+			_tell("%s is open" % who, m.open == "shop" and get_tree().paused)
+			if args.has("shots"):
+				for i in 3:
+					await RenderingServer.frame_post_draw
+					get_viewport().get_texture().get_image().save_jpg("%sshop_%s_%d.jpg" % [args.shots, who, i], 0.9)
+					var e := InputEventAction.new()
+					e.action = "ui_down"
+					e.pressed = true
+					Input.parse_input_event(e)
+					await _wait(0.5)
+		m.shop("korbinian")
+		await _wait(0.3)
+		m._buy("buff")
+		m._put_on("buff")
+		_tell("bought over the counter and worn at once", Game.state.coins == 20 and Game.state.body == "buff" and m.open == "shop")
+		m.journal(3)
+		await _wait(1.0)
+		if args.has("shots"):
+			get_viewport().get_texture().get_image().save_jpg(args.shots + "pockets.jpg", 0.9)
+		m.close()
+		_tell("and the night goes on", not get_tree().paused)
+		if args.has("shots") and main.story.here("peddler"):
+			var a: Vector3 = main.story.cast["peddler"].global_position
+			var lens := Camera3D.new()
+			main.add_child(lens)
+			lens.fov = 50
+			for i in 3:
+				lens.look_at_from_position(a + [Vector3(0.6, 1.7, -4.2), Vector3(3.6, 1.8, -3.0), Vector3(-0.25, 1.6, -1.2)][i], a + Vector3(0, 1.0 if i < 2 else 1.5, 0))
+				lens.make_current()
+				await _wait(0.8)
+				await RenderingServer.frame_post_draw
+				get_viewport().get_texture().get_image().save_jpg("%speddler_%d.jpg" % [args.shots, i], 0.9)
 		Game.leave()
 
 

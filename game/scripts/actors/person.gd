@@ -58,6 +58,8 @@ var _soles := Soles.new()
 var _breath: GPUParticles3D
 ## A camera stands before the face: breath must not hide it.
 static var close := false
+## Stands where it is warm: no breath to be seen.
+var indoors := false
 var _lung := 0.0
 var _was := Vector3.INF
 var _lag := Vector3.ZERO
@@ -295,6 +297,60 @@ func attach(node: Node3D, bone: String, at := Transform3D.IDENTITY) -> BoneAttac
 	return b
 
 
+var _armor: Array[MeshInstance3D] = []
+
+
+## Armor worn over the clothes. The pieces are cut to Matthias's own shape and move with the same bones.
+func armor(pieces: Array) -> void:
+	for m in _armor:
+		meshes.erase(m)
+		m.queue_free()
+	_armor.clear()
+	var own: MeshInstance3D = null
+	for m in meshes:
+		if m.get_surface_override_material(0).resource_name.begins_with("cloth_viking_tunic"):
+			own = m
+			own.visible = true
+	for id: String in pieces:
+		var src: Node = load("res://assets/people/wear_%s.gltf" % id).instantiate()
+		for m: MeshInstance3D in src.find_children("*", "MeshInstance3D", true, false):
+			var i := MeshInstance3D.new()
+			i.mesh = m.mesh
+			i.skin = m.skin
+			i.layers = 2
+			i.extra_cull_margin = 1.0
+			for k in i.mesh.get_surface_count():
+				var mat := i.mesh.surface_get_material(k)
+				if mat.resource_name.begins_with("under"):
+					# His own tunic, without what the coat hides
+					i.set_surface_override_material(k, own.get_surface_override_material(0))
+					own.visible = false
+				else:
+					i.set_surface_override_material(k, _made_of(mat))
+			skeleton.add_child(i)
+			i.skeleton = NodePath("..")
+			_armor.append(i)
+			meshes.append(i)
+		src.free()
+
+
+## What armor is made of: its colour alone comes from the model, the weave and the wear from here.
+func _made_of(src: BaseMaterial3D) -> Material:
+	var n := src.resource_name.get_slice(".", 0)
+	if not _mats.has(n):
+		var c := src.albedo_color
+		if n.begins_with("plate"):
+			_mats[n] = Mats.shader("plate", {"tint": c, "brass": 1.0 if n == "plate_brass" else 0.0})
+		else:
+			var dot := Image.create(1, 1, false, Image.FORMAT_RGB8)
+			dot.set_pixel(0, 0, c)
+			var hide := "leather" in n
+			_mats[n] = Mats.shader("garment", {"albedo_tex": ImageTexture.create_from_image(dot), "weave_c": Mats.tex("leather" if hide else "cloth"), "weave_n": Mats.tex("leather" if hide else "cloth", "n"), "leather": 1.0 if hide else 0.0,
+				"quilted": 1.0 if n == "cloth_quilt" else 0.0})
+		_mats[n].resource_name = n
+	return _mats[n]
+
+
 ## Puts another character's mask on this face. Returns what to free to take it off.
 func wear(who: String) -> Array[Node]:
 	var on: Array[Node] = []
@@ -430,7 +486,7 @@ func _breathe(dt: float) -> void:
 	var pace := clampf(_lag.length() / 5.0, 0.0, 1.0)
 	_lung += dt * lerpf(0.27, 0.85, pace)
 	_breath.amount_ratio = 0.35 if close else 1.0
-	_breath.emitting = icy and fposmod(_lung, 1.0) < 0.34 and not current.begins_with("death")
+	_breath.emitting = icy and not indoors and fposmod(_lung, 1.0) < 0.34 and not current.begins_with("death")
 
 
 ## Mouth shapes for speech: name to weight, set by the dialogue player each frame.

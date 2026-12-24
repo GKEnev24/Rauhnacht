@@ -53,7 +53,7 @@ def prop(name):
 
 # Only what the game places
 USED = """boulder_01 brass_candleholders cannon_01 dead_tree_trunk gothic_statue kite_shield modular_fort_01 mountainside namaqualand_boulder_04 namaqualand_cliff_02 picke_dirty_01 rock_face_01 rock_face_02 rock_moss_set_01 rock_moss_set_02 stone_fire_pit treasure_chest wicker_basket_01 wine_barrel_01 wooden_barrels_01 wooden_bowl_01 wooden_bucket_01 wooden_bucket_02 wooden_crate_01 wooden_crate_02 wooden_handle_saber wooden_ladder wooden_lantern_01 wooden_stool_01
-WoodenTable_01 brass_pot_01 carved_wooden_plate jug_01 painted_wooden_bench scandinavian_masonry_heater spinning_wheel_01 wooden_bookshelf_worn wooden_candlestick GothicCommode_01""".split()
+WoodenTable_01 brass_pot_01 carved_wooden_plate jug_01 painted_wooden_bench scandinavian_masonry_heater spinning_wheel_01 wooden_bookshelf_worn wooden_candlestick GothicCommode_01 antique_estoc ornate_medieval_mace ornate_war_hammer brass_goblets""".split()
 names = sorted(d.name for d in SRC.iterdir() if d.name in USED)
 only = [a[5:].split(",") for a in sys.argv if a.startswith("only=")]
 names = only[0] if only else names

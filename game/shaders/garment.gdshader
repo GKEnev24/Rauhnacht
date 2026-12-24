@@ -12,6 +12,7 @@ uniform float cut = 0.0;
 uniform float snow = 0.9;
 uniform float sway = 0.3; // 0 for boots and belts, 1 for skirts and robes
 uniform float over = 0.0; // an apron or a shawl: worn over other cloth, and clear of it
+uniform float quilted = 0.0; // stitched in upright rolls, two fingers wide
 global uniform float wind_strength;
 instance uniform vec3 drag = vec3(0.0);
 instance uniform float settled = 0.5;
@@ -50,12 +51,16 @@ void fragment() {
 	float thread = dot(w, vec3(0.333)) / max(dot(textureLod(weave_c, m, 9.0).rgb, vec3(0.333)), 0.02);
 	vec3 big = texture(normal_tex, UV).xyz, small = texture(weave_n, m).xyz;
 	NORMAL_MAP = vec3(clamp(big.xy + (small.xy - 0.5) * mix(0.85, 0.6, leather), 0.0, 1.0), 1.0);
+	float roll = fract(UV2.x / 0.034) - 0.5;
+	float across = fract(UV2.y / 0.17 + 0.5 * step(0.5, fract(UV2.x / 0.068))) - 0.5;
+	NORMAL_MAP.x = clamp(NORMAL_MAP.x + roll * 0.62 * quilted, 0.0, 1.0);
 	NORMAL_MAP_DEPTH = 1.1;
 	float wear = fbm(UV2 * 4.0);
 	float fine = fbm(UV2 * 23.0 + 5.0);
 	float shade = COLOR.r;
 	vec3 c = t.rgb * mix(1.0, thread, mix(0.75, 0.55, leather));
 	c *= 0.72 + 0.56 * wear;
+	c *= 1.0 - quilted * (0.62 * smoothstep(0.34, 0.5, abs(roll)) + 0.35 * smoothstep(0.035, 0.012, abs(across)) * smoothstep(0.5, 0.2, abs(roll)));
 	// rubbed pale where it is thin, greasy and dark where it is handled
 	c = mix(c, vec3(dot(c, vec3(0.34))) * 1.35, 0.30 * smoothstep(0.52, 0.78, fine) * smoothstep(0.4, 0.7, wear));
 	// No cloth is whiter than snow

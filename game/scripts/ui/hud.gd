@@ -365,6 +365,14 @@ func _draw_vitals(s: Vector2) -> void:
 				short = maxf(short, _refused[k])
 		Look.sign(_paint, "winter", o + Vector2(-22, 32), 10.0, Color(Color("7db8dc"), a))
 		_bar(o + Vector2(0, 28), 230, 8, player.wrath / 100.0, Color("5f9fc9").lerp(Color("d0261a"), short))
+	# What he ate and drank, each in a ring that runs out
+	var m := o + Vector2(-8, -34)
+	for kind: String in Game.state.meal:
+		var e: Array = Game.state.meal[kind]
+		_paint.draw_circle(m, 19, Color(0.02, 0.02, 0.025, 0.7 * a), true, -1, true)
+		_paint.draw_arc(m, 19, -PI / 2, -PI / 2 + TAU * clampf(e[1] / (Rules.LASTS * (2.0 if Game.has("m3") else 1.0)), 0.01, 1.0), 40, Color(Look.BRASS, 0.85 * a), 2.0, true)
+		Look.sign(_paint, e[0], m, 11.0, Color(Look.BONE, a))
+		m.x += 48
 	var r := Vector2(s.x - 92, s.y - 84)
 	_round(r, 34, "flask", "heal", player.flasks > 0, 1.0, str(player.flasks))
 	var x := r.x - 96
@@ -727,6 +735,12 @@ func _on_gain(what: String, n: int) -> void:
 		"ore":
 			words = "+%d silver ore" % n if n > 0 else ""
 			color = Look.FROST
+		"coins":
+			words = "+%d %s" % [n, "coin" if n == 1 else "coins"]
+			color = Look.BRASS
+		"worn off":
+			id = Rules.GOODS.keys()[n]
+			words = "%s wears off" % Rules.GOODS[id].name
 		"flask":
 			words = "+%d flask" % n
 			color = Look.BRASS

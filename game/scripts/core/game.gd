@@ -15,7 +15,7 @@ const KEYS := {"forward": KEY_W, "back": KEY_S, "left": KEY_A, "right": KEY_D, "
 const BUTTONS: Array[int] = [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE, MOUSE_BUTTON_XBUTTON1, MOUSE_BUTTON_XBUTTON2]
 
 ## Everything a playthrough remembers.
-const NEW_GAME := {"tale": 2, "hour": -1.0, "mission": 0, "step": 0, "waves": 0, "xp": 0, "points": 0, "level": 1, "skills": [], "ore": 0, "axe": 1, "abilities": [], "flasks": 3, "shrines": [], "camps": [], "names": [], "hunts": [], "chests": [], "flags": {}, "pos": null, "inside": "", "ending": "", "time": 0.0, "deaths": 0}
+const NEW_GAME := {"tale": 2, "hour": -1.0, "mission": 0, "step": 0, "waves": 0, "xp": 0, "points": 0, "level": 1, "skills": [], "ore": 0, "coins": 12, "goods": {}, "gear": ["axe"], "weapon": "axe", "body": "", "arms": "", "meal": {}, "drunk": 0.0, "axe": 1, "abilities": [], "flasks": 3, "shrines": [], "camps": [], "names": [], "hunts": [], "chests": [], "flags": {}, "pos": null, "inside": "", "ending": "", "time": 0.0, "deaths": 0}
 
 var state := NEW_GAME.duplicate(true)
 var settings := {"quality": 2, "fullscreen": true, "vsync": true, "fps": 1, "master": 0.9, "music": 0.7, "sfx": 0.9, "voice": 1.0, "sensitivity": 1.0, "invert_y": false, "subtitles": true, "subtitle_size": 1, "difficulty": 1, "shake": true}
@@ -255,6 +255,99 @@ func add_ore(n: int) -> void:
 	gained.emit("ore", n)
 
 
+func add_coins(n: int) -> void:
+	state.coins += n
+	gained.emit("coins", n)
+
+
+# ---- Trade: what he owns, wears and has in his stomach ----
+
+func owns(id: String) -> bool:
+	return id in state.gear
+
+
+func count(id: String) -> int:
+	return int(state.goods.get(id, 0))
+
+
+## False when the purse is too light, or he has the thing already.
+func buy(id: String) -> bool:
+	var g: Dictionary = Rules.GOODS[id]
+	if state.coins < Rules.asks(id) or owns(id):
+		return false
+	state.coins -= Rules.asks(id)
+	if g.kind in Rules.GEAR:
+		state.gear.append(id)
+	elif g.has("ore"):
+		add_ore(g.ore)
+	else:
+		state.goods[id] = count(id) + 1
+	return true
+
+
+func sell_ore(n: int) -> void:
+	n = mini(n, state.ore)
+	state.ore -= n
+	if n > 0:
+		add_coins(n * Rules.pays())
+
+
+## Puts a thing on, or off again; a weapon is only changed for another.
+func wear(id: String) -> void:
+	var kind: String = Rules.GOODS[id].kind
+	state[kind] = "" if state[kind] == id and kind != "weapon" else id
+
+
+func too_drunk(id: String) -> bool:
+	return state.drunk + _strength(id) > Rules.FULL
+
+
+func _strength(id: String) -> float:
+	return Rules.GOODS[id].get("drunk", 0.0) * (0.5 if has("m5") else 1.0)
+
+
+## Uses one up. What lasts takes the place of the last thing of its kind.
+func use_up(id: String) -> bool:
+	if count(id) < 1 or too_drunk(id):
+		return false
+	state.goods[id] = count(id) - 1
+	var g: Dictionary = Rules.GOODS[id]
+	if g.kind != "now":
+		state.meal[g.kind] = [id, Rules.LASTS * (2.0 if has("m3") else 1.0)]
+	state.drunk += _strength(id)
+	if g.has("sober"):
+		state.drunk = 0.0
+	return true
+
+
+## Time passes. Returns what has just worn off, or "".
+func digest(dt: float) -> String:
+	state.drunk = maxf(state.drunk - dt / 260.0, 0.0)
+	for kind: String in state.meal:
+		state.meal[kind][1] -= dt
+		if state.meal[kind][1] <= 0.0:
+			var id: String = state.meal[kind][0]
+			state.meal.erase(kind)
+			return id
+	return ""
+
+
+## All that armor, food and drink add up to for one thing (see Rules.GOODS).
+func boon(what: String) -> float:
+	var sum := 0.0
+	for id: String in [state.body, state.arms]:
+		if id != "":
+			sum += Rules.GOODS[id].gives.get(what, 0.0) * (1.25 if what in ["guard", "brace"] and has("m6") else 1.0)
+	for kind: String in state.meal:
+		sum += Rules.GOODS[state.meal[kind][0]].gives.get(what, 0.0)
+	return sum
+
+
+## How unsteady he is, from 0 to 1. The first glass does nothing.
+func tipsy() -> float:
+	return clampf((state.drunk - 0.5) / 1.3, 0.0, 1.0)
+
+
 func learn(ability: String) -> void:
 	if not ability in state.abilities:
 		state.abilities.append(ability)
@@ -310,7 +403,7 @@ func _read_save() -> Dictionary:
 		return {}
 	var out := NEW_GAME.duplicate(true)
 	for k: String in out:
-		if k in ["waves", "tale", "hour"] and not parsed.has(k):
+		if k in ["waves", "tale", "hour", "coins", "goods", "gear", "weapon", "body", "arms", "meal", "drunk"] and not parsed.has(k):
 			continue # saved before 4.3
 		var v: Variant = parsed.get(k)
 		if k == "pos":
@@ -323,6 +416,18 @@ func _read_save() -> Dictionary:
 			return {}
 	if not parsed.has("tale"):
 		out.mission = _moved(out.mission, out.step)
+	# Things this version does not know are left behind
+	out.gear = out.gear.filter(func(id: Variant) -> bool: return Rules.GOODS.has(id))
+	for k: String in Rules.GEAR:
+		if not out[k] in out.gear:
+			out[k] = "axe" if k == "weapon" else ""
+	for id: Variant in out.goods.keys():
+		if not Rules.GOODS.has(id):
+			out.goods.erase(id)
+	for kind: Variant in out.meal.keys():
+		var m: Variant = out.meal[kind]
+		if not (m is Array and m.size() == 2 and Rules.GOODS.has(m[0]) and Rules.GOODS[m[0]].has("gives")):
+			out.meal.erase(kind)
 	for k: String in ["shrines", "camps", "names", "hunts", "chests"]:
 		out[k] = out[k].map(func(v: Variant) -> int: return int(v))
 	return out

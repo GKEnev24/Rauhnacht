@@ -1473,6 +1473,328 @@ def y6(i):  # The Old Paths
     i.line((18, 62), (46, 62), w=4)
 
 
+# ---- Trade: goods, armor, food and drink ----
+
+def coin_(i, x, y, r, face=True):
+    i.disc(x, y, r)
+    i.arc(x, y, r * .76, w=1.7, cut=True)
+    if face:
+        i.line((x, y - r * .42), (x, y + r * .42), w=2.2, cut=True)
+        i.line((x - r * .28, y - r * .14), (x + r * .28, y - r * .14), w=2.2, cut=True)
+
+
+@icon
+def coins(i):
+    for y in (55, 47, 39):
+        i.disc(22, y, 17, 6.4)
+        i.arc(22, y - 1.6, 17, 8, 172, w=1.6, cut=True, ry=6.4)
+    i.over(lambda o: coin_(o, 43, 24, 18))
+
+
+@icon
+def trade(i):  # a pair of scales
+    i.line((32, 8), (32, 56), w=4)
+    i.poly((20, 60), (24, 54), (40, 54), (44, 60))
+    i.line(*curve((8, 19), (20, 14), (32, 15), (44, 14), (56, 19)), w=3.8)
+    i.disc(32, 8, 4.4)
+    for x in (10, 54):
+        i.line((x, 19), (x - 8, 39), w=1.7)
+        i.line((x, 19), (x + 8, 39), w=1.7)
+        i.poly(*curve((x - 10, 39), (x - 6, 46), (x, 48), (x + 6, 46), (x + 10, 39)))
+
+
+@icon
+def estoc(i):
+    i.turned(45)
+    i.poly((32, -8), (35, 2), (34.6, 44), (29.4, 44), (29, 2))
+    i.line((32, 2), (32, 40), w=1.4, cut=True)
+    i.line(*curve((19, 47), (26, 44), (38, 44), (45, 47)), w=4)
+    i.line((32, 46), (32, 62), w=4.6)
+    i.disc(32, 67, 4.8)
+    i.straight()
+
+
+@icon
+def mace(i):
+    i.turned(40)
+    i.line((32, 24), (32, 68), w=4.4)
+    i.poly(*both([(32, -6), (28, 0), (17, 5), (15, 16), (20, 26), (29, 29)]))
+    for x in (24.5, 32, 39.5):
+        i.line((x, 3), (x, 25), w=1.9, cut=True)
+    for y in (48, 54, 60):
+        i.line((28, y), (36, y + 2), w=1.6, cut=True)
+    i.disc(32, 69, 4.4)
+    i.straight()
+
+
+@icon
+def hammer(i):
+    i.turned(35, k=.88)
+    i.line((32, 8), (32, 70), w=4.8)
+    i.poly((12, 4), (17, 3), (17, 7), (38, 8), (38, 18), (17, 19), (17, 23), (12, 22))
+    i.poly(*curve((38, 8), (48, 10), (58, 19)), *curve((58, 19), (47, 17), (38, 18)))
+    i.poly((29, 3), (32, -8), (35, 3))
+    i.line((29, 28), (35, 28), w=1.7, cut=True)
+    i.line((29, 58), (35, 60), w=1.7, cut=True)
+    i.straight()
+
+
+def coat_(i, sleeves):
+    i.poly(*both([(25, 6), (17, 9), (15, 22), (18, 34), (12, 58)]))
+    if sleeves:
+        for q in (False, True):
+            i.turned(0, flip=q)
+            i.poly((16, 9), (6, 17), (3, 33), (11, 36), (15, 24))
+        i.straight()
+    i.poly((26, 4), (38, 4), (32, 15), cut=True)
+
+
+@icon
+def jack(i):
+    coat_(i, True)
+    for x in (22, 28.5, 35.5, 42):
+        i.line((32 + (x - 32) * .8, 16), (x, 35), (32 + (x - 32) * 1.5, 57), w=1.5, cut=True)
+    i.line((17, 37), (47, 37), w=3, cut=True)
+
+
+@icon
+def buff(i):
+    coat_(i, False)
+    i.line((32, 14), (32, 58), w=1.8, cut=True)
+    for y in (18, 23, 28):
+        i.disc(28, y, 1.7, cut=True)
+        i.disc(36, y, 1.7, cut=True)
+    i.poly((15, 34), (49, 34), (49, 40), (15, 40), cut=True)
+    i.line((17, 37), (47, 37), w=3)
+    i.arc(32, 37, 4.2, w=2)
+
+
+@icon
+def plate(i):
+    i.poly(*both([(27, 13), (24, 6), (16, 7), (17, 16), (10, 22), (9, 36), (15, 48)]))
+    i.poly(*curve((13, 51), (32, 55), (51, 51)), *curve((54, 60), (32, 63), (10, 60)))
+    i.line((32, 17), (32, 49), w=1.9, cut=True)
+    i.line(*curve((18, 26), (22, 36), (21, 46)), w=1.6, cut=True)
+    for x in (19, 45):
+        i.disc(x, 13, 1.7, cut=True)
+        i.disc(x + (3 if x > 32 else -3) * .3, 56.5, 1.5, cut=True)
+
+
+def forearm_(i, straps):
+    i.turned(28)
+    i.poly((22, 4), (43, 4), (40, 47), (25, 47))
+    i.straight()
+    i.turned(28)
+    if straps:
+        for y in (12, 21, 30, 39):
+            i.line((29, y - 2.5), (36, y + 2.5), w=1.8, cut=True)
+            i.line((36, y - 2.5), (29, y + 2.5), w=1.8, cut=True)
+    else:
+        i.line((21, 9), (44, 9), w=1.8, cut=True)
+        i.line((24, 42.5), (41, 42.5), w=1.8, cut=True)
+        i.line((32.5, 13), (32.5, 39), w=1.8, cut=True)
+        for x in (26, 39):
+            i.disc(x, 15, 1.5, cut=True)
+    i.poly(*loop((27, 50), (39, 50), (41, 58), (36, 66), (28, 65), (24, 58)))
+    i.straight()
+
+
+@icon
+def bracers(i):
+    forearm_(i, True)
+
+
+@icon
+def vambraces(i):
+    forearm_(i, False)
+
+
+@icon
+def bread(i):
+    i.poly(*loop((6, 34), (12, 22), (28, 15), (46, 17), (58, 28), (58, 41), (47, 47), (18, 48), (7, 43)))
+    for x in (19, 31, 43):
+        i.line(*curve((x - 4, 37), (x + 1, 29), (x + 6, 23)), w=2.4, cut=True)
+    i.over(lambda o: o.poly((32, 57), (52, 40), (62, 50), (62, 60), (34, 61)))
+    i.disc(48, 53, 2.4, cut=True)
+    i.disc(56, 51, 1.7, cut=True)
+
+
+@icon
+def gingerbread(i):
+    star(i, 32, 32, 31, inner=.60)
+    star(i, 32, 32, 23.5, inner=.60, cut=True)
+    star(i, 32, 32, 21, inner=.60)
+    i.disc(32, 32, 4.2, cut=True)
+    for a in range(6):
+        i.disc(32 + math.sin(a * math.pi / 3) * 12, 32 - math.cos(a * math.pi / 3) * 12, 1.9, cut=True)
+
+
+def steam_(i, xs, y0=22, y1=3):
+    for x in xs:
+        i.line(*curve((x, y0), (x - 4, y0 * .7 + y1 * .3), (x + 4, y0 * .35 + y1 * .65), (x, y1)), w=2.6)
+
+
+@icon
+def soup(i):
+    i.poly(*curve((4, 32), (9, 48), (22, 57), (32, 58)), *curve((32, 58), (42, 57), (55, 48), (60, 32)))
+    i.disc(32, 32, 28, 6)
+    i.disc(32, 32, 23, 3.6, cut=True)
+    i.line((44, 33), (59, 12), w=3.6)
+    steam_(i, (20, 32))
+
+
+@icon
+def ham(i):
+    i.poly(*loop((8, 34), (14, 17), (30, 9), (44, 15), (49, 28), (43, 42), (28, 53), (13, 49)))
+    i.line((44, 37), (56, 49), w=6)
+    i.disc(58, 47, 4)
+    i.disc(54, 53, 4)
+    i.disc(23, 31, 9, cut=True)
+    i.disc(23, 31, 6.4)
+    i.disc(23, 31, 2.6, cut=True)
+    i.line(*curve((36, 17), (42, 24), (41, 34)), w=1.8, cut=True)
+
+
+@icon
+def ale(i):
+    i.arc(46, 38, 11, -85, 85, w=4.4)
+    i.poly((10, 22), (46, 22), (44, 60), (12, 60))
+    i.poly(*loop((6, 20), (11, 10), (21, 8), (30, 5), (41, 9), (49, 16), (48, 25), (40, 27), (33, 24), (26, 32), (20, 25), (9, 27)))
+    i.line(*curve((9, 28), (20, 27.5), (26, 34.5), (33, 27), (47, 28)), w=1.8, cut=True)
+    for x in (20, 28, 36):
+        i.line((x, 38), (x, 55), w=1.8, cut=True)
+
+
+@icon
+def wine(i):  # a goblet with steam over it
+    i.poly(*curve((14, 22), (15, 34), (23, 43), (32, 44)), *curve((32, 44), (41, 43), (49, 34), (50, 22)))
+    i.line((32, 42), (32, 57), w=4)
+    i.poly((18, 62), (24, 57), (40, 57), (46, 62))
+    i.line((17, 27), (47, 27), w=1.8, cut=True)
+    steam_(i, (24, 33, 42), 19, 3)
+
+
+@icon
+def schnapps(i):  # a stone bottle and a small glass
+    i.poly((16, 4), (26, 4), (26, 9), (24.5, 10), (25, 20), *curve((25, 20), (34, 27), (35, 40)), (35, 60), (7, 60), *curve((7, 40), (8, 27), (17, 20)), (17.5, 10), (16, 9))
+    i.poly((12, 34), (30, 34), (30, 48), (12, 48), cut=True)
+    for a in (-34, 0, 34):
+        i.turned(a, 21, 47)
+        i.poly((21, 37), (23.6, 42), (21, 47), (18.4, 42))
+    i.straight()
+    i.poly((41, 40), (59, 40), (56, 60), (44, 60))
+    i.poly((44, 43), (56, 43), (55.4, 47), (44.6, 47), cut=True)
+
+
+@icon
+def tea(i):
+    i.poly(*curve((8, 28), (10, 45), (20, 54), (28, 55)), *curve((28, 55), (37, 54), (46, 45), (48, 28)))
+    i.arc(48, 37, 9, -80, 100, w=3.8)
+    i.disc(28, 60, 20, 2.8)
+    steam_(i, (20, 34), 24, 6)
+    i.line((14, 34), (42, 34), w=1.8, cut=True)
+
+
+@icon
+def root(i):
+    i.poly(*curve((26, 20), (22, 32), (26, 44), (22, 62)), *curve((22, 62), (34, 48), (38, 34), (38, 20)))
+    i.line(*curve((27, 36), (16, 40), (10, 50)), w=3.2)
+    i.line(*curve((36, 38), (46, 43), (51, 54)), w=3.2)
+    i.line(*curve((30, 48), (38, 53), (40, 61)), w=2.4)
+    for a in (-48, -16, 16, 48):
+        i.turned(a, 32, 20)
+        i.poly(*curve((32, 20), (27, 10), (32, 0)), *curve((32, 0), (37, 10), (32, 20)))
+    i.straight()
+    i.line((25, 27), (33, 28), w=1.5, cut=True)
+    i.line((30, 34), (37, 33), w=1.5, cut=True)
+
+
+@icon
+def refill(i):
+    i.turned(0, k=.86, dx=-7, dy=4)
+    flask_(i)
+    i.straight()
+    i.over(lambda o: o.poly(*loop((52, 3), (56, 12), (60, 19), (58, 27), (52, 30), (46, 27), (44, 19), (48, 12))))
+
+
+@icon
+def whetstone(i):
+    i.poly((4, 44), (44, 34), (60, 42), (20, 54))
+    i.poly((4, 47), (20, 57), (20, 63), (4, 53))
+    i.poly((23, 57), (60, 45.5), (60, 51), (23, 63))
+    i.poly((8, 26), (52, 6), (58, 10), (54, 16), (12, 33))
+    for x, y in ((34, 28), (42, 25), (50, 25)):
+        i.line((x, y), (x + 2, y + 5), w=2)
+
+
+@icon
+def candle(i):
+    i.poly((22, 30), (42, 30), (42, 60), (22, 60))
+    i.poly(*loop((32, 1), (37, 10), (39, 18), (32, 25), (25, 18), (27, 10)))
+    i.line((32, 24), (32, 31), w=2)
+    i.line((32, 38), (32, 54), w=2.6, cut=True)
+    i.line((27, 43), (37, 43), w=2.6, cut=True)
+    i.poly(*curve((42, 30), (46, 34), (45, 42)), (42, 42))
+    i.line((12, 61), (52, 61), w=4)
+
+
+@icon
+def m1(i):  # Haggler
+    coin_(i, 32, 32, 27, False)
+    i.line((44, 16), (20, 48), w=4, cut=True)
+    for x, y in ((22, 24), (42, 40)):
+        i.arc(x, y, 5.6, w=3.2, cut=True)
+
+
+def purse_(i):
+    i.poly(*loop((24, 22), (40, 22), (55, 40), (51, 57), (32, 62), (13, 57), (9, 40)))
+    i.poly(*curve((25, 18), (17, 7), (27, 10), (32, 5)), *curve((32, 5), (37, 10), (47, 7), (39, 18)))
+    i.line((23, 20.5), (41, 20.5), w=3.4)
+
+
+@icon
+def m2(i):  # Heavy Purses
+    purse_(i)
+    i.arc(32, 42, 10, w=2, cut=True)
+    i.line((32, 36), (32, 48), w=2.6, cut=True)
+    i.line((28, 40), (36, 40), w=2.6, cut=True)
+
+
+@icon
+def m3(i):  # Second Helping
+    for y in (54, 40):
+        i.poly(*curve((8, y - 6), (14, y + 3), (32, y + 6)), *curve((32, y + 6), (50, y + 3), (56, y - 6)))
+        i.line((10, y - 1.6), (54, y - 1.6), w=1.5, cut=True)
+    steam_(i, (21, 32, 43), 27, 4)
+
+
+@icon
+def m4(i):  # Fair Scales
+    trade(i)
+    i.over(lambda o: coin_(o, 32, 40, 11))
+
+
+@icon
+def m5(i):  # Hard Head
+    i.turned(0, k=.80, dy=9)
+    ale(i)
+    i.straight()
+    for a in (-38, 0, 38):
+        i.turned(a, 27, 26)
+        i.line((27, 5), (27, -3), w=3)
+    i.straight()
+
+
+@icon
+def m6(i):  # Made to Measure
+    i.turned(0, k=.86, dx=-6)
+    plate(i)
+    i.straight()
+    i.over(lambda o: (o.line((57, 4), (57, 60), w=7),))
+    for y in range(8, 60, 7):
+        i.line((57, y), (61, y), w=1.6, cut=True)
+
+
 def finish(im, seed):
     """The knife rounds every corner a little and never runs quite straight."""
     rng = np.random.default_rng(seed)

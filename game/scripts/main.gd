@@ -123,6 +123,11 @@ func _ready() -> void:
 		n.main = self
 		n.args = args
 		add_child(n)
+	if args.has("trade"):
+		var n := Tests.Trade.new()
+		n.main = self
+		n.args = args
+		add_child(n)
 	if args.has("duel"):
 		var n := Tests.Duel.new()
 		n.main = self

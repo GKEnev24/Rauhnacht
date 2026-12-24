@@ -13,7 +13,10 @@ func _outside(song := "wander") -> void:
 # ---- The people of Kaltental ----
 
 func people() -> void:
-	var list := [["ottilie", 22.4, 293.2, -1.28, "idle", "Talk to Ottilie"], ["hanne", 3.4, 309.0, -2.3, "arms_folded", "Talk to Hanne"], ["veit", -9.0, 266.5, 0.3, "lean", "Talk to Old Veit"], ["korbinian", 25.0, 321.6, -1.6, "arms_folded", "Talk to Korbinian"]]
+	var list := [["ottilie", 22.4, 293.2, -1.28, "idle", "Talk and trade with Ottilie"], ["hanne", 3.4, 309.0, -2.3, "arms_folded", "Talk and trade with Hanne"], ["veit", -9.0, 266.5, 0.3, "lean", "Talk to Old Veit"], ["korbinian", 25.0, 321.6, -1.6, "arms_folded", "Talk and trade with Korbinian"]]
+	if Game.state.mission >= 1:
+		list.append(["peddler", 9.6, 296.4, PI, "idle", "Talk and trade with Ignaz"])
+		_stall()
 	if Game.state.mission < 10:
 		list.append(["voss", -26.6, 303.6, 1.6, "idle", "Talk to Voss"])
 	list.append_array([["man_1", -3.6, 309.6, 2.3, "idle"], ["man_2", -3.4, 302.6, 0.8, "sit"], ["woman_1", 3.6, 302.8, -0.8, "idle"], ["child_2", 4.6, 303.6, -0.9, "idle"]])
@@ -25,6 +28,31 @@ func people() -> void:
 		if p.size() > 5:
 			spot(a, p[5], func() -> void: _talk_to(p[0]), 2.3, func() -> bool: return is_instance_valid(a) and a.visible and not busy)
 		a.rounds = _errands(p[0])
+
+
+var _counter: Node3D
+
+
+## The peddler has put his table up in the square, with what he sells on it.
+func _stall() -> void:
+	if is_instance_valid(_counter):
+		return
+	_counter = Node3D.new()
+	valley.add_child(_counter)
+	_counter.position = g(9.6, 295.2)
+	var t := valley.place("WoodenTable_01", _counter.position, 0.0, 0.9, -1, 0.25, true, valley)
+	t.reparent(_counter)
+	var top := 0.0
+	for m: MeshInstance3D in t.find_children("*", "MeshInstance3D", true, false):
+		top = maxf(top, (m.global_transform * m.mesh.get_aabb()).end.y - _counter.position.y)
+	for q: Array in [["brass_goblets", -0.55, 0.05, 0.4, 0.8], ["jug_01", 0.62, 0.12, 1.0, 0.9], ["brass_pot_01", 0.28, 0.14, 0.2, 0.8], ["wooden_bowl_01", -0.10, -0.12, 0.0, 1.0]]:
+		var thing := Mats.prop(q[0], 0.15)
+		thing.position = Vector3(q[1], top, q[2])
+		thing.rotation.y = q[3]
+		thing.scale = Vector3.ONE * q[4]
+		_counter.add_child(thing)
+	for q: Array in [["wine_barrel_01", 11.5, 296.0, 0.4], ["wooden_bucket_01", 11.0, 295.0, 0.9], ["wine_barrel_01", 7.6, 296.4, 1.2]]:
+		valley.place(q[0], g(q[1], q[2]), q[3], 1.0, -1, 0.3, true, valley)
 
 
 ## What the village does with its evening while nothing is after it.
@@ -84,7 +112,20 @@ func _stand_down() -> void:
 				(cast[who] as Actor).settle_at(g(h[1], h[2]), h[3], h[4], 1.6)
 
 
+## The chapters from which a trader has something new to say.
+const TALK := {"korbinian": [4, 10], "hanne": [3, 8], "ottilie": [2, 10], "peddler": [7, 15]}
+
+
+## They say what they have to say once; after that they get straight to business.
 func _talk_to(who: String) -> void:
+	var trade: bool = Rules.SHOPS.has(who) and Game.state.mission >= 1 and not player.small
+	if trade:
+		var part: int = TALK[who].filter(func(first: int) -> bool: return Game.state.mission >= first).size()
+		var heard := "heard_%s_%d" % [who, part]
+		if Game.flag(heard) and not (who == "ottilie" and part > 0 and not Game.flag("board")):
+			_trade(who)
+			return
+		Game.set_flag(heard)
 	var a: Actor = cast[who]
 	var back := a.facing
 	cine(true, true)
@@ -106,17 +147,16 @@ func _talk_to(who: String) -> void:
 				await say("hanne", "You are favouring the left leg. Do not tell me it is nothing. I have buried nothing.")
 			else:
 				await say("hanne", "My Elsbeth would be eight this winter. I count it every morning. I cannot stop counting.", "grief")
-			if Game.state.flasks < 5:
-				var need := 4 if Game.state.flasks == 3 else 8
-				if Game.state.ore >= need:
-					await say("hanne", "Silver keeps the draught from freezing. Leave me some, and you carry one more.")
-					Game.state.ore -= need
-					Game.state.flasks += 1
-					player.rest()
-					hud.gain("One more flask to carry", Look.BRASS, "flask")
-					Sound.play("level", -4.0)
-				else:
-					hud.gain("Hanne needs %d silver ore for another flask" % need, Look.DIM, "ore")
+			if Game.state.flasks < 5 and not Game.flag("told_silver"):
+				Game.set_flag("told_silver")
+				await say("hanne", "Silver keeps the draught from freezing. Leave me some, and you carry one more.")
+		"peddler":
+			if m <= 6:
+				await say("peddler", "Everything has a price tonight, friend. Mine are the only ones written down.")
+			elif m <= 14:
+				await say("peddler", "Thirty winters I have carried this pack over the pass. Tonight is the first time something carried me back.", "fear")
+			else:
+				await say("peddler", "You are the best customer I have, Rauch. Do me a kindness, and stay that way.", "warm")
 		"ottilie":
 			if m < 2:
 				await say("ottilie", "Everyone is drinking and nobody is singing. That is how you know.")
@@ -140,8 +180,14 @@ func _talk_to(who: String) -> void:
 			await say("voss", "I am doing everything that can be done, Rauch. Everything that has always been done.", "fear")
 	a.look(a.global_position + Vector3(sin(back), 0, cos(back)))
 	uncine()
-	if who == "korbinian" and m >= 1:
-		_reforge()
+	if trade:
+		_trade(who)
+
+
+func _trade(who: String) -> void:
+	main.menu.shop(who)
+	await main.menu.closed
+	main.wilds.save()
 
 
 ## Korbinian works what silver there is into the axe.

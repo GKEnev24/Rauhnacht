@@ -138,10 +138,13 @@ func become(who: String) -> void:
 
 ## Re-reads health, flasks and the axe after an upgrade, a skill or a rest.
 func refresh() -> void:
-	max_hp = 150.0 if Game.has("r1") else 120.0
+	max_hp = (150.0 if Game.has("r1") else 120.0) + Game.boon("hp")
+	hp = minf(hp, max_hp)
 	max_posture = 100.0
+	if not small:
+		person.armor([Game.state.body, Game.state.arms].filter(func(id: String) -> bool: return id != ""))
 	if not unarmed:
-		arm(Rules.AXES[Game.state.axe - 1].mesh, 0.2)
+		arm(in_hand(), 0.2)
 	else:
 		arm("")
 
@@ -173,20 +176,38 @@ func rest() -> void:
 	posture = 0.0
 
 
+## The weapon he carries.
+func in_hand() -> String:
+	return Rules.AXES[Game.state.axe - 1].mesh if Game.state.weapon == "axe" else Rules.GOODS[Game.state.weapon].mesh
+
+
+## Eats, drinks or uses one of what he carries.
+func consume(id: String) -> bool:
+	if small or not Game.use_up(id):
+		return false
+	var g: Dictionary = Rules.GOODS[id]
+	if g.has("fill"):
+		flasks = full_flasks()
+	wrath = minf(wrath + g.get("wrath", 0.0), 100.0)
+	refresh()
+	hp = minf(hp + g.get("gives", {}).get("hp", 0.0), max_hp)
+	return true
+
+
 func full_flasks() -> int:
 	return Game.state.flasks + (1 if Game.has("r3") else 0)
 
 
 func max_stamina() -> float:
-	return 125.0 if Game.has("r2") else 100.0
+	return (125.0 if Game.has("r2") else 100.0) + Game.boon("breath")
 
 
 func power() -> float:
-	return Rules.AXES[Game.state.axe - 1].dmg * (1.4 if ember > 0.0 else 1.0)
+	return Rules.AXES[Game.state.axe - 1].dmg * (1.4 if ember > 0.0 else 1.0) * Rules.GOODS[Game.state.weapon].get("dmg", 1.0) * (1.0 + Game.boon("dmg"))
 
 
 func gain_wrath(n: float) -> void:
-	wrath = minf(wrath + n * (1.4 if Game.has("w1") else 1.0), 100.0)
+	wrath = minf(wrath + n * ((1.4 if Game.has("w1") else 1.0) + Game.boon("wrath")), 100.0)
 
 
 func shake(n: float) -> void:
@@ -225,6 +246,7 @@ func slowly(k: float, sec: float) -> void:
 ## An enemy fell by his hand. The last of several, and every great one, falls slowly.
 func felled(great: bool) -> void:
 	_felled += 1
+	Game.add_coins(roundi((25 if great else randi_range(1, 3)) * (1.5 if Game.has("m2") else 1.0)))
 	if Game.has("s1") and randf() < 0.2:
 		Game.add_ore(1)
 	if Game.has("s4") and flasks < full_flasks() and randf() < 0.15:
@@ -330,7 +352,8 @@ func held(a: String) -> bool:
 func wish() -> Vector3:
 	var v: Vector2 = bot.get("move", Vector2.ZERO) if not bot.is_empty() else Input.get_vector("left", "right", "forward", "back")
 	var b := Basis(Vector3.UP, yaw)
-	return (b * Vector3(v.x, 0, v.y)).limit_length(1.0)
+	# A drunk man does not walk where he looks
+	return (b * Vector3(v.x, 0, v.y)).limit_length(1.0).rotated(Vector3.UP, sin(Time.get_ticks_msec() * 0.0011) * 0.42 * Game.tipsy())
 
 
 func _physics_process(dt: float) -> void:
@@ -348,15 +371,20 @@ func _physics_process(dt: float) -> void:
 		_felled = 0
 	_run(dt)
 	if _rest > 0.35 and state != "roll":
-		stamina = minf(stamina + dt * (16.0 if state == "guard" else 55.0), max_stamina())
+		stamina = minf(stamina + dt * (16.0 if state == "guard" else 55.0) * (1.0 + Game.boon("wind")), max_stamina())
 	# Out of danger, wounds close by themselves
 	if _quiet > 5.0 and alive() and hp < max_hp:
 		if _quiet > 6.0:
 			_quiet = 5.0
 			_danger = _fighting()
 		if not _danger:
-			hp = minf(hp + dt * 9.0, max_hp)
+			hp = minf(hp + dt * 9.0 * (1.0 + Game.boon("heal")), max_hp)
 	_timers(dt)
+	if control:
+		var gone := Game.digest(dt)
+		if gone != "":
+			refresh()
+			Game.gained.emit("worn off", Rules.GOODS.keys().find(gone))
 	if lock and (not is_instance_valid(lock) or not lock.alive() or flat_to(lock) > 30.0):
 		lock = pick_target(14.0, 2.2) if is_instance_valid(lock) and not lock.alive() else null
 	t += dt if not state in ["attack"] else 0.0
@@ -670,7 +698,7 @@ func _act(w: Vector3) -> void:
 				_reach_for(Rules.RAM)
 				return
 			enter("parry")
-			_parry_t = [0.34, 0.28, 0.24][Game.settings.difficulty] * (1.5 if Game.has("b3") else 1.0)
+			_parry_t = [0.34, 0.28, 0.24][Game.settings.difficulty] * (1.5 if Game.has("b3") else 1.0) * (1.0 - 0.3 * Game.tipsy())
 			person.play("parry", 0.04, 1.0)
 			Sound.play_at("swing", self, -12.0, 1.5)
 		"heal":
@@ -726,6 +754,18 @@ func _release() -> void:
 		m.pierce = true
 	_combo = 0
 	_reach_for(m)
+
+
+## Every weapon has its own weight: how soon the blow falls, how long he needs after it, how far it goes.
+func strike(m: Dictionary) -> void:
+	var w: Dictionary = Rules.GOODS[Game.state.weapon]
+	if w.has("mesh"):
+		m = m.duplicate()
+		m.wind *= w.wind
+		m.rec = m.get("rec", 0.4) * w.rec
+		if m.reach > 0.0:
+			m.reach += w.reach
+	super(m)
 
 
 ## Starts a blow and carries it to whoever it is meant for: an axe swung at someone two steps away should arrive.
@@ -804,7 +844,7 @@ func _mill(first: Dictionary) -> void:
 func _hurl(m: Dictionary) -> void:
 	_thrown = true
 	weapon.visible = false
-	var a := Mats.weapon(Rules.AXES[Game.state.axe - 1].mesh)
+	var a := Fighter.blade(in_hand())
 	get_parent().add_child(a)
 	var f := lock if lock else pick_target(20.0, 0.5)
 	var from := center() + forward() * 0.5 + Vector3.UP * 0.25
@@ -904,7 +944,7 @@ func _frost_line() -> void:
 
 func land(f: Fighter) -> void:
 	var dmg: float = power() * move.dmg
-	var post: float = move.post * (1.0 + 0.15 * (Game.state.axe - 1))
+	var post: float = move.post * (1.0 + 0.15 * (Game.state.axe - 1)) * Rules.GOODS[Game.state.weapon].get("post", 1.0)
 	if hp < max_hp / 3.0 and Game.has("r9"):
 		dmg *= 1.25
 	if move.anim.begins_with("light") and Game.has("b1"):
@@ -961,13 +1001,13 @@ func take(from: Fighter, dmg: float, m: Dictionary) -> String:
 			if from is Foe:
 				(from as Foe).parried(self)
 			return "parried"
-	dmg *= Rules.hurt()
+	dmg *= Rules.hurt() * (1.0 - Game.boon("guard") + Game.boon("open"))
 	if state == "guard" and from and not m.get("hard", false) and m.get("special", "") != "shot":
 		var d := from.global_position - global_position
 		if absf(angle_difference(facing, atan2(d.x, d.z))) < 1.4:
 			_quiet = 0.0
 			_rest = 0.0
-			stamina -= dmg * (0.75 if Game.has("r8") else 1.5)
+			stamina -= dmg * (0.75 if Game.has("r8") else 1.5) * (1.0 - Game.boon("brace"))
 			struck = from.global_position
 			Sound.play_at("block", self, 1.0, randf_range(0.85, 1.0))
 			Fx.sparks(self, center() + forward() * 0.6)
@@ -1201,6 +1241,9 @@ func _camera(dt: float) -> void:
 	_shake = maxf(_shake - dt * 1.7, 0.0)
 	var s := _shake * _shake * 0.55
 	var tm := Time.get_ticks_msec() * 0.001
+	var sway := Game.tipsy()
+	if sway > 0.0:
+		b = b * Basis(Vector3.FORWARD, sin(tm * 0.9) * 0.075 * sway) * Basis(Vector3.UP, sin(tm * 0.63 + 1.0) * 0.05 * sway) * Basis(Vector3.RIGHT, sin(tm * 1.27) * 0.025 * sway)
 	cam.global_transform = Transform3D(b * Basis(Vector3.FORWARD, sin(tm * 41.0) * s * 0.12), shoulder + b.z * _cam_dist + b.x * sin(tm * 53.0) * s + b.y * cos(tm * 47.0) * s)
 	# Pressed against a wall the camera would sit in the head: hide the body instead of showing its inside
 	person.visible = _cam_dist > 0.75

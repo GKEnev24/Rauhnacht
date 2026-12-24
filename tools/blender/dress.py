@@ -811,8 +811,8 @@ def apron(skirt, rig, new_mesh, mat, band):
     return made
 
 
-def felt_hat(body, rig, scalp, new_mesh, mat, rng):
-    """A broad felt hat, worn and a little bent."""
+def felt_hat(body, rig, scalp, new_mesh, mat, rng, back=0.0):
+    """A broad felt hat, worn and a little bent. back: how far it is pushed back from the forehead."""
     co = np.array([v.co for v in body.data.vertices])[scalp]
     top, y0, y1, wx = co[:, 2].max(), co[:, 1].min(), co[:, 1].max(), np.abs(co[:, 0]).max()
     cy, ry, rx = (y0 + y1) / 2 - .004, (y1 - y0) / 2 + .017, wx + .012
@@ -833,6 +833,8 @@ def felt_hat(body, rig, scalp, new_mesh, mat, rng):
     put(prof, 0)
     put(brim, 1)
     put([(1.012, .004), (1.012, .026)], 0)
+    s, q = math.sin(back), math.cos(back)
+    V = [(x, cy + (y - cy) * q + (z - base) * s, base + (z - base) * q - (y - cy) * s + back * .05) for x, y, z in V]
     uv = [(v[0], v[1] + v[2]) for v in V]
     o = new_mesh("hat", V, F, rig, [mat], uv)
     g = o.vertex_groups.new(name="head")

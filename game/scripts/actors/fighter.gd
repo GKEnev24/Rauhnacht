@@ -63,6 +63,26 @@ func embody(who: String, scale_ := 1.0) -> void:
 	add_child(c)
 
 
+## Scanned weapons that are not from the smithy file: how they are turned, their size, and where the hand goes, from the butt up.
+const HELD := {"wooden_handle_saber": [PI / 2, 1.0, 0.15], "antique_estoc": [PI / 2, 0.84, 0.11], "ornate_medieval_mace": [0.0, 1.22, 0.10], "ornate_war_hammer": [PI / 2, 1.30, 0.10]}
+
+
+## A weapon on its own. The hand belongs a little below its origin.
+static func blade(mesh: String) -> Node3D:
+	if not HELD.has(mesh):
+		return Mats.weapon(mesh)
+	var h: Array = HELD[mesh]
+	var w := Node3D.new()
+	var g := Mats.prop(mesh)
+	g.basis = Basis(Vector3.UP, h[0]).scaled(Vector3.ONE * h[1])
+	w.add_child(g)
+	var m: MeshInstance3D = g.find_children("*", "MeshInstance3D", true, false)[0]
+	var box := m.transform * m.get_aabb() # some scans lie down inside their file
+	g.position = Vector3(0, -(box.position.y + h[2]) * h[1] - 0.2, 0)
+	w.set_meta("top", box.end.y * h[1] + g.position.y)
+	return w
+
+
 func arm(mesh: String, up := 0.2) -> void:
 	if weapon:
 		weapon.get_parent().queue_free()
@@ -70,20 +90,12 @@ func arm(mesh: String, up := 0.2) -> void:
 	if mesh == "":
 		return
 	var k := person.skeleton.motion_scale
-	if mesh == "wooden_handle_saber":
-		weapon = Node3D.new()
-		var g := Mats.prop(mesh)
-		g.rotation = Vector3(0, PI / 2, 0)
-		weapon.add_child(g)
-		var box: AABB = (g.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D).get_aabb()
-		g.position = Vector3(0, -box.position.y - 0.35, 0)
-	else:
-		weapon = Mats.weapon(mesh)
+	weapon = blade(mesh)
 	person.hold(weapon, "r", up, k)
 	_grip = weapon.basis
 	trail.tip = weapon
 	trail.a = Vector3(0, 0.1, 0)
-	trail.b = Vector3(0, 0.45 if up > 0.1 else 0.9, 0.1)
+	trail.b = Vector3(0, weapon.get_meta("top", 0.45 if up > 0.1 else 0.9), 0.1)
 
 
 func flat_to_point(p: Vector3) -> float:

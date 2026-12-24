@@ -611,6 +611,11 @@ def snip(slow=.17, sd=0):
     return mix(.8, (0, slide, .5), (slow - .004, clang(2150, .30, sd + 4, 20), .55), (slow, clang(890, .22, sd + 9, 26), .30))
 
 
+def m_coins():
+    """A few coins into a palm."""
+    fx("coins", mix(.9, *[(at, clang(f, .32, 60 + k, 5.3), v) for k, (at, f, v) in enumerate(((0, 3150, .7), (.045, 4020, .5), (.10, 3480, .8), (.17, 4420, .45), (.21, 2960, .6), (.31, 3890, .3)))]), .22, .9, .55, 11000)
+
+
 JOBS = {**{k[2:]: v for k, v in list(globals().items()) if k.startswith("m_")}, "effects": effects, "snip": lambda: fx("snip", mix(1.1, (0, snip(), 1), (.33, snip(.13, 3), .7)), .22, .9, .8, 6500)}
 
 

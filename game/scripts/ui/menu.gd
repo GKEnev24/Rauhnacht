@@ -546,7 +546,7 @@ func journal(tab := 0) -> void:
 	var sp := Control.new()
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(sp)
-	for q: Array in [["level", "Level", Game.state.level, Look.BONE], ["points", "Skill points", Game.state.points, Look.BRASS if Game.state.points > 0 else Look.BONE], ["ore", "Silver ore", Game.state.ore, Look.FROST]]:
+	for q: Array in [["level", "Level", Game.state.level, Look.BONE], ["points", "Skill points", Game.state.points, Look.BRASS if Game.state.points > 0 else Look.BONE], ["ore", "Silver ore", Game.state.ore, Look.FROST], ["coins", "Coins", Game.state.coins, Look.BRASS]]:
 		top.add_child(Look.wide(10))
 		top.add_child(Look.pic(q[0], 30, q[3]))
 		top.add_child(Look.label(q[1], 21, Look.DIM))
@@ -595,10 +595,10 @@ func _side(body: HBoxContainer) -> VBoxContainer:
 const LEFT := [Vector2(328, 634), Vector2(268, 526), Vector2(222, 414), Vector2(192, 300), Vector2(150, 188), Vector2(176, 68)]
 const MIDDLE := [Vector2(580, 640), Vector2(566, 528), Vector2(592, 416), Vector2(568, 304), Vector2(590, 190), Vector2(580, 68)]
 const RIGHT := [Vector2(832, 634), Vector2(892, 526), Vector2(938, 414), Vector2(968, 300), Vector2(1010, 188), Vector2(984, 68)]
-const TREES := [["Fighter", "blade", {"b": LEFT, "w": MIDDLE, "r": RIGHT}], ["Wanderer", "road", {"s": LEFT, "y": RIGHT}]]
+const TREES := [["Fighter", "blade", {"b": LEFT, "w": MIDDLE, "r": RIGHT}], ["Wanderer", "road", {"s": LEFT, "m": MIDDLE, "y": RIGHT}]]
 ## The skills that grow beside a limb, and how far from the one they grow from.
 const TWIGS := {"b8": Vector2(122, -34), "b9": Vector2(124, -32), "b7": Vector2(124, -30), "w7": Vector2(-116, -32), "w8": Vector2(112, -32), "w9": Vector2(-114, -32), "r7": Vector2(-122, -34), "r8": Vector2(-122, -32), "r9": Vector2(-124, -30)}
-const BRANCHES := {"b": ["Blade", "blade"], "w": ["Winter", "winter"], "r": ["Blood", "blood"], "s": ["Scavenger", "scavenger"], "y": ["Wayfarer", "road"]}
+const BRANCHES := {"b": ["Blade", "blade"], "w": ["Winter", "winter"], "r": ["Blood", "blood"], "s": ["Scavenger", "scavenger"], "y": ["Wayfarer", "road"], "m": ["Merchant", "trade"]}
 const ROOT := Vector2(580, 806)
 var _tree := 0
 
@@ -844,10 +844,30 @@ func _learn(id: String, can: bool) -> void:
 		Sound.play("deny", -8.0)
 
 
-## The axe itself, turned slowly in its own small studio.
+## The axe itself, in its own small studio.
 func _axe_view(mesh: String, known: bool) -> Control:
+	var w := Fighter.blade(mesh)
+	w.basis = Basis(Vector3.RIGHT, PI / 2) * Basis(Vector3.BACK, -PI / 2)
+	var long: float = w.get_meta("top", 0.55) + 0.36
+	w.position = Vector3(-(w.get_meta("top", 0.0) - 0.36) / 2.0 if w.has_meta("top") else -0.02, 0, 0)
+	return _studio(w, known, Vector2(540, 190), maxf(0.62, long * 0.40), Vector3(0.0 if w.has_meta("top") else 0.06, 0, 2))
+
+
+## Matthias, wearing something.
+func _worn_view(id: String) -> Control:
+	var p := Person.create("matthias")
+	var on: Array = [Game.state.body, Game.state.arms].filter(func(q: String) -> bool: return q != "" and Rules.GOODS[q].kind != Rules.GOODS[id].kind)
+	p.armor(on + [id])
+	p.settled = 0.0
+	p.indoors = true
+	p.loop("idle", 0.0)
+	p.rotation.y = 0.35
+	return _studio(p, true, Vector2(540, 420), 0.98, Vector3(0, 1.26, 2.4))
+
+
+func _studio(what: Node3D, known: bool, size: Vector2, wide: float, from: Vector3) -> Control:
 	var c := SubViewportContainer.new()
-	c.custom_minimum_size = Vector2(540, 190)
+	c.custom_minimum_size = size
 	c.stretch = true
 	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var vp := SubViewport.new()
@@ -870,11 +890,7 @@ func _axe_view(mesh: String, known: bool) -> Control:
 	e.environment.ambient_light_energy = 1.1
 	e.environment.tonemap_mode = Environment.TONE_MAPPER_AGX
 	vp.add_child(e)
-	var w := Mats.weapon(mesh)
-	w.position = Vector3(-0.02, 0, 0)
-	w.rotation = Vector3(0, 0, -PI / 2)
-	vp.add_child(w)
-	w.rotate_x(PI / 2)
+	vp.add_child(what)
 	if known:
 		for l: Array in [[Vector3(-0.6, -0.7, -1), Color("ffd9b0"), 2.4], [Vector3(0.8, -0.2, -0.6), Color("9cc4ff"), 1.6]]:
 			var d := DirectionalLight3D.new()
@@ -884,8 +900,8 @@ func _axe_view(mesh: String, known: bool) -> Control:
 			d.basis = Basis.looking_at(l[0])
 	var cam := Camera3D.new()
 	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
-	cam.size = 0.62
-	cam.position = Vector3(0.06, 0, 2)
+	cam.size = wide
+	cam.position = from
 	vp.add_child(cam)
 	return c
 
@@ -1147,11 +1163,21 @@ func _inventory(body: HBoxContainer) -> void:
 	var rows := [["Carried"]]
 	var a: Dictionary = Rules.AXES[Game.state.axe - 1]
 	rows.append(["axe", a.name, "Axe", Look.BONE, _axe_page, "axe_%d" % Game.state.axe])
+	for id: String in Game.state.gear:
+		if id != "axe":
+			rows.append(_good_row(id))
+	rows.append(["coins", "Coins", str(Game.state.coins), Look.BONE, func(s: Control) -> void:
+		_page(s, "coins", "Money", "Coins", "Thalers, kreuzers, and some that nobody has heard of. The fallen carry a few, and so do chests. Korbinian, Ottilie, Hanne and the peddler in the square all take them."), "coins"])
 	rows.append(["flasks", "Flasks", str(player.flasks if player else Game.state.flasks), Look.BONE, func(s: Control) -> void:
 		_page(s, "flask", "Healing, %d carried" % (Game.state.flasks + (1 if Game.has("r3") else 0)), "Flasks", "Hanne's draught. One swallow closes more than half your wounds. Any bell shrine fills them again, and Hanne will sell you more for silver.")
 		s.add_child(Look.hint("heal", "Drink", 23)), "flask"])
 	rows.append(["ore", "Silver ore", str(Game.state.ore), Look.BONE, func(s: Control) -> void:
 		_page(s, "ore", "Material", "Silver ore", "They do not like silver. It goes into the axe, or to Hanne for another flask. Look for it in camps, in chests, and where the rock shines blue beside the old roads."), "ore"])
+	var food := Rules.GOODS.keys().filter(func(id: String) -> bool: return Game.count(id) > 0)
+	if not food.is_empty():
+		rows.append(["Food, drink and tools"])
+		for id: String in food:
+			rows.append(_good_row(id))
 	if not Game.state.abilities.is_empty():
 		rows.append(["Powers"])
 		for i in Rules.ABILITY_ORDER.size():
@@ -1193,6 +1219,8 @@ func _axe_page(side: Control) -> void:
 	for i in range(1, 6):
 		row.add_child(Look.pic("axe_%d" % i, 58, Look.BONE if i == Game.state.axe else (Look.BRASS.darkened(0.3) if i < Game.state.axe else Color("3f3a33"))))
 	side.add_child(row)
+	if Game.state.weapon != "axe":
+		_add(side, "axe", "Take it in hand", func() -> void: _put_on("axe"), 26)
 	if Game.state.axe >= 5:
 		side.add_child(Look.para("There is nothing left to teach it.", 25, Look.DIM, "italic"))
 		return
@@ -1205,8 +1233,191 @@ func _axe_page(side: Control) -> void:
 			Sound.play("forge", 0.0)
 			if player:
 				player.refresh()
-			journal(3), 26)
+			_again(), 26)
 	u.disabled = Game.state.ore < Rules.forging() or Game.state.mission < 1 or player != null and player.fighting()
+
+
+# ---- Trade ----
+
+var _keeper := ""
+
+
+## Opens the page that is open once more, with what has changed.
+func _again() -> void:
+	if open == "shop":
+		shop(_keeper)
+	else:
+		journal(3)
+
+
+## What a trader has, and what they pay for.
+func shop(who: String) -> void:
+	_keeper = who
+	_tab = 3
+	_show("shop", 0.90)
+	var s: Dictionary = Rules.SHOPS[who]
+	var m := MarginContainer.new()
+	for q: String in ["left", "right"]:
+		m.add_theme_constant_override("margin_" + q, 110)
+	m.add_theme_constant_override("margin_top", 48)
+	m.add_theme_constant_override("margin_bottom", 44)
+	_root.add_child(Look.fill(m))
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 14)
+	m.add_child(v)
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 14)
+	top.add_child(Look.pic("trade", 46, Look.BRASS))
+	var title_ := Look.label(s.name, 48, Look.BONE, "caps")
+	title_.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(title_)
+	for q: Array in [["ore", "Silver ore", Game.state.ore, Look.FROST], ["coins", "Coins", Game.state.coins, Look.BRASS]]:
+		top.add_child(Look.wide(10))
+		top.add_child(Look.pic(q[0], 30, q[3]))
+		top.add_child(Look.label(q[1], 21, Look.DIM))
+		top.add_child(Look.label(str(q[2]), 32, q[3], "text", 600))
+	v.add_child(top)
+	v.add_child(Look.rule())
+	var body := HBoxContainer.new()
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.add_theme_constant_override("separation", 40)
+	v.add_child(body)
+	var rows := []
+	for part: String in s.goods:
+		rows.append([part])
+		for id: String in s.goods[part]:
+			var own := Game.owns(id)
+			var words := "Yours" if own else "%d coins" % Rules.asks(id)
+			rows.append([id, Rules.GOODS[id].name, words, Look.BONE if own or Game.state.coins >= Rules.asks(id) else Look.FAINT, func(side: Control) -> void: _good_page(side, id, true), id])
+	if who == "korbinian":
+		rows.append(["Your axe"])
+		rows.append(["axe", Rules.AXES[Game.state.axe - 1].name, "Finished" if Game.state.axe >= 5 else "%d silver ore" % Rules.forging(), Look.BONE, _axe_page, "axe_%d" % Game.state.axe])
+	if who == "hanne" and Game.state.flasks < 5:
+		var need := 4 if Game.state.flasks == 3 else 8
+		rows.append(["For silver"])
+		rows.append(["more", "One More Flask", "%d silver ore" % need, Look.BONE if Game.state.ore >= need else Look.FAINT, func(side: Control) -> void:
+			_page(side, "flask", "For good", "One More Flask", "Silver keeps the draught from freezing. Leave Hanne some, and you always carry one flask more.")
+			var b := _add(side, "ore", "Give %d silver ore" % need, func() -> void:
+				Game.state.ore -= need
+				Game.state.flasks += 1
+				if player:
+					player.flasks = player.full_flasks()
+				Sound.play("level", -4.0)
+				shop(who), 28)
+			b.disabled = Game.state.ore < need, "flask"])
+	if s.get("buys", false):
+		rows.append(["You sell"])
+		rows.append(["sell", "Silver ore", "%d coins each" % Rules.pays(), Look.BONE if Game.state.ore > 0 else Look.FAINT, func(side: Control) -> void:
+			_page(side, "ore", "You have %d" % Game.state.ore, "Sell silver ore", "He weighs it twice and pays %d coins for each piece. Korbinian needs it for the axe, and Hanne for another flask." % Rules.pays())
+			for n: int in [1, 5]:
+				var b := _add(side, "coins", "Sell %s for %d coins" % ["one" if n == 1 else "five", n * Rules.pays()], func() -> void:
+					Game.sell_ore(n)
+					Sound.play("coins", -4.0)
+					shop(who), 28)
+				b.disabled = Game.state.ore < n, "ore"])
+	_book(body, "shop_" + who, rows)
+	v.add_child(Look.rule())
+	var foot := HBoxContainer.new()
+	foot.add_child(Look.hint("pause", "Leave", 21))
+	v.add_child(foot)
+
+
+func _good_row(id: String) -> Array:
+	var g: Dictionary = Rules.GOODS[id]
+	return [id, g.name, str(Game.count(id)) if not g.kind in Rules.GEAR else "", Look.BONE, func(s: Control) -> void: _good_page(s, id, false), id]
+
+
+## In plain numbers what a thing does.
+static func effects(id: String) -> Array:
+	var g: Dictionary = Rules.GOODS[id]
+	var out := []
+	if g.has("mesh"):
+		for q: Array in [["dmg", "damage", "blade"], ["post", "to an enemy's balance", "b5"], ["wind", "speed", "r4"]]:
+			var k := roundi((g[q[0]] - 1.0) * 100.0)
+			if k != 0:
+				out.append([q[2], "%+d%% %s" % [k, q[1]]])
+		if g.reach != 0.0:
+			out.append(["b2", "Reaches further" if g.reach > 0.0 else "A shorter reach"])
+	var says := {"guard": ["r1", "%d%% less harm from every blow"], "brace": ["t_guard", "Blocked blows cost %d%% less breath"], "breath": ["r2", "+%d breath"], "hp": ["heart", "+%d health"], "dmg": ["blade", "+%d%% damage"], "heal": ["r5", "Wounds close %d%% faster"], "wrath": ["winter", "%d%% more wrath"], "open": ["r6", "Blows hurt you %d%% more"]}
+	for k: String in g.get("gives", {}):
+		var n: float = g.gives[k]
+		if k == "wind":
+			out.append(["r2", "Breath comes back %d%% %s" % [roundi(absf(n) * 100.0), "faster" if n > 0.0 else "slower"]])
+		else:
+			out.append([says[k][0], says[k][1] % roundi(n if k in ["hp", "breath"] else n * 100.0)])
+	if g.kind in ["food", "drink", "edge"]:
+		out.append(["y5", "Lasts %d minutes" % roundi(Rules.LASTS * (2.0 if Game.has("m3") else 1.0) / 60.0)])
+	if g.has("drunk"):
+		out.append(["ale", "Goes to your head" if g.drunk < 0.7 else "Goes straight to your head"])
+	if g.has("wrath"):
+		out.append(["winter", "+%d wrath at once" % int(g.wrath)])
+	return out
+
+
+func _good_page(side: Control, id: String, buying: bool) -> void:
+	var g: Dictionary = Rules.GOODS[id]
+	var gear: bool = g.kind in Rules.GEAR
+	var kind: String = {"weapon": "Weapon", "body": "Armor for the body", "arms": "Armor for the arms", "food": "Food", "drink": "Drink", "edge": "For the blade", "now": "Works at once"}[g.kind]
+	if gear:
+		for l: Label in [Look.label(kind, 22, Look.BRASS, "caps"), Look.para(g.name, 42, Look.BONE, "caps")]:
+			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			side.add_child(l)
+		side.add_child(_axe_view(g.mesh, true) if g.kind == "weapon" else _worn_view(id))
+		side.add_child(Look.para(g.text, 24, Look.DIM))
+	else:
+		_page(side, id, kind, g.name, g.text)
+	side.add_child(Look.rule())
+	for e: Array in effects(id):
+		side.add_child(_noted(e[0], e[1], Look.BONE))
+	if buying and not Game.owns(id):
+		var full: bool = g.has("fill") and player != null and player.flasks >= player.full_flasks()
+		var b := _add(side, "coins", "Your flasks are full" if full else ("Buy for %d coins" % Rules.asks(id) if Game.state.coins >= Rules.asks(id) else "Costs %d coins. You have %d" % [Rules.asks(id), Game.state.coins]), func() -> void: _buy(id), 28)
+		b.disabled = full or Game.state.coins < Rules.asks(id)
+	if gear and Game.owns(id):
+		var on: bool = Game.state[g.kind] == id
+		if g.kind == "weapon":
+			var b := _add(side, id, "In your hand" if on else "Take it in hand", func() -> void: _put_on(id), 28)
+			b.disabled = on or _at_odds()
+		else:
+			_add(side, id, "Take it off" if on else "Put it on", func() -> void: _put_on(id), 28).disabled = _at_odds()
+	elif Game.count(id) > 0:
+		if buying:
+			side.add_child(_noted("inventory", "You carry %d" % Game.count(id), Look.DIM))
+		var verb: String = {"food": "Drink it" if id in ["tea", "soup"] else "Eat it", "drink": "Drink it", "edge": "Sharpen the blade"}.get(g.kind, "Use it")
+		var stop: bool = Game.too_drunk(id) and g.has("drunk")
+		var b := _add(side, id, "You cannot take another drop" if stop else verb, func() -> void: _use(id), 28)
+		b.disabled = stop or _at_odds() or player != null and player.small
+
+
+## Nobody changes his coat or sits down to eat in the middle of a fight.
+func _at_odds() -> bool:
+	return player != null and player.fighting()
+
+
+func _buy(id: String) -> void:
+	if not Game.buy(id):
+		Sound.play("deny", -8.0)
+		return
+	Sound.play("coins", -4.0)
+	if Rules.GOODS[id].has("fill") and player:
+		player.consume(id)
+	_again()
+
+
+func _put_on(id: String) -> void:
+	Game.wear(id)
+	Sound.play("ui_move", -2.0)
+	if player:
+		player.refresh()
+	_again()
+
+
+func _use(id: String) -> void:
+	if player and player.consume(id):
+		Sound.play("drink" if Rules.GOODS[id].kind == "drink" else "ui_move", -2.0)
+		_again()
+	else:
+		Sound.play("deny", -8.0)
 
 
 # ---- Death and the end ----
