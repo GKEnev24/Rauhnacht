@@ -15,6 +15,14 @@ uniform sampler2D mud_r : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D needles_c : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D needles_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D needles_r : filter_linear_mipmap_anisotropic, repeat_enable;
+// Metres from the middle of the nearest road, left of it and right of it
+uniform sampler2D road_tex : filter_linear, repeat_disable;
+uniform sampler2D patchy_c : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D patchy_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D patchy_r : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D cobble_c : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D cobble_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D cobble_r : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float cell = 0.5;
 uniform float size = 1537.0;
 uniform vec3 eye;
@@ -29,6 +37,24 @@ float cover(vec2 w, vec3 m) {
 	float drift = vnoise(w * 0.55) * 0.55 + vnoise(w * 1.7 + 4.0) * 0.30 + vnoise(w * 4.6 + 8.0) * 0.15;
 	return open * mix(0.10, 0.06, m.g) * (0.35 + drift);
 }
+// Where in the road: metres from its middle. The carts do not drive with a ruler.
+float lane(vec2 w) { return textureLod(road_tex, (w + size * 0.5) / size, 0.0).r + (vnoise(w * 0.13) - 0.5) * 0.55; }
+// Two ruts, and here and there the older pair of somebody who kept further to one side
+float ruts(float s, vec2 w) {
+	// Ragged at the edges, deeper here than there, and now and then trodden or blown shut
+	s += (vnoise(w * 2.3) - 0.5) * 0.16 + (vnoise(w * 7.0 + 3.0) - 0.5) * 0.09;
+	float open = mix(0.30, 1.0, smoothstep(0.26, 0.50, vnoise(w * 0.34 + 1.0) * 0.6 + vnoise(w * 1.5) * 0.4));
+	float a = (1.0 - smoothstep(0.05, 0.27, abs(abs(s) - 0.74))) * open;
+	float b = (1.0 - smoothstep(0.06, 0.20, abs(abs(s - 0.42) - 0.74))) * smoothstep(0.50, 0.64, vnoise(w * 0.045 + 9.0)) * 0.62 * open;
+	return max(a, b);
+}
+// The road pressed into the snow, and the snow it has pushed aside
+float relief(vec2 w) {
+	float s = lane(w);
+	if (abs(s) > 4.5) return 0.0;
+	float bank = exp(-pow((abs(s) - 2.35) / 0.42, 2.0)) * (0.35 + 0.95 * vnoise(w * 1.3 + 2.0));
+	return bank * 0.11 + 0.02 - ruts(s, w) * 0.045 + (vnoise(w * 3.1) - 0.5) * 0.02;
+}
 float trodden(vec2 w) { return textureLod(trail_tex, w / 64.0, 0.0).r; }
 
 void vertex() {
@@ -41,7 +67,7 @@ void vertex() {
 	if (max(abs(w.x), abs(w.y)) > size * 0.5 - 1.0) h -= 400.0; // the map ends here: the far mountains take over
 	float near = smoothstep(30.0, 22.0, distance(w, CAMERA_POSITION_WORLD.xz));
 	vec3 m = textureLod(mask_tex, (w + size * 0.5) / size, 0.0).rgb;
-	h += cover(w, m) * (1.0 - min(trodden(w) * 1.15, 1.0) * near);
+	h += (cover(w, m) + (near > 0.0 ? relief(w) * near : 0.0)) * (1.0 - min(trodden(w) * 1.15, 1.0) * near);
 	VERTEX = vec3(p.x * cell, h, p.y * cell);
 	wpos = vec3(w.x, h, w.y);
 }
@@ -103,6 +129,10 @@ void fragment() {
 	}
 
 	// Trodden ways: dark mud, stones, frozen puddles, slush pushed to the edges
+	float s = lane(w);
+	float town = 1.0 - smoothstep(30.0, 40.0, length(w - vec2(0.0, 300.0)) + (n1 - 0.5) * 14.0);
+	float cart = (1.0 - smoothstep(1.75, 2.5, abs(s) + (n1 - 0.5) * 0.7 + (n2 - 0.5) * 0.5)) * (1.0 - town);
+	m.r *= mix(smoothstep(2.4, 4.6, abs(s)), 1.0, town);
 	if (m.r > 0.02) {
 		vec3 mr = texture(mud_r, w * 0.38).rgb;
 		float road = smoothstep(0.34, 0.66, m.r * 0.74 + (mr.b - 0.5) * 0.5 + (n1 - 0.5) * 0.45 + (n2 - 0.5) * 0.25 - 0.05);
@@ -117,6 +147,54 @@ void fragment() {
 		n = normalize(mix(n, normalize(gn + vec3(mn.x, 0.0, mn.y) * mix(0.95, 0.3, wet) * (1.0 - far * 0.6)), road));
 		ao = mix(ao, mr.r, road);
 		bare = max(bare, road);
+		if (town > 0.0) {
+			// The square and its lanes are paved; snow is trodden into the joints and lies where nobody walks
+			vec3 cc = texture(cobble_c, w * 0.46).rgb, cr = texture(cobble_r, w * 0.46).rgb;
+			vec3 cn = texture(cobble_n, w * 0.46).xyz * 2.0 - 1.0;
+			float lies = smoothstep(0.42, 0.62, n1 * 0.55 + n2 * 0.30 + (0.5 - cr.b) * 0.55 + (1.0 - m.r) * 0.45 - 0.02);
+			float p = town * smoothstep(0.10, 0.35, m.r);
+			float ice = smoothstep(0.55, 0.75, vnoise(w * 0.45 + 5.0)) * (1.0 - lies);
+			vec3 stones = mix(vec3(dot(cc, vec3(0.33))), cc, 0.45) * mix(0.46, 0.30, ice) * vec3(0.98, 1.0, 1.06);
+			alb = mix(alb, mix(stones, sa * 0.80, lies), p);
+			rough_ = mix(rough_, mix(mix(0.72, 0.22, ice), 0.7, lies), p);
+			n = normalize(mix(n, normalize(gn + vec3(cn.x, 0.0, cn.y) * mix(1.15, 0.35, max(lies, ice * 0.6)) * (1.0 - far * 0.6)), p));
+			ao = mix(ao, mix(cr.r, 1.0, lies), p);
+			bare = mix(bare, 1.0 - lies, p);
+		}
+	}
+	// The cart road: snow packed hard and grey, trodden through between the wheels, two ruts worn down to frozen grit
+	if (cart > 0.01 || abs(s) < 3.4) {
+		vec3 pc = mix(texture(patchy_c, w * 0.29).rgb, texture(patchy_c, w.yx * 0.071 + 0.3).rgb, mix(0.25, 0.55, far));
+		vec3 pr = texture(patchy_r, w * 0.29).rgb;
+		vec3 pn = texture(patchy_n, w * 0.29).xyz * 2.0 - 1.0;
+		vec3 gc = mix(texture(mud_c, w * 0.52).rgb, texture(mud_c, w.yx * 0.17).rgb, 0.3);
+		vec3 gr = texture(mud_r, w * 0.52).rgb;
+		vec3 mn = texture(mud_n, w * 0.52).xyz * 2.0 - 1.0;
+		gc = mix(vec3(dot(gc, vec3(0.33))), gc, 0.38) * vec3(0.98, 0.95, 0.92);
+		float wheel = ruts(s, w) * cart;
+		// Hooves and boots between the ruts break the crust; fresh snow has blown over other stretches
+		float hoof = (1.0 - smoothstep(0.25, 0.62, abs(s))) * smoothstep(0.40, 0.62, n1 * 0.6 + n2 * 0.4) * 0.6;
+		float blown = smoothstep(0.52, 0.68, n0 * 0.55 + n1 * 0.45 + 0.02);
+		float grit = clamp(wheel * mix(1.15, 0.45, blown) + hoof * (1.0 - blown) + (gr.b - 0.5) * 0.5 * wheel, 0.0, 1.0);
+		grit = smoothstep(0.24, 0.72, grit + (n2 - 0.5) * 0.35 * step(0.02, grit) - pr.b * 0.10);
+		float dirty = 0.35 + 0.65 * smoothstep(0.35, 0.65, n1 * 0.5 + n2 * 0.5);
+		vec3 packed_ = mix(sa * vec3(0.80, 0.81, 0.83), pc * vec3(0.66, 0.65, 0.66), dirty * (1.0 - blown * 0.8));
+		float ice = smoothstep(0.52, 0.70, vnoise(w * vec2(0.8, 0.8) + 3.0) * 0.6 + n1 * 0.4) * wheel;
+		vec3 low = mix(gc * 1.55, vec3(0.085, 0.10, 0.12), ice * 0.7);
+		// What the wheels squeeze out lies soiled beside them
+		float s3 = s + (vnoise(w * 1.7 + 6.0) - 0.5) * 0.3;
+		packed_ *= mix(vec3(1.0), vec3(0.62, 0.57, 0.52), (1.0 - smoothstep(0.18, 0.58, abs(abs(s3) - 0.74))) * (1.0 - blown * 0.7) * 0.8);
+		alb = mix(alb, mix(packed_, low, grit * 0.92), cart);
+		rough_ = mix(rough_, mix(mix(0.58, 0.72, pr.g), mix(mix(0.55, 0.92, gr.g), 0.16, ice), grit), cart);
+		float e2 = 0.10;
+		vec3 rn = vec3(relief(w - vec2(e2, 0.0)) - relief(w + vec2(e2, 0.0)), 0.0, relief(w - vec2(0.0, e2)) - relief(w + vec2(0.0, e2))) / (2.0 * e2) * smoothstep(70.0, 35.0, dist);
+		vec3 grain_n = mix(vec3(pn.x, 0.0, pn.y) * mix(0.75, 0.35, blown), vec3(mn.x, 0.0, mn.y) * mix(0.95, 0.12, ice), grit) * (1.0 - far * 0.6);
+		n = normalize(mix(n, normalize(gn + grain_n), cart) + rn * 1.25);
+		ao = mix(ao, mix(mix(1.0, pr.r, 0.6), gr.r, grit) * (1.0 - wheel * 0.22), cart);
+		bare = max(bare * (1.0 - cart), cart * (0.35 + 0.65 * grit));
+		// Snow thrown up along the edge is lumpy and a little soiled
+		float bank = exp(-pow((abs(s) - 2.45) / 0.55, 2.0)) * (1.0 - cart) * (1.0 - town);
+		alb = mix(alb, sa * vec3(0.86, 0.85, 0.85), bank * 0.6 * (0.4 + n2));
 	}
 
 	// Steep ground sheds its snow: one great face of rock with snow lying on its ledges

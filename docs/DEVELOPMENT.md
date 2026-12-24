@@ -72,6 +72,7 @@ The generated files are committed, so this is only needed after changing a scrip
     python tools/fetch_assets.py            Poly Haven and ambientCG sources
     python tools/make_materials.py
     python tools/make_land.py               the valley, roads, camps and map
+    python tools/make_roads.py            the lie of the roads, for the ruts in them; after make_land.py
     python tools/make_face.py               pores, creases, freckles and stubble for every face
     python tools/make_peaks.py              the far mountains around it
     python tools/make_audio.py              music and sound effects

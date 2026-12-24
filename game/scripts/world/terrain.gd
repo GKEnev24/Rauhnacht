@@ -25,7 +25,9 @@ func _ready() -> void:
 	_trail = Image.create(TRAIL, TRAIL, false, Image.FORMAT_R8)
 	_trail_tex = ImageTexture.create_from_image(_trail)
 	material = Mats.shader("terrain", {"height_tex": ImageTexture.create_from_image(img), "mask_tex": load("res://assets/land/mask.png"), "trail_tex": _trail_tex, "snow_c": Mats.tex("snow"), "snow_n": Mats.tex("snow", "n")})
-	for n: String in ["mud", "needles"]:
+	var way := Image.create_from_data(N, N, false, Image.FORMAT_RH, FileAccess.get_file_as_bytes("res://assets/land/road.bin"))
+	material.set_shader_parameter("road_tex", ImageTexture.create_from_image(way))
+	for n: String in ["mud", "needles", "patchy", "cobble"]:
 		for k: String in ["c", "n", "r"]:
 			material.set_shader_parameter("%s_%s" % [n, k], Mats.tex(n, k))
 	for k: String in ["c", "n", "r"]:
