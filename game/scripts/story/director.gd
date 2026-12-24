@@ -431,6 +431,7 @@ func uncine() -> void:
 func shot(from: Vector3, look: Vector3, fov := 40.0, secs := 0.0, to := Vector3.INF, look_to := Vector3.INF) -> void:
 	cam.make_current()
 	_subject = null
+	cam.near = 0.05
 	cam.fov = fov
 	_attr.dof_blur_far_enabled = false
 	cam.global_position = from
@@ -465,15 +466,20 @@ func _frame(who: String, rise := 0.0) -> void:
 	var other := _prev if _prev != "" and _prev != who else (player.person.who if who != player.person.who else "")
 	var b := _head(other) if other != "" else Vector3.INF
 	var body := _body(who)
+	# Somebody still turning round is filmed from where the face will be
+	var front := body.global_basis.z.normalized()
+	var owner_: Node = player if body == player.person else body.get_parent()
+	if owner_ is Actor or owner_ == player:
+		front = Vector3(sin(owner_.facing), 0, cos(owner_.facing))
 	var both := b != Vector3.INF and b.distance_to(a) <= 14.0
 	if not both:
-		b = a + body.global_basis.z.normalized() * 1.8
+		b = a + front * 1.8
 	var d := (b - a) * Vector3(1, 0, 1)
 	if d.length() < 0.2:
-		d = body.global_basis.z
+		d = front
 	# A back of a head tells nothing: film from where the face is turned
-	if d.normalized().dot(body.global_basis.z.normalized()) < 0.1:
-		d = body.global_basis.z * 1.8
+	if d.normalized().dot(front) < 0.1:
+		d = front * 1.8
 		b = a + d
 		both = false
 	var low := 0.0
@@ -534,6 +540,8 @@ func _frame(who: String, rise := 0.0) -> void:
 	cam.global_position = pos
 	cam.look_at(look)
 	_drift = (look - pos).normalized() * 0.035
+	# A candle on the table right before the lens would fill the picture
+	cam.near = 0.3
 	_attr.dof_blur_far_enabled = Game.settings.quality >= 2
 	_attr.dof_blur_far_distance = pos.distance_to(a) + 1.4
 	_attr.dof_blur_far_transition = 5.0

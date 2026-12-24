@@ -1461,6 +1461,15 @@ func _liesl() -> void:
 		main.add_child(light)
 		Valley.torch(light, g(-14.4, 431.2), 1.9, 0.3, 3.2, 14.0, true)
 		r.person.hold(Mats.weapon("bell_staff"), "r", 0.0, r.person.skeleton.motion_scale)
+		# A little moon between the trees, or the horned one is only a pair of eyes
+		var moon := SpotLight3D.new()
+		moon.light_color = Color(0.62, 0.74, 1.0)
+		moon.light_energy = 7.0
+		moon.spot_range = 5.0
+		moon.spot_angle = 24.0
+		moon.light_specular = 0.3
+		light.add_child(moon)
+		moon.look_at_from_position(from + Vector3(0.4, 2.7, -1.2), k.global_position + Vector3.UP * 1.95)
 		cine()
 		shot(from + Vector3(1.6, 1.2, 2.2), g(-14.5, 431) + Vector3.UP * 1.5, 38, 8.0, from + Vector3(1.2, 1.1, 1.4))
 		await fade_in(0.8)
