@@ -1089,6 +1089,14 @@ def dodge(i):  # out of the way of a blade
 
 
 @icon
+def cross(i):  # a wayside cross under its small roof
+    i.line((32, 18), (32, 62), w=6)
+    i.line((17, 33), (47, 33), w=5.5)
+    i.line((32, 5), (11, 22), w=4.6)
+    i.line((32, 5), (53, 22), w=4.6)
+
+
+@icon
 def sneak(i):  # two soft footprints
     for x, y in ((21, 38), (43, 24)):
         i.disc(x, y - 6, 8)

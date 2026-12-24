@@ -51,6 +51,22 @@ const NAMES := [
 	["Elsbeth Gruber, 4", "A bootlace knotted eleven times. Hanne was teaching her to count.", -432.0, 452.0],
 ]
 
+## Wayside crosses, as they stand beside mountain roads wherever somebody died: for whom, what is written, x, z, facing.
+const CROSSES := [
+	["Jakob Ull, carter", "He sat down here to rest. Traveller, do not rest. 6 December 1639.", -0.2, 461.2, -1.18],
+	["Barbara Lang, 8", "She ran ahead to meet the good bishop. Her shoes stood here, filled with nuts. 5 December 1598.", -77.3, 243.2, -0.55],
+	["Veit Kranz, shepherd", "A stranger with a sack asked him the way, and he showed it. 5 December 1611.", -342.9, 111.5, -0.45],
+	["Three burners", "They heard a church bell where there is no church. 5 December 1574.", -347.4, -138.6, -0.97],
+	["Elias Moser, baker", "He would not give a name. 6 December 1640.", 56.3, 214.1, -2.09],
+	["The miller's wife", "She followed her son's voice up the stream. He was nine years dead. 5 December 1622.", 87.6, -225.0, -1.91],
+	["Caspar, pedlar", "He had turned back. They found him facing the other way. 5 December 1633.", 256.3, -402.1, -2.57],
+	["Brother Anselm", "He left the abbey by night with a book under his coat. The book was not found. 6 December 1587.", 53.8, -525.4, -0.67],
+	["A child, unnamed", "The horned one sat beside it until morning, to keep off the wolves. Nobody believed the finder. 1603.", -122.7, -278.0, -2.95],
+	["Fourteen pilgrims", "The abbot wrote that it was the cold. 6 December 1529.", -229.1, 429.4, -0.07],
+	["Rosina Gruber, 5", "She asked me why he always smiles. I had no answer. 5 December 1619.", 428.0, 275.6, -2.28],
+	["The oldest one", "The paint is gone. Under it is one date, cut again and again, as deep as the wood goes. The fifth of December.", 581.6, 76.1, -1.99],
+]
+
 const DEATHS := [
 	"A red flash means it cannot be parried. Move.",
 	"Break their guard and the axe will do the rest.",

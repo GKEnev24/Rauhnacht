@@ -136,10 +136,14 @@ func rest() -> void:
 	person.gore = 0.0
 	hp = max_hp
 	stamina = max_stamina()
-	flasks = Game.state.flasks + (1 if Game.has("r3") else 0)
+	flasks = full_flasks()
 	mercy = true
 	burning = 0.0
 	posture = 0.0
+
+
+func full_flasks() -> int:
+	return Game.state.flasks + (1 if Game.has("r3") else 0)
 
 
 func max_stamina() -> float:

@@ -972,6 +972,16 @@ class Wild extends Node:
 		print("WILD travelled to %s (bell at %s)" % [main.player.global_position, land.shrines[1]])
 		await use(g.ground(Vector3(Lore.NAMES[0][2], 0, Lore.NAMES[0][3])))
 		print("WILD names %s" % [Game.state.names])
+		main.player.flasks = 1
+		for i in Lore.CROSSES.size():
+			var x: Array = Lore.CROSSES[i]
+			main.player.yaw = float(x[4])
+			await use(g.ground(Vector3(x[2] + sin(x[4]) * 1.5 - 1.0, 0, x[3] + cos(x[4]) * 1.5)))
+			await get_tree().create_timer(0.6).timeout
+			if args.has("shots"):
+				await RenderingServer.frame_post_draw
+				get_viewport().get_texture().get_image().save_jpg("%scross_%02d.jpg" % [args.shots, i], 0.85)
+		print("WILD crosses %d, flasks %d of %d, points %d" % [Wilds.crosses_read(), main.player.flasks, main.player.full_flasks(), Game.state.points])
 		var ore: int = Game.state.ore
 		for s: Dictionary in main.story.spots:
 			if s.words == "Break out the silver":

@@ -35,6 +35,60 @@ func _ready() -> void:
 		if i in Game.state.shrines:
 			_light(i)
 	_seams()
+	for i in Lore.CROSSES.size():
+		_cross(i)
+
+
+static func crosses_read() -> int:
+	return range(Lore.CROSSES.size()).filter(func(i: int) -> bool: return Game.flag("cross%d" % i)).size()
+
+
+## A post with a painted board under a small roof. Whoever passes leaves a flask for the dead, and the dead do not mind.
+func _cross(i: int) -> void:
+	var c: Array = Lore.CROSSES[i]
+	var at := valley.terrain.ground(Vector3(c[2], 0, c[3]))
+	var o := StaticBody3D.new()
+	add_child(o)
+	o.global_position = at
+	o.rotation = Vector3(0.03 * sin(i * 2.1), c[4], 0.045 * sin(i * 3.7))
+	var shape := CollisionShape3D.new()
+	var round := CylinderShape3D.new()
+	round.radius = 0.16
+	round.height = 2.4
+	shape.shape = round
+	shape.position.y = 1.2
+	o.add_child(shape)
+	for b: Array in [["beam", Vector3(0.13, 2.7, 0.12), Vector3(0, 1.1, 0), 0.0], ["beam", Vector3(0.86, 0.11, 0.09), Vector3(0, 1.92, 0.02), 0.0],
+			["plank_old", Vector3(0.44, 0.56, 0.03), Vector3(0, 1.36, 0.085), 0.0], ["beam", Vector3(0.50, 0.05, 0.13), Vector3(0, 1.06, 0.12), 0.0],
+			["plank_old", Vector3(0.74, 0.035, 0.44), Vector3(-0.29, 2.36, 0.05), 0.72], ["plank_old", Vector3(0.74, 0.035, 0.44), Vector3(0.29, 2.36, 0.05), -0.72],
+			["snow", Vector3(0.70, 0.07, 0.42), Vector3(-0.32, 2.41, 0.05), 0.72], ["snow", Vector3(0.70, 0.07, 0.42), Vector3(0.32, 2.41, 0.05), -0.72],
+			["snow", Vector3(0.15, 0.10, 0.42), Vector3(0, 2.625, 0.05), 0.0]]:
+		var m := MeshInstance3D.new()
+		var box := BoxMesh.new()
+		box.size = b[1]
+		m.mesh = box
+		m.material_override = Mats.surface(b[0], 0.35)
+		m.position = b[2]
+		m.rotation.z = b[3]
+		m.visibility_range_end = 220.0
+		o.add_child(m)
+	Fire.make(o, Vector3(0.14, 1.13, 0.13), 0.06, 0.7, 4.0)
+	story.spot(at, "Read the cross", func() -> void: _read(i), 2.4, func() -> bool: return Game.state.mission >= 1 and not Game.flag("cross%d" % i))
+
+
+func _read(i: int) -> void:
+	var c: Array = Lore.CROSSES[i]
+	Game.set_flag("cross%d" % i)
+	Sound.play("name", -8.0, 0.8)
+	story.hud.banner(c[0], "A wayside cross", 6.5, Look.BONE, "cross", c[1])
+	Game.add_xp(25)
+	if player.flasks < player.full_flasks():
+		player.flasks += 1
+		story.hud.gain("Someone left a flask here", Look.BONE, "flask")
+	if crosses_read() == Lore.CROSSES.size():
+		Game.state.points += 1
+		story.hud.gain("Every cross read. A skill point", Look.BRASS, "points")
+	save()
 
 
 func _seams() -> void:
@@ -265,6 +319,9 @@ func _marks(p: Vector3) -> void:
 	for i in Lore.NAMES.size():
 		if not i in Game.state.names:
 			m.append(["name", Vector3(Lore.NAMES[i][2], p.y, Lore.NAMES[i][3]), 70.0])
+	for i in Lore.CROSSES.size():
+		if not Game.flag("cross%d" % i):
+			m.append(["cross", Vector3(Lore.CROSSES[i][2], p.y, Lore.CROSSES[i][3]), 110.0])
 	if Game.flag("board"):
 		for i in HUNTS.size():
 			if not i in Game.state.hunts:

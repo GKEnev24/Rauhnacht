@@ -93,6 +93,7 @@ A normal action-adventure, not a punishing one: easy to pick up, spectacular to 
 - **Running:** hold, or tap once to keep going. On an open road without danger the stride grows longer.
 - **Help, never forced:** whoever wanders long is told how to find the way; after two deaths in one place the death screen offers an easier difficulty.
 - **A death costs the fight, not the evening:** scenes already seen pass in a moment, every beaten wave and every third of a chase is kept. A tap skips a line, a held key the whole scene.
+- **Wayside crosses:** twelve beside the roads (`Lore.CROSSES`). Reading one refills a flask; together they give away that everyone dies on the same night of the year.
 - **Unaware enemies:** soft steps (Ctrl, or a gently pushed stick) are heard only at arm's length, jogging at 5 m, running at 9 m. Doubt grows before they wake: they turn and look first. A light attack from behind kills silently; whoever looks that way turns round. Camps face their fire with one on watch.
 - **Attack tokens:** a group takes turns. The rest circle, sidestep and taunt.
 - **Boss fights** happen on wide, flat, open ground, and a boss cannot be pinned to a wall.

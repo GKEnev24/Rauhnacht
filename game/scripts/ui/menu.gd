@@ -964,6 +964,9 @@ func _quests(body: HBoxContainer) -> void:
 		rows.append(["names", "Lost names", "%d of %d" % [Game.state.names.size(), Lore.NAMES.size()], Look.BONE, func(s: Control) -> void:
 			_page(s, "names", "Side quest", "Lost names", "Every child taken since the famine left something behind in the snow, with a small blue flame beside it. Someone should say their names aloud.")
 			s.add_child(_measure(Game.state.names.size() / float(Lore.NAMES.size()))), "names"])
+		rows.append(["crosses", "Wayside crosses", "%d of %d" % [Wilds.crosses_read(), Lore.CROSSES.size()], Look.BONE, func(s: Control) -> void:
+			_page(s, "cross", "Side quest", "Wayside crosses", "Beside the old roads stand crosses for those who did not come home. Read them. Somebody still leaves a flask at each.")
+			s.add_child(_measure(Wilds.crosses_read() / float(Lore.CROSSES.size()))), "cross"])
 		if Game.flag("board"):
 			rows.append(["hunts", "Ottilie's board", "%d of %d" % [Game.state.hunts.size(), Wilds.HUNTS.size()], Look.BONE, func(s: Control) -> void:
 				_page(s, "board", "Side quest", "Ottilie's board", "The ones who have been out there longest have names now. Each is worth a skill point and silver.")
@@ -1072,6 +1075,12 @@ func _inventory(body: HBoxContainer) -> void:
 				rows.append(["n%d" % i, "", "", Look.FAINT, func(s: Control) -> void: _page(s, "names", "Lost name", "Not found", "Look for a small blue flame in the snow."), "names"])
 				continue
 			rows.append(["n%d" % i, n[0], "", Look.BONE, func(s: Control) -> void: _page(s, "n%d" % i, "Lost name", n[0], n[1]), "n%d" % i])
+	if Wilds.crosses_read() > 0:
+		rows.append(["Wayside crosses"])
+		for i in Lore.CROSSES.size():
+			if Game.flag("cross%d" % i):
+				var c: Array = Lore.CROSSES[i]
+				rows.append(["cross%d" % i, c[0], "", Look.BONE, func(s: Control) -> void: _page(s, "cross", "Wayside cross", c[0], c[1]), "cross"])
 	_book(body, "inventory", rows, true)
 
 
