@@ -7,6 +7,11 @@ extends CanvasLayer
 const PIP := {"shrine": "bell", "camp": "camp", "hunt": "board", "name": "names", "smith": "sfx", "talk": "subtitles"}
 const MARK := {"goal": Look.BLOOD, "shrine": Look.BRASS, "camp": Color("c9583a"), "hunt": Color("d8d2c4"), "name": Look.FROST, "smith": Look.BRASS, "talk": Look.BONE}
 
+## A choice is put to the player: whatever hurries must stop.
+signal asked
+
+## How far the key that skips a scene has been held down, 0 to 1.
+var skipping := 0.0
 var player: Player
 var goal := Vector3.INF
 var marks: Array = []
@@ -30,6 +35,8 @@ var _banner := VBoxContainer.new()
 var _tip := CenterContainer.new()
 var _skip := MarginContainer.new()
 var _black := ColorRect.new()
+var _cover := ColorRect.new()
+var _cover_tween: Tween
 var _choice := CenterContainer.new()
 var _task := ""
 var _ghost := 100.0
@@ -95,13 +102,23 @@ func _ready() -> void:
 	_subs.add_child(_speaker)
 	_subs.add_child(_line)
 	_subs.modulate.a = 0.0
-	_place(_skip, Vector2(1, 1), Vector2(-250, -58), Vector2(200, 40))
-	_skip.add_child(Look.hint("skip", "Skip", 21))
+	_place(_skip, Vector2(1, 1), Vector2(-420, -62), Vector2(370, 44))
+	var hint := Look.hint("skip", "Skip. Hold to skip the scene", 21)
+	hint.alignment = BoxContainer.ALIGNMENT_END
+	_skip.add_child(hint)
+	_skip.draw.connect(func() -> void:
+		if skipping > 0.0:
+			_skip.draw_rect(Rect2(0, _skip.size.y + 4, _skip.size.x, 3), Color(Look.BONE, 0.15))
+			_skip.draw_rect(Rect2(0, _skip.size.y + 4, _skip.size.x * skipping, 3), Look.BRASS))
 	_skip.visible = false
 	_black.color = Color(0, 0, 0, 0)
 	_black.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(Look.fill(_black))
 	move_child(_subs, -1)
+	_cover.color = Color.BLACK
+	_cover.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_cover.modulate.a = 0.0
+	add_child(Look.fill(_cover))
 	add_child(Look.fill(_choice))
 	_choice.visible = false
 	_choice.draw.connect(func() -> void: _choice.draw_rect(Rect2(Vector2.ZERO, _choice.size), Color(0, 0, 0, 0.5)))
@@ -226,6 +243,7 @@ func _process(dt: float) -> void:
 		_mat.set_shader_parameter("low", clampf(1.0 - player.hp / (player.max_hp * 0.35), 0.0, 1.0) if player.alive() and not _cine else 0.0)
 		_mat.set_shader_parameter("hour", clampf(player.hour, 0.0, 1.0))
 	_mat.set_shader_parameter("hurt", _hurt)
+	_skip.queue_redraw()
 	_paint.queue_redraw()
 	_over.queue_redraw()
 
@@ -645,6 +663,14 @@ func cinema(on: bool, skippable := true) -> void:
 	_skip.visible = on and skippable
 
 
+## Hides everything while a scene is hurried through, and gives it back softly.
+func cover(on: bool) -> void:
+	if _cover_tween:
+		_cover_tween.kill()
+	_cover_tween = create_tween()
+	_cover_tween.tween_property(_cover, "modulate:a", 1.0 if on else 0.0, 0.0 if on else 0.6)
+
+
 ## True while the picture is black.
 func dark() -> bool:
 	return _black.color.a > 0.95
@@ -697,6 +723,7 @@ func gain(words: String, color := Look.DIM, id := "") -> void:
 
 ## Puts a choice to the player; returns the index.
 func choose(question: String, options: Array) -> int:
+	asked.emit()
 	for c in _choice.get_children():
 		c.queue_free()
 	for box: Control in [_banner, _tip, _prompt]:

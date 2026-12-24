@@ -584,6 +584,12 @@ class Flow extends Node:
 				main.menu.to_title.emit()
 			3:
 				Game.state = {}
+				# As a save from an older version, which knew nothing of waves
+				var old: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(Game.save_path))
+				old.erase("waves")
+				var file := FileAccess.open(Game.save_path, FileAccess.WRITE)
+				file.store_string(JSON.stringify(old))
+				file.close()
 				print("FLOW title: has save %s" % Game.has_save())
 				for s in OS.get_cmdline_user_args():
 					if s.begins_with("--shot="):
@@ -599,6 +605,127 @@ class Flow extends Node:
 	func check(what: String) -> void:
 		for k: String in ["mission", "step", "ore", "skills", "axe"]:
 			print("FLOW %s %s: %s" % [what, k, "ok" if str(Game.state[k]) == str(want[k]) else "WRONG %s wanted %s" % [Game.state[k], want[k]]])
+
+
+## What a death costs: a scene that was seen passes in a moment, beaten waves stay beaten. Runs over several rebuilds of the scene.
+class Again extends Node:
+	static var stage := 0
+	static var first := 0.0
+	var main: Main
+	var args: Dictionary
+
+	func _tell(what: String, good: bool) -> void:
+		print("AGAIN %s: %s" % ["ok" if good else "FAIL", what])
+
+	func _wait(sec: float) -> void:
+		await get_tree().create_timer(sec, true, false, true).timeout
+
+	## Walks to the goal at once and says how long it is until the player can move again before a foe.
+	func _arrive() -> float:
+		while main.hud.goal == Vector3.INF:
+			await get_tree().process_frame
+		main.player.global_position = main.hud.goal + Vector3.UP * 0.3
+		while not main.hud.in_cinema():
+			await get_tree().process_frame
+		var from := Time.get_ticks_msec()
+		if stage == 0:
+			var line := main.hud._line.text
+			get_tree().paused = true
+			await _wait(9.0)
+			_tell("nobody talks on while the game is paused", main.hud._line.text == line)
+			get_tree().paused = false
+			from = Time.get_ticks_msec()
+			await _wait(0.3)
+			for on: bool in [true, false]:
+				var e := InputEventKey.new()
+				e.physical_keycode = KEY_SPACE
+				e.pressed = on
+				Input.parse_input_event(e)
+				await _wait(0.1)
+			_tell("a tap goes to the next line only", main.hud.in_cinema() and not main.story.rush)
+			await _wait(0.4)
+			if args.has("shots"):
+				await RenderingServer.frame_post_draw
+				get_viewport().get_texture().get_image().save_jpg(args.shots + "skip.jpg", 0.85)
+			var e := InputEventKey.new()
+			e.physical_keycode = KEY_SPACE
+			e.pressed = true
+			Input.parse_input_event(e)
+			await _wait(0.6)
+			if args.has("shots"):
+				await RenderingServer.frame_post_draw
+				get_viewport().get_texture().get_image().save_jpg(args.shots + "hold.jpg", 0.85)
+			while main.hud.in_cinema():
+				await get_tree().process_frame
+			e = e.duplicate()
+			e.pressed = false
+			Input.parse_input_event(e)
+		while main.hud.in_cinema():
+			await get_tree().process_frame
+		return (Time.get_ticks_msec() - from) / 1000.0
+
+	func _kill() -> void:
+		main.player.control = true
+		main.player.immortal = false
+		main.player._iframes = 0.0
+		main.player.mercy = false
+		main.player.enter("move")
+		main.player.take(null, 9999.0, {})
+		while main.menu.open != "death":
+			await _wait(0.1)
+		stage += 1
+		main.menu.retry.emit()
+
+	func _ready() -> void:
+		process_mode = Node.PROCESS_MODE_ALWAYS
+		await _wait(2.0)
+		match stage:
+			0, 1:
+				var secs := await _arrive()
+				await _wait(0.8)
+				_tell("%s, the boss stands there after %.1f s" % ["held key" if stage == 0 else "second time", secs], is_instance_valid(main.hud.boss) and secs < (4.5 if stage == 0 else 2.0))
+				_tell("the picture and the sound are back", main.hud._cover.modulate.a < 0.05 and not AudioServer.is_bus_mute(AudioServer.get_bus_index("Sfx")))
+				if stage == 1:
+					Game.new_game()
+					Tests.prepare({"mission": "5", "step": "2"})
+					Game._kept = Game.state.duplicate(true)
+				await _kill()
+			2:
+				await _wait(2.0)
+				var before := main.story.alive_foes().map(func(f: Foe) -> String: return f.kind)
+				for f: Foe in main.story.alive_foes():
+					f._die(null)
+				await _wait(2.5)
+				var now := main.story.alive_foes().map(func(f: Foe) -> String: return f.kind)
+				_tell("a wave is counted: %s, then %s" % [before, now], Game.state.waves == 1 and now.size() == 4)
+				await _kill()
+			3:
+				await _wait(2.0)
+				var now := main.story.alive_foes().map(func(f: Foe) -> String: return f.kind)
+				_tell("after a death the second wave comes, not the first: %s" % [now], now.size() == 4 and "ringer" in now)
+				for f: Foe in main.story.alive_foes():
+					f._die(null)
+				await _wait(2.5)
+				_tell("and the story goes on: %s" % main.hud.objective_text(), Game.state.waves == 2 and main.hud.objective_text() == "Help the man in the snow")
+				Game.new_game()
+				Tests.prepare({"mission": "4", "step": "2"})
+				Game._kept = Game.state.duplicate(true)
+				await _kill()
+			4:
+				# Carried down the road faster than he could run
+				for i in 60:
+					main.player.immortal = true
+					main.player.global_position = main.story.g(main.hud.goal.x, main.hud.goal.z) + Vector3.UP * 0.1
+					await _wait(0.12)
+					if Game.state.waves > 0:
+						break
+				_tell("a third of the chase is kept: %d m" % Game.state.waves, Game.state.waves > 0)
+				first = Game.state.waves
+				await _kill()
+			5:
+				var at := main.player.global_position
+				_tell("the chase goes on from there: %s" % at, main.story.chasing and Game.state.waves >= first and at.distance_to(main.story.g(91, -280)) > first * 0.6)
+				Game.leave()
 
 
 ## The controls themselves: running, locking on and changing over, a dodge at the right moment, the way to the goal, the last blow.

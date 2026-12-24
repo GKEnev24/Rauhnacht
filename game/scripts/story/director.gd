@@ -47,6 +47,15 @@ var _barks: Array = []
 var _barking := false
 var _ambush: Array = []
 var _skip := false
+## Scenes the player has sat through since the game was opened or begun: after a death they pass unseen.
+static var seen := {}
+## Runs through the rest of a scene behind a black picture.
+var rush := false
+var _skippable := true
+var _hold := -1.0
+var _scene := 0
+## How many waves of this step have been started. Game.state.waves counts those that are beaten.
+var _fought := 0
 var _rooms := {}
 var _fence_at := Vector3.INF
 var _fence_r := 20.0
@@ -59,6 +68,7 @@ var _attr := CameraAttributesPractical.new()
 
 func _ready() -> void:
 	add_to_group("director")
+	hud.asked.connect(_calm_down)
 	fast = OS.get_cmdline_user_args().has("--fast")
 	cam.far = 8000
 	cam.near = 0.05
@@ -73,6 +83,7 @@ func _ready() -> void:
 func _unhandled_input(e: InputEvent) -> void:
 	if hud and hud.in_cinema() and e.is_action_pressed("skip"):
 		_skip = true
+		_hold = 0.0
 	elif player and player.control and not hud.in_cinema():
 		if e.is_action_pressed("interact") and not _spot.is_empty():
 			use_spot()
@@ -86,7 +97,33 @@ func use_spot() -> void:
 		s.what.call()
 
 
+## Hurries to the end of the scene.
+func _hurry() -> void:
+	if not rush:
+		rush = true
+		_skip = true
+		AudioServer.set_bus_mute(AudioServer.get_bus_index("Sfx"), true)
+		hud.cover(true)
+
+
+func _calm_down() -> void:
+	if rush:
+		rush = false
+		AudioServer.set_bus_mute(AudioServer.get_bus_index("Sfx"), false)
+		hud.cover(false)
+
+
+func _exit_tree() -> void:
+	AudioServer.set_bus_mute(AudioServer.get_bus_index("Sfx"), false)
+
+
 func _process(dt: float) -> void:
+	# Held down, the key skips the whole scene
+	if _hold >= 0.0:
+		_hold = _hold + dt if hud.in_cinema() and _skippable and not rush and Input.is_action_pressed("skip") else -1.0
+		if _hold > 0.9:
+			_hurry()
+	hud.skipping = clampf((_hold - 0.15) / 0.75, 0.0, 1.0)
 	_lips(dt)
 	if cam.current:
 		if not _move.is_empty():
@@ -181,6 +218,8 @@ func spot(at: Variant, words: String, what: Callable, r := 2.4, on := Callable()
 
 ## Waits until the player uses something. The words are also the objective, so that the screen never shows an old one.
 func use(at: Variant, words: String, r := 2.4) -> void:
+	if _past():
+		return
 	var done := [false]
 	var s := spot(at, words, func() -> void: done[0] = true, r)
 	s.story = true
@@ -200,7 +239,11 @@ func at(step: int) -> bool:
 
 
 func mark(step: int) -> void:
+	_calm_down()
 	Game.state.step = step
+	Game.state.waves = 0
+	_fought = 0
+	_scene = 0
 	remember()
 
 
@@ -218,7 +261,19 @@ func remember() -> void:
 # ---- Staging ----
 
 func wait(sec: float) -> void:
-	await get_tree().create_timer(0.05 if fast else sec, false).timeout
+	_skip = false
+	var left := 0.05 if fast else sec
+	while left > 0.0 and not rush and not (_skip and _skippable and hud.in_cinema()):
+		await get_tree().process_frame
+		if not get_tree().paused:
+			left -= get_process_delta_time()
+	if rush:
+		await get_tree().process_frame
+
+
+## True if a later fight of this step is already won: then nobody has to walk there or open the door again.
+func _past() -> bool:
+	return _fought < int(Game.state.waves)
 
 
 func g(x: float, z: float) -> Vector3:
@@ -313,7 +368,13 @@ func face_to(who: String, p: Vector3) -> void:
 		cast[who].look(p)
 
 
-func cine(skippable := true) -> void:
+## A chat that anyone can have at any time is not one of the scenes of the step.
+func cine(skippable := true, chat := false) -> void:
+	_skippable = skippable
+	if not chat:
+		_scene += 1
+		if seen.has(_scene_id(_scene)) or OS.get_cmdline_user_args().has("--hurry"):
+			_hurry()
 	player.control = false
 	player.lock = null
 	if not hud.in_cinema():
@@ -334,7 +395,14 @@ func cine(skippable := true) -> void:
 	_prev = ""
 
 
+func _scene_id(n: int) -> String:
+	return "%d.%d.%d" % [Game.state.mission, Game.state.step, n]
+
+
 func uncine() -> void:
+	for n in range(1, _scene + 1):
+		seen[_scene_id(n)] = true
+	_calm_down()
 	air.film = 0.0
 	Person.close = false
 	hud.cinema(false)
@@ -359,7 +427,7 @@ func shot(from: Vector3, look: Vector3, fov := 40.0, secs := 0.0, to := Vector3.
 	cam.global_position = from
 	cam.look_at(look)
 	_drift = Vector3.ZERO
-	_move = {} if secs <= 0.0 else {"a": from, "b": from if to == Vector3.INF else to, "la": look, "lb": look if look_to == Vector3.INF else look_to, "secs": 0.05 if fast else secs, "t": 0.0}
+	_move = {} if secs <= 0.0 else {"a": from, "b": from if to == Vector3.INF else to, "la": look, "lb": look if look_to == Vector3.INF else look_to, "secs": 0.05 if fast or rush else secs, "t": 0.0}
 
 
 func _body(who: String) -> Person:
@@ -527,6 +595,11 @@ func say(who: String, text: String, mood := "", film := true) -> void:
 			cast[who].person.loop("talk", 0.35)
 	if film and hud.in_cinema():
 		_frame(who)
+	if rush:
+		Actor.speaker = null
+		_prev = who
+		await get_tree().process_frame
+		return
 	hud.subtitle(NAMES[who], text)
 	var left := _voice_line(who, text) + 0.28
 	var shown := hud.in_cinema() and _pictured(who)
@@ -536,7 +609,8 @@ func say(who: String, text: String, mood := "", film := true) -> void:
 		if shown and (_move.is_empty() or _move.t >= 1.0) and not _pictured(who):
 			shown = false
 			_frame(who)
-		left -= get_process_delta_time()
+		if not get_tree().paused:
+			left -= get_process_delta_time()
 	_hush()
 	if cast.has(who) and is_instance_valid(cast[who]) and cast[who] is Actor:
 		cast[who].person.loop(cast[who].rest, 0.35)
@@ -570,6 +644,8 @@ func objective(text: String, at_ := Vector3.INF) -> void:
 
 ## Sends the player somewhere and waits for them to get there.
 func go(text: String, to: Vector3, r := 6.0) -> void:
+	if _past():
+		return
 	objective(text, to)
 	while Vector2(player.global_position.x - to.x, player.global_position.z - to.z).length() > r or absf(player.global_position.y - to.y) > 9.0:
 		await get_tree().physics_frame
@@ -584,11 +660,11 @@ func ambush(at_: Vector3, r: float, what: Callable) -> void:
 
 
 func fade_out(s := 0.8) -> void:
-	await hud.fade(1.0, 0.05 if fast else s)
+	await hud.fade(1.0, 0.05 if fast or rush else s)
 
 
 func fade_in(s := 0.8) -> void:
-	await hud.fade(0.0, 0.05 if fast else s)
+	await hud.fade(0.0, 0.05 if fast or rush else s)
 
 
 # ---- Fighting ----
@@ -629,11 +705,17 @@ func alive_foes() -> Array:
 	return pack
 
 
-## Spawns a group, waits until every one is dead.
+## Spawns a group, waits until every one is dead. A beaten group stays beaten if the player dies in a later one.
 func fight(list: Array, awake := true) -> void:
+	_fought += 1
+	if _fought <= int(Game.state.waves):
+		return
 	for l: Array in list:
 		foe(l[0], l[1], awake)
 	await clear(0, awake)
+	if player.alive():
+		Game.state.waves = _fought
+		remember()
 
 
 ## Waits until they are beaten. Nobody the story waits for sleeps on somewhere behind the player: they wake and come.
@@ -862,7 +944,13 @@ func chase(points: Array, kind: String, head_start := 20.0, lead := "") -> void:
 		beast.set_physics_process(false)
 	else:
 		wall = _avalanche()
-	var along := 0.0
+	# Whoever falls late in the hunt takes it up where a third of the road was last behind him
+	var along := minf(float(Game.state.waves), total)
+	if along > 0.0:
+		var here_: Vector3 = on.call(along)
+		var ahead := (on.call(along + 3.0) as Vector3) - here_
+		stage(here_ + Vector3.UP * 0.2, atan2(ahead.x, ahead.z))
+		behind += along
 	var next := 3.0
 	var grabs := 0
 	var said := 0.0
@@ -880,6 +968,9 @@ func chase(points: Array, kind: String, head_start := 20.0, lead := "") -> void:
 				best = d
 				along = maxf(along, s) if d < 12.0 else along
 		hud.goal = on.call(along + 26.0)
+		if int(along / total * 3.0) > int(float(Game.state.waves) / total * 3.0) and player.is_on_floor() and player.alive():
+			Game.state.waves = int(along)
+			remember()
 		if here(lead):
 			var l: Actor = cast[lead]
 			var to: Vector3 = on.call(along + 8.0)

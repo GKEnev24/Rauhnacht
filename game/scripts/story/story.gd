@@ -91,7 +91,7 @@ func _stand_down() -> void:
 func _talk_to(who: String) -> void:
 	var a: Actor = cast[who]
 	var back := a.facing
-	cine()
+	cine(true, true)
 	face_to("matthias", a.global_position)
 	a.look(player.global_position)
 	var m: int = Game.state.mission

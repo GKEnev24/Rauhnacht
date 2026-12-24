@@ -107,6 +107,11 @@ func _ready() -> void:
 		w.main = self
 		w.args = args
 		add_child(w)
+	if args.has("again"):
+		var r := Tests.Again.new()
+		r.main = self
+		r.args = args
+		add_child(r)
 	if args.has("hands"):
 		var n := Tests.Hands.new()
 		n.main = self
@@ -169,6 +174,7 @@ func _rebuild() -> void:
 
 
 func _start(fresh: bool) -> void:
+	Director.seen.clear()
 	if fresh:
 		Game.new_game()
 	elif not Game.load_save():
