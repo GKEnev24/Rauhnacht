@@ -1,5 +1,6 @@
 """How far every metre of the valley lies from the middle of the nearest road, with a sign for left and right, so that the ground
-shader can press two wheel ruts into it. Reads land.json; run after make_land.py. Writes half floats: metres, +-8."""
+shader can press two wheel ruts into it; and the same without the sign. Reads land.json; run after make_land.py. Writes pairs of
+half floats: metres, +-8 and 0 to 8."""
 import json
 from pathlib import Path
 
@@ -37,5 +38,5 @@ for line in json.load(open(OUT / "land.json"))["paths"]:
     take = np.abs(d[near]) < np.abs(best[near]) - .01
     k = np.flatnonzero(near)[take]
     best[k] = (d[near] * np.where(side == 0, 1, side))[take]
-best.reshape(N, N).astype("<f2").tofile(OUT / "road.bin")
+np.stack([best, np.abs(best)], -1).reshape(N, N, 2).astype("<f2").tofile(OUT / "road.bin")
 print("near a road:", int((np.abs(best) < 3).sum()), "square metres")

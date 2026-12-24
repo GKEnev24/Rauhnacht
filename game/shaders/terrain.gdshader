@@ -15,7 +15,7 @@ uniform sampler2D mud_r : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D needles_c : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D needles_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D needles_r : filter_linear_mipmap_anisotropic, repeat_enable;
-// Metres from the middle of the nearest road, left of it and right of it
+// Metres from the middle of the nearest road: with a sign for left and right of it, and without
 uniform sampler2D road_tex : filter_linear, repeat_disable;
 uniform sampler2D patchy_c : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D patchy_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -38,7 +38,11 @@ float cover(vec2 w, vec3 m) {
 	return open * mix(0.10, 0.06, m.g) * (0.35 + drift);
 }
 // Where in the road: metres from its middle. The carts do not drive with a ruler.
-float lane(vec2 w) { return textureLod(road_tex, (w + size * 0.5) / size, 0.0).r + (vnoise(w * 0.13) - 0.5) * 0.55; }
+float lane(vec2 w) {
+	vec2 d = textureLod(road_tex, (w + size * 0.5) / size, 0.0).rg;
+	// Halfway between two roads left turns into right, and reading between the two would find a road there
+	return (d.g - abs(d.r) > 0.6 ? d.g : d.r) + (vnoise(w * 0.13) - 0.5) * 0.55;
+}
 // Two ruts, and here and there the older pair of somebody who kept further to one side
 float ruts(float s, vec2 w) {
 	// Ragged at the edges, deeper here than there, and now and then trodden or blown shut

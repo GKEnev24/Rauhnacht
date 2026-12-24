@@ -15,6 +15,8 @@ var material: ShaderMaterial
 var _rings: Array[MeshInstance3D] = []
 var _trail: Image
 var _trail_tex: ImageTexture
+## Snow that the wind drives over the ground near the eye.
+var _drift := MeshInstance3D.new()
 var _dirty := false
 var _last_cell := Vector2i(99999, 0)
 
@@ -25,7 +27,7 @@ func _ready() -> void:
 	_trail = Image.create(TRAIL, TRAIL, false, Image.FORMAT_R8)
 	_trail_tex = ImageTexture.create_from_image(_trail)
 	material = Mats.shader("terrain", {"height_tex": ImageTexture.create_from_image(img), "mask_tex": load("res://assets/land/mask.png"), "trail_tex": _trail_tex, "snow_c": Mats.tex("snow"), "snow_n": Mats.tex("snow", "n")})
-	var way := Image.create_from_data(N, N, false, Image.FORMAT_RH, FileAccess.get_file_as_bytes("res://assets/land/road.bin"))
+	var way := Image.create_from_data(N, N, false, Image.FORMAT_RGH, FileAccess.get_file_as_bytes("res://assets/land/road.bin"))
 	material.set_shader_parameter("road_tex", ImageTexture.create_from_image(way))
 	for n: String in ["mud", "needles", "patchy", "cobble"]:
 		for k: String in ["c", "n", "r"]:
@@ -63,6 +65,11 @@ func _ready() -> void:
 		b.add_child(w)
 	add_child(b)
 	_hide_behind_hills()
+	_drift.mesh = _ring(0.6, false)
+	_drift.material_override = Mats.shader("drift", {"height_tex": material.get_shader_parameter("height_tex"), "mask_tex": load("res://assets/land/mask.png")})
+	_drift.custom_aabb = AABB(Vector3(-40, -50, -40), Vector3(80, 900, 80))
+	_drift.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_drift)
 
 
 ## A coarse copy of the land, a little below the real one: whatever lies wholly behind it is not drawn at all.
@@ -131,6 +138,8 @@ func _process(_dt: float) -> void:
 	if cam == null:
 		return
 	visible = cam.global_position.y > -100.0
+	_drift.visible = Game.settings.quality >= 1
+	_drift.position = Vector3(snappedf(cam.global_position.x, 0.6), 0, snappedf(cam.global_position.z, 0.6))
 	for i in _rings.size():
 		var s := FINEST * 2.0 * pow(2.0, i)
 		_rings[i].position = Vector3(snappedf(cam.global_position.x, s), 0, snappedf(cam.global_position.z, s))
