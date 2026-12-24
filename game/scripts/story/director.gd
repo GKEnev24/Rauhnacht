@@ -42,6 +42,9 @@ var _move := {}
 var _beat := 0
 var _prev := ""
 var _subject: Person
+## Who lifted the face from their knees last, and how high above their feet it comes.
+var _bowed: Person
+var _bowed_face := 0.0
 var _subject_at := Vector3.ZERO
 var _barks: Array = []
 var _barking := false
@@ -483,7 +486,7 @@ func _frame(who: String, rise := 0.0) -> void:
 		b = a + d
 		both = false
 	var low := 0.0
-	if rise > 0.0:
+	if body.current == "broken_say":
 		low = 0.12
 	elif here(who) and cast[who] is Actor and cast[who].rest == "prowl":
 		low = 0.16
@@ -629,7 +632,7 @@ func say(who: String, text: String, mood := "", film := true) -> void:
 	_skip = false
 	var b := _body(who)
 	# Whoever is down on their knees lifts the face to speak, and lets it sink again
-	var bowed := b != null and b.current == "broken" and (b == player.person or here(who) and cast[who] is Actor)
+	var bowed := b != null and b.current in ["broken", "broken_say"] and (b == player.person or here(who) and cast[who] is Actor)
 	Actor.speaker = b.get_parent() as Node3D if b else null
 	if b:
 		b.mood = FACE[mood]
@@ -639,9 +642,11 @@ func say(who: String, text: String, mood := "", film := true) -> void:
 				cast[who].person.loop("talk", 0.45)
 				cast[who].person.player.seek(randf() * cast[who].person.length("talk"))
 		elif bowed:
+			if b.current == "broken":
+				_bowed = null
 			b.loop("broken_say", 0.5)
 	if film and hud.in_cinema():
-		_frame(who, 0.30 if bowed else 0.0)
+		_frame(who, _lifted(who, b) if bowed else 0.0)
 	if rush:
 		Actor.speaker = null
 		_prev = who
@@ -659,11 +664,27 @@ func say(who: String, text: String, mood := "", film := true) -> void:
 		if not get_tree().paused:
 			left -= get_process_delta_time()
 	_hush()
-	if cast.has(who) and is_instance_valid(cast[who]) and cast[who] is Actor:
+	if bowed:
+		_sink(b, cast[who].rest if here(who) and cast[who] is Actor else "broken")
+	elif cast.has(who) and is_instance_valid(cast[who]) and cast[who] is Actor:
 		cast[who].person.loop(cast[who].rest, 0.35)
-	elif bowed and is_instance_valid(b) and b.current == "broken_say":
-		b.loop("broken", 0.5)
 	_prev = who
+
+
+## How far the face of somebody on their knees has yet to come up. It stays up from one line to the next.
+func _lifted(who: String, b: Person) -> float:
+	var now := _head(who).y - b.global_position.y
+	if _bowed != b:
+		_bowed = b
+		_bowed_face = now + 0.30
+	return _bowed_face - now
+
+
+## The face goes down again once nothing more follows.
+func _sink(b: Person, pose: String) -> void:
+	await get_tree().create_timer(0.6, false).timeout
+	if is_instance_valid(b) and b.current == "broken_say" and (Actor.speaker == null or Actor.speaker != b.get_parent()):
+		b.loop(pose, 0.5)
 
 
 ## A line spoken over play. Several queue up.
