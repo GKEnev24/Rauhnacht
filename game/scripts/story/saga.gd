@@ -83,7 +83,8 @@ func _lie(who: String) -> void:
 
 
 func _giant(who: String, at_: Vector3, face: float, anim := "boss_idle") -> Actor:
-	var a := actor(who, at_, face, anim)
+	# The boss's own stance bows the head: and lifts the hammer to the face: in a scene these two just stand
+	var a := actor(who, at_, face, "idle" if who in ["ruprecht", "cellarer"] and anim == "boss_idle" else anim)
 	a.person.scale = Vector3.ONE * (1.12 if who == "krampus" else 1.04)
 	return a
 
@@ -902,6 +903,7 @@ func _magdeburg() -> void:
 		y.look(player.global_position)
 		y.rest = "idle"
 		y.person.loop("idle", 0.4)
+		await wait(0.9)
 		await say("soldier", "It was an order. You were cold, and hungry, and it was an order. You have said it so often it has a tune.")
 		await say("matthias", "I was twenty-nine. I knew what a door was.", "anger")
 		await say("soldier", "And what will you do now? Kill me? I am the only part of you that ever came home.", "anger")
@@ -959,6 +961,8 @@ func _magdeburg() -> void:
 		Sound.music("grief", 0.5)
 		await fade_in(1.0)
 		h.rest = "idle"
+		h.person.loop("idle", 0.6)
+		await wait(0.9)
 		await say("hanne", "Back. Come back. There. You were shouting for Agnes.", "fear")
 		await say("matthias", "She knew, Hanne. My wife knew what I was at Magdeburg.", "grief")
 		await say("hanne", "Of course she knew. She told me when she was dying. She said, he opened one door that day, and it was mine.", "warm")
@@ -1711,6 +1715,8 @@ func _back_stair() -> void:
 		var l := cast.child_3 as Actor
 		l.rest = "idle"
 		l.look(player.global_position)
+		l.person.loop("idle", 0.4)
+		await wait(0.7)
 		await say("child_3", "Stay back! I have a stone! I have two stones!", "anger")
 		await say("matthias", "I am Liesl's father.")
 		await say("child_3", "Liesl's father killed the horned man.", "anger")

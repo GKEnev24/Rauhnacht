@@ -35,6 +35,7 @@ var _banner := VBoxContainer.new()
 var _tip := CenterContainer.new()
 var _skip := MarginContainer.new()
 var _black := ColorRect.new()
+var _fades := 0
 var _cover := ColorRect.new()
 var _cover_tween: Tween
 var _choice := CenterContainer.new()
@@ -85,7 +86,7 @@ func _ready() -> void:
 	_banner.alignment = BoxContainer.ALIGNMENT_CENTER
 	_place(_tip, Vector2(0.5, 1), Vector2(-700, -396), Vector2(1400, 64))
 	_place(_prompt, Vector2(0.5, 1), Vector2(-480, -318), Vector2(960, 54))
-	_place(_subs, Vector2(0.5, 1), Vector2(-540, -252), Vector2(1080, 180))
+	_place(_subs, Vector2(0.5, 1), Vector2(-660, -252), Vector2(1320, 180))
 	_subs.alignment = BoxContainer.ALIGNMENT_BEGIN
 	_subs.add_theme_constant_override("separation", 0)
 	_speaker = Look.label("", 26, Look.BRASS.lightened(0.25), "caps", 600)
@@ -703,10 +704,15 @@ func in_cinema() -> bool:
 	return _cine
 
 
+## Of two fades at once the later one counts; the earlier only runs out its time.
 func fade(to: float, secs := 0.8) -> void:
+	_fades += 1
+	var mine := _fades
 	var t := create_tween()
 	t.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
-	t.tween_property(_black, "color:a", to, maxf(secs, 0.01))
+	t.tween_method(func(a: float) -> void:
+		if mine == _fades:
+			_black.color.a = a, _black.color.a, to, maxf(secs, 0.01))
 	await t.finished
 
 

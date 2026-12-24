@@ -452,18 +452,21 @@ func _body(who: String) -> Person:
 
 func _head(who: String) -> Vector3:
 	var b := _body(who)
-	return b.bone_position("head") + Vector3.UP * 0.07 * b.skeleton.motion_scale * b.global_basis.get_scale().y if b else Vector3.INF
+	return b.bone_position("head") + Vector3.UP * (0.07 * b.skeleton.motion_scale * b.global_basis.get_scale().y + b.sunk()) if b else Vector3.INF
 
 
 ## Films whoever is speaking: over the listener's side, close, with a wider view now and then.
-func _frame(who: String) -> void:
+## rise: how far the head is about to come up.
+func _frame(who: String, rise := 0.0) -> void:
 	var a := _head(who)
 	if a == Vector3.INF:
 		return
+	a.y += rise
 	var other := _prev if _prev != "" and _prev != who else (player.person.who if who != player.person.who else "")
 	var b := _head(other) if other != "" else Vector3.INF
 	var body := _body(who)
-	if b == Vector3.INF or b.distance_to(a) > 14.0:
+	var both := b != Vector3.INF and b.distance_to(a) <= 14.0
+	if not both:
 		b = a + body.global_basis.z.normalized() * 1.8
 	var d := (b - a) * Vector3(1, 0, 1)
 	if d.length() < 0.2:
@@ -472,20 +475,25 @@ func _frame(who: String) -> void:
 	if d.normalized().dot(body.global_basis.z.normalized()) < 0.1:
 		d = body.global_basis.z * 1.8
 		b = a + d
+		both = false
 	var low := 0.0
-	if here(who) and cast[who] is Actor and cast[who].rest == "broken":
-		low = 0.22
+	if rise > 0.0:
+		low = 0.12
 	elif here(who) and cast[who] is Actor and cast[who].rest == "prowl":
 		low = 0.16
-	var side := 1.0 if who < other else -1.0
+	# What somebody holds in the right hand crosses the face, unless it is seen from the left
+	var armed := body != player.person and body.skeleton.has_node("Grip_r")
+	var side := 1.0 if armed or who < other else -1.0
 	var n := d.normalized()
 	var perp := Vector3(n.z, 0, -n.x) * side
 	var pos: Vector3
 	var look: Vector3
 	var size := clampf(body.global_basis.get_scale().y * body.skeleton.motion_scale, 0.8, 1.4)
-	if _beat % 5 == 0 and d.length() < 5.0:
-		var mid := (a + b) * 0.5
-		pos = mid + perp * (maxf(d.length(), 1.5) * 1.15 + 1.2) + n * 0.5 + Vector3.UP * 0.06
+	var mid := (a + b) * 0.5
+	var wide := mid + perp * (maxf(d.length(), 1.5) * 1.15 + 1.2) + n * 0.5 + Vector3.UP * 0.06
+	# Both of them in the picture now and then, but only where nothing stands between
+	if both and _beat % 5 == 0 and d.length() < 5.0 and _clear(a, wide) and _clear(b, wide):
+		pos = wide
 		look = mid + Vector3.DOWN * 0.18
 		cam.fov = 38
 	elif here(who) and cast[who] is Actor and cast[who].rest == "knockdown":
@@ -502,7 +510,7 @@ func _frame(who: String) -> void:
 		low += 0.30
 	# Bent over whoever he speaks to: from below, or there is only his hood
 	elif who == "ruprecht":
-		low += 0.60
+		low += 0.30
 	pos.y -= low
 	_beat += 1
 	# Somebody in the way? Try the other side, then step closer
@@ -514,8 +522,7 @@ func _frame(who: String) -> void:
 				look = a + Vector3.DOWN * 0.07
 				cam.fov = 33
 				break
-	var q := PhysicsRayQueryParameters3D.create(a, pos, 1)
-	var hit := main.get_world_3d().direct_space_state.intersect_ray(q)
+	var hit := _between(a, pos)
 	if not hit.is_empty():
 		pos = (hit.position as Vector3).lerp(a, 0.15)
 	if inside == "":
@@ -539,6 +546,14 @@ func _pictured(who: String) -> bool:
 
 
 ## Whether a body stands between the lens and a face, or in the lens.
+func _between(a: Vector3, b: Vector3) -> Dictionary:
+	return main.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(a, b, 1))
+
+
+func _clear(a: Vector3, b: Vector3) -> bool:
+	return _between(a, b).is_empty()
+
+
 func _hidden(from: Vector3, face: Vector3, who: String) -> bool:
 	var line := (face - from) * Vector3(1, 0, 1)
 	for k: String in cast.keys() + [player.person.who]:
@@ -605,6 +620,8 @@ func say(who: String, text: String, mood := "", film := true) -> void:
 	_barks.clear()
 	_skip = false
 	var b := _body(who)
+	# Whoever is down on their knees lifts the face to speak, and lets it sink again
+	var bowed := b != null and b.current == "broken" and (b == player.person or here(who) and cast[who] is Actor)
 	Actor.speaker = b.get_parent() as Node3D if b else null
 	if b:
 		b.mood = FACE[mood]
@@ -613,10 +630,10 @@ func say(who: String, text: String, mood := "", film := true) -> void:
 			if text.length() > 34:
 				cast[who].person.loop("talk", 0.45)
 				cast[who].person.player.seek(randf() * cast[who].person.length("talk"))
-		elif here(who) and cast[who] is Actor and cast[who].rest == "broken":
-			cast[who].person.loop("broken_say", 0.5)
+		elif bowed:
+			b.loop("broken_say", 0.5)
 	if film and hud.in_cinema():
-		_frame(who)
+		_frame(who, 0.30 if bowed else 0.0)
 	if rush:
 		Actor.speaker = null
 		_prev = who
@@ -636,6 +653,8 @@ func say(who: String, text: String, mood := "", film := true) -> void:
 	_hush()
 	if cast.has(who) and is_instance_valid(cast[who]) and cast[who] is Actor:
 		cast[who].person.loop(cast[who].rest, 0.35)
+	elif bowed and is_instance_valid(b) and b.current == "broken_say":
+		b.loop("broken", 0.5)
 	_prev = who
 
 

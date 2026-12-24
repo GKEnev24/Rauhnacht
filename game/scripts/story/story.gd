@@ -1238,9 +1238,11 @@ func _horned_father() -> void:
 		shot(c + Vector3(2.6, 1.2, 1.2), c + Vector3(0, 1.0, -0.6), 42, 5.0)
 		await say("matthias", "This is for every bed.", "anger")
 		l.walk(c + Vector3(-0.5, 0, 0.1), 4.6)
+		shot(c + Vector3(2.4, 1.2, 0.6), c + Vector3(-1.4, 0.9, -3.2), 46, 5.0)
 		await say("liesl", "Papa, stop! Stop it! Stop!", "fear", false)
 		await wait(1.6)
 		l.look(player.global_position)
+		player.person.loop("idle", 0.9)
 		await say("liesl", "He is not eating us. He is hiding us!", "anger")
 		var e := actor("child_1", c + Vector3(-4.4, 0, -4.0), 0.5, "idle")
 		e.watch = player

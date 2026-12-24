@@ -321,6 +321,11 @@ func hold(node: Node3D, side := "r", up := 0.2, size := 1.0) -> BoneAttachment3D
 	return attach(node, "hand_" + side, grip.haft * Transform3D(Basis.from_scale(Vector3.ONE * size), Vector3.UP * up * size))
 
 
+## How far the hips give on the ground underfoot, in metres. bone_position() does not know about it.
+func sunk() -> float:
+	return _soles.give() if _soles.want > 0.0 else 0.0
+
+
 func bone_position(bone: String) -> Vector3:
 	return skeleton.global_transform * skeleton.get_bone_global_pose(skeleton.find_bone(bone)).origin
 
@@ -602,6 +607,19 @@ class Soles extends SkeletonModifier3D:
 	var _lift := [0.0, 0.0]
 	var _tilt := [Vector3.UP, Vector3.UP]
 
+	func _ground(at: Vector3) -> Dictionary:
+		var base := root.global_position.y
+		var hit := root.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(at.x, base + 0.55, at.z), Vector3(at.x, base - 0.5, at.z), 1))
+		return {} if hit.is_empty() or hit.normal.y < 0.6 else {"up": clampf(hit.position.y - base, -0.34, 0.42), "normal": hit.normal}
+
+	## Where the hips will come to rest, also while nobody is near enough for the soles to be at work.
+	func give() -> float:
+		var sk := get_skeleton()
+		var low := INF
+		for foot: String in ["foot_l", "foot_r"]:
+			low = minf(low, _ground(sk.global_transform * sk.get_bone_global_pose(sk.find_bone(foot)).origin).get("up", 0.0))
+		return low
+
 	func _process_modification_with_delta(dt: float) -> void:
 		var k := 1.0 - exp(-14.0 * minf(dt, 0.1))
 		_on = lerpf(_on, want, k)
@@ -609,17 +627,13 @@ class Soles extends SkeletonModifier3D:
 			return
 		var sk := get_skeleton()
 		var g := sk.global_transform
-		var space := root.get_world_3d().direct_space_state
-		var base := root.global_position.y
 		var feet := []
 		for i in 2:
 			var foot := sk.get_bone_global_pose(sk.find_bone("foot_l" if i == 0 else "foot_r"))
 			feet.append(foot)
-			var at := g * foot.origin
-			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(at.x, base + 0.55, at.z), Vector3(at.x, base - 0.5, at.z), 1))
-			var up: float = 0.0 if hit.is_empty() or hit.normal.y < 0.6 else clampf(hit.position.y - base, -0.34, 0.42)
-			_lift[i] = lerpf(_lift[i], up, k)
-			_tilt[i] = (_tilt[i] as Vector3).lerp(hit.normal if up != 0.0 else Vector3.UP, k).normalized()
+			var hit := _ground(g * foot.origin)
+			_lift[i] = lerpf(_lift[i], hit.get("up", 0.0), k)
+			_tilt[i] = (_tilt[i] as Vector3).lerp(hit.get("normal", Vector3.UP), k).normalized()
 		var inv := g.basis.inverse()
 		var drop := minf(_lift[0], _lift[1]) * _on
 		var pelvis := sk.find_bone("pelvis")

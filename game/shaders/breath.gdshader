@@ -22,5 +22,5 @@ void fragment() {
 	float body = smoothstep(1.0, 0.25, r) * smoothstep(0.10 + own.y * 0.22, 0.85, n);
 	ALBEDO = COLOR.rgb * 1.8;
 	ROUGHNESS = 1.0;
-	ALPHA = COLOR.a * 1.15 * body * soft(textureLod(depth_tex, SCREEN_UV, 0.0).r, SCREEN_UV, INV_PROJECTION_MATRIX, VERTEX.z, 0.12);
+	ALPHA = COLOR.a * 0.65 * body * soft(textureLod(depth_tex, SCREEN_UV, 0.0).r, SCREEN_UV, INV_PROJECTION_MATRIX, VERTEX.z, 0.12);
 }
