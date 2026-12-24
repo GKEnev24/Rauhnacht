@@ -200,20 +200,38 @@ static func fill(c: Control) -> Control:
 	return c
 
 
-const KEYS := {"interact": "E", "light": "LMB", "heavy": "RMB", "dodge": "SPACE", "parry": "Q", "lock": "TAB", "heal": "R", "sprint": "SHIFT", "skills": "K", "quests": "J", "inventory": "I", "map": "M", "skip": "SPACE", "pause": "ESC", "ability_1": "1", "ability_2": "2", "ability_3": "3", "ability_4": "4", "move": "WASD"}
 const PAD := {"interact": "A", "light": "RB", "heavy": "RT", "dodge": "B", "parry": "LB", "lock": "R3", "heal": "X", "sprint": "L3", "skills": "BACK", "quests": "BACK", "inventory": "BACK", "map": "BACK", "skip": "A", "pause": "START", "ability_1": "UP", "ability_2": "RIGHT", "ability_3": "DOWN", "ability_4": "LEFT", "move": "LS"}
 
 
 static func key(action: String) -> String:
-	return (PAD if Game.gamepad else KEYS).get(action, action)
+	if Game.gamepad:
+		return PAD.get(action, action)
+	if action == "move":
+		var four := ["forward", "left", "back", "right"].map(func(a: String) -> String: return key_name(Game.keys[a]))
+		return "ARROWS" if four.all(func(k: String) -> bool: return k.ends_with(" ARROW")) else ("" if four.all(func(k: String) -> bool: return k.length() == 1) else " ").join(four)
+	return key_name(Game.keys[action]) if Game.keys.has(action) else {"skip": "SPACE", "pause": "ESC"}.get(action, action)
+
+
+## What stands on a key of this keyboard, or on a mouse button.
+static func key_name(code: int) -> String:
+	if code < 0:
+		return {MOUSE_BUTTON_LEFT: "LMB", MOUSE_BUTTON_RIGHT: "RMB", MOUSE_BUTTON_MIDDLE: "MMB", MOUSE_BUTTON_XBUTTON1: "MOUSE 4", MOUSE_BUTTON_XBUTTON2: "MOUSE 5"}.get(-code, "?")
+	# The letter of the player's own layout, if the fonts have it
+	var local := DisplayServer.keyboard_get_keycode_from_physical(code as Key)
+	var k := OS.get_keycode_string(local if local > 32 and local < 127 else code as Key).to_upper()
+	return {"UP": "UP ARROW", "DOWN": "DOWN ARROW", "LEFT": "LEFT ARROW", "RIGHT": "RIGHT ARROW", "CAPSLOCK": "CAPS"}.get(k, k.replace("KP ", "NUM "))
 
 
 ## A key cap followed by words.
 static func hint(action: String, words: String, size := 22) -> HBoxContainer:
+	return hint_key(key(action), words, size)
+
+
+static func hint_key(k: String, words: String, size := 22) -> HBoxContainer:
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 12)
 	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	h.add_child(cap(key(action), size - 4))
+	h.add_child(cap(k, size - 4))
 	if words != "":
 		h.add_child(label(words, size))
 	return h
@@ -222,11 +240,11 @@ static func hint(action: String, words: String, size := 22) -> HBoxContainer:
 ## A button as a word in a sentence.
 static func said(action: String) -> String:
 	var k := key(action)
-	return {"LMB": "the left mouse button", "RMB": "the right mouse button", "SPACE": "Space", "TAB": "Tab", "SHIFT": "Shift"}.get(k, k)
+	return {"LMB": "the left mouse button", "RMB": "the right mouse button", "MMB": "the mouse wheel"}.get(k, k if Game.gamepad else k.capitalize())
 
 
 const FACE := {"A": Color("8fbf6a"), "B": Color("dc6a55"), "X": Color("7fb0e0"), "Y": Color("e0bd55")}
-const DRAWN := {"LMB": "mouse_l", "RMB": "mouse_r", "UP": "pad_up", "RIGHT": "pad_right", "DOWN": "pad_down", "LEFT": "pad_left"}
+const DRAWN := {"LMB": "mouse_l", "RMB": "mouse_r", "MMB": "mouse_m", "UP": "pad_up", "RIGHT": "pad_right", "DOWN": "pad_down", "LEFT": "pad_left"}
 
 
 static func cap(k: String, size := 18) -> Control:
@@ -239,30 +257,34 @@ static func cap(k: String, size := 18) -> Control:
 	return c
 
 
-static func key_width(k: String, h: float) -> float:
-	if DRAWN.has(k) or FACE.has(k) and Game.gamepad or k in ["LS", "L3", "R3"]:
+const STICKS := ["LS", "RS", "L3", "R3"]
+
+
+## pad: letters are the coloured buttons of a gamepad, not keys.
+static func key_width(k: String, h: float, pad := Game.gamepad) -> float:
+	if DRAWN.has(k) or FACE.has(k) and pad or k in STICKS:
 		return h
 	return maxf(font("text", 600).get_string_size(k, HORIZONTAL_ALIGNMENT_LEFT, -1, int(h * 0.64)).x + h * 0.62, h)
 
 
 ## One button, h high: mouse and cross as pictures, face buttons and sticks round, everything else a cap with its name.
-static func draw_key(c: CanvasItem, k: String, at: Vector2, h: float, a := 1.0) -> void:
+static func draw_key(c: CanvasItem, k: String, at: Vector2, h: float, a := 1.0, pad := Game.gamepad) -> void:
 	var f := font("text", 600)
 	var size := int(h * 0.64)
 	var ink := Color(0.03, 0.03, 0.035, 0.92 * a)
-	var w := key_width(k, h)
+	var w := key_width(k, h, pad)
 	var words := k
 	var color := Color(BONE, a)
 	if DRAWN.has(k):
 		c.draw_circle(at, h * 0.56, Color(ink, 0.7 * a), true, -1, true)
 		Look.sign(c, DRAWN[k], at, h * 0.52, color)
 		return
-	if FACE.has(k) and Game.gamepad or k in ["LS", "L3", "R3"]:
+	if FACE.has(k) and pad or k in STICKS:
 		color = Color(FACE.get(k, BONE), a)
 		words = k.left(1)
 		c.draw_circle(at, h * 0.5, ink, true, -1, true)
 		c.draw_arc(at, h * 0.5 - 1.0, 0, TAU, 40, color, 2.0, true)
-		if k == "LS":
+		if k.ends_with("S"):
 			for i in 4:
 				var d := Vector2.UP.rotated(i * PI / 2)
 				c.draw_colored_polygon(PackedVector2Array([at + d * h * 0.48, at + d * h * 0.34 + d.orthogonal() * h * 0.10, at + d * h * 0.34 - d.orthogonal() * h * 0.10]), color)
@@ -274,7 +296,7 @@ static func draw_key(c: CanvasItem, k: String, at: Vector2, h: float, a := 1.0) 
 	else:
 		var s := box(ink, 0, Color(BONE, 0.65 * a))
 		s.border_width_bottom = maxi(int(h * 0.11), 2)
-		s.set_corner_radius_all(int(h * 0.18) if not k in ["LB", "RB", "RT"] else int(h * 0.42))
+		s.set_corner_radius_all(int(h * 0.18) if not k in ["LB", "RB", "LT", "RT"] else int(h * 0.42))
 		c.draw_style_box(s, Rect2(at - Vector2(w, h) / 2.0, Vector2(w, h)))
 		at.y -= h * 0.03
 	c.draw_string(f, at + Vector2(-w / 2.0, (f.get_ascent(size) - f.get_descent(size)) / 2.0), words, HORIZONTAL_ALIGNMENT_CENTER, w, size, color)

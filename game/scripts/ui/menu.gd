@@ -78,6 +78,8 @@ func _unhandled_input(e: InputEvent) -> void:
 		match open:
 			"settings":
 				title() if _from_title else pause()
+			"keys":
+				settings()
 			"confirm":
 				title()
 			"title", "death", "credits", "loading":
@@ -342,11 +344,121 @@ func settings() -> void:
 			tell.call())
 		v.add_child(d)
 	v.add_child(Look.gap(16))
-	_add(v, "back", "Back", func() -> void: title() if _from_title else pause()).focus_entered.connect(func() -> void:
-		sign.texture = Look.icon("back")
-		name_.text = "Back"
-		words.text = "Everything you change here is kept at once.")
+	var foot := HBoxContainer.new()
+	foot.add_theme_constant_override("separation", 40)
+	v.add_child(foot)
+	for q: Array in [["back", "Back", func() -> void: title() if _from_title else pause(), "Everything you change here is kept at once."], ["keys", "Change the keys", func() -> void: keys(), "Every key and mouse button of the game, to lay out as you like."]]:
+		_add(foot, q[0], q[1], q[2]).focus_entered.connect(func() -> void:
+			sign.texture = Look.icon(q[0])
+			name_.text = q[1]
+			words.text = q[3])
 	_focus_first(v)
+
+
+# ---- Keys ----
+
+const HANDS := [
+	[["Walking"], ["forward", "Forward", "go_up"], ["back", "Back", "go_down"], ["left", "Left", "go_left"], ["right", "Right", "go_right"], ["sprint", "Sprint", "r4"], ["interact", "Use, talk, rest", "use"],
+		["Books"], ["map", "Map", "map"], ["skills", "Skills", "skills"], ["quests", "Quests", "quests"], ["inventory", "Inventory", "inventory"]],
+	[["Fighting"], ["light", "Light attack", "axe_1"], ["heavy", "Heavy attack", "b6"], ["dodge", "Dodge", "dodge"], ["parry", "Parry", "b2"], ["lock", "Lock on", "target"], ["heal", "Drink a flask", "flask"],
+		["Powers"], ["ability_1", "chain"], ["ability_2", "ember"], ["ability_3", "frost"], ["ability_4", "hour"]]]
+
+## The action whose new key is awaited, or ""
+var _asked := ""
+var _told: Label
+
+
+func keys() -> void:
+	_show("keys", 0.9 if not _from_title else 0.84)
+	_asked = ""
+	var v := VBoxContainer.new()
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", 0)
+	_root.add_child(Look.fill(v))
+	var middle := func(c: Control) -> void:
+		c.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		c.custom_minimum_size.x = 1440
+		v.add_child(c)
+	middle.call(Look.label("Keys", 64, Look.BONE, "caps"))
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 80)
+	middle.call(h)
+	for side: Array in HANDS:
+		var col := VBoxContainer.new()
+		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		col.add_theme_constant_override("separation", 0)
+		h.add_child(col)
+		for q: Array in side:
+			if q.size() == 1:
+				col.add_child(Look.gap(16))
+				col.add_child(Look.label(q[0], 25, Look.BRASS, "caps"))
+				col.add_child(Look.rule())
+			elif q.size() == 2:
+				col.add_child(_key_row(q[0], Rules.ABILITIES[q[1]].name, q[1]))
+			else:
+				col.add_child(_key_row(q[0], q[1], q[2]))
+	middle.call(Look.gap(18))
+	_told = Look.label("Choose a line, then press its new key or mouse button. A gamepad keeps its own buttons.", 25, Look.DIM, "italic")
+	middle.call(_told)
+	middle.call(Look.gap(8))
+	var foot := HBoxContainer.new()
+	foot.add_theme_constant_override("separation", 40)
+	middle.call(foot)
+	_add(foot, "back", "Back", func() -> void: settings())
+	_add(foot, "reload", "Restore the first keys", func() -> void:
+		Game.reset_keys()
+		_tell_key("Every key is back where it was in the beginning."))
+	_focus_first(h)
+
+
+func _key_row(action: String, words: String, id: String) -> Button:
+	var b := Look.mark(Look.dress(Button.new(), 27, false, "text"), id, 30)
+	b.text = words
+	b.name = action
+	b.custom_minimum_size.y = 46
+	b.add_to_group("key_rows")
+	b.pressed.connect(func() -> void:
+		_asked = action
+		_tell_key("Press the new key for: %s. Escape leaves it as it is." % words))
+	b.draw.connect(func() -> void:
+		if _asked == action:
+			b.draw_string(Look.font("italic"), Vector2(b.size.x - 320, b.size.y / 2 + 9), "Press a key", HORIZONTAL_ALIGNMENT_RIGHT, 300, 27, Look.BRASS)
+		else:
+			var k := Look.key_name(Game.keys[action])
+			var tall := 33.0
+			Look.draw_key(b, k, Vector2(b.size.x - 20 - Look.key_width(k, tall, false) / 2, b.size.y / 2), tall, 1.0, false))
+	return b
+
+
+func _tell_key(words: String) -> void:
+	_told.text = words
+	get_tree().call_group("key_rows", "queue_redraw")
+
+
+## While a key is awaited, nothing else hears what is pressed.
+func _input(e: InputEvent) -> void:
+	if _asked == "" or open != "keys" or e is InputEventMouseMotion:
+		return
+	get_viewport().set_input_as_handled()
+	if not e.is_pressed() or e.is_echo():
+		return
+	var code := Game.code_of(e)
+	var leave: bool = e is InputEventJoypadButton or e is InputEventKey and e.physical_keycode == KEY_ESCAPE
+	if code == 0 and not leave:
+		return
+	var action := _asked
+	_asked = ""
+	if leave:
+		_tell_key("Nothing was changed.")
+		return
+	var other := Game.rebind(action, code)
+	Sound.play("ui_select", -8.0)
+	_tell_key("%s now has this key." % _called(action) if other == "" else "%s and %s have changed places." % [_called(action), _called(other)])
+
+
+## The name of an action on the page of keys.
+func _called(action: String) -> String:
+	return (_root.find_child(action, true, false) as Button).text
 
 
 # ---- Journal ----
@@ -404,6 +516,9 @@ func journal(tab := 0) -> void:
 		foot.add_child(Look.hint("parry", "", 21))
 		foot.add_child(Look.hint("light", "Turn the page", 21))
 	foot.add_child(Look.hint("pause", "Back to the game", 21))
+	if tab == 0:
+		for k: Array in [["RS", "Move the map"], ["LT", ""], ["RT", "Farther, nearer"]] if Game.gamepad else [["LMB", "Drag the map"], ["MMB", "Turn the wheel to come nearer"]]:
+			foot.add_child(Look.hint_key(k[0], k[1], 21))
 	var push := Control.new()
 	push.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	foot.add_child(push)
@@ -677,60 +792,15 @@ func _axe_view(mesh: String, known: bool) -> Control:
 
 
 func _map(body: HBoxContainer) -> void:
-	var holder := AspectRatioContainer.new()
-	holder.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	body.add_child(holder)
-	var pic := TextureRect.new()
-	pic.texture = load("res://assets/land/map.jpg")
-	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	pic.stretch_mode = TextureRect.STRETCH_SCALE
-	pic.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	pic.material = Mats.shader("map")
-	holder.add_child(pic)
+	var chart := Chart.new()
+	chart.valley = valley
+	chart.player = player
+	chart.goal = get_tree().get_first_node_in_group("director").goal_on_map()
+	chart.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body.add_child(chart)
 	var side := _side(body)
-	var over := Control.new()
-	over.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	pic.add_child(Look.fill(over))
-	# The bell the pointer rests on in the list
-	var chosen := [-1]
-	var ink := Color(0.15, 0.09, 0.05)
-	var paper := Color(0.84, 0.76, 0.60, 0.85)
-	var at := func(x: float, z: float) -> Vector2: return Vector2((x + 768.0) / 1536.0, (z + 768.0) / 1536.0) * over.size
-	over.draw.connect(func() -> void:
-		var f := Look.font("caps")
-		for q: float in [10.0, 16.0]:
-			over.draw_rect(Rect2(Vector2.ZERO, over.size).grow(-q), Color(ink, 0.55), false, 1.5)
-		# A rose for the four winds
-		var c := over.size * Vector2(0.90, 0.885)
-		over.draw_arc(c, 30, 0, TAU, 48, Color(ink, 0.7), 1.5, true)
-		for i in 8:
-			var d := Vector2.UP.rotated(i * TAU / 8)
-			var n := d.orthogonal()
-			var long := 44.0 if i % 2 == 0 else 24.0
-			over.draw_colored_polygon(PackedVector2Array([c + d * long, c + n * 6, c]), ink)
-			over.draw_colored_polygon(PackedVector2Array([c + d * long, c, c - n * 6]), paper)
-		over.draw_string(f, c + Vector2(-20, -48), "N", HORIZONTAL_ALIGNMENT_CENTER, 40, 24, ink)
-		for i in valley.land.camps.size():
-			var q: Array = valley.land.camps[i]
-			_seal(over, at.call(q[1], q[3]), 14.0, "camp", Color("a08a68") if i in Game.state.camps else Color("c9432a"))
-		for i in valley.land.shrines.size():
-			var q: Array = valley.land.shrines[i]
-			if i in Game.state.shrines:
-				var p: Vector2 = at.call(q[1], q[3])
-				_seal(over, p, 15.0, "bell", Color("e8b45e"))
-				if chosen[0] == i:
-					over.draw_arc(p, 23, 0, TAU, 40, Look.BLOOD, 3.0, true)
-				var w := f.get_string_size(q[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
-				p.x = clampf(p.x, w / 2 + 8, over.size.x - w / 2 - 8)
-				over.draw_string_outline(f, p + Vector2(-w / 2, 37), q[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 22, 7, paper)
-				over.draw_string(f, p + Vector2(-w / 2, 37), q[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 22, ink)
-		var g: Vector3 = get_tree().get_first_node_in_group("director").goal_on_map()
-		if g != Vector3.INF:
-			_seal(over, at.call(g.x, g.z), 19.0, "story", Look.BLOOD)
-		if player and player.global_position.y > -50.0:
-			_draw_you(over, at.call(player.global_position.x, player.global_position.z)))
 	side.add_child(Look.label("Kaltental", 42, Look.BONE, "caps"))
-	for k: Array in [["", Color.WHITE, "You"], ["story", Look.BLOOD, "Where the story leads"], ["bell", Color("e8b45e"), "Bell shrine"], ["camp", Color("c9432a"), "Percht camp"], ["camp", Color("a08a68"), "Camp you have cleared"]]:
+	for k: Array in [["", Color.WHITE, "You"], ["story", Look.BLOOD, "Where the story leads"], ["bell", Chart.BELL, "Bell shrine"], ["camp", Chart.CAMP, "Percht camp"], ["camp", Chart.CLEARED, "Camp you have cleared"]]:
 		var h := HBoxContainer.new()
 		h.add_theme_constant_override("separation", 12)
 		var dot := Control.new()
@@ -738,7 +808,7 @@ func _map(body: HBoxContainer) -> void:
 			if k[0] == "":
 				dot.draw_colored_polygon(PackedVector2Array([Vector2(15, 4), Vector2(23, 25), Vector2(15, 20), Vector2(7, 25)]), k[1])
 			else:
-				_seal(dot, dot.size / 2, 14.0, k[0], k[1]))
+				Chart.seal(dot, dot.size / 2, 14.0, k[0], k[1]))
 		dot.custom_minimum_size = Vector2(30, 30)
 		dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		h.add_child(dot)
@@ -757,19 +827,12 @@ func _map(body: HBoxContainer) -> void:
 				var b := _add(side, "bell", valley.land.shrines[i][0], func() -> void:
 					close()
 					travel.emit(i), 25)
-				b.focus_entered.connect(func() -> void:
-					chosen[0] = i
-					over.queue_redraw())
-				b.focus_exited.connect(func() -> void:
-					chosen[0] = -1
-					over.queue_redraw())
-
-
-## A wax seal with a sign pressed into it.
-func _seal(c: Control, at: Vector2, r: float, id: String, wax: Color) -> void:
-	c.draw_circle(at, r + 1.5, Color(0.15, 0.09, 0.05), true, -1, true)
-	c.draw_circle(at, r - 1.0, wax, true, -1, true)
-	Look.sign(c, id, at, r * 0.70, Color("f6ead2") if wax.get_luminance() < 0.3 else Color(0.15, 0.09, 0.05))
+				b.focus_entered.connect(chart.choose.bind(i))
+				b.focus_exited.connect(chart.choose.bind(-1))
+				# A click on the map finds the bell in the list; the list does the travelling
+				chart.picked.connect(func(at: int) -> void:
+					if at == i:
+						b.grab_focus())
 
 
 func _may_travel() -> bool:
@@ -955,20 +1018,12 @@ func _glimpse(at: Vector3, id: String, wax: Color) -> Control:
 	over.draw.connect(func() -> void:
 		var spot := func(p: Vector3) -> Vector2: return (Vector2(p.x, p.z) - corner) / part * over.size
 		over.draw_rect(Rect2(Vector2.ZERO, over.size), Color(0.15, 0.09, 0.05), false, 3.0)
-		_seal(over, spot.call(at), 19.0, id, wax)
+		Chart.seal(over, spot.call(at), 19.0, id, wax)
 		if player and player.global_position.y > -50.0:
 			var p: Vector2 = spot.call(player.global_position)
 			if Rect2(Vector2.ZERO, over.size).grow(-16).has_point(p):
-				_draw_you(over, p))
+				Chart.you(over, p, player.facing))
 	return pic
-
-
-func _draw_you(c: Control, p: Vector2) -> void:
-	var d := Vector2(sin(player.facing), cos(player.facing))
-	var n := Vector2(-d.y, d.x)
-	for q: Array in [[1.45, Color(0.15, 0.09, 0.05)], [1.0, Color.WHITE]]:
-		var z: float = q[0]
-		c.draw_colored_polygon(PackedVector2Array([p + d * 16 * z, p - d * 10 * z + n * 10 * z, p - d * 5 * z, p - d * 10 * z - n * 10 * z]), q[1])
 
 
 func _tally(words: String, done: bool) -> Control:
@@ -1055,6 +1110,9 @@ func death() -> void:
 	var v := VBoxContainer.new()
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	_root.add_child(Look.fill(v))
+	var skull := Look.pic("difficulty", 132, Look.BLOOD)
+	v.add_child(skull)
+	v.add_child(Look.gap(10))
 	var l := Look.label("The snow keeps you", 92, Look.BLOOD, "black")
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(l)
@@ -1062,7 +1120,16 @@ func death() -> void:
 	var s := Look.label(Lore.DEATHS[randi() % Lore.DEATHS.size()], 27, Look.DIM, "italic")
 	s.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(s)
-	v.add_child(Look.gap(40))
+	v.add_child(Look.gap(30))
+	var m: int = Game.state.mission
+	if m < Saga.MISSIONS.size():
+		var now: String = story.hud.objective_text() if story else ""
+		for q: Array in [["%s   %s" % [Saga.MISSIONS[m][1], Saga.MISSIONS[m][0]], 30, Look.BRASS, "caps"], [now, 26, Look.BONE, "text"]]:
+			if q[0] != "":
+				var t := Look.label(q[0], q[1], q[2], q[3])
+				t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				v.add_child(t)
+	v.add_child(Look.gap(30))
 	for b: Array in [["new", "Rise", func() -> void: retry.emit()], ["quit", "Quit to title", func() -> void: to_title.emit()]]:
 		var c := CenterContainer.new()
 		var x := Look.mark(Look.button(b[1], 34, true), b[0], 34)

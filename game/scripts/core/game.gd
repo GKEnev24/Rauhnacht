@@ -10,11 +10,16 @@ const SAVE := "user://rauhnacht.json"
 const FPS: Array[int] = [30, 60, 120, 0]
 const CONFIG := "user://settings.cfg"
 
+## The keys the player may change: a key by its place on the board, or a mouse button as a number below zero.
+const KEYS := {"forward": KEY_W, "back": KEY_S, "left": KEY_A, "right": KEY_D, "sprint": KEY_SHIFT, "interact": KEY_E, "light": -MOUSE_BUTTON_LEFT, "heavy": -MOUSE_BUTTON_RIGHT, "dodge": KEY_SPACE, "parry": KEY_Q, "lock": KEY_TAB, "heal": KEY_R, "ability_1": KEY_1, "ability_2": KEY_2, "ability_3": KEY_3, "ability_4": KEY_4, "map": KEY_M, "skills": KEY_K, "quests": KEY_J, "inventory": KEY_I}
+const BUTTONS: Array[int] = [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE, MOUSE_BUTTON_XBUTTON1, MOUSE_BUTTON_XBUTTON2]
+
 ## Everything a playthrough remembers.
 const NEW_GAME := {"mission": 0, "step": 0, "xp": 0, "points": 0, "level": 1, "skills": [], "ore": 0, "axe": 1, "abilities": [], "flasks": 3, "shrines": [], "camps": [], "names": [], "hunts": [], "chests": [], "flags": {}, "pos": null, "inside": "", "ending": "", "time": 0.0, "deaths": 0}
 
 var state := NEW_GAME.duplicate(true)
 var settings := {"quality": 2, "fullscreen": true, "vsync": true, "fps": 1, "master": 0.9, "music": 0.7, "sfx": 0.9, "voice": 1.0, "sensitivity": 1.0, "invert_y": false, "subtitles": true, "subtitle_size": 1, "difficulty": 1, "shake": true}
+var keys := KEYS.duplicate()
 ## Automated tests set this so they never touch the player's own save or settings.
 var sandbox := false
 var save_path := SAVE
@@ -27,39 +32,61 @@ func _enter_tree() -> void:
 	sandbox = OS.get_cmdline_user_args().has("--sandbox")
 	if OS.get_cmdline_user_args().has("--flow"):
 		save_path = "user://flow_test.json"
-	_bind("forward", [KEY_W], [], [[JOY_AXIS_LEFT_Y, -1.0]])
-	_bind("back", [KEY_S], [], [[JOY_AXIS_LEFT_Y, 1.0]])
-	_bind("left", [KEY_A], [], [[JOY_AXIS_LEFT_X, -1.0]])
-	_bind("right", [KEY_D], [], [[JOY_AXIS_LEFT_X, 1.0]])
+	_bind("forward", [], [], [[JOY_AXIS_LEFT_Y, -1.0]])
+	_bind("back", [], [], [[JOY_AXIS_LEFT_Y, 1.0]])
+	_bind("left", [], [], [[JOY_AXIS_LEFT_X, -1.0]])
+	_bind("right", [], [], [[JOY_AXIS_LEFT_X, 1.0]])
 	_bind("look_up", [], [], [[JOY_AXIS_RIGHT_Y, -1.0]])
 	_bind("look_down", [], [], [[JOY_AXIS_RIGHT_Y, 1.0]])
 	_bind("look_left", [], [], [[JOY_AXIS_RIGHT_X, -1.0]])
 	_bind("look_right", [], [], [[JOY_AXIS_RIGHT_X, 1.0]])
-	_bind("sprint", [KEY_SHIFT], [JOY_BUTTON_LEFT_STICK])
-	_bind("dodge", [KEY_SPACE], [JOY_BUTTON_B])
-	_bind("light", [], [JOY_BUTTON_RIGHT_SHOULDER], [], [MOUSE_BUTTON_LEFT])
-	_bind("heavy", [], [], [[JOY_AXIS_TRIGGER_RIGHT, 1.0]], [MOUSE_BUTTON_RIGHT])
-	_bind("parry", [KEY_Q], [JOY_BUTTON_LEFT_SHOULDER])
-	_bind("lock", [KEY_TAB], [JOY_BUTTON_RIGHT_STICK], [], [MOUSE_BUTTON_MIDDLE])
-	_bind("heal", [KEY_R], [JOY_BUTTON_X])
-	_bind("interact", [KEY_E], [JOY_BUTTON_A])
-	_bind("ability_1", [KEY_1], [JOY_BUTTON_DPAD_UP])
-	_bind("ability_2", [KEY_2], [JOY_BUTTON_DPAD_RIGHT])
-	_bind("ability_3", [KEY_3], [JOY_BUTTON_DPAD_DOWN])
-	_bind("ability_4", [KEY_4], [JOY_BUTTON_DPAD_LEFT])
-	_bind("map", [KEY_M], [JOY_BUTTON_BACK])
-	_bind("skills", [KEY_K])
-	_bind("quests", [KEY_J])
-	_bind("inventory", [KEY_I])
+	_bind("sprint", [], [JOY_BUTTON_LEFT_STICK])
+	_bind("dodge", [], [JOY_BUTTON_B])
+	_bind("light", [], [JOY_BUTTON_RIGHT_SHOULDER])
+	_bind("heavy", [], [], [[JOY_AXIS_TRIGGER_RIGHT, 1.0]])
+	_bind("parry", [], [JOY_BUTTON_LEFT_SHOULDER])
+	_bind("lock", [], [JOY_BUTTON_RIGHT_STICK])
+	_bind("heal", [], [JOY_BUTTON_X])
+	_bind("interact", [], [JOY_BUTTON_A])
+	_bind("ability_1", [], [JOY_BUTTON_DPAD_UP])
+	_bind("ability_2", [], [JOY_BUTTON_DPAD_RIGHT])
+	_bind("ability_3", [], [JOY_BUTTON_DPAD_DOWN])
+	_bind("ability_4", [], [JOY_BUTTON_DPAD_LEFT])
+	_bind("map", [], [JOY_BUTTON_BACK])
+	_bind("skills", [])
+	_bind("quests", [])
+	_bind("inventory", [])
 	_bind("skip", [KEY_SPACE, KEY_ENTER], [JOY_BUTTON_A], [], [MOUSE_BUTTON_LEFT])
 	_bind("pause", [KEY_ESCAPE], [JOY_BUTTON_START])
 	if not sandbox:
-		var cfg := ConfigFile.new()
-		if cfg.load(CONFIG) == OK:
-			for k: String in settings:
-				var v: Variant = cfg.get_value("settings", k, settings[k])
-				if typeof(v) == typeof(settings[k]):
-					settings[k] = v
+		read_settings(CONFIG)
+	_use_keys()
+
+
+## Older files know fewer settings, and none of the keys: whatever is missing or makes no sense keeps its first value.
+func read_settings(path: String) -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(path) != OK:
+		return
+	for k: String in settings:
+		var v: Variant = cfg.get_value("settings", k, settings[k])
+		if typeof(v) == typeof(settings[k]):
+			settings[k] = v
+	for a: String in KEYS:
+		var c: Variant = cfg.get_value("keys", a, KEYS[a])
+		keys[a] = c if c is int and (c > 0 or -c in BUTTONS) else KEYS[a]
+	# Two actions on one key can only come from a damaged file
+	if keys.values().any(func(c: int) -> bool: return keys.values().count(c) > 1):
+		keys = KEYS.duplicate()
+
+
+func write_settings(path: String) -> void:
+	var cfg := ConfigFile.new()
+	for k: String in settings:
+		cfg.set_value("settings", k, settings[k])
+	for a: String in keys:
+		cfg.set_value("keys", a, int(keys[a]))
+	cfg.save(path)
 
 
 ## Ends the program at once. The engine's own way out now and then locks up while it takes the graphics apart, and leaves
@@ -100,15 +127,64 @@ func _bind(action: StringName, keys: Array, pads := [], axes := [], mouse := [])
 		InputMap.action_add_event(action, e)
 
 
+## The key or mouse button in an event as a number for `keys`, or 0 if it cannot be used.
+func code_of(e: InputEvent) -> int:
+	if e is InputEventKey and not e.physical_keycode in [KEY_ESCAPE, KEY_META]:
+		return e.physical_keycode
+	if e is InputEventMouseButton and e.button_index in BUTTONS:
+		return -e.button_index
+	return 0
+
+
+## Gives an action a new key. If another action has it already, the two change places; returns that action or "".
+func rebind(action: String, code: int) -> String:
+	var other: Variant = keys.find_key(code)
+	if other != null:
+		keys[other] = keys[action]
+	keys[action] = code
+	_use_keys()
+	_save_settings()
+	return other if other != null and other != action else ""
+
+
+func reset_keys() -> void:
+	keys = KEYS.duplicate()
+	_use_keys()
+	_save_settings()
+
+
+func _use_keys() -> void:
+	for a: String in keys:
+		for e in InputMap.action_get_events(a):
+			if e is InputEventKey or e is InputEventMouseButton:
+				InputMap.action_erase_event(a, e)
+		_give(a, keys[a])
+	# The wheel button locks on as well, while nothing else wants it
+	if keys.find_key(-MOUSE_BUTTON_MIDDLE) == null:
+		_give("lock", -MOUSE_BUTTON_MIDDLE)
+
+
+func _give(action: String, code: int) -> void:
+	if code < 0:
+		var b := InputEventMouseButton.new()
+		b.button_index = -code as MouseButton
+		InputMap.action_add_event(action, b)
+	else:
+		var k := InputEventKey.new()
+		k.physical_keycode = code as Key
+		InputMap.action_add_event(action, k)
+
+
+func _save_settings() -> void:
+	if not sandbox:
+		write_settings(CONFIG)
+
+
 func set_setting(key: String, value: Variant) -> void:
 	settings[key] = value
-	if not sandbox:
-		var cfg := ConfigFile.new()
-		for k: String in settings:
-			cfg.set_value("settings", k, settings[k])
-		cfg.save(CONFIG)
-		if key in ["fullscreen", "vsync", "fps"]:
-			apply_window()
+	_save_settings()
+	if not sandbox and key in ["fullscreen", "vsync", "fps"]:
+		apply_window()
 	settings_changed.emit()
 
 

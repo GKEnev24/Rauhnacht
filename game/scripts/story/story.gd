@@ -1535,7 +1535,7 @@ func _saint() -> void:
 		await say("liesl", "Papa? What happens to you, if you wear it?", "fear")
 		await say("matthias", "I would still be at your window, Liesl. Every Christmas.", "grief")
 		await say("liesl", "I do not want you at the window. I want you in the house.", "grief")
-		var pick: int = await hud.choose("What will you do?", [["Wear the horns", "The bargains hold. The valley lives. You do not come home."], ["Burn the book", "No child is ever owed again. The snow comes for Kaltental tonight."]])
+		var pick: int = await hud.choose("What will you do?", [["Wear the horns", "The bargains hold. The valley lives. You do not come home.", "father"], ["Burn the book", "No child is ever owed again. The snow comes for Kaltental tonight.", "pyre"]])
 		Game.state.ending = "horns" if pick == 0 else "fire"
 		if pick == 0:
 			await _end_horns(c, s)

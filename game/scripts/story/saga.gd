@@ -358,7 +358,7 @@ func _procession() -> void:
 		r.look(player.global_position)
 		shot(player.global_position + Vector3(1.0, 1.5, 0.9), _head("ruprecht"), 36, 6.0, player.global_position + Vector3(0.8, 1.55, 0.6))
 		await say("ruprecht", "You are new. Who did you come here for?")
-		var pick: int = await hud.choose("Who did you come here for?", [["Nobody", "The masked do not remember."], ["My daughter", "It is the only thing you have left."]])
+		var pick: int = await hud.choose("Who did you come here for?", [["Nobody", "The masked do not remember.", "nobody"], ["My daughter", "It is the only thing you have left.", "n7"]])
 		var trouble := 1
 		if pick == 0:
 			await say("matthias", "Nobody.", "", false)

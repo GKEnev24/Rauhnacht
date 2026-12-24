@@ -244,11 +244,12 @@ class Screens extends Node:
 			await look("title")
 			if not args.has("pad"):
 				await _operate()
+				await _rekey()
 			Menu.veil = {"name": "The Man Who Carved Faces", "part": "V", "tip": Lore.DEATHS[1]}
 			m.loading()
 			await look("loading")
 			Menu.veil = {}
-			for s: Array in [["settings", m.settings], ["confirm", m._confirm], ["credits", m.credits.bind(false)]]:
+			for s: Array in [["settings", m.settings], ["keys", m.keys], ["confirm", m._confirm], ["credits", m.credits.bind(false)]]:
 				s[1].call()
 				await look(s[0], 9.0 if s[0] == "credits" else 0.5)
 		else:
@@ -267,8 +268,8 @@ class Screens extends Node:
 			f.kind = "krampus"
 			h.boss = null
 			h._choice.visible = false
-			h.choose("Whose hand closes the bargain?", [["Take the horns", "Stay, and be what the valley fears."], ["Burn it all", "End it, whatever it costs."]])
-			await look("choice")
+			h.choose("Whose hand closes the bargain?", [["Wear the horns", "The bargains hold. The valley lives. You do not come home.", "father"], ["Burn the book", "No child is ever owed again. The snow comes for Kaltental tonight.", "pyre"]])
+			await look("choice", 0.9)
 			h._choice.visible = false
 			f.free()
 			Game.state.mission = 11
@@ -281,6 +282,7 @@ class Screens extends Node:
 			for i in 4:
 				m.journal(i)
 				await look("journal%d" % i, 1.2)
+			await _wander()
 			await _climb()
 			m.death()
 			await look("death", 1.8)
@@ -360,6 +362,89 @@ class Screens extends Node:
 		await _press(music, Vector2(music.size.x - Dial.WIDE + 120, music.size.y / 2))
 		_tell("a click sets a bar", is_equal_approx(Game.settings.music, 0.5))
 		Game.set_setting("difficulty", 1)
+
+	## The page of keys: a new key, a key that another action has, one that is refused, and all of them back.
+	func _rekey() -> void:
+		var m := main.menu
+		m.keys()
+		await _frames()
+		var ask := func(action: String, e: InputEvent) -> void:
+			var row := m.find_child(action, true, false) as Button
+			await _press(row, row.size / 2)
+			await _send(e)
+		var key := func(code: Key) -> InputEventKey:
+			var e := InputEventKey.new()
+			e.physical_keycode = code
+			e.pressed = true
+			return e
+		var hears := func(action: String, e: InputEvent) -> bool: return InputMap.event_is_action(e, action)
+		await ask.call("heal", key.call(KEY_F))
+		_tell("a line takes a new key", Game.keys.heal == KEY_F and hears.call("heal", key.call(KEY_F)) and not hears.call("heal", key.call(KEY_R)))
+		_tell("the display shows it", Look.key("heal") == "F")
+		await ask.call("dodge", key.call(KEY_Q))
+		_tell("a key in use changes places", Game.keys.dodge == KEY_Q and Game.keys.parry == KEY_SPACE and hears.call("parry", key.call(KEY_SPACE)))
+		await ask.call("parry", key.call(KEY_ESCAPE))
+		_tell("escape changes nothing and stays here", Game.keys.parry == KEY_SPACE and m.open == "keys")
+		var wheel := InputEventMouseButton.new()
+		wheel.button_index = MOUSE_BUTTON_MIDDLE
+		wheel.pressed = true
+		_tell("the wheel button locks on", hears.call("lock", wheel))
+		await ask.call("parry", wheel)
+		_tell("until another action takes it", hears.call("parry", wheel) and not hears.call("lock", wheel))
+		await look("rekeyed")
+		var file := "user://keys_test.cfg"
+		var kept := Game.keys.duplicate()
+		Game.write_settings(file)
+		Game.keys = Game.KEYS.duplicate()
+		Game.read_settings(file)
+		_tell("the keys are still there after a restart", Game.keys == kept)
+		var cfg := ConfigFile.new()
+		cfg.set_value("settings", "music", 0.5)
+		cfg.save(file)
+		Game.read_settings(file)
+		_tell("a file from an older version gives the first keys", Game.keys == Game.KEYS)
+		cfg.set_value("keys", "heal", KEY_E)
+		cfg.set_value("keys", "map", "nonsense")
+		cfg.save(file)
+		Game.read_settings(file)
+		_tell("a damaged one too", Game.keys == Game.KEYS)
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
+		var pad := InputEventJoypadButton.new()
+		pad.button_index = JOY_BUTTON_B
+		_tell("the gamepad keeps its buttons", hears.call("dodge", pad))
+		Game.reset_keys()
+		_tell("the first keys come back", Game.keys == Game.KEYS and hears.call("dodge", key.call(KEY_SPACE)) and hears.call("lock", wheel))
+		Game.gamepad = false
+
+	## The map: nearer, moved, and a bell found by a click.
+	func _wander() -> void:
+		var m := main.menu
+		var pad := Game.gamepad
+		m.journal(0)
+		await get_tree().create_timer(0.4).timeout
+		var c := m.find_children("*", "Chart", true, false)[0] as Chart
+		var p := c.size * Vector2(0.4, 0.4)
+		var under := c._middle + (p - c.size / 2) / c._scale
+		for i in 4:
+			c.zoom(1.18, p)
+		_tell("the map comes nearer round the pointer", (c.spot(under.x, under.y) - p).length() < 1.0)
+		await look("map_near")
+		for i in 30:
+			c.zoom(0.8, p)
+		_tell("and shows the whole valley from afar", c._paper.size.y <= c.size.y + 1.0 and c._paper.position.y >= -1.0)
+		await look("map_far")
+		c.look_at_place(Vector2(9999, 9999))
+		c.zoom(3.0, c.size / 2)
+		c.look_at_place(Vector2(9999, 9999))
+		_tell("the paper stays in the view", c._paper.position.x + c._paper.size.x >= c.size.x - 1.0 and c._paper.position.y + c._paper.size.y >= c.size.y - 1.0)
+		c.choose(6)
+		await get_tree().create_timer(0.6).timeout
+		var q: Array = main.valley.land.shrines[6]
+		_tell("it glides to a bell", Rect2(Vector2.ZERO, c.size).has_point(c.spot(q[1], q[3])))
+		await _press(c, c.spot(q[1], q[3]))
+		var f := m.get_viewport().gui_get_focus_owner() as Button
+		_tell("a click finds the bell in the list, and stays", f != null and f.text == q[0] and m.open == "journal")
+		Game.gamepad = pad
 
 	## The skill tree by keyboard, then one page of each kind in the inventory.
 	func _climb() -> void:

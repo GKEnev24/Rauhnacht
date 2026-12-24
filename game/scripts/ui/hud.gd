@@ -352,7 +352,7 @@ func objective(text: String, at := Vector3.INF) -> void:
 
 
 func prompt(action: String, words: String) -> void:
-	var k := action + words + str(Game.gamepad)
+	var k := Look.key(action) + words + str(Game.gamepad)
 	if k == _prompt_text:
 		return
 	_prompt_text = k
@@ -490,29 +490,33 @@ func choose(question: String, options: Array) -> int:
 	_cine = true
 	subtitle("", "")
 	var v := VBoxContainer.new()
-	v.custom_minimum_size.x = 900
 	v.add_theme_constant_override("separation", 18)
-	var q := Look.para(question, 40, Look.BONE, "caps")
+	var q := Look.label(question, 46, Look.BONE, "caps")
 	q.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(q)
 	v.add_child(Look.ornament(560))
-	v.add_child(Look.gap(8))
+	v.add_child(Look.gap(14))
+	var cards := HBoxContainer.new()
+	cards.alignment = BoxContainer.ALIGNMENT_CENTER
+	cards.add_theme_constant_override("separation", 48)
+	v.add_child(cards)
 	var picked := [-1]
+	var shown := Time.get_ticks_msec()
 	for i in options.size():
-		var p := Look.panel(16)
-		var h := VBoxContainer.new()
-		var b := Look.button(options[i][0], 34, true)
-		b.pressed.connect(func() -> void: picked[0] = i)
-		h.add_child(b)
-		var d := Look.para(options[i][1], 23, Look.DIM, "italic")
-		d.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		h.add_child(d)
-		p.add_child(h)
-		v.add_child(p)
+		var b := _card(options[i][2], options[i][0], options[i][1])
+		# Whoever is still swinging or skipping words has not chosen yet
+		b.pressed.connect(func() -> void:
+			if Time.get_ticks_msec() - shown > 700:
+				picked[0] = i)
+		cards.add_child(b)
 		if i == 0:
 			b.grab_focus.call_deferred()
+	var could_skip := _skip.visible
+	_skip.visible = false
 	_choice.add_child(v)
 	_choice.visible = true
+	_choice.modulate.a = 0.0
+	create_tween().tween_property(_choice, "modulate:a", 1.0, 0.5)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	while picked[0] < 0:
 		if Game.autoplay >= 0:
@@ -520,6 +524,32 @@ func choose(question: String, options: Array) -> int:
 			picked[0] = Game.autoplay
 		await get_tree().process_frame
 	_choice.visible = false
+	_skip.visible = could_skip
 	_cine = was
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	return picked[0]
+
+
+## One of the ways a choice can go: its sign, its name, and what it costs.
+func _card(id: String, name_: String, words: String) -> Button:
+	var b := Look.dress(Button.new(), 30)
+	b.custom_minimum_size = Vector2(470, 440)
+	b.add_theme_stylebox_override("normal", Look.box(Color(0.03, 0.032, 0.038, 0.90), 0))
+	for st: String in ["hover", "focus", "pressed", "hover_pressed"]:
+		b.add_theme_stylebox_override(st, Look.box(Color(0.20, 0.03, 0.03, 0.94), 0, Look.BRASS))
+	b.draw.connect(Look.corners.bind(b))
+	var m := MarginContainer.new()
+	for s: String in ["left", "right", "top", "bottom"]:
+		m.add_theme_constant_override("margin_" + s, 34)
+	m.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(Look.fill(m))
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 14)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	m.add_child(v)
+	v.add_child(Look.medal(id, 176))
+	v.add_child(Look.gap(4))
+	for l: Label in [Look.para(name_, 42, Look.BONE, "caps"), Look.para(words, 27, Look.DIM, "italic")]:
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(l)
+	return b

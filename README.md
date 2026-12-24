@@ -46,6 +46,8 @@ Pick Story, Adventure or Hard; Adventure is a normal action-adventure, and you c
 | Map / skills / quests / inventory | M / K / J / I | Back, then LB and RB |
 | Pause | Esc | Start |
 
+Every key and mouse button except Esc can be changed under Settings, Change the keys.
+
 ## The valley
 
 After the first mission you can leave the road. There are eight bell shrines to rest at and travel between from the map, eight camps, four named beasts from the innkeeper's board, silver to break out of the rock, and the last belongings of twelve lost children.

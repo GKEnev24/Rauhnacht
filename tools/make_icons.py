@@ -1046,6 +1046,76 @@ def mouse_r(i):
     mouse(i, True)
 
 
+@icon
+def mouse_m(i):  # the wheel
+    body = loop((32, 4), (47, 8), (51, 28), (48, 52), (32, 60), (16, 52), (13, 28), (17, 8))
+    i.poly(*body)
+    i.turned(0, k=.80)
+    i.poly(*body, cut=True)
+    i.straight()
+    i.line((32, 18), (32, 29), w=8)
+
+
+@icon
+def keys(i):
+    i.poly((3, 15), (61, 15), (61, 49), (3, 49))
+    for y, xs in ((23, (11, 21.5, 32, 42.5, 53)), (32, (11, 21.5, 32, 42.5, 53)), (41, (11, 53))):
+        for x in xs:
+            i.poly((x - 3, y - 2.6), (x + 3, y - 2.6), (x + 3, y + 2.6), (x - 3, y + 2.6), cut=True)
+    i.poly((18.5, 38.4), (45.5, 38.4), (45.5, 43.6), (18.5, 43.6), cut=True)
+
+
+for _n, _a in (("up", 0), ("right", 90), ("down", 180), ("left", 270)):
+    ICONS["go_" + _n] = lambda i, a=_a: arrow(i.turned(a), (32, 58), (32, 6), w=7, h=17)
+
+
+@icon
+def use(i):  # an open hand
+    for a, b in (((22, 34), (18, 14)), ((29, 32), (28, 8)), ((36, 32), (38, 9)), ((43, 35), (47, 16))):
+        i.line(a, b, w=6.2)
+    i.line((22, 48), (9, 34), w=7)
+    i.poly(*loop((19, 32), (32, 29), (46, 32), (45, 48), (38, 60), (26, 60), (18, 48)))
+    i.line(*curve((26, 41), (32, 46), (40, 44)), w=1.8, cut=True)
+
+
+@icon
+def dodge(i):  # out of the way of a blade
+    i.poly((52, 3), (59, 3), (59, 40), (55.5, 47), (52, 40))
+    i.line((48, 48), (63, 48), w=4)
+    i.line((55.5, 48), (55.5, 60), w=4)
+    i.arc(28, 40, 17, 0, -150, w=5)
+    i.poly((3, 28), (23, 32), (8, 47))
+    i.disc(45, 46, 4)
+
+
+@icon
+def target(i):
+    i.arc(32, 32, 20, w=5)
+    i.disc(32, 32, 5.5)
+    for a in range(4):
+        i.turned(a * 90).line((32, 3), (32, 19), w=5)
+    i.straight()
+
+
+@icon
+def nobody(i):  # a mask with nothing behind it
+    i.poly(*loop(*both([(28, 4), (15, 9), (10, 24), (14, 42), (24, 56), (31, 60)])))
+    for x in (22, 42):
+        i.disc(x, 28, 6.5, 4, cut=True)
+
+
+@icon
+def pyre(i):  # a book on fire
+    i.turned(0, y=30, k=.82, dy=-8)
+    flame(i)
+    i.straight()
+
+    def book(o):
+        o.poly(*curve((32, 47), (20, 41), (4, 44)), (4, 58), *curve((4, 58), (20, 55), (32, 61)), *curve((32, 61), (44, 55), (60, 58)), *curve((60, 44), (44, 41), (32, 47)))
+        o.line((32, 47), (32, 61), w=2, cut=True)
+    i.over(book)
+
+
 def cross(i, turn):
     for a, b, c, d in ((22, 3, 42, 61), (3, 22, 61, 42)):
         i.poly((a, b), (c, b), (c, d), (a, d))
