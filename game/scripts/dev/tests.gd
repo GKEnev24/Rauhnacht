@@ -1034,6 +1034,30 @@ class Hands extends Node:
 		hud._astray = 49.0
 		await _wait(2.5)
 		_tell("a wanderer is told of the way", hud._astray < 0.0)
+		# Somebody big steps between him and the camera
+		p.yaw = 0.0
+		await _wait(0.6)
+		var lens := p.cam.global_position
+		var a := Actor.make(main, "krampus", Vector3(lens.x, p.global_position.y, lens.z), 0.0)
+		await _wait(0.2)
+		var skin: MeshInstance3D = a.person.meshes[0]
+		_tell("whoever stands in the picture is only a shadow", skin.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY)
+		p.cam.current = false
+		await _wait(0.2)
+		_tell("and is seen again when a scene begins", skin.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_ON)
+		p.cam.make_current()
+		a.queue_free()
+		var v2 := Actor.make(main, "veit", main.valley.terrain.ground(p.global_position + Vector3(0, 0, -2.4)), 0.0, "lantern")
+		await _wait(0.4)
+		var lamp := v2.person._lamp
+		var top := lamp.global_position + lamp.global_basis.y * 0.505
+		_tell("a lantern hangs from the hand, %.0f cm off, upright" % (top.distance_to(v2.person.bone_position("hand_r")) * 100.0), top.distance_to(v2.person.bone_position("hand_r")) < 0.16 and lamp.global_basis.y.normalized().y > 0.98)
+		if args.has("shots"):
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_jpg(args.shots + "lantern.jpg", 0.85)
+		v2.person.loop("idle")
+		await _wait(0.1)
+		_tell("and is put away with the pose", v2.person._lamp == null and not is_instance_valid(lamp))
 		Game.leave()
 
 

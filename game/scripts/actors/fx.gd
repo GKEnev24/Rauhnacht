@@ -10,6 +10,8 @@ static func _burst(parent: Node, at: Vector3, key: String, n: int, life: float, 
 	p.lifetime = life
 	p.one_shot = true
 	p.explosiveness = 0.92
+	if key == "blood" or key.begins_with("sparks"):
+		p.transform_align = GPUParticles3D.TRANSFORM_ALIGN_Y_TO_VELOCITY
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if not _mat.has(key):
 		var m := ParticleProcessMaterial.new()
@@ -22,6 +24,19 @@ static func _burst(parent: Node, at: Vector3, key: String, n: int, life: float, 
 	parent.add_child(p)
 	p.global_position = at
 	p.emitting = true
+
+
+## Every effect once, deep under the ground while the screen is still black: the graphics card builds each the first time it is asked for,
+## and that must not happen at the first blow.
+static func warm(parent: Node3D) -> void:
+	var at := Vector3(0, -400, 0)
+	blood(parent, at, Vector3.FORWARD)
+	sparks(parent, at)
+	snow(parent, at)
+	kick(parent, at, Vector3.FORWARD)
+	shed(parent, at)
+	ring(parent, at, 1.0, Color.BLACK)
+	spikes(parent, at, 1.0, 1, "ice_clear", 0.1)
 
 
 static func blood(parent: Node3D, at: Vector3, dir: Vector3, amount := 1.0) -> void:
@@ -42,7 +57,7 @@ static func blood(parent: Node3D, at: Vector3, dir: Vector3, amount := 1.0) -> v
 		m.scale_max = 1.3
 		m.color_ramp = Mats.ramp([Color(0.20, 0.006, 0.004, 1), Color(0.12, 0.003, 0.002, 0.9), Color(0.08, 0, 0, 0)])
 		q.size = Vector2(0.075, 0.075)
-		q.material = Mats.sprite(Color.WHITE))
+		q.material = Mats.shader("blood"))
 	p.get_tree().create_timer(1.6).timeout.connect(p.queue_free)
 	stain(root, at + d * randf_range(0.4, 1.3), randf_range(0.5, 1.1) * amount)
 
@@ -91,7 +106,7 @@ static func sparks(parent: Node3D, at: Vector3, color := Color(5, 3, 1.2)) -> vo
 		m.scale_min = 0.3
 		m.color_ramp = Mats.ramp([color, color * 0.6, Color(0.3, 0.05, 0, 0)])
 		q.size = Vector2(0.035, 0.035)
-		q.material = Mats.sprite(Color.WHITE, true))
+		q.material = Mats.shader("spark"))
 	glow(parent, at, Color(color.r, color.g, color.b) / 5.0, 1.8, 0.16, 5.0)
 
 
@@ -110,7 +125,7 @@ static func snow(parent: Node3D, at: Vector3, n := 24, force := 1.0) -> void:
 		m.scale_max = 1.6
 		m.color_ramp = Mats.ramp([Color(0.42, 0.46, 0.54, 0.8), Color(0.42, 0.46, 0.54, 0.7), Color(0.42, 0.46, 0.54, 0.0)])
 		q.size = Vector2(0.035, 0.035)
-		q.material = Mats.sprite(Color.WHITE))
+		q.material = Mats.shader("clod"))
 	_burst(root, at, "haze%.1f" % force, maxi(int(n * 0.35), 4), 1.3, func(m: ParticleProcessMaterial, q: QuadMesh) -> void:
 		m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
 		m.emission_sphere_radius = 0.4 * force
@@ -156,8 +171,7 @@ static func breath() -> GPUParticles3D:
 		m.color_ramp = Mats.ramp([Color(0.55, 0.60, 0.68, 0.0), Color(0.42, 0.46, 0.52, 0.085), Color(0.42, 0.46, 0.52, 0.035), Color(0.55, 0.60, 0.68, 0.0)])
 		var q := QuadMesh.new()
 		q.size = Vector2(0.42, 0.42)
-		q.material = Mats.haze().duplicate()
-		q.material.proximity_fade_distance = 0.12
+		q.material = Mats.shader("breath")
 		_mat["breath"] = [m, q]
 	p.process_material = _mat["breath"][0]
 	p.draw_pass_1 = _mat["breath"][1]
@@ -176,7 +190,7 @@ static func shed(parent: Node3D, at: Vector3) -> void:
 		m.scale_max = 1.5
 		m.color_ramp = Mats.ramp([Color(0.55, 0.60, 0.70, 0.9), Color(0.55, 0.60, 0.70, 0.7), Color(0.55, 0.60, 0.70, 0.0)])
 		q.size = Vector2(0.05, 0.05)
-		q.material = Mats.sprite(Color.WHITE))
+		q.material = Mats.shader("clod"))
 	_burst(parent, at, "shed_dust", 22, 4.2, func(m: ParticleProcessMaterial, q: QuadMesh) -> void:
 		m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
 		m.emission_box_extents = Vector3(0.9, 1.5, 0.9)
@@ -203,7 +217,7 @@ static func kick(parent: Node3D, at: Vector3, dir: Vector3) -> void:
 		m.scale_max = 1.3
 		m.color_ramp = Mats.ramp([Color(0.45, 0.49, 0.57, 0.8), Color(0.45, 0.49, 0.57, 0.0)])
 		q.size = Vector2(0.022, 0.022)
-		q.material = Mats.sprite(Color.WHITE))
+		q.material = Mats.shader("clod"))
 
 
 static func glow(parent: Node3D, at: Vector3, color: Color, energy: float, life: float, reach := 8.0) -> void:
@@ -225,12 +239,7 @@ static func ring(parent: Node3D, at: Vector3, radius: float, color: Color, life 
 	var q := PlaneMesh.new()
 	q.size = Vector2(2, 2)
 	m.mesh = q
-	var s := ShaderMaterial.new()
-	if not _mat.has("ring"):
-		var sh := Shader.new()
-		sh.code = "shader_type spatial;\nrender_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;\nuniform vec3 color;\nuniform float k = 0.0;\nvoid fragment() { float r = length(UV * 2.0 - 1.0); float a = atan(UV.y - 0.5, UV.x - 0.5); float torn = 0.8 + 0.12 * sin(a * 3.0 + k * 3.0) + 0.08 * sin(a * 8.0 - k * 5.0); float w = smoothstep(k - 0.10 - 0.10 * torn, k, r) * smoothstep(k + 0.02, k - 0.02, r); ALBEDO = color * w * w * torn * (1.0 - k) * (1.0 - k) * 0.35; }"
-		_mat["ring"] = sh
-	s.shader = _mat["ring"]
+	var s := Mats.shader("ring")
 	s.set_shader_parameter("color", Vector3(color.r, color.g, color.b))
 	m.material_override = s
 	m.scale = Vector3.ONE * radius
@@ -379,7 +388,7 @@ static func _grit(root: Node, at: Vector3, radius: float) -> void:
 		m.scale_max = 1.6
 		m.color_ramp = Mats.ramp([Color(0.40, 0.42, 0.46, 0.9), Color(0.30, 0.30, 0.32, 0.8), Color(0.3, 0.3, 0.32, 0.0)])
 		q.size = Vector2(0.030, 0.030)
-		q.material = Mats.sprite(Color.WHITE))
+		q.material = Mats.shader("clod"))
 
 
 ## The arc a blade leaves in the air, rebuilt from its last few positions.
@@ -397,13 +406,7 @@ class Trail extends MeshInstance3D:
 		mesh = _im
 		top_level = true
 		cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		var m := StandardMaterial3D.new()
-		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-		m.cull_mode = BaseMaterial3D.CULL_DISABLED
-		m.vertex_color_use_as_albedo = true
-		material_override = m
+		material_override = Mats.shader("trail")
 
 	func _process(d: float) -> void:
 		_age += d
@@ -419,7 +422,9 @@ class Trail extends MeshInstance3D:
 		for i in _pts.size():
 			var k := pow(1.0 - float(i) / (_pts.size() - 1), 1.6) * smoothstep(0.0, 2.0, i + 0.5)
 			_im.surface_set_color(Color(color.r, color.g, color.b, 0.0))
+			_im.surface_set_uv(Vector2(float(i) / (_pts.size() - 1), 0.0))
 			_im.surface_add_vertex(_pts[i][0].lerp(_pts[i][1], 0.45))
 			_im.surface_set_color(Color(color.r, color.g, color.b, 0.09 * k))
+			_im.surface_set_uv(Vector2(float(i) / (_pts.size() - 1), 1.0))
 			_im.surface_add_vertex(_pts[i][1])
 		_im.surface_end()

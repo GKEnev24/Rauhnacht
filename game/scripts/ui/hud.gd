@@ -21,7 +21,7 @@ var doubt := -1.0
 var _paint := Control.new()
 var _over := Control.new()
 var _shade := ColorRect.new()
-var _mat := ShaderMaterial.new()
+var _mat := Mats.shader("wound")
 var _objective := VBoxContainer.new()
 var _gains := VBoxContainer.new()
 var _prompt := CenterContainer.new()
@@ -68,9 +68,6 @@ var _vitals := 1.0
 
 func _ready() -> void:
 	layer = 5
-	var sh := Shader.new()
-	sh.code = "shader_type canvas_item;\nuniform float hurt = 0.0;\nuniform float low = 0.0;\nuniform float frost = 0.0;\nuniform float hour = 0.0;\nvoid fragment() {\n\tvec2 c = UV - 0.5;\n\tfloat v = smoothstep(0.30, 0.78, length(c * vec2(1.05, 0.95)));\n\tfloat e = max(hurt, low * (0.75 + 0.25 * sin(TIME * 5.0)));\n\tvec3 col = mix(vec3(0.0), vec3(0.30, 0.0, 0.0), clamp(e * 1.6, 0.0, 1.0));\n\tcol = mix(col, vec3(0.10, 0.0, 0.02), hour);\n\tCOLOR = vec4(col, clamp(v * (0.34 + e * 0.75 + hour * 0.45), 0.0, 0.92));\n}"
-	_mat.shader = sh
 	_shade.material = _mat
 	_shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(Look.fill(_shade))

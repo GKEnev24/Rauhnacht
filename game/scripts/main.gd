@@ -93,6 +93,7 @@ func _ready() -> void:
 	wilds.valley = valley
 	add_child(wilds)
 	player.rest()
+	Fx.warm.call_deferred(player)
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	await get_tree().physics_frame
 	await get_tree().physics_frame

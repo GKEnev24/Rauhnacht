@@ -116,7 +116,7 @@ func _ready() -> void:
 	pm.spread = 7.0
 	pm.initial_velocity_min = 15.0
 	pm.initial_velocity_max = 24.0
-	(_streaks.draw_pass_1.material as StandardMaterial3D).billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
+	(_streaks.draw_pass_1.material as ShaderMaterial).set_shader_parameter("tall", 1.0)
 	var over := CanvasLayer.new()
 	over.layer = -1
 	_lens.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -184,11 +184,7 @@ func _snow(p: GPUParticles3D, amount: int, size: Vector2, box: Vector3, life: fl
 	p.process_material = m
 	var q := QuadMesh.new()
 	q.size = size
-	q.material = Mats.sprite(Color(0.62, 0.68, 0.80, 0.75))
-	q.material.proximity_fade_enabled = false
-	q.material.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
-	q.material.distance_fade_min_distance = 0.6
-	q.material.distance_fade_max_distance = 2.2
+	q.material = Mats.shader("flake")
 	p.draw_pass_1 = q
 	add_child(p)
 
@@ -282,6 +278,16 @@ func _process(delta: float) -> void:
 	var cam := get_viewport().get_camera_3d()
 	if cam == null:
 		return
+	# Beams are only looked for while the moon is in the picture or just beside it
+	var up_there := cam.global_position + MOON.normalized() * 1000.0
+	var beams := 0.0
+	var spot := Vector2(0.5, 0.5)
+	if _moon.visible and Game.settings.quality >= 2 and not cam.is_position_behind(up_there):
+		spot = cam.unproject_position(up_there) / get_viewport().get_visible_rect().size
+		var out := (spot - Vector2(0.5, 0.5)).abs()
+		beams = smoothstep(0.85, 0.5, maxf(out.x, out.y)) * _now.moon * (1.0 - 0.45 * _now.cloud)
+	_lens.material.set_shader_parameter("moon", Vector3(spot.x, spot.y, beams))
+	_lens.material.set_shader_parameter("moon_c", _now.moon_c)
 	var side := cam.global_basis.x
 	var fwd := (-cam.global_basis.z * Vector3(1, 0, 1)).normalized()
 	var lift := clampf(_now.ambient_e / 0.4, 0.6, 1.15)

@@ -136,7 +136,7 @@ static func _embers(size: float) -> GPUParticles3D:
 	p.process_material = m
 	var q := QuadMesh.new()
 	q.size = Vector2(0.028, 0.028)
-	q.material = Mats.sprite(Color.WHITE, true)
+	q.material = Mats.shader("ember")
 	p.draw_pass_1 = q
 	return p
 
@@ -166,7 +166,7 @@ static func _smoke(size: float) -> GPUParticles3D:
 	p.process_material = m
 	var q := QuadMesh.new()
 	q.size = Vector2(3, 3)
-	q.material = Mats.sprite(Color.WHITE)
+	q.material = Mats.shader("smoke")
 	p.draw_pass_1 = q
 	return p
 

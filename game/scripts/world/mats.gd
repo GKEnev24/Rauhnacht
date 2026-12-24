@@ -51,32 +51,31 @@ static func surface(name: String, snow := 0.0) -> Material:
 	match name:
 		"glass_lit":
 			m = shader("window")
-		"glass", "void":
+		"glass":
+			m = shader("glass")
+		"void":
 			m = StandardMaterial3D.new()
 			m.albedo_color = Color(0.012, 0.014, 0.02)
-			m.roughness = 0.08 if name == "glass" else 1.0
+			m.roughness = 1.0
 		"coals", "coals_cold":
-			m = StandardMaterial3D.new()
-			m.albedo_color = Color(0.03, 0.02, 0.02)
-			m.emission_enabled = true
-			m.emission_texture = tex("rock_vein", "r")
-			m.emission = Color(1.0, 0.22, 0.03) if name == "coals" else Color(0.06, 0.30, 1.0)
-			m.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
-			m.emission_energy_multiplier = 5.0
+			m = shader("coals", {"crack_tex": tex("rock_vein", "r"), "glow": Color(1.0, 0.22, 0.03) if name == "coals" else Color(0.06, 0.30, 1.0)})
+		"steel", "edge", "black_steel":
+			var f: Array = SURFACES[name]
+			m = shader("blade", {"albedo_tex": tex(f[0]), "orm_tex": tex(f[0], "r"), "tint": Vector3(f[2].r, f[2].g, f[2].b), "uv_scale": 1.0 / f[1], "dark": 1.0 if name == "black_steel" else 0.0})
+		"bone", "old_bone", "horn":
+			var f: Color = SURFACES[name][2]
+			m = shader("bone", {"tint": Vector3(f.r, f.g, f.b), "horn": 1.0 if name == "horn" else 0.0})
+		"snow":
+			m = shader("snowpack", {"albedo_tex": tex("snow"), "normal_tex": tex("snow", "n")})
+		"years":
+			m = shader("years")
 		"rune", "rune_edge", "holy":
-			m = StandardMaterial3D.new()
-			m.albedo_color = Color(0.2, 0.25, 0.3)
-			m.metallic = 0.8
-			m.roughness = 0.25
-			m.emission_enabled = true
-			m.emission = {"rune": Color(0.35, 0.75, 1.0), "rune_edge": Color(0.25, 0.55, 1.0), "holy": Color(1.0, 0.85, 0.5)}[name]
-			m.emission_energy_multiplier = {"rune": 4.0, "rune_edge": 0.9, "holy": 6.0}[name]
+			m = shader("rune", {"glow": {"rune": Color(0.35, 0.75, 1.0), "rune_edge": Color(0.25, 0.55, 1.0), "holy": Color(1.0, 0.85, 0.5)}[name],
+				"power": {"rune": 4.0, "rune_edge": 2.4, "holy": 9.0}[name], "steel": 1.0 if name == "rune_edge" else 0.0})
 		"ice_clear":
-			m = StandardMaterial3D.new()
-			m.albedo_color = Color(0.42, 0.58, 0.72, 0.62)
-			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS
-			m.roughness = 0.12
-			m.metallic_specular = 0.7
+			m = shader("icicle")
+		"wax":
+			m = shader("wax")
 		"shard_ice":
 			m = shader("shard", {"albedo_tex": tex("ice"), "normal_tex": tex("rock", "n")})
 		"cave_mine":
@@ -89,7 +88,7 @@ static func surface(name: String, snow := 0.0) -> Material:
 			m = shader("rock", {"albedo_tex": tex("ice"), "normal_tex": tex("rock", "n"), "orm_tex": tex("ice", "r"), "floor_tex": tex("snow"), "tint": Color(0.72, 0.86, 1.0), "floor_tint": Color(0.40, 0.47, 0.56), "rough": 0.75, "scale": 0.13, "glow": Color(0.03, 0.12, 0.22), "deep": 1.0})
 		_:
 			var s: Array = SURFACES.get(name, SURFACES["rock"])
-			m = shader("surface", {"albedo_tex": tex(s[0]), "normal_tex": tex(s[0], "n"), "orm_tex": tex(s[0], "r"), "snow_n": tex("snow", "n"), "tint": s[2], "uv_scale": 1.0 / s[1], "metal": s[3] if s.size() > 3 else 0.0, "snow": snow if name != "snow" else 0.0, "worn": 1.0 if name in ["flag", "paving", "slab"] else 0.0, "rough": {"ashlar": 11.0, "masonry": 12.0, "slab": 5.5}.get(name, 1.0), "blocks": {"masonry": Vector2(0.95, 0.42), "slab": Vector2(1.15, 0.80)}.get(name, Vector2.ZERO), "wall": {"stone": 1.0, "plaster": 0.6, "slate": 0.5, "masonry": 0.7, "vault": 0.6}.get(name, 0.0)})
+			m = shader("surface_near" if name.begins_with("pit_") else "surface", {"albedo_tex": tex(s[0]), "normal_tex": tex(s[0], "n"), "orm_tex": tex(s[0], "r"), "snow_n": tex("snow", "n"), "tint": s[2], "uv_scale": 1.0 / s[1], "metal": s[3] if s.size() > 3 else 0.0, "snow": snow if name != "snow" else 0.0, "worn": 1.0 if name in ["flag", "paving", "slab"] else 0.0, "rough": {"ashlar": 11.0, "masonry": 12.0, "slab": 5.5}.get(name, 1.0), "blocks": {"masonry": Vector2(0.95, 0.42), "slab": Vector2(1.15, 0.80)}.get(name, Vector2.ZERO), "wall": {"stone": 1.0, "plaster": 0.6, "slate": 0.5, "masonry": 0.7, "vault": 0.6}.get(name, 0.0)})
 	_cache[key] = m
 	return m
 
@@ -103,15 +102,7 @@ static func scanned(src: Material, snow: float) -> Material:
 		_owned.get_or_add(_for, []).append(key)
 		var b: BaseMaterial3D = src
 		if "flame" in src.resource_name:
-			# A candle's flame only adds light; its picture has a dark edge that must not show
-			var f := StandardMaterial3D.new()
-			f.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-			f.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-			f.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			f.cull_mode = BaseMaterial3D.CULL_DISABLED
-			f.albedo_texture = b.emission_texture
-			f.albedo_color = Color(2.6, 2.2, 1.7)
-			_cache[key] = f
+			_cache[key] = shader("candle", {"flame_tex": b.emission_texture})
 		elif b.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED or b.albedo_texture == null:
 			_cache[key] = src
 		else:
@@ -240,23 +231,6 @@ static func _solid_parts(mesh: Mesh) -> Mesh:
 	return keep
 
 
-static func sprite(color: Color, add := false, tex_: Texture2D = null) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD if add else BaseMaterial3D.BLEND_MODE_MIX
-	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	m.billboard_keep_scale = true
-	m.vertex_color_use_as_albedo = true
-	m.albedo_color = color
-	m.albedo_texture = tex_ if tex_ else soft_dot()
-	m.proximity_fade_enabled = true
-	m.proximity_fade_distance = 0.3
-	# Fog adds its colour to the whole square of a card that only adds light
-	m.disable_fog = add
-	return m
-
-
 static func soft_dot() -> Texture2D:
 	if not _cache.has("dot"):
 		var g := Gradient.new()
@@ -283,28 +257,8 @@ static func ramp(colors: Array) -> GradientTexture1D:
 	return t
 
 
-## A torn, cloudy puff: noise eaten away towards the rim.
-static func wisp() -> Texture2D:
-	if not _cache.has("wisp"):
-		var noise := FastNoiseLite.new()
-		noise.frequency = 0.035
-		noise.fractal_octaves = 4
-		var img := Image.create(128, 128, true, Image.FORMAT_RGBA8)
-		for y in 128:
-			for x in 128:
-				var r := Vector2(x - 63.5, y - 63.5).length() / 63.5
-				img.set_pixel(x, y, Color(1, 1, 1, clampf((1.0 - r) * 1.5 + noise.get_noise_2d(x, y) * 1.3 - 0.25, 0.0, 1.0) * smoothstep(1.0, 0.7, r)))
-		img.generate_mipmaps()
-		_cache["wisp"] = ImageTexture.create_from_image(img)
-	return _cache["wisp"]
-
-
-## The same puff, but lit by whatever burns or shines near it, so that it never glows in the dark.
-static func haze() -> StandardMaterial3D:
+## A torn, cloudy puff, lit by whatever burns or shines near it, so that it never glows in the dark.
+static func haze() -> ShaderMaterial:
 	if not _cache.has("haze"):
-		var m: StandardMaterial3D = sprite(Color(1.7, 1.7, 1.7), false, wisp()).duplicate()
-		m.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX
-		m.proximity_fade_enabled = true
-		m.proximity_fade_distance = 0.5
-		_cache["haze"] = m
+		_cache["haze"] = shader("haze")
 	return _cache["haze"]

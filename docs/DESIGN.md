@@ -123,3 +123,19 @@ A pause menu, and one book with four pages: map, skills, quests, inventory. Trav
 ## Look
 
 Scanned materials and props, human characters with skin shading, fur and carved masks, dynamic light, volumetric fog and snow. Cold moonlight against fire.
+
+### Shaders
+
+All 54 are in `game/shaders`. A few are light versions of another one, made so that less has to be drawn (`tree_shadow`, `surface_near`, `fringe`).
+
+| What | Shaders |
+|---|---|
+| Land and sky | `terrain`, `drift` (snow blown over the ground), `ice`, `rock`, `peaks`, `sky`, `mist`, `cover`, `tree`, `tree_shadow`, `snowpack`, `icicle` |
+| Weather and air | `flake`, `haze`, `breath`, `avalanche`, `shimmer`, `pillar` |
+| Fire | `flame`, `ember`, `smoke`, `coals`, `candle`, `wax`, `lamp_glass`, `window`, `glass` |
+| Built things | `surface`, `surface_near`, `blade`, `bone`, `rune` |
+| People and beasts | `skin`, `eye`, `teeth`, `brow`, `fibre`, `fringe`, `garment`, `mask`, `ember_eye`, `horse`, `beast` |
+| Fighting | `blood`, `spark`, `clod`, `trail`, `ring`, `shard`, `years` |
+| Screen | `film` (lens, frost, moonbeams), `wound`, `backdrop`, `map` |
+
+`Fx.warm` runs every effect of a fight once while the screen is still black, so that none is built at the first blow.

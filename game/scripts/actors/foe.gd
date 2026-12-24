@@ -1159,7 +1159,7 @@ func _bolt(spread: float, type: String) -> void:
 	s.radial_segments = 6 if type != "year" else 16
 	s.rings = 3 if type != "year" else 8
 	b.mesh = s
-	b.material_override = Mats.surface({"shard": "rune", "knife": "steel", "year": "holy"}[type])
+	b.material_override = Mats.surface({"shard": "rune", "knife": "steel", "year": "years"}[type])
 	get_tree().current_scene.add_child(b)
 	var from := person.bone_position("hand_l") + Vector3.UP * 0.3
 	b.global_position = from

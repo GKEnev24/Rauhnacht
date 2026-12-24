@@ -4,7 +4,7 @@ extends Node3D
 
 const PEOPLE := "res://assets/people/%s.gltf"
 const LOOPS: Array[String] = ["stance", "walk_f", "walk_l", "walk_r", "walk_b", "jog_f", "jog_l", "jog_r", "jog_b", "sprint", "charge", "slide", "shield", "prowl", "shamble", "lurk", "guard", "guard_walk", "charge_hold", "boss_idle", "idle", "talk", "arms_folded",
-	"lantern", "sit", "sit_talk", "kneel_work", "carry", "pray", "push", "walk_old", "shoot_idle", "ready", "lean", "crouch", "fall", "climb", "chop"]
+	"lantern", "sit", "sit_talk", "kneel_work", "carry", "pray", "push", "walk_old", "shoot_idle", "ready", "lean", "crouch", "fall", "climb", "chop", "broken_say"]
 ## Poses in which the soles belong on the ground and the head is free.
 const UPRIGHT: Array[String] = ["stance", "idle", "talk", "arms_folded", "lantern", "lean", "guard", "guard_walk", "boss_idle", "prowl", "shamble", "carry", "shield", "shoot_idle", "ready", "charge_hold", "parry", "light_1", "light_2", "light_3", "light_4", "heavy", "cast", "drink", "nod", "no", "open", "interact", "call"]
 ## Whether breath freezes where the camera is; the sky decides.
@@ -40,6 +40,7 @@ var meshes: Array[MeshInstance3D] = []
 var face: Array[Array] = []
 var speech := 0.0
 var mood := {}
+var _lamp: Lamp
 var current := ""
 var _rng := RandomNumberGenerator.new()
 var _blink := 2.0
@@ -224,25 +225,24 @@ func material(src: Material) -> Material:
 		made.resource_name = n
 		_mats[key] = made
 		return made
-	var m: StandardMaterial3D = src.duplicate()
-	m.resource_name = n
+	var m: Material
 	if n.begins_with("mask"):
-		m.cull_mode = BaseMaterial3D.CULL_DISABLED
-		m.vertex_color_use_as_albedo = true
+		m = Mats.shader("mask", {"albedo_tex": b.albedo_texture, "normal_tex": b.normal_texture if b.normal_enabled else null, "metal": b.metallic, "rough": b.roughness})
 	elif n == "teeth":
-		# They lie in the shade of the mouth, which is too small for the light to know about
-		m.albedo_color = Color(0.55, 0.53, 0.51)
-		m.metallic_specular = 0.2
+		m = Mats.shader("teeth", {"albedo_tex": b.albedo_texture})
 	elif n == "ember":
-		m.emission_enabled = true
-		m.emission = Color(1.0, 0.33, 0.06)
-		m.emission_energy_multiplier = 7.0
+		m = Mats.shader("ember_eye")
+	else:
+		m = src.duplicate()
+	m.resource_name = n
 	_mats[key] = m
 	return m
 
 
 func play(anim: String, blend := 0.15, speed := 1.0, from := 0.0) -> void:
 	current = anim
+	if (anim == "lantern") != (_lamp != null):
+		_light(anim == "lantern")
 	# The same move twice in a row starts again; Godot would otherwise let the first one run on
 	var again := player.is_playing() and player.current_animation == anim
 	player.play(anim, blend, speed)
@@ -259,6 +259,27 @@ func loop(anim: String, blend := 0.2, speed := 1.0) -> void:
 	player.speed_scale = 1.0
 	if absf(player.get_playing_speed() - speed) > 0.05:
 		player.play(anim, blend, speed)
+
+
+## Whoever stands as if holding up a lantern holds one.
+func _light(on: bool) -> void:
+	if on:
+		_lamp = Lamp.new()
+		hold(_lamp, "r", 0.0)
+	else:
+		_lamp.get_parent().queue_free()
+		_lamp = null
+	(skeleton.get_node("Grip_r") as Grip).active = on
+
+
+## Throws a shadow without being drawn.
+func unseen(on: bool) -> void:
+	for m: GeometryInstance3D in find_children("*", "GeometryInstance3D", true, false):
+		if on:
+			m.set_meta("shadow", m.cast_shadow)
+			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		elif m.has_meta("shadow"):
+			m.cast_shadow = m.get_meta("shadow")
 
 
 func length(anim: String) -> float:
@@ -413,6 +434,37 @@ func say(shapes: Dictionary) -> void:
 
 
 ## Keeps the fingers of one hand shut round what it carries, whatever the animation does with them.
+## A lantern that hangs straight down from the fingers, whatever the hand does, and swings a little.
+class Lamp extends Node3D:
+	const SIZE := 0.82
+	var _t := randf() * 9.0
+	## Where in the hand it hangs, as hold() has set it.
+	var _at := Vector3.INF
+	static var _glass: ShaderMaterial
+
+	func _ready() -> void:
+		top_level = true
+		var box := Mats.prop("wooden_lantern_01")
+		add_child(box)
+		if _glass == null:
+			_glass = Mats.shader("lamp_glass")
+		for m: MeshInstance3D in box.find_children("*", "MeshInstance3D", true, false):
+			# Its own light burns inside it
+			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			for i in m.mesh.get_surface_count():
+				if m.mesh.surface_get_material(i).resource_name.ends_with("glass"):
+					m.set_surface_override_material(i, _glass)
+		Fire.make(self, Vector3.UP * 0.10, 0.07, 3.2, 9.0, true)
+
+	func _process(dt: float) -> void:
+		_t += dt
+		if _at == Vector3.INF:
+			_at = transform.origin
+		var hand := get_parent() as Node3D
+		var turn := Basis(Vector3.UP, hand.global_rotation.y) * Basis(Vector3.RIGHT, sin(_t * 2.1) * 0.05) * Basis(Vector3.BACK, sin(_t * 1.6 + 1.0) * 0.04)
+		global_transform = Transform3D(turn.scaled(Vector3.ONE * SIZE), hand.global_transform * _at - turn.y * 0.505 * SIZE)
+
+
 class Grip extends SkeletonModifier3D:
 	## Where a haft lies in the closed hand, seen from the hand bone: Y up the haft, Z towards the knuckles.
 	var haft := Transform3D.IDENTITY
