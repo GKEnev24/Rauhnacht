@@ -86,7 +86,10 @@ One continuous valley, about 1.5 km across, open after mission 1.
 A normal action-adventure, not a punishing one: easy to pick up, spectacular to watch, with three difficulty settings. One strong enemy or many weaker ones, never padded health bars. Every attack can be read, dodged or parried.
 
 - Light chain (4), heavy and charged heavy, sprint attack, dodge, parry, riposte, execution on a broken guard, lock-on.
-- Only dodging costs **stamina**; health comes back from kills and between fights. **Posture** breaks before health does if you press the attack.
+- **Techniques** (`Rules.TECHNIQUES`), each taught by a card in the first fight that calls for it and listed under Pause, Fighting: rising cut out of a roll, guard behind the axe, hook, shove, reaper, long throw, splitter, woodcutter's leap.
+- **Enemies answer.** Reavers, gravekeepers and soldiers catch the same quick blows struck over and over, and strike back; runners and marksmen roll out from under a slow one; now and then a blow is held back a moment. A hook or a shove opens any guard. Common enemies grow tougher with the chapters, as the axe grows sharper.
+- **How hard it is** is measured, not guessed: `--mission=9 --brawl --level=0|1|2` plays the same eight fights with the bot. `--mission=6 --duel` strikes every technique once.
+- Dodging, guarding and the heavy techniques cost **stamina**, plain blows do not; health comes back from kills and between fights. **Posture** breaks before health does if you press the attack.
 - **Wrath**, earned by fighting well, pays for abilities: *Chain* (drag an enemy in), *Ember* (burning blade), *Frostbreak* (ground slam), *Black Hour* (time slows, damage up).
 - **A dodge at the right moment** draws time out and opens a counter, as a parry does. The last enemy of several, and every boss, falls slowly.
 - **Lock-on** changes enemy with a sideways flick. With no enemy near, the same key looks toward the goal.

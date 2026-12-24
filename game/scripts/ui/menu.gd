@@ -244,6 +244,7 @@ func pause() -> void:
 	_add(v, "resume", "Resume", close)
 	for i in TABS.size():
 		_add(v, TABS[i].to_lower(), TABS[i], func() -> void: journal(i))
+	_add(v, "b6", "Fighting", fighting)
 	_add(v, "settings", "Settings", func() -> void: settings())
 	_add(v, "reload", "Reload checkpoint", func() -> void: retry.emit())
 	_add(v, "quit", "Quit to title", func() -> void: to_title.emit())
@@ -261,11 +262,56 @@ func pause() -> void:
 	g.add_theme_constant_override("v_separation", 7)
 	in_.add_child(g)
 	var books := [["map", "Map, skills, quests, inventory"]] if Game.gamepad else [["map", "Map"], ["skills", "Skills"], ["quests", "Quests"], ["inventory", "Inventory"]]
-	for k: Array in [["move", "Walk"], ["sprint", "Run: hold, or tap once"], ["light", "Light attack, execute a broken enemy"], ["heavy", "Heavy attack, hold to charge"], ["dodge", "Dodge, then strike back"], ["parry", "Parry, then strike back"], ["lock", "Lock on, or look toward the goal"], ["heal", "Drink a flask"], ["interact", "Use, talk, rest"]] + books:
+	for k: Array in [["move", "Walk"], ["sprint", "Run: hold, or tap once"], ["light", "Light attack, execute a broken enemy"], ["heavy", "Heavy attack, hold to charge"], ["dodge", "Dodge, then strike back"], ["parry", "Parry, or hold to guard"], ["lock", "Lock on, or look toward the goal"], ["heal", "Drink a flask"], ["interact", "Use, talk, rest"]] + books:
 		var cap := Look.cap(Look.key(k[0]))
 		cap.size_flags_horizontal = Control.SIZE_SHRINK_END
 		g.add_child(cap)
 		g.add_child(Look.label(k[1], 23))
+
+
+# ---- Fighting ----
+
+## Every technique with its keys. What no fight has taught yet is there to be found out all the same.
+func fighting() -> void:
+	_show("fighting", 0.9)
+	var v := VBoxContainer.new()
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", 10)
+	_root.add_child(Look.fill(v))
+	var middle := func(c: Control, wide := 1500.0) -> void:
+		c.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		c.custom_minimum_size.x = wide
+		v.add_child(c)
+	middle.call(Look.label("Fighting", 64, Look.BONE, "caps"))
+	middle.call(Look.rule())
+	var g := GridContainer.new()
+	g.columns = 2
+	g.add_theme_constant_override("h_separation", 60)
+	g.add_theme_constant_override("v_separation", 26)
+	middle.call(g)
+	for q: Array in [["b1", "The Chain", ["light", "light", "light", "light"], "Four quick blows. The last is the hardest."], ["b3", "Parry and Strike Back", ["parry", "light"], "Parry just as the blow lands, then answer at once."]] + Rules.TECHNIQUES:
+		var row := HBoxContainer.new()
+		row.custom_minimum_size = Vector2(720, 96)
+		row.add_theme_constant_override("separation", 22)
+		row.add_child(Look.pic(q[0], 78, Look.BRASS))
+		var words := VBoxContainer.new()
+		words.alignment = BoxContainer.ALIGNMENT_CENTER
+		words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		words.add_theme_constant_override("separation", 2)
+		var top := HBoxContainer.new()
+		var name_ := Look.label(q[1], 29, Look.BONE, "caps")
+		name_.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		top.add_child(name_)
+		top.add_child(Look.keys_of(q[2], 19, q[0] != "b3"))
+		words.add_child(top)
+		words.add_child(Look.para(q[3], 22, Look.DIM))
+		row.add_child(words)
+		g.add_child(row)
+	middle.call(Look.gap(10))
+	var foot := VBoxContainer.new()
+	middle.call(foot, 420.0)
+	_add(foot, "back", "Back", pause)
+	_focus_first(foot)
 
 
 # ---- Settings ----

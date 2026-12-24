@@ -87,6 +87,8 @@ var _look_to := Vector3.INF
 var _look_t := 0.0
 var _felled := 0
 var _peace := 0.0
+## The axe is in the air.
+var _thrown := false
 
 
 func _ready() -> void:
@@ -312,7 +314,7 @@ func _physics_process(dt: float) -> void:
 		_felled = 0
 	_run(dt)
 	if _rest > 0.35 and state != "roll":
-		stamina = minf(stamina + dt * 55.0, max_stamina())
+		stamina = minf(stamina + dt * (16.0 if state == "guard" else 55.0), max_stamina())
 	# Out of danger, wounds close by themselves
 	if _quiet > 5.0 and alive() and hp < max_hp:
 		if _quiet > 6.0:
@@ -359,7 +361,17 @@ func _physics_process(dt: float) -> void:
 				_act(w)
 		"parry":
 			_parry_t -= dt
-			if t > 0.52:
+			if t > 0.40 and _parry_t <= 0.0 and held("parry") and control:
+				enter("guard")
+			elif t > 0.52:
+				_free()
+		"guard":
+			if _aim():
+				turn_to(_aim().global_position, 8.0, dt)
+			want = _creep(w, dt)
+			if _buffer != "":
+				_act(w)
+			elif not held("parry") or not control:
 				_free()
 		"hit":
 			if t > 0.36 or t > 0.16 and _buffer == "dodge":
@@ -389,7 +401,7 @@ func _physics_process(dt: float) -> void:
 				turn_to(_victim.global_position, 14.0, dt)
 			if t > 1.35:
 				_free()
-	if not state in ["move", "drink", "roll"]:
+	if not state in ["move", "drink", "roll", "guard"]:
 		# What he had in the way of speed runs out, it does not end
 		_pace = _pace.move_toward(Vector3.ZERO, STOP * 1.3 * dt)
 		if state in ["attack", "parry", "charge", "cast"]:
@@ -403,6 +415,16 @@ func _physics_process(dt: float) -> void:
 		velocity = Vector3.ZERO
 	footsteps(dt, Vector2(velocity.x, velocity.z).length() if state in ["move", "drink"] else 0.0, terrain)
 	_camera(dt)
+
+
+## Small steps behind the axe.
+func _creep(w: Vector3, dt: float) -> Vector3:
+	_pace = _pace.move_toward(w * 1.9, START * dt)
+	if _pace.length() < 0.25:
+		person.loop("guard", 0.12)
+	else:
+		person.go("guard_walk", _pace.length(), 0.2)
+	return _pace
 
 
 func _free() -> void:
@@ -521,6 +543,13 @@ func _spend(n: float) -> bool:
 	return true
 
 
+## Has he the breath for it? Then it is spent.
+func _afford(m: Dictionary) -> bool:
+	if stamina < m.tire:
+		return false
+	return _spend(m.tire)
+
+
 func _act(w: Vector3) -> void:
 	if not control or _buffer == "":
 		return
@@ -529,6 +558,10 @@ func _act(w: Vector3) -> void:
 	if hushed or run_only and a != "dodge":
 		return
 	if unarmed and a in ["light", "heavy", "parry"] or unarmed and a.begins_with("ability"):
+		return
+	if _thrown and a in ["light", "heavy", "parry"]:
+		# Until it is back in his hand
+		_buffer = a
 		return
 	match a:
 		"light":
@@ -539,6 +572,15 @@ func _act(w: Vector3) -> void:
 			var v := _at_mercy()
 			if v:
 				_execute(v)
+				return
+			if state == "guard":
+				if _afford(Rules.SHOVE):
+					_reach_for(Rules.SHOVE)
+				return
+			if state == "roll":
+				_combo = 1
+				_rest_combo = Time.get_ticks_msec() + 1400
+				_reach_for(Rules.CUT)
 				return
 			if _sprint and state == "move":
 				_reach_for(Rules.DASH)
@@ -553,6 +595,19 @@ func _act(w: Vector3) -> void:
 			if v:
 				_execute(v)
 				return
+			if state == "guard":
+				if _afford(Rules.HURL):
+					strike(Rules.HURL)
+				return
+			if _sprint and state == "move" and _afford(Rules.LEAP):
+				_reach_for(Rules.LEAP)
+				return
+			if state == "attack" and move.has("chain"):
+				var m: Dictionary = Rules.FINISHERS[mini(move.chain, 3) - 1]
+				if _afford(m):
+					_combo = 0
+					_reach_for(m)
+					return
 			enter("charge")
 			_charge = 0.0
 			person.play("charge_hold", 0.12)
@@ -664,6 +719,13 @@ func _execute(v: Fighter) -> void:
 
 func on_swing() -> void:
 	super()
+	if move.has("hurl"):
+		_hurl(move)
+	elif move.has("ring"):
+		var at := global_position + forward() * 1.3
+		Fx.snow(self, at, 30, 1.4)
+		Sound.play_at("slam", self, -2.0, randf_range(1.1, 1.25))
+		shake(0.35)
 	if move.get("full", false):
 		shake(0.25)
 		if Game.state.axe >= 3:
@@ -676,6 +738,66 @@ func on_swing() -> void:
 				land(f)
 	if move.anim == "dash_attack" and Game.state.axe >= 4:
 		get_tree().create_timer(0.16, false).timeout.connect(func() -> void: _struck.clear())
+
+
+## The axe flies straight, stops at the first thing it meets, and comes back to the hand.
+func _hurl(m: Dictionary) -> void:
+	_thrown = true
+	weapon.visible = false
+	var a := Mats.weapon(Rules.AXES[Game.state.axe - 1].mesh)
+	get_parent().add_child(a)
+	var f := lock if lock else pick_target(20.0, 0.5)
+	var from := center() + forward() * 0.5 + Vector3.UP * 0.25
+	var way := (f.heart() - from).normalized() if f else -cam.global_basis.z
+	if not f:
+		way = Vector3(way.x, clampf(way.y, -0.15, 0.3), way.z).normalized()
+	var turn := atan2(way.x, way.z)
+	var at := from
+	var spin := 0.0
+	var gone := 0.0
+	var back := false
+	var stuck := 0.0
+	while is_inside_tree() and is_instance_valid(a):
+		var dt := get_physics_process_delta_time()
+		spin += dt * (22.0 if stuck <= 0.0 else 0.0)
+		stuck -= dt
+		if back and stuck <= 0.0:
+			var hand := person.bone_position("hand_r")
+			at = at.move_toward(hand, 32.0 * dt)
+			if at.distance_to(hand) < 0.35:
+				break
+		elif not back:
+			var next := at + way * 27.0 * dt
+			var wall := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(at, next + way * 0.2, 1))
+			gone += 27.0 * dt
+			at = next
+			if not wall.is_empty():
+				at = wall.position
+				back = true
+				stuck = 0.10
+				Fx.sparks(self, at)
+				Sound.play_at("hit_stone", self, -6.0)
+			for o: Fighter in _around(24.0):
+				if not back and o.heart().distance_to(at) < 0.65 + o.radius:
+					back = true
+					stuck = 0.08
+					if (o as Foe).take(self, power() * m.dmg, m.post, {"heavy": true, "hurl": true}):
+						gain_wrath(5.0)
+						hitstop(0.05)
+						if ember > 0.0:
+							o.burning = 2.6
+			if gone > 19.0:
+				back = true
+		a.global_transform = Transform3D(Basis(Vector3.UP, turn) * Basis(Vector3.RIGHT, spin), at)
+		if Engine.get_physics_frames() % 14 == 0:
+			Sound.play_at("swing", a, -12.0, 1.4)
+		await get_tree().physics_frame
+	if is_instance_valid(a):
+		a.queue_free()
+	_thrown = false
+	if is_inside_tree() and weapon:
+		weapon.visible = true
+		Sound.play_at("block", self, -12.0, 1.5)
 
 
 func _around(r: float) -> Array:
@@ -752,6 +874,23 @@ func take(from: Fighter, dmg: float, m: Dictionary) -> String:
 				(from as Foe).parried(self)
 			return "parried"
 	dmg *= Rules.hurt()
+	if state == "guard" and from and not m.get("hard", false) and m.get("special", "") != "shot":
+		var d := from.global_position - global_position
+		if absf(angle_difference(facing, atan2(d.x, d.z))) < 1.4:
+			_quiet = 0.0
+			_rest = 0.0
+			stamina -= dmg * 1.5
+			struck = from.global_position
+			Sound.play_at("block", self, 1.0, randf_range(0.85, 1.0))
+			Fx.sparks(self, center() + forward() * 0.6)
+			push = -forward() * 4.0
+			if stamina > 0.0:
+				hurt(minf(dmg * 0.12, maxf(hp - 1.0, 0.0)))
+				shake(0.2)
+				return "blocked"
+			# Out of breath: the axe is beaten aside
+			stamina = 0.0
+			dmg *= 0.5
 	if immortal:
 		dmg = minf(dmg, maxf(hp - 1.0, 0.0))
 	if dmg >= hp and Game.has("r6") and mercy:

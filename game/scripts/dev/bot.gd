@@ -4,7 +4,8 @@ extends Node
 var p: Player
 var skill := 0.7
 var react := 0.0
-var stats := {"parry": 0, "dodge": 0, "hit": 0, "exec": 0}
+var stats := {"parry": 0, "dodge": 0, "hit": 0, "exec": 0, "tech": 0}
+var _hide := 0.0
 var _seen := {}
 var _go := 0.0
 ## Someone else is steering this frame.
@@ -17,6 +18,17 @@ func _physics_process(dt: float) -> void:
 	if not p.alive() or not p.control:
 		return
 	_go -= dt
+	_hide -= dt
+	p.bot.parry = _hide > 0.0
+	if p.state == "guard" and _go <= 0.0:
+		_go = 0.3
+		if p.lock and randf() < 0.6:
+			p.press_key("heavy" if p.flat_to(p.lock) > 4.0 else "light"); stats.tech += 1
+			return
+	if p.state == "attack" and p.move.has("chain") and p.stamina > 45.0 and _go <= 0.0 and randf() < 0.06:
+		p.press_key("heavy"); stats.tech += 1
+		_go = 0.4
+		return
 	var foes := get_tree().get_nodes_in_group("fighters").filter(func(f: Fighter) -> bool: return f.team == 1 and f.alive() and f.visible and p.global_position.distance_to(f.global_position) < 40.0)
 	if foes.is_empty():
 		p.lock = null
@@ -39,6 +51,7 @@ func _physics_process(dt: float) -> void:
 						p.bot.move = Vector2(1 if randf() < 0.5 else -1, -0.3)
 					else:
 						p.press_key("parry"); stats.parry += 1
+						_hide = 0.9 if randf() < 0.3 else 0.0
 				return
 		elif _seen.has([o, o.move.get("anim", "")]):
 			_seen.erase([o, o.move.anim])

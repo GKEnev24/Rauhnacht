@@ -117,6 +117,16 @@ func _ready() -> void:
 		r.main = self
 		r.args = args
 		add_child(r)
+	if args.has("brawl"):
+		var n := Tests.Brawl.new()
+		n.main = self
+		n.args = args
+		add_child(n)
+	if args.has("duel"):
+		var n := Tests.Duel.new()
+		n.main = self
+		n.args = args
+		add_child(n)
 	if args.has("soft"):
 		var r := Tests.Soft.new()
 		r.main = self
@@ -224,7 +234,7 @@ func _died(_f: Fighter) -> void:
 	hud.boss = null
 	Sound.music("", 1.0)
 	await get_tree().create_timer(2.4, true, false, true).timeout
-	if Game.sandbox and OS.get_cmdline_user_args().has("--bot"):
+	if Game.sandbox and (OS.get_cmdline_user_args().has("--bot") or OS.get_cmdline_user_args().has("--brawl")):
 		return
 	menu.death(falls >= 2 and Game.settings.difficulty > 0)
 

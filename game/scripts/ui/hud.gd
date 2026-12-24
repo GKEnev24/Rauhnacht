@@ -596,13 +596,34 @@ func prompt(action: String, words: String) -> void:
 
 
 func tip(action: String, words: String, secs := 7.0) -> void:
+	_tell(Look.hint(action, words, 26) if words != "" else null, secs)
+
+
+## A technique, the first time a fight calls for it.
+func lesson(q: Array) -> void:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 20)
+	h.add_child(Look.pic(q[0], 64, Look.BRASS))
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 4)
+	h.add_child(v)
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 18)
+	top.add_child(Look.label(q[1], 30, Look.BRASS, "caps"))
+	top.add_child(Look.keys_of(q[2], 21))
+	v.add_child(top)
+	v.add_child(Look.label(q[3], 24))
+	_tell(h, 11.0)
+
+
+func _tell(what: Control, secs: float) -> void:
 	for c in _tip.get_children():
 		c.queue_free()
-	if words == "":
+	if what == null:
 		return
 	var p := Look.panel(12)
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	p.add_child(Look.hint(action, words, 26))
+	p.add_child(what)
 	_tip.add_child(p)
 	p.modulate.a = 0.0
 	var t := p.create_tween()

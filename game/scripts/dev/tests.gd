@@ -19,6 +19,8 @@ static func prepare(a: Dictionary) -> void:
 		s.pos = [float(a.at.get_slice(",", 0)), 0.0, float(a.at.get_slice(",", 1))]
 	if a.has("names"):
 		s.names = range(12)
+	if a.has("level"):
+		Game.settings.difficulty = int(a.level)
 	if a.has("ending"):
 		Game.autoplay = int(a.ending)
 
@@ -277,6 +279,11 @@ class Screens extends Node:
 			Game.set_flag("board")
 			m.pause()
 			await look("pause")
+			m.fighting()
+			await look("fighting")
+			h.lesson(Rules.TECHNIQUES[1])
+			m.close()
+			await look("lesson", 0.8)
 			for i in 4:
 				m.journal(i)
 				await look("journal%d" % i, 1.2)
@@ -1094,3 +1101,258 @@ class Wild extends Node:
 		await get_tree().create_timer(1.5).timeout
 		print("WILD hunts done %s points %d" % [Game.state.hunts, Game.state.points])
 		Game.leave()
+
+
+## Every technique, struck once at someone it is made for: --mission=6 --duel [--shots=dir/]
+class Duel extends Node:
+	var main: Main
+	var args: Dictionary
+	var p: Player
+
+	func _tell(what: String, good: bool) -> void:
+		print("DUEL %s: %s" % ["ok" if good else "FAIL", what])
+
+	func _wait(sec: float) -> void:
+		await get_tree().create_timer(sec, true, false, true).timeout
+
+	func _until(f: Callable, sec := 2.0) -> bool:
+		var left := sec
+		while left > 0.0 and not f.call():
+			left -= get_process_delta_time()
+			await get_tree().process_frame
+		return f.call()
+
+	## From the side, so that the pose shows.
+	func _look(name_: String) -> void:
+		if args.has("shots"):
+			var side := p.forward().cross(Vector3.UP)
+			var lens := Camera3D.new()
+			main.add_child(lens)
+			lens.fov = 45
+			lens.look_at_from_position(p.global_position + side * 4.6 + p.forward() * 0.9 + Vector3.UP * 1.7, p.global_position + p.forward() * 0.9 + Vector3.UP * 1.0)
+			lens.make_current()
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_jpg(args.shots + name_ + ".jpg", 0.85)
+			p.cam.make_current()
+			lens.queue_free()
+
+	func _foe(kind: String, x: float, z: float, free := false) -> Foe:
+		var f := Foe.spawn(main, kind, main.valley.terrain.ground(p.global_position + Vector3(x, 0, -z)) + Vector3.UP * 0.1, 0.0)
+		main.story.adopt(f)
+		f.max_hp = 900.0
+		f.hp = 900.0
+		f.awake = true
+		f.target = p
+		# Stands ready and does not strike
+		f._retire = 1e6
+		f.set_physics_process(free)
+		return f
+
+	func _over(foes: Array) -> void:
+		await _until(func() -> bool: return p.state == "move" and not p._thrown, 3.0)
+		for f: Foe in foes:
+			if is_instance_valid(f):
+				f.queue_free()
+		p.lock = null
+		p.stamina = p.max_stamina()
+		p._riposte = 0.0
+		await _wait(0.3)
+
+	func _chain(n: int) -> void:
+		for i in n:
+			p.press_key("light")
+			await _until(func() -> bool: return p.state == "attack" and p.move.get("chain", 0) == i + 1)
+			await _until(func() -> bool: return p.t > p._hit[1])
+		p.press_key("heavy")
+		await _until(func() -> bool: return p.state == "attack" and not p.move.has("chain"))
+
+	func _ready() -> void:
+		await _wait(2.5)
+		p = main.player
+		main.story.busy = true
+		p.global_position = main.story.g(-414, 130) + Vector3.UP * 0.2
+		p.control = true
+		p.immortal = true
+		p.yaw = 0.0
+		p.facing = PI
+		await _wait(4.0)
+		var f := _foe("shield", 0, 1.9)
+		p.lock = f
+		await _chain(1)
+		_tell("one blow and a heavy one is the hook", p.move == Rules.FINISHERS[0] or p.move.get("open", false))
+		await _until(func() -> bool: return f._open > 0.0)
+		await _look("hook")
+		_tell("it tears the shield aside", f._open > 0.0 and f.state == "stagger")
+		await _over([f])
+		var ring := [_foe("runner", 0, 1.8), _foe("runner", 1.6, -0.8), _foe("runner", -1.6, -0.8)]
+		p.lock = ring[0]
+		await _chain(2)
+		await _until(func() -> bool: return p.t > p._hit[0])
+		await _look("reap")
+		await _until(func() -> bool: return p.t > p._hit[1] + 0.06)
+		_tell("two and a heavy one throw down all round", ring.all(func(o: Foe) -> bool: return o.state in ["down", "broken"]))
+		await _over(ring)
+		f = _foe("brute", 0, 2.2)
+		p.lock = f
+		await _chain(3)
+		var was := f.posture
+		await _until(func() -> bool: return p.t > p._hit[0])
+		await _look("split")
+		await _until(func() -> bool: return p.t > p._hit[1])
+		_tell("three and a heavy one split a brute's guard, %d of %d" % [f.posture - was, f.max_posture], f.posture - was > 40.0 or f.state == "broken")
+		await _over([f])
+		f = _foe("reaver", 0, 4.0)
+		p.lock = f
+		p.bot = {"on": true, "move": Vector2(0, -1)}
+		p.press_key("dodge")
+		await _until(func() -> bool: return p.state == "roll")
+		await _wait(0.3)
+		p.press_key("light")
+		await _until(func() -> bool: return p.state == "attack")
+		_tell("out of a roll comes the rising cut", p.move.anim == "thrust")
+		await _until(func() -> bool: return p.t > p._hit[1])
+		await _look("cut")
+		_tell("and it arrives", f.hp < 900.0 or f._caught > 0)
+		p.bot = {}
+		await _over([f])
+		f = _foe("reaver", 0, 2.0)
+		p.lock = f
+		p.bot = {"on": true, "parry": true}
+		p.press_key("parry")
+		await _until(func() -> bool: return p.state == "guard")
+		await _wait(0.3)
+		await _look("guard")
+		var hp := p.hp
+		var got := p.take(f, 20.0, {})
+		_tell("behind the axe a blow costs breath, not blood", got == "blocked" and p.hp > hp - 5.0 and p.stamina < p.max_stamina())
+		_tell("but a red one goes through", p.take(f, 20.0, {"hard": true}) == "hit")
+		p.bot = {}
+		await _over([f])
+		f = _foe("reaver", 0, 1.9)
+		p.lock = f
+		f.strike(f.data.moves[2])
+		p.bot = {"on": true, "parry": true}
+		p.press_key("parry")
+		await _until(func() -> bool: return p.state == "guard")
+		p.press_key("light")
+		await _until(func() -> bool: return f.state == "stagger")
+		await _look("shove")
+		_tell("a shove stops the blow", f.state == "stagger")
+		p.bot = {}
+		await _over([f])
+		f = _foe("marksman", 1.0, 11.0)
+		p.lock = f
+		f._begin(f.data.moves[0])
+		p.bot = {"on": true, "parry": true}
+		p.press_key("parry")
+		await _until(func() -> bool: return p.state == "guard")
+		p.press_key("heavy")
+		await _until(func() -> bool: return p._thrown)
+		await _wait(0.12)
+		await _look("hurl")
+		await _until(func() -> bool: return f.hp < 900.0)
+		_tell("a thrown axe finds the marksman and spoils his aim", f.hp < 900.0 and f.state == "stagger")
+		p.bot = {}
+		await _until(func() -> bool: return not p._thrown)
+		_tell("and comes back to the hand", not p._thrown and p.weapon.visible)
+		await _over([f])
+		f = _foe("reaver", 0, 7.5)
+		p.lock = f
+		p.bot = {"on": true, "move": Vector2(0, -1), "sprint": true}
+		await _wait(0.45)
+		p.press_key("heavy")
+		await _until(func() -> bool: return p.state == "attack")
+		p.bot = {}
+		_tell("at a run the heavy blow is a leap", p.move.anim == "leap")
+		await _until(func() -> bool: return p.t > p._hit[0] - 0.3)
+		await _look("leap")
+		await _until(func() -> bool: return p.t > p._hit[1])
+		_tell("and it lands", f.hp < 900.0)
+		await _over([f])
+		# Light blows alone against someone who can guard
+		f = _foe("gravekeeper", 0, 2.0, true)
+		p.lock = f
+		var held := 0
+		for i in 14:
+			p.press_key("light")
+			var c := f._caught
+			await _wait(0.45)
+			held += 1 if f._caught > c else 0
+			if f._queue == 0 or f.state == "attack":
+				held += 1
+				break
+		_tell("the same quick blows over and over are caught", held > 0)
+		await _over([f])
+		var slipped := false
+		for i in 5:
+			f = _foe("runner", 0, 2.2, true)
+			p.lock = f
+			p.bot = {"on": true, "heavy": true}
+			p.press_key("heavy")
+			await _until(func() -> bool: return f.state == "evade", 1.0)
+			slipped = slipped or f.state == "evade"
+			if f.state == "evade":
+				await _wait(0.12)
+				await _look("evade")
+			p.bot = {}
+			await _over([f])
+			if slipped:
+				break
+		_tell("a runner rolls out from under a charged blow", slipped)
+		get_tree().quit()
+
+
+## The same fights at any difficulty, played by the bot: how long they last and what they cost. --mission=9 --brawl --level=1
+class Brawl extends Node:
+	var main: Main
+	var args: Dictionary
+	const FIGHTS := [["runner", "runner", "runner"], ["reaver", "reaver", "runner"], ["shield", "marksman", "runner"], ["gravekeeper", "gravekeeper"], ["brute", "runner", "runner"], ["shield", "reaver", "reaver", "runner", "ringer", "marksman"], ["carver"], ["reiss"]]
+
+	func _ready() -> void:
+		await get_tree().create_timer(4.0).timeout
+		var p := main.player
+		main.story.busy = true
+		p.control = true
+		var bot := Bot.new()
+		bot.p = p
+		add_child(bot)
+		var at := main.story.g(-414, 130) + Vector3.UP * 0.2
+		var rounds := int(args.get("rounds", "2"))
+		for list: Array in FIGHTS:
+			var fell := 0
+			var time := 0.0
+			var lost := 0.0
+			var drunk := 0
+			var caught := 0
+			for n in rounds:
+				if not p.alive():
+					p.hp = p.max_hp
+					p.enter("move")
+				p.rest()
+				p.wrath = 0.0
+				p.global_position = at
+				var foes := []
+				for i in list.size():
+					var a := PI + (i - (list.size() - 1) / 2.0) * 0.5
+					var f := Foe.spawn(main, list[i], main.valley.terrain.ground(at + Vector3(sin(a), 0, cos(a)) * 11.0) + Vector3.UP * 0.1, a + PI)
+					foes.append(f)
+					f.wake()
+				var full := p.full_flasks()
+				var was := p.hp
+				var t := 0.0
+				while p.alive() and t < 90.0 and foes.any(func(f: Variant) -> bool: return is_instance_valid(f) and f.alive()):
+					await get_tree().physics_frame
+					t += get_physics_process_delta_time()
+					lost += maxf(was - p.hp, 0.0)
+					was = p.hp
+				time += t
+				drunk += full - p.flasks
+				fell += 0 if p.alive() else 1
+				for f: Variant in foes:
+					if is_instance_valid(f):
+						caught += f._caught
+						f.queue_free()
+				await get_tree().create_timer(0.5).timeout
+			print("BRAWL level %d %s: %.0f s, lost %.0f of %.0f, flasks %.1f, fell %d of %d" % [Game.settings.difficulty, " ".join(list), time / rounds, lost / rounds, p.max_hp, float(drunk) / rounds, fell, rounds])
+		print("BRAWL level %d bot %s" % [Game.settings.difficulty, bot.stats])
+		get_tree().quit()

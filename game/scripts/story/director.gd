@@ -722,10 +722,20 @@ func fight(list: Array, awake := true) -> void:
 		return
 	for l: Array in list:
 		foe(l[0], l[1], awake)
+	teach()
 	await clear(0, awake)
 	if player.alive():
 		Game.state.waves = _fought
 		remember()
+
+
+## One technique at a time, in the first fight of the chapter it belongs to.
+func teach() -> void:
+	for q: Array in Rules.TECHNIQUES:
+		if Game.state.mission > q[4] and not Game.flag(q[0]):
+			Game.set_flag(q[0])
+			hud.lesson(q)
+			return
 
 
 ## Waits until they are beaten. Nobody the story waits for sleeps on somewhere behind the player: they wake and come.

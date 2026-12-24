@@ -65,6 +65,13 @@ var _still := 0.0
 ## Hanging behind a player on the run, and how often it has found a shorter way already.
 var _behind := 0.0
 var _cuts := 0
+## Its guard is torn aside for so long.
+var _open := 0.0
+## Light blows taken one after another, and blows caught on the guard.
+var _lit := 0
+var _caught := 0
+var _hop_cd := 0.0
+var _hop := Vector3.ZERO
 
 
 static func spawn(parent: Node, kind_: String, at: Vector3, face := 0.0, team_ := 1) -> Foe:
@@ -132,6 +139,10 @@ func _physics_process(raw: float) -> void:
 		return
 	_firm = maxf(_firm - dt, 0.0)
 	_retire = maxf(_retire - dt, 0.0)
+	_open = maxf(_open - dt, 0.0)
+	_hop_cd = maxf(_hop_cd - dt, 0.0)
+	if _calm > 1.6:
+		_lit = 0
 	_spring_cd = maxf(_spring_cd - dt, 0.0)
 	_suffered = maxf(_suffered - dt * 0.8, 0.0)
 	if state != "attack":
@@ -167,6 +178,11 @@ func _physics_process(raw: float) -> void:
 			if t > 0.9:
 				person.position.y = 0.0
 				enter("move")
+		"evade":
+			want = _hop * 7.0 * (1.0 - smoothstep(0.25, 0.6, t))
+			if t > 0.62:
+				enter("move")
+				_wait = minf(_wait, 0.25)
 		"spring":
 			_fly(raw)
 			return
@@ -319,7 +335,7 @@ static func _deal_turns(tree: SceneTree) -> void:
 			far_n += 1
 		else:
 			near_n += 1
-	var near_max := 1 if lord else Rules.press()
+	var near_max := 1 if lord else Rules.press(crowd)
 	# A meeting begins with everyone taking up their places
 	if _tokens.is_empty() and now - _last_deal > 9.0 and crowd > 1:
 		_last_deal = now
@@ -380,6 +396,8 @@ func _hunt(dt: float) -> Vector3:
 	if target is Player:
 		Foe._deal_turns(get_tree())
 	var d := flat_to(target)
+	if _slips(d):
+		return Vector3.ZERO
 	_wait -= dt
 	if _queue >= 0:
 		var q := _queue
@@ -428,6 +446,27 @@ func _hunt(dt: float) -> Vector3:
 		_go("walk_l" if _side > 0 else "walk_r", 1.35)
 		return _apart(_steer(r * _side)) * 1.35
 	return _approach(dt, d, near)
+
+
+## A slow heavy blow is seen coming: the quick ones roll out from under it.
+func _slips(d: float) -> bool:
+	var p := target as Player
+	if p == null or _hop_cd > 0.0 or d > 3.6 or not data.has("evades") or _open > 0.0:
+		return false
+	if not (p.state == "charge" and p._charge > 0.35 or p.state == "attack" and p.move.get("heavy", false) and p.t < p._hit[0] - 0.08):
+		return false
+	_hop_cd = randf_range(2.6, 4.5)
+	if randf() > data.evades * Rules.wary():
+		return false
+	var away := (global_position - p.global_position) * Vector3(1, 0, 1)
+	_hop = _steer(away.normalized().rotated(Vector3.UP, _side * randf_range(0.7, 1.3)))
+	if _hop == Vector3.ZERO:
+		return false
+	enter("evade")
+	facing = atan2(_hop.x, _hop.z)
+	person.play("roll", 0.06, 2.1)
+	Sound.play_at("roll", self, -6.0)
+	return true
 
 
 ## The turn is given: it throws itself forward with a cry, so that the player knows which one is coming.
@@ -719,9 +758,12 @@ func _begin(m: Dictionary) -> void:
 	if phase > 0:
 		m = m.duplicate()
 		m.wind *= 1.0 + 0.10 * phase
-	if team == 1 and Rules.slow() < 1.0:
+	if team == 1:
 		m = m.duplicate()
 		m.wind *= Rules.slow()
+		if target is Player and not m.has("special") and not m.get("hard", false) and randf() < Rules.feint():
+			# Held back a moment longer than he expects
+			m.wind *= 0.7
 	if _aim_t > 0.0:
 		enter("attack")
 		move = m
@@ -1107,11 +1149,14 @@ func take(from: Fighter, dmg: float, post: float, m: Dictionary) -> bool:
 	var d := from.global_position - global_position
 	var front := absf(angle_difference(facing, atan2(d.x, d.z))) < 1.2
 	_calm = 0.0
-	if state == "spring":
+	if state == "spring" or state == "evade" and t < 0.4:
 		return false
+	if m.get("open", false) and not boss():
+		_open = 3.0
+	_lit += 1 if m.has("chain") else 0
 	_suffered += 1.0 + (0.6 if m.get("heavy", false) else 0.0)
 	post *= Rules.crack()
-	if data.get("shield", false) and front and state in ["move", "attack"] and (state == "move" or t < _hit[0]) and not m.get("pierce", false) and not m.get("full", false):
+	if data.get("shield", false) and _open <= 0.0 and front and state in ["move", "attack"] and (state == "move" or t < _hit[0]) and not m.get("pierce", false) and not m.get("full", false):
 		_bruise(post * 1.3)
 		Sound.play_at("block", self, 0.0, randf_range(0.9, 1.1))
 		Fx.sparks(self, center() + forward() * 0.5)
@@ -1127,6 +1172,27 @@ func take(from: Fighter, dmg: float, post: float, m: Dictionary) -> bool:
 		person.current = ""
 		_queue = 0
 		_wait = 0.0
+		return false
+	# The same quick blows over and over are caught, and answered. Anything heavier goes through
+	if data.has("guards") and m.has("chain") and front and _open <= 0.0 and (state == "move" or state == "stagger" and _lit >= 3) \
+			and randf() < (data.guards + 0.15 * _lit) * Rules.wary():
+		_caught += 1
+		_bruise(post * 0.7)
+		Sound.play_at("block", self, 0.0, randf_range(1.0, 1.2))
+		Fx.sparks(self, center() + forward() * 0.5)
+		push = -d.normalized() * 2.0
+		if posture >= max_posture:
+			_break()
+			return false
+		enter("move")
+		person.play("parry", 0.04)
+		person.current = ""
+		_wait = 0.35
+		if _caught >= 2 and from is Player:
+			_caught = 0
+			_lit = 0
+			_tokens[self] = Time.get_ticks_msec() * 0.001 * Fighter.tempo
+			_queue = 0
 		return false
 	if state == "broken":
 		dmg *= 1.35
@@ -1144,6 +1210,10 @@ func take(from: Fighter, dmg: float, post: float, m: Dictionary) -> bool:
 		_break()
 	elif boss():
 		_phase()
+	elif m.get("open", false) and state != "broken":
+		# A guard torn aside, a blow stopped before it is struck
+		push = -d.normalized() * (7.0 if m.has("shove") else 2.0) * (0.4 if data.get("armor", false) else 1.0)
+		stagger(0.5 if data.get("armor", false) else 1.0)
 	elif m.get("knock", false) and not data.get("armor", false):
 		enter("down")
 		person.play("knockdown", 0.06)

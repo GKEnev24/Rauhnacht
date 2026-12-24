@@ -237,6 +237,19 @@ static func hint_key(k: String, words: String, size := 22) -> HBoxContainer:
 	return h
 
 
+## The keys of a technique in order: held together with the first, or one after another.
+static func keys_of(actions: Array, size := 18, held := true) -> HBoxContainer:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 7)
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	for i in actions.size():
+		if i > 0:
+			h.add_child(label("+" if held and actions[0] in ["parry", "sprint"] else "›", size + 4, DIM))
+		h.add_child(cap(key(actions[i]), size))
+	return h
+
+
 ## A button as a word in a sentence.
 static func said(action: String) -> String:
 	var k := key(action)

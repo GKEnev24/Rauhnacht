@@ -4,14 +4,37 @@ class_name Rules
 # Attack fields: anim, reach (m), arc (degrees), dmg, post (posture damage), wind (speed before the blow: lower is a longer warning), rec (seconds after it),
 # lunge (m), hard (cannot be parried), knock (throws the target down), ring (hits all round, at the ring radius), next (follow-up), hits (extra hit times).
 const LIGHTS := [
-	{"anim": "light_1", "reach": 2.1, "arc": 120, "dmg": 1.0, "post": 9, "wind": 0.85, "rec": 0.28, "lunge": 1.0},
-	{"anim": "light_2", "reach": 2.1, "arc": 130, "dmg": 1.05, "post": 9, "wind": 0.9, "rec": 0.30, "lunge": 0.9},
-	{"anim": "light_3", "reach": 2.2, "arc": 120, "dmg": 1.25, "post": 12, "wind": 1.7, "rec": 0.34, "lunge": 1.1},
-	{"anim": "light_4", "reach": 2.4, "arc": 170, "dmg": 1.6, "post": 18, "wind": 0.8, "rec": 0.45, "lunge": 1.2},
+	{"chain": 1, "anim": "light_1", "reach": 2.1, "arc": 120, "dmg": 1.0, "post": 9, "wind": 0.85, "rec": 0.28, "lunge": 1.0},
+	{"chain": 2, "anim": "light_2", "reach": 2.1, "arc": 130, "dmg": 1.05, "post": 9, "wind": 0.9, "rec": 0.30, "lunge": 0.9},
+	{"chain": 3, "anim": "light_3", "reach": 2.2, "arc": 120, "dmg": 1.25, "post": 12, "wind": 1.7, "rec": 0.34, "lunge": 1.1},
+	{"chain": 4, "anim": "light_4", "reach": 2.4, "arc": 170, "dmg": 1.6, "post": 18, "wind": 0.8, "rec": 0.45, "lunge": 1.2},
 ]
 const HEAVY := {"anim": "heavy", "reach": 2.4, "arc": 110, "dmg": 2.3, "post": 30, "wind": 0.75, "rec": 0.5, "lunge": 1.3, "heavy": true}
 const DASH := {"anim": "dash_attack", "reach": 2.5, "arc": 120, "dmg": 1.7, "post": 22, "wind": 1.1, "rec": 0.45, "lunge": 2.6, "heavy": true}
 const RIPOSTE := {"anim": "riposte", "reach": 2.6, "arc": 120, "dmg": 3.4, "post": 34, "wind": 1.0, "rec": 0.4, "lunge": 1.0, "heavy": true}
+# Techniques. chain: how many blows of the chain are struck; open: tears a guard aside; shove: throws off balance whatever it was doing; hurl: the axe leaves the hand; tire: breath it costs.
+## Out of an ordinary roll; it is the first blow of a new chain.
+const CUT := {"anim": "thrust", "reach": 2.5, "arc": 80, "dmg": 1.15, "post": 12, "wind": 0.9, "rec": 0.34, "lunge": 2.4, "chain": 1}
+## A heavy blow after one, two, or three and more light ones.
+const FINISHERS := [
+	{"anim": "backhand", "reach": 2.4, "arc": 140, "dmg": 1.3, "post": 20, "wind": 1.5, "rec": 0.35, "lunge": 1.0, "heavy": true, "open": true, "tire": 12.0},
+	{"anim": "sweep", "reach": 2.7, "arc": 360, "dmg": 1.7, "post": 24, "wind": 1.7, "rec": 0.45, "lunge": 0.8, "heavy": true, "knock": true, "tire": 18.0},
+	{"anim": "slam", "reach": 2.6, "arc": 90, "dmg": 3.0, "post": 50, "wind": 1.6, "rec": 0.6, "lunge": 1.4, "heavy": true, "pierce": true, "ring": 2.3, "tire": 24.0},
+]
+const LEAP := {"anim": "leap", "reach": 2.4, "arc": 110, "dmg": 2.4, "post": 38, "wind": 1.9, "rec": 0.6, "lunge": 4.5, "heavy": true, "pierce": true, "ring": 1.9, "tire": 22.0}
+const SHOVE := {"anim": "shield_dash", "reach": 1.9, "arc": 110, "dmg": 0.25, "post": 16, "wind": 0.25, "rec": 0.35, "lunge": 1.4, "shove": true, "open": true, "tire": 14.0}
+const HURL := {"anim": "throw", "reach": 0.0, "arc": 1.0, "dmg": 1.4, "post": 26, "wind": 1.3, "rec": 0.25, "lunge": 0.0, "hurl": true, "tire": 16.0}
+## icon, name, keys in order, what it does, the chapter from which a fight teaches it.
+const TECHNIQUES := [
+	["t_cut", "Rising Cut", ["dodge", "light"], "Out of a roll and straight into the next chain.", 0],
+	["t_guard", "Behind the Axe", ["parry"], "Hold it. Blows land on the haft and cost breath, not blood. A red flash goes through.", 1],
+	["t_hook", "The Hook", ["light", "heavy"], "The beard of the axe tears a shield or a guard aside.", 1],
+	["t_shove", "The Shove", ["parry", "light"], "From behind the axe: stops whoever is about to strike.", 2],
+	["t_reap", "The Reaper", ["light", "light", "heavy"], "A full circle that throws down everyone around you.", 3],
+	["t_hurl", "The Long Throw", ["parry", "heavy"], "From behind the axe: throw it. It comes back.", 4],
+	["t_split", "The Splitter", ["light", "light", "light", "heavy"], "Slow, and it breaks almost any guard there is.", 5],
+	["t_leap", "The Woodcutter's Leap", ["sprint", "heavy"], "At a run: down on them from above.", 6],
+]
 
 const AXES := [
 	{"name": "Field Axe", "dmg": 14.0, "ore": 0, "mesh": "axe_1", "text": "It split wood for six years and men for four."},
@@ -52,9 +75,9 @@ const SKILLS := {
 }
 
 const FOES := {
-	"runner": {"who": "percht_runner", "name": "Percht Runner", "hp": 48, "post": 34, "speed": 5.6, "weapon": "sickle", "xp": 14, "idle": "prowl", "size": 1.0, "rest": [0.5, 1.4],
+	"runner": {"who": "percht_runner", "name": "Percht Runner", "hp": 48, "post": 34, "speed": 5.6, "weapon": "sickle", "xp": 14, "idle": "prowl", "size": 1.0, "rest": [0.5, 1.4], "evades": 0.5,
 		"moves": [{"anim": "light_1", "reach": 2.0, "arc": 100, "dmg": 11, "wind": 0.42, "rec": 0.5, "lunge": 2.2, "next": 1, "w": 3}, {"anim": "light_2", "reach": 2.0, "arc": 100, "dmg": 11, "wind": 0.7, "rec": 0.7, "lunge": 1.2, "w": 0}, {"anim": "leap", "reach": 2.0, "arc": 100, "dmg": 18, "wind": 1.15, "rec": 0.8, "lunge": 5.5, "far": 6.5, "w": 2, "knock": true}]},
-	"reaver": {"who": "percht_reaver", "name": "Percht Reaver", "hp": 82, "post": 55, "speed": 3.9, "weapon": "cleaver", "xp": 22, "idle": "stance", "size": 1.04, "rest": [0.7, 1.9],
+	"reaver": {"who": "percht_reaver", "name": "Percht Reaver", "hp": 82, "post": 55, "speed": 3.9, "weapon": "cleaver", "xp": 22, "idle": "stance", "size": 1.04, "rest": [0.7, 1.9], "guards": 0.35,
 		"moves": [{"anim": "light_1", "reach": 2.3, "arc": 110, "dmg": 15, "wind": 0.36, "rec": 0.5, "lunge": 1.6, "next": 1, "w": 3}, {"anim": "light_2", "reach": 2.3, "arc": 120, "dmg": 15, "wind": 0.6, "rec": 0.5, "lunge": 1.2, "next": 2, "w": 1}, {"anim": "heavy", "reach": 2.5, "arc": 90, "dmg": 24, "wind": 0.42, "rec": 0.9, "lunge": 1.8, "w": 2}]},
 	"shield": {"who": "percht_shield", "name": "Percht Shieldbearer", "hp": 95, "post": 85, "speed": 3.2, "weapon": "cleaver", "xp": 28, "idle": "shield", "size": 1.05, "rest": [0.9, 2.2], "shield": true,
 		"moves": [{"anim": "shield_dash", "reach": 1.9, "arc": 110, "dmg": 12, "wind": 0.10, "rec": 0.6, "lunge": 2.6, "far": 4.0, "w": 2, "next": 1}, {"anim": "heavy", "reach": 2.4, "arc": 90, "dmg": 22, "wind": 0.42, "rec": 1.0, "lunge": 1.4, "w": 3}]},
@@ -62,9 +85,9 @@ const FOES := {
 		"moves": [{"anim": "sweep", "reach": 3.0, "arc": 150, "dmg": 16, "wind": 0.9, "rec": 0.9, "lunge": 0.5, "w": 2}, {"anim": "bell", "special": "ring", "wind": 0.8, "rec": 0.6, "far": 40.0, "min": 5.0, "w": 6}]},
 	"brute": {"who": "percht_brute", "name": "Percht Brute", "hp": 230, "post": 130, "speed": 3.1, "weapon": "great_hammer", "xp": 70, "idle": "boss_idle", "size": 1.12, "rest": [0.9, 1.8], "armor": true,
 		"moves": [{"anim": "slam", "reach": 3.1, "arc": 80, "dmg": 34, "wind": 1.0, "rec": 1.1, "lunge": 1.4, "ring": 2.6, "hard": true, "knock": true, "w": 3}, {"anim": "sweep", "reach": 3.2, "arc": 170, "dmg": 26, "wind": 0.95, "rec": 0.7, "lunge": 1.2, "next": 2, "w": 3}, {"anim": "backhand", "reach": 3.2, "arc": 170, "dmg": 24, "wind": 0.9, "rec": 1.0, "lunge": 1.0, "w": 1}, {"anim": "leap", "reach": 2.6, "arc": 360, "dmg": 32, "wind": 0.95, "rec": 1.1, "lunge": 7.0, "far": 8.5, "ring": 3.0, "hard": true, "knock": true, "w": 2}]},
-	"marksman": {"who": "percht_marksman", "name": "Percht Marksman", "hp": 50, "post": 35, "speed": 3.6, "weapon": "musket", "xp": 26, "idle": "shoot_idle", "size": 1.0, "rest": [1.4, 2.6], "keep": 13.0,
+	"marksman": {"who": "percht_marksman", "name": "Percht Marksman", "hp": 50, "post": 35, "speed": 3.6, "weapon": "musket", "xp": 26, "idle": "shoot_idle", "size": 1.0, "rest": [1.4, 2.6], "keep": 13.0, "evades": 0.4,
 		"moves": [{"anim": "shoot", "special": "shot", "dmg": 22, "wind": 1.0, "rec": 1.8, "aim": 1.15, "far": 34.0, "min": 3.5, "w": 5}, {"anim": "backhand", "reach": 2.0, "arc": 110, "dmg": 9, "wind": 0.9, "rec": 0.8, "lunge": 0.8, "w": 1, "knock": false}]},
-	"guard": {"who": "man_1", "name": "Voss's Hunter", "hp": 70, "post": 50, "speed": 4.2, "weapon": "wooden_handle_saber", "xp": 24, "idle": "stance", "size": 1.0, "rest": [0.6, 1.6],
+	"guard": {"who": "man_1", "name": "Voss's Hunter", "hp": 70, "post": 50, "speed": 4.2, "weapon": "wooden_handle_saber", "xp": 24, "idle": "stance", "size": 1.0, "rest": [0.6, 1.6], "guards": 0.4, "evades": 0.25,
 		"moves": [{"anim": "light_1", "reach": 2.2, "arc": 100, "dmg": 14, "wind": 0.38, "rec": 0.5, "lunge": 1.5, "next": 1, "w": 3}, {"anim": "light_2", "reach": 2.2, "arc": 110, "dmg": 14, "wind": 0.6, "rec": 0.6, "lunge": 1.0, "w": 0}, {"anim": "thrust", "reach": 2.7, "arc": 50, "dmg": 20, "wind": 0.28, "rec": 0.8, "lunge": 2.4, "far": 3.6, "w": 2}]},
 	"smith": {"who": "korbinian", "name": "Korbinian", "hp": 900, "post": 300, "speed": 4.0, "weapon": "great_hammer", "xp": 0, "idle": "stance", "size": 1.0, "rest": [0.6, 1.4], "armor": true,
 		"moves": [{"anim": "slam", "reach": 2.8, "arc": 90, "dmg": 34, "wind": 1.2, "rec": 0.7, "lunge": 1.6, "w": 2}, {"anim": "sweep", "reach": 2.8, "arc": 170, "dmg": 26, "wind": 1.1, "rec": 0.6, "lunge": 1.0, "w": 3}]},
@@ -92,7 +115,7 @@ const FOES := {
 		"phases": [[0, 1, 2, 3, 4, 5]],
 		"moves": [{"anim": "claw", "reach": 3.3, "arc": 150, "dmg": 22, "wind": 1.15, "rec": 0.2, "lunge": 3.0, "next": 1, "w": 4}, {"anim": "sweep", "reach": 3.6, "arc": 190, "dmg": 25, "wind": 1.2, "rec": 0.25, "lunge": 2.0, "next": 2, "w": 2}, {"anim": "backhand", "reach": 3.6, "arc": 190, "dmg": 27, "wind": 1.0, "rec": 0.8, "lunge": 1.6, "w": 1},
 			{"anim": "leap", "reach": 3.0, "arc": 360, "dmg": 32, "wind": 1.05, "rec": 0.7, "lunge": 10.0, "far": 12.0, "min": 4.0, "ring": 3.2, "hard": true, "knock": true, "w": 4, "fx": "ice"}, {"anim": "roar", "special": "vanish", "wind": 1.3, "rec": 0.2, "far": 40.0, "w": 3}, {"anim": "slam", "special": "ice", "dmg": 28, "wind": 1.1, "rec": 0.6, "far": 30.0, "w": 4, "hard": true, "knock": true}]},
-	"reiss": {"who": "reiss", "name": "Captain Dragan Reiss", "title": "Breaker of Magdeburg", "boss": true, "hp": 1400, "post": 185, "speed": 5.2, "weapon": "wooden_handle_saber", "xp": 380, "idle": "stance", "size": 1.0, "rest": [0.25, 0.9], "parries": 0.22,
+	"reiss": {"who": "reiss", "name": "Captain Dragan Reiss", "title": "Breaker of Magdeburg", "boss": true, "hp": 1400, "post": 185, "speed": 5.2, "weapon": "wooden_handle_saber", "xp": 380, "idle": "stance", "size": 1.0, "rest": [0.25, 0.9], "parries": 0.22, "evades": 0.35,
 		"phases": [[0, 1, 2, 3, 4], [0, 1, 2, 3, 4, 5]],
 		"moves": [{"anim": "light_1", "reach": 2.5, "arc": 110, "dmg": 17, "wind": 0.42, "rec": 0.12, "lunge": 1.9, "next": 1, "w": 4}, {"anim": "light_2", "reach": 2.5, "arc": 120, "dmg": 17, "wind": 0.65, "rec": 0.12, "lunge": 1.4, "next": 2, "w": 1}, {"anim": "light_3", "reach": 2.6, "arc": 120, "dmg": 24, "wind": 1.0, "rec": 0.8, "lunge": 1.8, "w": 1},
 			{"anim": "thrust", "reach": 3.1, "arc": 40, "dmg": 28, "wind": 0.2, "rec": 0.7, "lunge": 4.2, "far": 6.0, "hard": true, "w": 3}, {"anim": "hook", "special": "shot", "dmg": 30, "wind": 0.35, "rec": 0.8, "aim": 0.6, "far": 30.0, "min": 4.0, "w": 3}, {"anim": "dash_attack", "reach": 2.7, "arc": 140, "dmg": 26, "wind": 0.6, "rec": 0.3, "lunge": 5.0, "far": 7.0, "next": 0, "w": 4}]},
@@ -109,16 +132,16 @@ const FOES := {
 	# The later chapters
 	"soldier": {"who": "soldier", "base": "guard", "name": "Tilly's Soldier", "human": true},
 	"musketeer": {"who": "soldier", "base": "marksman", "name": "Musketeer", "human": true},
-	"gravekeeper": {"who": "sexton", "name": "Gravekeeper", "hp": 135, "post": 80, "speed": 3.5, "weapon": "scythe", "xp": 40, "idle": "stance", "size": 0.96, "rest": [0.7, 1.7],
+	"gravekeeper": {"who": "sexton", "name": "Gravekeeper", "hp": 135, "post": 80, "speed": 3.5, "weapon": "scythe", "xp": 40, "idle": "stance", "size": 0.96, "rest": [0.7, 1.7], "guards": 0.3,
 		"moves": [{"anim": "sweep", "reach": 3.2, "arc": 180, "dmg": 21, "wind": 0.9, "rec": 0.5, "lunge": 1.6, "next": 1, "w": 3}, {"anim": "backhand", "reach": 3.2, "arc": 180, "dmg": 21, "wind": 0.9, "rec": 0.8, "lunge": 1.2, "w": 1}, {"anim": "thrust", "reach": 3.4, "arc": 45, "dmg": 24, "wind": 0.24, "rec": 0.9, "lunge": 3.0, "far": 4.8, "hard": true, "w": 2}]},
-	"carver": {"who": "carver", "name": "Sepp Holzer", "title": "The Man Who Carved Faces", "boss": true, "hp": 1050, "post": 180, "speed": 4.9, "weapon": "sickle", "xp": 320, "idle": "prowl", "size": 1.0, "rest": [0.3, 1.0], "armor": true, "calls": ["runner", "reaver"],
+	"carver": {"who": "carver", "name": "Sepp Holzer", "title": "The Man Who Carved Faces", "boss": true, "hp": 1050, "post": 180, "speed": 4.9, "weapon": "sickle", "xp": 320, "idle": "prowl", "size": 1.0, "rest": [0.3, 1.0], "armor": true, "calls": ["runner", "reaver"], "evades": 0.35,
 		"phases": [[0, 1, 2, 3], [0, 1, 2, 3, 4], [0, 1, 2, 3, 4, 5]],
 		"moves": [{"anim": "light_1", "reach": 2.4, "arc": 110, "dmg": 18, "wind": 0.46, "rec": 0.14, "lunge": 1.8, "next": 1, "w": 4}, {"anim": "light_2", "reach": 2.4, "arc": 120, "dmg": 18, "wind": 0.7, "rec": 0.14, "lunge": 1.4, "next": 2, "w": 1}, {"anim": "light_3", "reach": 2.5, "arc": 120, "dmg": 24, "wind": 1.1, "rec": 0.7, "lunge": 1.8, "w": 1}, {"anim": "throw", "special": "knives", "dmg": 13, "wind": 0.9, "rec": 0.5, "far": 30.0, "min": 4.0, "w": 5}, {"anim": "bell", "special": "call", "wind": 0.9, "rec": 0.5, "far": 40.0, "w": 4}, {"anim": "leap", "reach": 2.8, "arc": 360, "dmg": 29, "wind": 1.05, "rec": 0.7, "lunge": 9.0, "far": 11.0, "min": 3.5, "ring": 2.8, "hard": true, "knock": true, "w": 5}]},
 	"sexton_1": {"who": "sexton", "name": "The Elder Sexton", "title": "", "boss": true, "hp": 760, "post": 150, "speed": 3.7, "weapon": "scythe", "xp": 160, "idle": "boss_idle", "size": 1.06, "rest": [0.7, 1.7], "armor": true,
 		"moves": [{"anim": "sweep", "reach": 3.6, "arc": 190, "dmg": 23, "wind": 0.95, "rec": 0.35, "lunge": 1.8, "next": 1, "w": 4}, {"anim": "backhand", "reach": 3.6, "arc": 190, "dmg": 23, "wind": 0.95, "rec": 0.8, "lunge": 1.4, "w": 1}, {"anim": "slam", "special": "rocks", "dmg": 24, "wind": 0.9, "rec": 0.8, "far": 34.0, "hard": true, "w": 3}, {"anim": "roar", "special": "vanish", "wind": 1.2, "rec": 0.3, "far": 40.0, "w": 3}]},
 	"sexton_2": {"who": "sexton", "name": "The Younger Sexton", "title": "", "boss": true, "hp": 680, "post": 140, "speed": 5.0, "weapon": "great_hammer", "xp": 160, "idle": "boss_idle", "size": 0.95, "rest": [0.6, 1.5], "armor": true,
 		"moves": [{"anim": "sweep", "reach": 3.1, "arc": 180, "dmg": 22, "wind": 1.0, "rec": 0.4, "lunge": 1.8, "w": 4}, {"anim": "slam", "reach": 3.1, "arc": 80, "dmg": 31, "wind": 0.95, "rec": 1.1, "lunge": 1.6, "ring": 2.9, "hard": true, "knock": true, "w": 3, "fx": "quake"}, {"anim": "charge", "special": "charge", "dmg": 27, "wind": 1.0, "rec": 0.9, "far": 20.0, "min": 5.0, "hard": true, "knock": true, "w": 4}]},
-	"yourself": {"who": "matthias", "name": "The Man You Were", "title": "Magdeburg, 1631", "boss": true, "hp": 1500, "post": 190, "speed": 5.4, "weapon": "axe_1", "xp": 380, "idle": "stance", "size": 1.0, "rest": [0.2, 0.8], "parries": 0.24, "human": true,
+	"yourself": {"who": "matthias", "name": "The Man You Were", "title": "Magdeburg, 1631", "boss": true, "hp": 1500, "post": 190, "speed": 5.4, "weapon": "axe_1", "xp": 380, "idle": "stance", "size": 1.0, "rest": [0.2, 0.8], "parries": 0.24, "human": true, "evades": 0.35,
 		"phases": [[0, 1, 2, 3, 4], [0, 1, 2, 3, 4, 5], [0, 1, 2, 3, 4, 5, 6]],
 		"moves": [{"anim": "light_1", "reach": 2.4, "arc": 110, "dmg": 18, "wind": 0.44, "rec": 0.14, "lunge": 1.8, "next": 1, "w": 4}, {"anim": "light_2", "reach": 2.4, "arc": 120, "dmg": 18, "wind": 0.7, "rec": 0.14, "lunge": 1.4, "next": 2, "w": 1}, {"anim": "light_3", "reach": 2.5, "arc": 120, "dmg": 25, "wind": 1.1, "rec": 0.7, "lunge": 1.8, "w": 1}, {"anim": "heavy", "reach": 2.6, "arc": 100, "dmg": 30, "wind": 0.5, "rec": 0.8, "lunge": 1.8, "hard": true, "w": 3}, {"anim": "dash_attack", "reach": 2.7, "arc": 130, "dmg": 25, "wind": 0.7, "rec": 0.3, "lunge": 5.0, "far": 7.5, "next": 0, "w": 4}, {"anim": "slam", "special": "ice", "dmg": 26, "wind": 0.95, "rec": 0.7, "far": 24.0, "hard": true, "knock": true, "w": 3}, {"anim": "roar", "special": "vanish", "wind": 1.5, "rec": 0.2, "far": 40.0, "w": 3}]},
 	"ruprecht_1": {"who": "ruprecht", "name": "Knecht Ruprecht", "title": "The Other Servant", "boss": true, "hp": 1300, "post": 200, "speed": 4.4, "weapon": "bell_staff", "xp": 260, "idle": "boss_idle", "size": 1.04, "rest": [0.4, 1.1], "armor": true, "holds": true, "calls": ["runner"],
@@ -165,37 +188,47 @@ static func cost(ability: String) -> float:
 
 ## How hard enemies hit.
 static func hurt() -> float:
-	return [0.52, 0.64, 0.74][Game.settings.difficulty]
+	return [0.55, 0.88, 1.12][Game.settings.difficulty] * (1.0 + 0.008 * Game.state.mission)
 
 
-## How much they can take.
+## How much they can take. His axe grows sharper through the night, and so the common ones grow tougher.
 static func tough(boss: bool) -> float:
-	return ([1.05, 1.18, 1.3] if boss else [0.72, 0.90, 1.05])[Game.settings.difficulty]
+	return [1.05, 1.28, 1.5][Game.settings.difficulty] if boss else [0.75, 1.02, 1.25][Game.settings.difficulty] * (1.0 + [0.02, 0.05, 0.06][Game.settings.difficulty] * Game.state.mission)
 
 
 ## How quickly their guard gives way.
 static func crack() -> float:
-	return [1.25, 1.1, 1.0][Game.settings.difficulty]
+	return [1.25, 1.0, 0.9][Game.settings.difficulty]
 
 
-## How many may attack the player at the same time.
-static func press() -> int:
-	return [1, 1, 2][Game.settings.difficulty]
+## How many may attack the player at the same time, of so many who stand there.
+static func press(crowd: int) -> int:
+	return [1, 2 if crowd >= 3 else 1, 3 if crowd >= 5 else 2][Game.settings.difficulty]
+
+
+## How watchful they are: how readily they guard and slip away.
+static func wary() -> float:
+	return [0.35, 1.0, 1.4][Game.settings.difficulty]
+
+
+## How often a blow is held back a moment to catch whoever answers too early.
+static func feint() -> float:
+	return [0.0, 0.16, 0.28][Game.settings.difficulty]
 
 
 ## Seconds between one attacker finishing and the next stepping in.
 static func pause() -> float:
-	return [1.5, 1.0, 0.6][Game.settings.difficulty]
+	return [1.5, 0.7, 0.4][Game.settings.difficulty]
 
 
 ## Rest between one enemy's own attacks.
 static func calm() -> float:
-	return [1.3, 1.1, 1.0][Game.settings.difficulty]
+	return [1.3, 1.0, 0.85][Game.settings.difficulty]
 
 
 ## How long a blow is announced: lower is slower.
 static func slow() -> float:
-	return [0.90, 0.95, 1.0][Game.settings.difficulty]
+	return [0.90, 1.0, 1.08][Game.settings.difficulty]
 
 
 ## Health that each kill gives back.

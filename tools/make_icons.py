@@ -1165,6 +1165,80 @@ for _n, _a in (("up", 0), ("right", 90), ("down", 180), ("left", 270)):
 
 # ---- Cutting ----
 
+
+# ---- Techniques ----
+
+def _swung(i, deg, k=.8, dx=0, dy=0, flip=False):
+    i.turned(deg, k=k, dx=dx, dy=dy, flip=flip)
+    axe(i)
+    i.straight()
+
+
+@icon
+def t_cut(i):  # Rising Cut
+    i.arc(24, 42, 14, 60, 330, w=4, taper=1.2)
+    _swung(i, 38, .72, 9, -8)
+
+
+@icon
+def t_guard(i):  # Behind the Axe
+    shield_(i)
+
+    def a(o):
+        _swung(o, 58, .86, 2, 0)
+    i.over(a, 2.6)
+
+
+@icon
+def t_hook(i):  # The Hook
+    i.turned(0, k=.78, dx=-13, dy=6)
+    shield_(i)
+    i.straight()
+
+    def a(o):
+        _swung(o, 24, .84, 10, -4)
+    i.over(a, 2.4)
+
+
+@icon
+def t_shove(i):  # The Shove
+    i.turned(0, k=.74, dx=-14)
+    shield_(i)
+    i.straight()
+    for y, l in ((20, 50), (32, 60), (44, 50)):
+        arrow(i, (38, y), (l, y), w=3.4, h=6.5)
+
+
+@icon
+def t_reap(i):  # The Reaper
+    i.arc(32, 32, 27, 20, 330, w=5, taper=1.2)
+    _swung(i, -48, .66)
+
+
+@icon
+def t_hurl(i):  # The Long Throw
+    _swung(i, 62, .66, 10, -8)
+    for a, b in (((4, 60), (17, 48)), ((4, 47), (13, 39)), ((17, 61), (26, 52))):
+        i.line(a, b, w=3.4, taper=1)
+
+
+@icon
+def t_split(i):  # The Splitter
+    i.poly((8, 40), (28, 40), (32, 50), (36, 40), (56, 40), (53, 60), (11, 60))
+    i.line((32, 50), (30, 55), (33, 60), w=2.2, cut=True)
+
+    def a(o):
+        _swung(o, 180, .7, 5, -11, flip=True)
+    i.over(a, 2)
+
+
+@icon
+def t_leap(i):  # The Woodcutter's Leap
+    _swung(i, -118, .62, 8, 8)
+    i.line(*curve((5, 56), (8, 20), (28, 8), (44, 18)), w=4, taper=1.4)
+    for x in (30, 42, 54):
+        i.line((x, 61), (x + 3, 55), w=2.6)
+
 def finish(im, seed):
     """The knife rounds every corner a little and never runs quite straight."""
     rng = np.random.default_rng(seed)
