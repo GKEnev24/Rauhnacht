@@ -5,7 +5,8 @@ extends Fighter
 signal broken_open
 signal phase_changed(n: int)
 
-## Attack tokens: only those who hold one may close in and strike the player; the rest keep their distance, watch, and wait.
+## Attack tokens: only those who hold one may close in and strike the player; the rest keep their distance, circle, and wait.
+## See Rules.TOKENS and Rules.price().
 static var _tokens := {}
 static var _next_token := 0.0
 
@@ -63,6 +64,8 @@ var _under := 0.0
 ## Its turn has come and it is storming in; and how long it keeps back once it has had its turn.
 var _rush := false
 var _retire := 0.0
+## When its turn was interrupted by a blow.
+var _cut_short := 0.0
 ## Makes room for the one whose turn it is.
 var _room := 0.0
 var _pace := Vector3.ZERO
@@ -395,16 +398,26 @@ func _calmly(dt: float) -> Vector3:
 
 ## Gives the next turn to whoever is best placed. Everyone who hunts the player calls it; it acts at most a few times a second.
 static func _deal_turns(tree: SceneTree) -> void:
-	var now := Time.get_ticks_msec() * 0.001 * Fighter.tempo
+	var now := _clock()
 	for f: Variant in _tokens.keys():
-		if not is_instance_valid(f) or not f.alive() or not f.target is Player or f.state in ["stagger", "broken", "down", "gone"] or now - _tokens[f] > 5.0 and f.state != "attack":
+		var over: bool = not is_instance_valid(f) or not f.alive() or not f.target is Player or f.state == "gone"
+		if not over and f.state in ["stagger", "broken", "down"]:
+			# Whoever is interrupted keeps the turn for a moment: beating one of them holds the others off
+			if f._cut_short == 0.0:
+				f._cut_short = now
+			over = now - f._cut_short > 2.0
+		elif not over:
+			f._cut_short = 0.0
+			over = now - _tokens[f] > 8.0 and f.state != "attack"
+		if over:
 			_tokens.erase(f)
 			_leave_off(f)
-			_next_token = maxf(_next_token, now + Rules.pause() * 0.6)
+			_next_token = maxf(_next_token, now + Rules.pause(_crowd) * 0.6)
 	if now < _next_token:
 		return
 	var waiting: Array[Foe] = []
 	var crowd := 0
+	var free := Rules.TOKENS
 	var lord := false
 	for o: Node in tree.get_nodes_in_group("fighters"):
 		var f := o as Foe
@@ -412,19 +425,16 @@ static func _deal_turns(tree: SceneTree) -> void:
 			continue
 		if f.boss():
 			lord = true
+			# While the lord strikes, his people wait
+			if f.state == "attack":
+				free = 0
 			continue
 		crowd += 1
-		if f.state == "move" and not _tokens.has(f) and f._retire <= 0.0:
+		if _tokens.has(f):
+			free -= Rules.price(f.data)
+		elif f.state == "move" and f._retire <= 0.0:
 			waiting.append(f)
 	_crowd = crowd
-	var near_n := 0
-	var far_n := 0
-	for f: Foe in _tokens:
-		if f.data.get("keep", 0.0) > 0.0:
-			far_n += 1
-		else:
-			near_n += 1
-	var near_max := 1 if lord else Rules.press(crowd)
 	# A meeting begins with everyone taking up their places
 	if _tokens.is_empty() and now - _last_deal > 9.0 and crowd > 1:
 		_last_deal = now
@@ -433,22 +443,30 @@ static func _deal_turns(tree: SceneTree) -> void:
 	var best: Foe = null
 	var score := 1e9
 	for f in waiting:
-		var ranged: bool = f.data.get("keep", 0.0) > 0.0
-		if ranged and far_n >= 1 or not ranged and near_n >= near_max:
+		if (Rules.TOKENS if lord else Rules.price(f.data)) > free:
 			continue
 		var p := f.target as Player
-		var d := f.flat_to(p)
-		# The near and the visible first; whoever has waited longest gains on them; a blow just taken wants answering
-		var mark := d + (0.0 if d > 14.0 else 4.0 * float(Paths.it != null and not _on_screen(f))) - minf(now - f._last_go, 12.0) * 0.5 - f._suffered * 1.5
+		# Nobody is set upon while he lies on the ground
+		if p.state == "down":
+			return
+		# Those he sees come before those he does not. Then the near ones and the one he is fighting; whoever has waited
+		# longest gains on them; a blow just taken wants answering
+		var mark := f.flat_to(p) + (0.0 if _on_screen(f) else 100.0) - (2.0 if p.lock == f else 0.0) \
+			- minf(now - f._last_go, 16.0) * 0.5 - f._suffered * 1.5
 		if mark < score:
 			score = mark
 			best = f
 	if best:
 		_tokens[best] = now
 		_last_deal = now
+		best._cut_short = 0.0
 		best._last_go = now
 		best._step_in()
-		_next_token = now + Rules.pause() * randf_range(0.7, 1.3)
+		_next_token = now + Rules.pause(crowd) * randf_range(0.7, 1.3)
+
+
+static func _clock() -> float:
+	return Time.get_ticks_msec() * 0.001 * Fighter.tempo
 
 
 static var _last_deal := -100.0
@@ -476,7 +494,13 @@ func _go(anim: String, speed: float) -> void:
 
 
 func _my_turn() -> bool:
-	return boss() or team == 0 or not target is Player or _tokens.has(self)
+	if team == 0 or not target is Player:
+		return true
+	if boss():
+		# One at a time: he lets a helper finish
+		return _tokens.keys().all(func(f: Variant) -> bool: return not is_instance_valid(f) or f.state != "attack")
+	# Nobody strikes from where he cannot see them: they come round to the front first
+	return _tokens.has(self) and (_on_screen(self) or _clock() - _tokens[self] > 4.0)
 
 
 func _hunt(dt: float) -> Vector3:
@@ -488,13 +512,14 @@ func _hunt(dt: float) -> Vector3:
 	if _slips(d):
 		return Vector3.ZERO
 	_wait -= dt
+	var mine := _my_turn()
 	if _queue >= 0:
 		var q := _queue
 		_queue = -1
-		_begin(data.moves[q])
-		return Vector3.ZERO
+		if boss() or team == 0 or not target is Player or _tokens.has(self):
+			_begin(data.moves[q])
+			return Vector3.ZERO
 	var near := 2.0 * size + target.radius
-	var mine := _my_turn()
 	if boss() and _cornered(dt, d):
 		return Vector3.ZERO
 	var keep: float = data.get("keep", 0.0)
@@ -519,7 +544,7 @@ func _hunt(dt: float) -> Vector3:
 		if d < keep * 1.3:
 			return _watch(dt, d, keep)
 		return _approach(dt, d, near)
-	if not mine:
+	if not mine and not boss():
 		if d > _ring + 2.2:
 			return _approach(dt, d, near)
 		return _watch(dt, d, _ring)
@@ -631,7 +656,7 @@ func _watch(dt: float, d: float, ring: float) -> Vector3:
 	elif _idle_t <= 0.0:
 		_idle_t = randf_range(2.2, 4.4)
 		_side = -_side if randf() < 0.4 else _side
-	if absf(push) > 0.12 or _idle_t > 1.5:
+	if absf(push) > 0.12 or _idle_t > 0.8:
 		# Walking right round him: a positive turn is to its own left
 		var way := _apart(_steer(right * -_side + f * clampf((d - ring) * 0.5, -0.4, 0.4)))
 		_go("walk_l" if way.dot(right) > 0 else "walk_r", 1.25)
@@ -917,7 +942,7 @@ func _attack(dt: float) -> Vector3:
 				# Its turn is over: back out of reach, and let the others have theirs
 				_retire = randf_range(2.2, 3.4) if _crowd > 1 else 0.6
 				_room = 1.4 if _crowd > 1 else 0.0
-				_next_token = Time.get_ticks_msec() * 0.001 * Fighter.tempo + Rules.pause() * randf_range(0.6, 1.2)
+				_next_token = _clock() + Rules.pause(_crowd) * randf_range(0.7, 1.2)
 	return Vector3.ZERO
 
 
@@ -1280,10 +1305,11 @@ func take(from: Fighter, dmg: float, post: float, m: Dictionary) -> bool:
 		person.play("parry", 0.04)
 		person.current = ""
 		_wait = 0.35
-		if _caught >= 2 and from is Player:
+		# It answers, unless it is somebody else's turn
+		if _caught >= 2 and from is Player and (_tokens.is_empty() or _tokens.has(self)):
 			_caught = 0
 			_lit = 0
-			_tokens[self] = Time.get_ticks_msec() * 0.001 * Fighter.tempo
+			_tokens[self] = _clock()
 			_queue = 0
 		return false
 	if state == "broken":

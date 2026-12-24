@@ -208,9 +208,14 @@ static func crack() -> float:
 	return [1.25, 1.0, 0.9][Game.settings.difficulty]
 
 
-## How many may attack the player at the same time, of so many who stand there.
-static func press(crowd: int) -> int:
-	return [1, 2 if crowd >= 3 else 1, 3 if crowd >= 5 else 2][Game.settings.difficulty]
+## Turns, as in God of War: there are always the same few attack tokens, and the difficulty sets what a turn costs.
+## Whoever cannot pay walks round the player and waits.
+const TOKENS := 2
+
+
+## What it costs to attack: everything there is, so that they come one by one; on Hard two of the common ones may come together.
+static func price(foe_data: Dictionary) -> int:
+	return TOKENS if foe_data.get("armor", false) else [2, 2, 1][Game.settings.difficulty]
 
 
 ## How watchful they are: how readily they guard and slip away.
@@ -223,9 +228,9 @@ static func feint() -> float:
 	return [0.0, 0.16, 0.28][Game.settings.difficulty]
 
 
-## Seconds between one attacker finishing and the next stepping in.
-static func pause() -> float:
-	return [1.5, 0.7, 0.4][Game.settings.difficulty]
+## Seconds between one attacker finishing and the next stepping in. A single enemy has nobody to wait for.
+static func pause(crowd: int) -> float:
+	return ([2.2, 1.6, 0.9] if crowd > 1 else [1.5, 0.7, 0.4])[Game.settings.difficulty]
 
 
 ## Rest between one enemy's own attacks.

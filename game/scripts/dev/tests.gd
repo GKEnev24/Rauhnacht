@@ -1371,6 +1371,11 @@ class Brawl extends Node:
 			var lost := 0.0
 			var drunk := 0
 			var caught := 0
+			# How they press him: blows begun, the time between them, how many strike at once, and how many begin out of his sight
+			var blows := 0
+			var at_once := 0
+			var blind := 0
+			var quiet := 0.0
 			for n in rounds:
 				if not p.alive():
 					p.hp = p.max_hp
@@ -1387,11 +1392,23 @@ class Brawl extends Node:
 				var full := p.full_flasks()
 				var was := p.hp
 				var t := 0.0
+				var busy := {}
 				while p.alive() and t < 90.0 and foes.any(func(f: Variant) -> bool: return is_instance_valid(f) and f.alive()):
 					await get_tree().physics_frame
 					t += get_physics_process_delta_time()
 					lost += maxf(was - p.hp, 0.0)
 					was = p.hp
+					var now := 0
+					for f: Variant in foes:
+						var hits: bool = is_instance_valid(f) and f.alive() and f.state == "attack" and f.target == p
+						now += int(hits)
+						if hits and not busy.get(f, false):
+							blows += 1
+							blind += int(not Foe._on_screen(f))
+						busy[f] = hits
+					at_once = maxi(at_once, now)
+					if now == 0:
+						quiet += get_physics_process_delta_time()
 				time += t
 				drunk += full - p.flasks
 				fell += 0 if p.alive() else 1
@@ -1401,5 +1418,6 @@ class Brawl extends Node:
 						f.queue_free()
 				await get_tree().create_timer(0.5).timeout
 			print("BRAWL level %d %s: %.0f s, lost %.0f of %.0f, flasks %.1f, fell %d of %d" % [Game.settings.difficulty, " ".join(list), time / rounds, lost / rounds, p.max_hp, float(drunk) / rounds, fell, rounds])
+			print("BRAWL level %d %s: a blow every %.1f s, %d at once, %d of %d from out of sight, nobody striking %.0f%% of the time" % [Game.settings.difficulty, " ".join(list), time / maxi(blows, 1), at_once, blind, blows, 100.0 * quiet / maxf(time, 0.1)])
 		print("BRAWL level %d bot %s" % [Game.settings.difficulty, bot.stats])
 		get_tree().quit()
