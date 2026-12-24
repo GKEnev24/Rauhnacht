@@ -107,6 +107,12 @@ const SKILLS := {
 	"m4": ["Merchant", "Fair Scales", "Traders pay you a third more for silver."],
 	"m5": ["Merchant", "Hard Head", "Drink goes to your head half as fast, and does you as much good."],
 	"m6": ["Merchant", "Made to Measure", "Armor protects you a quarter better."],
+	"g1": ["Gambler", "Steady Hand", "Once at every sitting of Six Bones, throw again when nothing counts."],
+	"g2": ["Gambler", "Counting Odds", "You see how likely the next throw is to cost you everything."],
+	"g3": ["Gambler", "Deep Pockets", "Play for 50 coins. The others bring more to the table, too."],
+	"g4": ["Gambler", "Good Loser", "Whoever beats you pushes a third of your stake back."],
+	"g5": ["Gambler", "Lead in the Bone", "One of your six dice likes to show a one."],
+	"g6": ["Gambler", "Fortune's Friend", "You win half as much again, and learn twice as much from it."],
 }
 
 
@@ -142,10 +148,10 @@ const GOODS := {
 }
 ## Who sells what, and what they say about themselves. Whoever buys silver pays in coin.
 const SHOPS := {
-	"korbinian": {"name": "Korbinian's Forge", "goods": {"Weapons": ["estoc", "mace", "hammer"], "Armor": ["jack", "buff", "plate", "bracers", "vambraces"]}},
-	"ottilie": {"name": "Ottilie's Inn", "goods": {"Food": ["bread", "gingerbread", "soup", "ham"], "Drink": ["ale", "wine", "schnapps"]}},
+	"korbinian": {"name": "Korbinian's Forge", "goods": {"Weapons": ["estoc", "mace", "hammer"], "Armor": ["jack", "buff", "plate", "bracers", "vambraces"]}, "tables": ["mill"]},
+	"ottilie": {"name": "Ottilie's Inn", "goods": {"Food": ["bread", "gingerbread", "soup", "ham"], "Drink": ["ale", "wine", "schnapps"]}, "tables": ["bones", "house"]},
 	"hanne": {"name": "Hanne's Still-Room", "goods": {"Draughts": ["refill", "tea", "root"]}},
-	"peddler": {"name": "Ignaz the Peddler", "goods": {"Odds and ends": ["whetstone", "candle", "ore"]}, "buys": true},
+	"peddler": {"name": "Ignaz the Peddler", "goods": {"Odds and ends": ["whetstone", "candle", "ore"]}, "buys": true, "tables": ["bones"]},
 }
 const GEAR := ["weapon", "body", "arms"]
 ## Seconds that a meal, a drink or a fresh edge lasts.

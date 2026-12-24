@@ -531,6 +531,10 @@ class Screens extends Node:
 		await look("wanderer", 1.0)
 		await press.call("ui_accept")
 		_tell("the second tree teaches too", Game.has("s1") and Game.state.points == 0)
+		m._tree = 2
+		m._entry.erase("skills")
+		m.journal(1)
+		await look("idler", 1.0)
 		m._tree = 0
 		m.fighting()
 		await look("fighting", 0.8)
@@ -1336,6 +1340,158 @@ class Trade extends Duel:
 				await RenderingServer.frame_post_draw
 				get_viewport().get_texture().get_image().save_jpg("%speddler_%d.jpg" % [args.shots, i], 0.9)
 		Game.leave()
+
+
+## The games for coins: their rules, their fairness, and one of each played to the end: --mission=6 --table [--shots=dir/]
+class Table extends Duel:
+	var t: Tavern
+
+	func _ready() -> void:
+		process_mode = Node.PROCESS_MODE_ALWAYS
+		await _wait(3.0)
+		p = main.player
+		_rules()
+		_odds()
+		_morris()
+		Game.state.coins = 500
+		for g: String in Tavern.GAMES:
+			await _play(g)
+		_tell("and the night goes on", not get_tree().paused)
+		Game.leave()
+
+	func _rules() -> void:
+		var good := true
+		for q: Array in [[[1], 100], [[5], 50], [[2], 0], [[1, 1, 1], 1000], [[4, 4, 4], 400], [[4, 4, 4, 4], 800], [[2, 2, 2, 5], 250], [[1, 2, 3, 4, 5], 500], [[2, 3, 4, 5, 6], 750], [[1, 2, 3, 4, 5, 6], 1500], [[1, 2, 3, 4, 5, 5], 550], [[1, 5, 3], 0], [[6, 6, 6, 6, 6, 6], 4800], [[], 0]]:
+			if Tavern.SixBones.worth(q[0]) != q[1]:
+				good = false
+				print("worth of ", q[0], " is ", Tavern.SixBones.worth(q[0]), ", not ", q[1])
+		_tell("every throw is worth what the rules say", good)
+		var full := {}
+		var fall := func(n: int) -> int: return Tavern.House.fall(n, full)
+		_tell("an empty room takes a coin, a full one gives it", fall.call(9) == -1 and fall.call(9) == 1 and full[9] == 0)
+		_tell("four has no room", fall.call(4) == 0)
+		_tell("the wedding only takes", fall.call(7) == -1 and fall.call(7) == -1 and full[7] == 2)
+		_tell("the pig leaves the wedding its coins, the king does not", fall.call(5) == -1 and fall.call(2) == 1 and full[7] == 2 and fall.call(12) == 2 and full[7] == 0)
+
+	## Both sides think alike here, so whoever begins should win about half the games.
+	func _odds() -> void:
+		var won := 0
+		var turns := 0
+		for i in 60:
+			var have := [0, 0]
+			var s := 0
+			while have.max() < Tavern.SixBones.GOAL:
+				var turn := 0
+				var n := 6
+				while true:
+					var c := Tavern.SixBones.choose(range(n).map(func(_i: int) -> int: return randi_range(1, 6)), turn, have[s])
+					if c.is_empty():
+						turn = 0
+						break
+					turn += c[1]
+					n -= c[0].size()
+					if n == 0:
+						n = 6
+					if not c[2]:
+						break
+				have[s] += turn
+				s = 1 - s
+				turns += 1
+			won += int(have[0] >= Tavern.SixBones.GOAL)
+		_tell("Six Bones is fair: whoever begins wins %d of 60, in %.1f turns each" % [won, turns / 120.0], won > 18 and won < 50)
+
+	func _morris() -> void:
+		var M := Tavern.Mill
+		var b := []
+		b.resize(24)
+		b.fill(0)
+		_tell("nine men's morris: 24 places to begin with, 16 lines", M.moves(b, 1, 9).size() == 24 and M.rows.size() == 16 and M.near.all(func(n: Array) -> bool: return n.size() in [2, 3, 4]))
+		b[0] = 1
+		b[1] = 1
+		b[10] = 2
+		b[13] = 2
+		var l := M.moves(b, 1, 7).filter(func(m: Array) -> bool: return m[1] == 2)
+		_tell("three in a row take one of the others", l.size() == 2 and l.all(func(m: Array) -> bool: return m[2] in [10, 13]))
+		_tell("the other side stops a mill", M.think(b, 2, [7, 7])[1] == 2)
+		# Against somebody who moves without looking, and never one move outside the rules
+		var won := 0
+		var slow := 0
+		for g in 3:
+			b.fill(0)
+			var hands := [9, 9]
+			var s := 1
+			for i in 160:
+				var all := M.moves(b, s, hands[s - 1])
+				if hands[s - 1] == 0 and b.count(s) < 3 or all.is_empty():
+					won += int(s == 1)
+					break
+				var at := Time.get_ticks_msec()
+				var m: Array = all.pick_random() if s == 1 else M.think(b, 2, hands)
+				slow = maxi(slow, Time.get_ticks_msec() - at)
+				if not m in all:
+					_tell("a move outside the rules: %s" % [m], false)
+				b = M.apply(b, m, s)
+				hands[s - 1] = maxi(hands[s - 1] - 1, 0)
+				s = 3 - s
+			await get_tree().process_frame
+		_tell("the other side beats a careless player %d times of 3; its longest thought took %d ms" % [won, slow], won >= 2 and slow < 700)
+
+	func _shot(file: String) -> void:
+		if args.has("shots"):
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_jpg(args.shots + file + ".jpg", 0.9)
+
+	## Answers whatever the table asks, as a hurried guest would, until the money has moved.
+	func _play(game: String) -> void:
+		var m := main.menu
+		var who: String = {"mill": "korbinian"}.get(game, "ottilie")
+		m.shop(who)
+		await _wait(0.4)
+		m.table(game, who)
+		await _wait(1.0)
+		await _shot(game + "_0")
+		t = m.find_children("*", "Tavern", true, false)[0]
+		var before: int = Game.state.coins + t.purse()
+		_tell("%s: a table, a view and a price" % game, m.open == "table" and not _buttons(t.side).is_empty())
+		Engine.time_scale = 6.0
+		var n := 0
+		var begun := false
+		var end := Time.get_ticks_msec() + 45000
+		while Time.get_ticks_msec() < end:
+			await _wait(0.02)
+			if not is_instance_valid(t):
+				break
+			if begun and t.stake == 0 and game != "house" or game == "house" and n > 24:
+				break
+			var spots := _buttons(t._over)
+			var b := _buttons(t.side)
+			if not spots.is_empty() and (b.is_empty() or b[0].disabled or b[0].text == "Another piece"):
+				spots.pick_random().pressed.emit()
+			elif not b.is_empty() and not b[0].disabled:
+				b[mini(1, b.size() - 1) if game == "bones" and begun and randf() < 0.5 else 0].pressed.emit()
+				begun = true
+			else:
+				continue
+			n += 1
+			if n in [4, 13, 22]:
+				Engine.time_scale = 1.0
+				await _wait(1.4)
+				await _shot("%s_%d" % [game, n])
+				Engine.time_scale = 6.0
+		Engine.time_scale = 1.0
+		_tell("%s: played to the end in %d answers" % [game, n], Time.get_ticks_msec() < end)
+		await _wait(0.5)
+		await _shot(game + "_end")
+		var lies := 0
+		if game == "house":
+			for r: int in t.rooms:
+				lies += t.rooms[r].size() * 1
+		_tell("%s: no coin is made and none is lost (%d, %d)" % [game, before, Game.state.coins + t.purse() + lies], before == Game.state.coins + t.purse() + lies)
+		m.close()
+		await _wait(0.4)
+
+	func _buttons(c: Control) -> Array:
+		return c.get_children().filter(func(q: Node) -> bool: return q is Button)
 
 
 ## Every technique, struck once at someone it is made for: --mission=6 --duel [--shots=dir/]

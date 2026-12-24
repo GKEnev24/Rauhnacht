@@ -1738,6 +1738,92 @@ def candle(i):
     i.line((12, 61), (52, 61), w=4)
 
 
+def die_(i, x, y, s, pips, turn=0):
+    """One face of a die, its middle at x, y."""
+    c, q = math.cos(math.radians(turn)), math.sin(math.radians(turn))
+    at = lambda a, b: (x + (a * c - b * q) * s, y + (a * q + b * c) * s)
+    k = [at(a, b) for a, b in ((-.86, -1), (.86, -1), (1, -.86), (1, .86), (.86, 1), (-.86, 1), (-1, .86), (-1, -.86))]
+    i.poly(*k)
+    e = .5
+    spots = {1: [(0, 0)], 2: [(-e, e), (e, -e)], 3: [(-e, e), (0, 0), (e, -e)], 5: [(-e, -e), (e, -e), (0, 0), (-e, e), (e, e)], 6: [(-e, -e), (e, -e), (-e, 0), (e, 0), (-e, e), (e, e)]}
+    for a, b in spots[pips]:
+        i.disc(*at(a, b), s * .19, cut=True)
+
+
+@icon
+def dice(i):  # two dice, one leaning on the other
+    die_(i, 22, 40, 17, 5, -9)
+    i.over(lambda o: die_(o, 45, 22, 15, 3, 21))
+
+
+@icon
+def house(i):  # the board with its rooms
+    i.poly((32, 2), (62, 24), (2, 24))
+    i.disc(32, 16, 4, cut=True)
+    for y in (27, 40, 53):
+        for x in (6, 24, 42):
+            i.poly((x, y), (x + 16, y), (x + 16, y + 10.5), (x, y + 10.5))
+    i.disc(32, 45, 3.4, cut=True)
+
+
+@icon
+def mill(i):  # three squares, one in the other
+    for r, w in ((27, 3.2), (18, 2.8), (9, 2.6)):
+        i.line((32 - r, 32 - r), (32 + r, 32 - r), (32 + r, 32 + r), (32 - r, 32 + r), (32 - r, 32 - r), w=w)
+    for x, y in ((0, -1), (1, 0), (0, 1), (-1, 0)):
+        i.line((32 + x * 27, 32 + y * 27), (32 + x * 9, 32 + y * 9), w=2.6)
+    for x, y in ((5, 5), (5, 32), (5, 59), (50, 14)):
+        i.over(lambda o: o.disc(x, y, 5.6), 1.4)
+
+
+@icon
+def g1(i):  # Steady Hand: an open palm with a die on it
+    i.poly(*curve((4, 42), (18, 40), (30, 46), (46, 45), (60, 36)), *curve((60, 42), (48, 56), (30, 60), (4, 57)))
+    die_(i, 33, 24, 14, 1, 12)
+
+
+@icon
+def g2(i):  # Counting Odds: a tally beside a die
+    die_(i, 20, 32, 14, 6)
+    for x in (41, 47, 53, 59):
+        i.line((x, 16), (x - 1, 48), w=2.8)
+    i.line((37, 42), (63, 22), w=2.8)
+
+
+@icon
+def g3(i):  # Deep Pockets: three high stacks
+    for x, n in ((12, 4), (32, 7), (52, 5)):
+        for k in range(n):
+            y = 57 - k * 7.6
+            i.disc(x, y, 9.4, 4.6)
+            i.arc(x, y - 1.8, 9.4, 6, 174, w=1.5, cut=True, ry=4.6)
+
+
+@icon
+def g4(i):  # Good Loser: a coin pushed back across the line
+    coin_(i, 43, 32, 17)
+    i.line((24, 32), (4, 32), w=4)
+    i.line((13, 22), (4, 32), (13, 42), w=4)
+
+
+@icon
+def g5(i):  # Lead in the Bone: a die seen through, with a weight at the bottom
+    i.line((8, 8), (56, 8), (56, 56), (8, 56), (8, 8), w=5)
+    i.disc(32, 26, 6)
+    i.poly((14, 40), (50, 40), (50, 50), (14, 50))
+
+
+@icon
+def g6(i):  # Fortune's Friend: her wheel
+    i.arc(32, 32, 24, w=6)
+    for k in range(8):
+        a = k * math.tau / 8
+        i.line((32, 32), (32 + math.cos(a) * 24, 32 + math.sin(a) * 24), w=2.8)
+        i.disc(32 + math.cos(a) * 29, 32 + math.sin(a) * 29, 2.8)
+    i.disc(32, 32, 6.5)
+    i.disc(32, 32, 2.4, cut=True)
+
+
 @icon
 def m1(i):  # Haggler
     coin_(i, 32, 32, 27, False)

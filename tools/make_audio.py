@@ -616,6 +616,21 @@ def m_coins():
     fx("coins", mix(.9, *[(at, clang(f, .32, 60 + k, 5.3), v) for k, (at, f, v) in enumerate(((0, 3150, .7), (.045, 4020, .5), (.10, 3480, .8), (.17, 4420, .45), (.21, 2960, .6), (.31, 3890, .3)))]), .22, .9, .55, 11000)
 
 
+
+def m_dice():
+    """Six dice out of the hand, over a wooden board."""
+    r, parts = np.random.default_rng(3), []
+    for k in range(26):
+        at = .02 + .80 * (k / 26) ** 1.25 + r.uniform(0, .018)
+        parts.append((at, stick(r.uniform(900, 1900), .045, 80 + k), r.uniform(.4, 1.0) * (1 - k / 38)))
+        parts.append((at, stick(r.uniform(210, 330), .07, 120 + k), r.uniform(.2, .5) * (1 - k / 38)))
+    fx("dice", mix(1.3, *parts), .14, .6, .7, 9000)
+
+
+def m_piece():
+    """One piece set down on wood."""
+    fx("piece", mix(.35, (0, stick(1250, .05, 4), .7), (.002, stick(270, .11, 5), 1.0)), .14, .5, .6, 8000)
+
 JOBS = {**{k[2:]: v for k, v in list(globals().items()) if k.startswith("m_")}, "effects": effects, "snip": lambda: fx("snip", mix(1.1, (0, snip(), 1), (.33, snip(.13, 3), .7)), .22, .9, .8, 6500)}
 
 

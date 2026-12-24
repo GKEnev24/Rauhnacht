@@ -595,10 +595,10 @@ func _side(body: HBoxContainer) -> VBoxContainer:
 const LEFT := [Vector2(328, 634), Vector2(268, 526), Vector2(222, 414), Vector2(192, 300), Vector2(150, 188), Vector2(176, 68)]
 const MIDDLE := [Vector2(580, 640), Vector2(566, 528), Vector2(592, 416), Vector2(568, 304), Vector2(590, 190), Vector2(580, 68)]
 const RIGHT := [Vector2(832, 634), Vector2(892, 526), Vector2(938, 414), Vector2(968, 300), Vector2(1010, 188), Vector2(984, 68)]
-const TREES := [["Fighter", "blade", {"b": LEFT, "w": MIDDLE, "r": RIGHT}], ["Wanderer", "road", {"s": LEFT, "m": MIDDLE, "y": RIGHT}]]
+const TREES := [["Fighter", "blade", {"b": LEFT, "w": MIDDLE, "r": RIGHT}], ["Wanderer", "road", {"s": LEFT, "m": MIDDLE, "y": RIGHT}], ["Idler", "dice", {"g": MIDDLE}]]
 ## The skills that grow beside a limb, and how far from the one they grow from.
 const TWIGS := {"b8": Vector2(122, -34), "b9": Vector2(124, -32), "b7": Vector2(124, -30), "w7": Vector2(-116, -32), "w8": Vector2(112, -32), "w9": Vector2(-114, -32), "r7": Vector2(-122, -34), "r8": Vector2(-122, -32), "r9": Vector2(-124, -30)}
-const BRANCHES := {"b": ["Blade", "blade"], "w": ["Winter", "winter"], "r": ["Blood", "blood"], "s": ["Scavenger", "scavenger"], "y": ["Wayfarer", "road"], "m": ["Merchant", "trade"]}
+const BRANCHES := {"b": ["Blade", "blade"], "w": ["Winter", "winter"], "r": ["Blood", "blood"], "s": ["Scavenger", "scavenger"], "y": ["Wayfarer", "road"], "m": ["Merchant", "trade"], "g": ["Gambler", "dice"]}
 const ROOT := Vector2(580, 806)
 var _tree := 0
 
@@ -661,10 +661,11 @@ func _skills(body: HBoxContainer) -> void:
 			journal(1))
 		tree.add_child(b)
 		b.reset_size()
-		b.position = Vector2(150 if i == 0 else 1010 - b.size.x, 756)
+		b.position = Vector2([110.0, 700.0, 960.0][i], 756)
 		doors.append(b)
-	doors[0].focus_neighbor_right = doors[0].get_path_to(doors[1])
-	doors[1].focus_neighbor_left = doors[1].get_path_to(doors[0])
+	for i in doors.size() - 1:
+		doors[i].focus_neighbor_right = doors[i].get_path_to(doors[i + 1])
+		doors[i + 1].focus_neighbor_left = doors[i + 1].get_path_to(doors[i])
 	# Up and down along a limb; left and right through everything at one height, twigs too
 	for i in range(1, 7):
 		var row := []
@@ -682,7 +683,8 @@ func _skills(body: HBoxContainer) -> void:
 			b.focus_neighbor_left = b.get_path_to(nodes[row[maxi(k - 1, 0)]])
 			b.focus_neighbor_right = b.get_path_to(nodes[row[mini(k + 1, row.size() - 1)]])
 	doors[0].focus_neighbor_top = doors[0].get_path_to(nodes[limbs.keys()[0] + "1"])
-	doors[1].focus_neighbor_top = doors[1].get_path_to(nodes[limbs.keys()[-1] + "1"])
+	for i in [1, 2]:
+		doors[i].focus_neighbor_top = doors[i].get_path_to(nodes[limbs.keys()[-1] + "1"])
 	first = nodes.get(_entry.get("skills", ""), first)
 	first.grab_focus.call_deferred()
 
@@ -1315,10 +1317,33 @@ func shop(who: String) -> void:
 					Sound.play("coins", -4.0)
 					shop(who), 28)
 				b.disabled = Game.state.ore < n, "ore"])
+	if s.has("tables"):
+		rows.append(["At the table"])
+	for game: String in s.get("tables", []):
+		var g: Array = Tavern.GAMES[game]
+		rows.append([game, g[0], "for coins", Look.BONE, func(side: Control) -> void:
+			_page(side, g[1], "A game for coins", g[0], g[2])
+			_add(side, g[1], "Sit down", func() -> void: table(game, who), 28), g[1]])
 	_book(body, "shop_" + who, rows)
 	v.add_child(Look.rule())
 	var foot := HBoxContainer.new()
 	foot.add_child(Look.hint("pause", "Leave", 21))
+	v.add_child(foot)
+
+
+## A game for coins. Whoever gets up in the middle of it leaves the stake where it lies.
+func table(game: String, who: String) -> void:
+	_show("table", 0.94)
+	var m := MarginContainer.new()
+	for q: Array in [["left", 60], ["right", 60], ["top", 40], ["bottom", 34]]:
+		m.add_theme_constant_override("margin_" + q[0], q[1])
+	_root.add_child(Look.fill(m))
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 14)
+	m.add_child(v)
+	v.add_child(Tavern.sit(self, game, who))
+	var foot := HBoxContainer.new()
+	foot.add_child(Look.hint("pause", "Get up. A stake on the table stays there", 21))
 	v.add_child(foot)
 
 
