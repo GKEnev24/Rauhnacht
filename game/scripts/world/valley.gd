@@ -405,6 +405,8 @@ func build(b: Array, parent: Node3D = self) -> void:
 		m.add_child(o)
 	if b[0] in ["fence", "stone_wall", "palisade", "spikes", "grave", "woodpile", "tent", "cage", "effigy"]:
 		m.visibility_range_end = 260.0
+	if b[0] == "cage":
+		_gibbet(m)
 	if LIT.has(b[0]):
 		for i: int in LIT[b[0]]:
 			var l := OmniLight3D.new()
@@ -416,6 +418,21 @@ func build(b: Array, parent: Node3D = self) -> void:
 			l.distance_fade_begin = 90.0
 			l.distance_fade_length = 30.0
 			parent.add_child(l)
+
+
+## What the chain of a cage hangs from, where no roof is above it.
+func _gibbet(cage: MeshInstance3D) -> void:
+	for q: Array in [[Vector3(0.20, 6.2, 0.20), Vector3(1.25, 2.2, 0), 0.0], [Vector3(2.05, 0.18, 0.18), Vector3(0.45, 5.08, 0), 0.0], [Vector3(0.12, 1.5, 0.12), Vector3(0.76, 4.52, 0), 0.80], [Vector3(2.09, 0.06, 0.20), Vector3(0.45, 5.20, 0), 0.0, "snow"]]:
+		var m := MeshInstance3D.new()
+		m.mesh = BoxMesh.new()
+		m.mesh.size = q[0]
+		m.material_override = Mats.surface(q[3] if q.size() > 3 else "beam", 0.35)
+		m.position = q[1]
+		m.rotation.z = q[2]
+		m.visibility_range_end = 260.0
+		cage.add_child(m)
+		if q[0].y > 6.0:
+			Mats.solid(m)
 
 
 func _prop(p: Array) -> void:

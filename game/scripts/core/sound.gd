@@ -11,11 +11,11 @@ var _loops := {}
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	for b: String in ["Music", "Sfx", "World", "Voice"]:
+	for b: String in ["Music", "Sfx", "World", "Voice", "Wind"]:
 		AudioServer.add_bus()
 		var i := AudioServer.bus_count - 1
 		AudioServer.set_bus_name(i, b)
-		AudioServer.set_bus_send(i, "Master" if b != "World" else "Sfx")
+		AudioServer.set_bus_send(i, "Sfx" if b in ["World", "Wind"] else "Master")
 	var rev := AudioEffectReverb.new()
 	rev.room_size = 0.55
 	rev.wet = 0.10
@@ -26,7 +26,7 @@ func _ready() -> void:
 
 
 func apply_volumes() -> void:
-	for pair: Array in [["Master", "master"], ["Music", "music"], ["Sfx", "sfx"], ["Voice", "voice"]]:
+	for pair: Array in [["Master", "master"], ["Music", "music"], ["Sfx", "sfx"], ["Voice", "voice"], ["Wind", "wind"]]:
 		AudioServer.set_bus_volume_db(AudioServer.get_bus_index(pair[0]), linear_to_db(maxf(Game.settings[pair[1]], 0.0001)))
 
 
@@ -67,7 +67,7 @@ func layer(name: String, level: float) -> void:
 	if not _loops.has(name):
 		var p := AudioStreamPlayer.new()
 		p.stream = stream(name, true)
-		p.bus = "Sfx"
+		p.bus = "Wind"
 		p.volume_db = -60.0
 		add_child(p)
 		p.play()

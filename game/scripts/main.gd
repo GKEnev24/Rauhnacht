@@ -127,6 +127,11 @@ func _ready() -> void:
 		r.main = self
 		r.args = args
 		add_child(r)
+	if args.has("notices"):
+		var r := Tests.Notices.new()
+		r.main = self
+		r.args = args
+		add_child(r)
 	if args.has("steps"):
 		var r := Tests.Steps.new()
 		r.main = self

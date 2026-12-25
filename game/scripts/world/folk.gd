@@ -159,7 +159,11 @@ static func step_of(id: String) -> int:
 
 ## A task that someone gave him and that is not finished yet.
 static func open() -> Array:
-	return TASKS.filter(func(q: Dictionary) -> bool: return step_of(q.id) >= 0)
+	return TASKS.filter(func(q: Dictionary) -> bool: return step_of(q.id) >= 0) + Jobs.open()
+
+
+static func giver(q: Dictionary) -> String:
+	return Director.NAMES.get(q.who, "Notice board")
 
 
 static func finished() -> Array:
@@ -227,6 +231,8 @@ func target(q: Dictionary) -> Vector3:
 	var s: Dictionary = q.steps[step_of(q.id)]
 	if s.has("at"):
 		return place(s.at)
+	if s.has("board"):
+		return Jobs.where(self, s.board)
 	# Whoever is asleep is behind their own door
 	var found := town.whereabouts(s.get("to", q.who))
 	return found if found != Vector3.INF else home(s.get("to", q.who))
@@ -244,7 +250,7 @@ func _process(dt: float) -> void:
 	var p := story.player.global_position
 	for who: String in WORK:
 		_keep(who)
-	for q: Dictionary in TASKS:
+	for q: Dictionary in TASKS + Jobs.open():
 		_follow(q, p)
 
 

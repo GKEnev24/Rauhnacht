@@ -15,10 +15,10 @@ const KEYS := {"forward": KEY_W, "back": KEY_S, "left": KEY_A, "right": KEY_D, "
 const BUTTONS: Array[int] = [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE, MOUSE_BUTTON_XBUTTON1, MOUSE_BUTTON_XBUTTON2]
 
 ## Everything a playthrough remembers.
-const NEW_GAME := {"tale": 2, "hour": -1.0, "mission": 0, "step": 0, "waves": 0, "xp": 0, "points": 0, "level": 1, "skills": [], "ore": 0, "coins": 12, "goods": {}, "gear": ["axe"], "weapon": "axe", "body": "", "arms": "", "meal": {}, "drunk": 0.0, "purses": {}, "axe": 1, "abilities": [], "flasks": 3, "shrines": [], "camps": [], "names": [], "hunts": [], "chests": [], "flags": {}, "tasks": {}, "finds": [], "known": [], "records": {}, "pos": null, "inside": "", "ending": "", "time": 0.0, "deaths": 0}
+const NEW_GAME := {"tale": 2, "hour": -1.0, "mission": 0, "step": 0, "waves": 0, "xp": 0, "points": 0, "level": 1, "skills": [], "ore": 0, "coins": 12, "goods": {}, "gear": ["axe"], "weapon": "axe", "body": "", "arms": "", "meal": {}, "drunk": 0.0, "purses": {}, "axe": 1, "abilities": [], "flasks": 3, "shrines": [], "camps": [], "names": [], "hunts": [], "chests": [], "flags": {}, "tasks": {}, "job": {}, "finds": [], "known": [], "records": {}, "pos": null, "inside": "", "ending": "", "time": 0.0, "deaths": 0}
 
 var state := NEW_GAME.duplicate(true)
-var settings := {"quality": 2, "fullscreen": true, "vsync": true, "fps": 1, "master": 0.9, "music": 0.7, "sfx": 0.9, "voice": 1.0, "sensitivity": 1.0, "invert_y": false, "subtitles": true, "subtitle_size": 1, "difficulty": 1, "shake": true}
+var settings := {"quality": 2, "fullscreen": true, "vsync": true, "fps": 1, "master": 0.9, "music": 0.7, "sfx": 0.9, "voice": 1.0, "wind": 0.7, "sensitivity": 1.0, "invert_y": false, "subtitles": true, "subtitle_size": 1, "difficulty": 1, "shake": true}
 var keys := KEYS.duplicate()
 ## Automated tests set this so they never touch the player's own save or settings.
 var sandbox := false
@@ -424,7 +424,7 @@ func _read_save() -> Dictionary:
 		return {}
 	var out := NEW_GAME.duplicate(true)
 	for k: String in out:
-		if k in ["waves", "tale", "hour", "coins", "goods", "gear", "weapon", "body", "arms", "meal", "drunk", "purses", "tasks", "finds", "known", "records"] and not parsed.has(k):
+		if k in ["waves", "tale", "hour", "coins", "goods", "gear", "weapon", "body", "arms", "meal", "drunk", "purses", "tasks", "job", "finds", "known", "records"] and not parsed.has(k):
 			continue # saved before 4.3
 		var v: Variant = parsed.get(k)
 		if k == "pos":
@@ -458,7 +458,10 @@ func _read_save() -> Dictionary:
 	for k: Variant in out.records.keys():
 		if not out.records[k] is float:
 			out.records.erase(k)
+	out.job = Jobs.sound(out.job, out.tasks.get("job"))
 	for id: Variant in out.tasks.keys():
+		if id is String and id == "job" and not out.job.is_empty():
+			continue
 		var known := Folk.TASKS.filter(func(q: Dictionary) -> bool: return q.id == id)
 		if known.is_empty() or not out.tasks[id] is float or out.tasks[id] >= known[0].steps.size():
 			out.tasks.erase(id)

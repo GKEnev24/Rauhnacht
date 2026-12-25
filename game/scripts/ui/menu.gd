@@ -336,7 +336,8 @@ const SETTINGS := [
 	["Sound"],
 	["share", "Master volume", "master", [0.0, 1.0], "Everything you hear."],
 	["share", "Music", "music", [0.0, 1.0], "Strings, bells and drums."],
-	["share", "Effects", "sfx", [0.0, 1.0], "Steps, steel, wind and fire."],
+	["share", "Effects", "sfx", [0.0, 1.0], "Steps, steel and fire, and everything else that is not music or speech."],
+	["share", "Wind", "wind", [0.0, 1.0], "How loud the weather is: wind, storms, and the air in caves."],
 	["share", "Voices", "voice", [0.0, 1.0], "What people say."],
 ]
 
@@ -381,7 +382,7 @@ func settings() -> void:
 			continue
 		var k: String = q[2]
 		var on_off: bool = Game.settings[k] is bool
-		var pic := "subtitles" if k == "subtitle_size" else k
+		var pic: String = {"subtitle_size": "subtitles", "wind": "winter"}.get(k, k)
 		var d := Dial.words(pic, q[1], q[3], int(Game.settings[k])) if q[0] == "words" else Dial.share(pic, q[1], q[3][0], q[3][1], Game.settings[k])
 		var tell := func() -> void:
 			sign.texture = Look.icon(pic)
@@ -1013,7 +1014,7 @@ func _book(body: HBoxContainer, page: String, rows: Array, tiles := false) -> vo
 		b.pressed.connect(func() -> void:
 			if again[0]:
 				for c in side.find_children("*", "Button", true, false):
-					if not (c as Button).disabled:
+					if not (c as Button).disabled and not c.has_meta("careful"):
 						(c as Button).pressed.emit()
 						return)
 		if first == null or _entry.get(page, "") == q[0]:
@@ -1084,8 +1085,10 @@ func _quests(body: HBoxContainer) -> void:
 			rows.append(["For the neighbours"])
 		for q: Dictionary in given:
 			var s_: Dictionary = q.steps[Folk.step_of(q.id)]
-			rows.append(["t_" + q.id, q.name, Director.NAMES[q.who], Look.BONE, func(s: Control) -> void:
-				_page(s, "quests", "Task", q.name, s_.next + ".")
+			rows.append(["t_" + q.id, q.name, Folk.giver(q), Look.BONE, func(s: Control) -> void:
+				_page(s, "quests", "Task" if q.who != "" else "Paid work", q.name, s_.next + ".")
+				if q.has("till"):
+					s.add_child(Look.para(_hurry(q), 24, Look.DIM, "italic"))
 				if s_.has("bring"):
 					s.add_child(_measure(minf(Folk.carried(s_.bring) / float(s_.n), 1.0)))
 				if story:
@@ -1144,6 +1147,10 @@ func _beyond(rows: Array) -> void:
 			var all: Array = range(W.steads().size()).filter(func(i: int) -> bool: return W.steads()[i][5] == q[0])
 			var seen: int = all.filter(func(i: int) -> bool: return W.found("stead%d" % i)).size()
 			s.add_child(_tally("%s: %d of %d" % [q[1], seen, all.size()], seen == all.size())), "house"])
+	rows.append(["jobs", "Notice boards", "%d done" % Jobs.done(), Look.BONE, func(s: Control) -> void:
+		_page(s, "board", "For coins", "Notice boards", "In the cities and villages a board stands near the fire. There is always work on it: a road to clear, something to carry, something for the pot. One piece at a time, and other notices every day.")
+		for n: int in Jobs.RANKS:
+			s.add_child(_tally("%d done: %s" % [n, Jobs.RANKS[n]], Jobs.done() >= n)), "board"])
 	rows.append(["wagons", "Lost wagons", "%d of %d" % [W.count("wagon"), W.WAGONS.size()], Look.BONE, func(s: Control) -> void:
 		_page(s, "letter", "Side quest", "Lost wagons", "Ten wagons never arrived. The baggage is still there, and so are the letters. A small lamp burns beside each of them, and nobody knows who fills it.")
 		s.add_child(_measure(W.count("wagon") / float(W.WAGONS.size()))), "letter"])
@@ -1423,6 +1430,81 @@ func shop(who: String) -> void:
 	var foot := HBoxContainer.new()
 	foot.add_child(Look.hint("pause", "Leave", 21))
 	v.add_child(foot)
+
+
+## The notices on the board of a place: what he has taken on, and what else there is.
+func board(i: int) -> void:
+	_show("board", 0.90)
+	var folk: Folk = story.main.wilds.folk
+	var m := MarginContainer.new()
+	for q: Array in [["left", 110], ["right", 110], ["top", 48], ["bottom", 44]]:
+		m.add_theme_constant_override("margin_" + q[0], q[1])
+	_root.add_child(Look.fill(m))
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 14)
+	m.add_child(v)
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 14)
+	top.add_child(Look.pic("board", 46, Look.BRASS))
+	var title_ := Look.label("Notices at %s" % folk.places()[i][0], 48, Look.BONE, "caps")
+	title_.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(title_)
+	top.add_child(Look.pic("coins", 30, Look.BRASS))
+	top.add_child(Look.label("Coins", 21, Look.DIM))
+	top.add_child(Look.label(str(Game.state.coins), 32, Look.BRASS, "text", 600))
+	v.add_child(top)
+	v.add_child(Look.rule())
+	var body := HBoxContainer.new()
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.add_theme_constant_override("separation", 40)
+	v.add_child(body)
+	var rows := []
+	var mine: Dictionary = Game.state.job
+	_entry["board"] = "mine" if not mine.is_empty() else ""
+	if not mine.is_empty():
+		var s_: Dictionary = mine.steps[Folk.step_of("job")]
+		rows.append(["Your work"])
+		rows.append(["mine", mine.name, "Finished" if Jobs.due(i) else "Not done yet", Look.BONE, func(side: Control) -> void:
+			_page(side, mine.icon, "You have taken this on", mine.name, s_.next + ".")
+			if mine.has("till"):
+				side.add_child(Look.para(_hurry(mine), 24, Look.DIM, "italic"))
+			if s_.has("bring"):
+				side.add_child(_tally("You have %d of %d" % [mini(Folk.carried(s_.bring), s_.n), s_.n], Folk.carried(s_.bring) >= s_.n))
+			var b := _add(side, "coins", "Collect %d coins" % Jobs.pay(mine), func() -> void:
+				Jobs.hand_in(folk)
+				board(i), 28)
+			b.disabled = not Jobs.due(i)
+			var give_up := _add(side, "back", "Give it up", func() -> void:
+				Jobs.drop(folk)
+				board(i), 28)
+			give_up.set_meta("careful", true), mine.icon])
+	rows.append(["Work for coins"])
+	var list := Jobs.offers(folk, i).filter(func(q: Dictionary) -> bool: return q.name != mine.get("name", ""))
+	for k in list.size():
+		var q: Dictionary = list[k]
+		rows.append(["offer%d" % k, q.name, "%d coins" % q.pay, Look.BONE if mine.is_empty() else Look.FAINT, func(side: Control) -> void:
+			_page(side, q.icon, "%d coins" % q.pay, q.name, q.text)
+			side.add_child(Look.para(q.steps[0].next + ".", 27, Look.BONE))
+			if q.has("time"):
+				side.add_child(Look.para("Full pay within %d minutes, half of it after that." % roundi(q.time / 60.0), 24, Look.DIM, "italic"))
+			side.add_child(_glimpse(folk.place(q.steps[0].at) if q.steps[0].has("at") else Jobs.where(folk, q.steps[0].board), q.icon, Color("8a6a2c")))
+			var b := _add(side, "done", "Take this work", func() -> void:
+				Jobs.take(folk, q)
+				close(), 28)
+			b.disabled = not mine.is_empty()
+			if b.disabled:
+				side.add_child(Look.para("One thing at a time: finish what you have taken on, or give it up.", 24, Look.DIM, "italic")), q.icon])
+	_book(body, "board", rows)
+	v.add_child(Look.rule())
+	var foot := HBoxContainer.new()
+	foot.add_child(Look.hint("pause", "Leave", 21))
+	v.add_child(foot)
+
+
+## How long a parcel still has.
+static func _hurry(q: Dictionary) -> String:
+	var t := Jobs.left(q)
+	return "It is late. Half the pay is left." if t <= 0.0 else "Full pay for another %d minutes." % ceili(t / 60.0)
 
 
 ## A game for coins. Whoever gets up in the middle of it leaves the stake where it lies.

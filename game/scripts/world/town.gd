@@ -68,6 +68,7 @@ var _quiet := 0.0
 var _met := {}
 var _declined := {}
 var _door := {}
+var _notices := {}
 var _room: Node3D
 var _in := {}
 var _came: Array = []
@@ -121,6 +122,7 @@ func _leave() -> void:
 	if not _door.is_empty():
 		story.spots.erase(_door)
 		_door = {}
+	story.spots.erase(_notices)
 	_place = -1
 
 
@@ -201,6 +203,9 @@ func _muster(i: int) -> void:
 	for w: Array in _fires + all.map(func(r: Dictionary) -> Array: return r.post):
 		if not w.is_empty() and w[2] == "sit":
 			_wares.append(seat(self, w[0], w[1]))
+	if i in Jobs.PLACES:
+		_wares.append(Jobs.stand(folk, i))
+		_notices = story.spot(Jobs.where(folk, i), "Read the notices", func() -> void: story.main.menu.board(i), 2.4, func() -> bool: return not story.busy and not story.player.small and not story.player.unarmed and story.offer.is_empty() and story.alive_foes().is_empty())
 	var tents: int = q[6].filter(func(b: Array) -> bool: return b[0] == "tent").size()
 	_pitch()
 	while all.size() < (MANY[q[5]] if q[5] != "fort" else tents * 2):
@@ -907,6 +912,25 @@ func _rest(price: int) -> void:
 		return
 	Game.state.coins -= price
 	await sleep_until(7.0 if k == 0 else 17.0)
+
+
+## His own house has one bed, and it is Liesl's. He lies down where he always has.
+func lie_down() -> void:
+	# Some chapters have a night of their own, and no sleep ends it
+	var free: bool = Saga.MISSIONS[mini(Game.state.mission, Saga.MISSIONS.size() - 1)][3] is float
+	var k: int = await story.ask(null, ["Sleep until morning", "Rest until evening"] if free else ["Rest for a while"])
+	if k < 0:
+		return
+	if free:
+		await sleep_until(7.0 if k == 0 else 17.0)
+	else:
+		story.player.control = false
+		await story.fade_out(1.0)
+		story.player.rest()
+		await get_tree().create_timer(0.8).timeout
+		story.player.control = true
+		await story.fade_in(1.2)
+		wilds.save()
 
 
 func sleep_until(h: float) -> void:

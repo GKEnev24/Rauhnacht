@@ -1293,39 +1293,6 @@ class Wild extends Node:
 
 ## Coins and shops, armor and weapons, food and drink: --mission=6 --trade [--shots=dir/]
 class Trade extends Duel:
-	func _button(words: String) -> Button:
-		for b: Button in main.menu.find_children("*", "Button", true, false):
-			if b.is_visible_in_tree() and b.text.contains(words):
-				return b
-		return null
-
-	## With the pointer, as a player does: over the rows to the button, not straight to it.
-	func _point(b: Button, click := true) -> void:
-		var to := b.get_global_transform_with_canvas() * (b.size / 2.0)
-		var k := get_viewport().get_screen_transform()
-		var from := _pointer
-		for i in range(1, 13):
-			var e := InputEventMouseMotion.new()
-			e.position = k * from.lerp(to, i / 12.0)
-			e.global_position = e.position
-			Input.parse_input_event(e)
-			await get_tree().process_frame
-		_pointer = to
-		if not click:
-			return
-		for down: bool in [true, false]:
-			var e := InputEventMouseButton.new()
-			e.button_index = MOUSE_BUTTON_LEFT
-			e.pressed = down
-			e.position = k * to
-			e.global_position = e.position
-			Input.parse_input_event(e)
-			await get_tree().process_frame
-			await get_tree().process_frame
-		await _wait(0.25)
-
-	var _pointer := Vector2(400, 300)
-
 	## As somebody comes from the valley: a few coins, a bag of silver.
 	func _click_and_buy(m: Menu) -> void:
 		var kept: Dictionary = Game.state.duplicate(true)
@@ -1717,6 +1684,10 @@ class Towns extends Folks:
 				var f := Vector3(sin(r.a.facing), 0, cos(r.a.facing))
 				await _view("shop_" + r.key, r.a.global_position + f * 4.2 + f.cross(Vector3.UP) * 1.3 + Vector3.UP * 1.75, r.a.global_position + Vector3.UP * 1.15, 50)
 		await _view("above", mid + Vector3(60, 55, 80), mid, 60)
+		if args.get("part", "") == "tour":
+			await _tour()
+			Game.leave()
+			return
 		if args.get("part", "") == "sit":
 			await _sit_about()
 			Game.leave()
@@ -1831,6 +1802,45 @@ class Towns extends Folks:
 		_tell("slept until %.1f" % Town.hour(), absf(Town.hour() - 7.0) < 0.3 and Game.state.hour > before)
 		await _wait(3.0)
 		await _shot("morning")
+
+	## Pictures of what stands beside the roads and of the places, for the eye. --at=0,3 takes the first and the fourth of each kind.
+	func _tour() -> void:
+		main.wilds.ways._next = 1e9
+		var list: Array = Waysides.steads()
+		var kinds := {}
+		for q: Array in list:
+			kinds.get_or_add(q[5], []).append(q)
+		var far := float(args.get("far", "13"))
+		for kind: String in kinds:
+			if args.has("kind") and not kind in args.kind.split(","):
+				continue
+			for n: String in String(args.get("at", "0")).split(","):
+				var q: Array = kinds[kind][int(n) % kinds[kind].size()]
+				var look: float = q[7]
+				var c: Vector3 = main.valley.terrain.ground(Vector3(q[1], 0, q[3]))
+				var out := Vector3(sin(look), 0, cos(look))
+				var from: Vector3 = main.valley.terrain.ground(c + out * far + out.cross(Vector3.UP) * far * 0.45)
+				_to(main.valley.terrain.ground(c + out * 20.0))
+				p.visible = false
+				await _wait(3.2)
+				await _view("tour_%s_%s" % [kind, n], from + Vector3.UP * 2.0, c + Vector3.UP * (1.0 + far * 0.08), 58)
+				p.visible = true
+		if not args.has("stops"):
+			return
+		# And down the streets of every place, from the fire outwards
+		var all: Array = main.wilds.folk.places()
+		for i in all.size():
+			if not str(i) in args.stops.split(","):
+				continue
+			var c: Vector3 = main.valley.terrain.ground(main.wilds.folk._hearth(i))
+			_to(c + Vector3(3, 0, 3))
+			p.visible = false
+			await _wait(4.0)
+			for k in 2:
+				var a := k * PI + 0.6
+				var from: Vector3 = main.valley.terrain.ground(c + Vector3(sin(a), 0, cos(a)) * 24.0)
+				await _view("place_%d_%d" % [i, k], from + Vector3.UP * 5.0, c + Vector3.UP * 1.0, 62)
+			p.visible = true
 
 	## The others who sit: in Kaltental, at a travellers' fire, and the children in the lair.
 	func _sit_about() -> void:
@@ -2198,6 +2208,161 @@ class Folks extends Abroad:
 
 
 ## Everything between the villages, one after the other: --mission=6 --ways [--part=camp,wagon,trail,wolf,lake,rink,butts,ride,road] [--shots=dir/]
+## The notice boards: they stand free, each has work on it, and each kind of work is taken, done and paid with the pointer.
+class Notices extends Towns:
+	func _ready() -> void:
+		process_mode = Node.PROCESS_MODE_ALWAYS
+		add_child(lens)
+		await _wait(3.0)
+		p = main.player
+		p.control = true
+		p.immortal = true
+		main.wilds._patrol = 1e9
+		main.wilds._cry = 1e9
+		main.wilds.ways._next = 1e9
+		p.quarry._next = 1e9
+		Game.state.hour = 10.0
+		var folk: Folk = main.wilds.folk
+		var town: Town = main.wilds.town
+		var m := main.menu
+		town._quiet = 1e9
+		var tight := []
+		var poor := []
+		var raids := 0
+		for i: int in Jobs.PLACES:
+			var at := Jobs.where(folk, i)
+			var gap := INF
+			for b: Array in folk.places()[i][6]:
+				if b[0] != "fire":
+					gap = minf(gap, Vector2(b[1] - at.x, b[2] - at.z).length() - (Town.HOUSES[b[0]][0] if Town.HOUSES.has(b[0]) else 0.6))
+			if gap < 1.2:
+				tight.append("%d: %.1f" % [i, gap])
+			for day in 6:
+				Game.state.hour = 10.0 + day * 24.0
+				var list := Jobs.offers(folk, i)
+				raids += int(list.size() == 3)
+				for q: Dictionary in list:
+					if q.pay < 15 or q.pay > 120 or q.get("time", 60.0) > 1400.0:
+						poor.append([i, q.name, q.pay, q.get("time", 0)])
+				if list != Jobs.offers(folk, i):
+					poor.append([i, "not the same twice"])
+		Game.state.hour = 10.0
+		_tell("%d boards stand free %s" % [Jobs.PLACES.size(), tight], tight.is_empty())
+		_tell("work on every board, a road to clear on %d of 66 %s" % [raids, ascii(str(poor))], poor.is_empty() and raids > 50)
+		for i: int in Jobs.PLACES if args.has("all") else [0]:
+			_to(main.valley.terrain.ground(folk._hearth(i)) + Vector3(3, 0, 3))
+			await _until(func() -> bool: return town._place == i, 10.0)
+			await _wait(3.0)
+			var at := Jobs.where(folk, i)
+			var out := (main.valley.terrain.ground(folk._hearth(i)) - at).normalized()
+			p.visible = false
+			await _view("board_%d" % i, at + out * 3.4 + out.cross(Vector3.UP) * 1.4 + Vector3.UP * 1.6, at + Vector3.UP * 1.3, 48)
+			p.visible = true
+		var i: int = 0
+		var board := Jobs.where(folk, 0)
+		var before := folk._hearth(0) - board
+		before.y = 0.0
+		var stand := board + before.normalized() * 1.2
+		_to(stand)
+		_tell("the board can be read", await _until(func() -> bool: return main.story._spot.get("words", "") == "Read the notices", 10.0))
+		# A road to clear
+		main.story.use_spot()
+		await _wait(0.6)
+		_tell("it opens", m.open == "board")
+		await _shot("notices")
+		var pick := func(k: int) -> void:
+			await _point(_button(Jobs.offers(folk, i)[k].name))
+			var b := _button("Take this work")
+			if b:
+				await _point(b)
+		var raid: Dictionary = Jobs.offers(folk, i)[0]
+		await pick.call(0)
+		await _wait(0.4)
+		_tell("taken on: %s" % raid.name, Game.state.job.get("name", "") == raid.name and m.open == "" and Folk.step_of("job") == 0)
+		_tell("it is on the compass", folk.marks().any(func(q: Array) -> bool: return q[1].distance_to(folk.place(raid.steps[0].at)) < 1.0))
+		m.journal(2)
+		await _wait(0.5)
+		var row := _button(raid.name)
+		_tell("and in the book", row != null)
+		if row:
+			await _point(row)
+		await _shot("notices_book")
+		m.close()
+		var kept: Dictionary = JSON.parse_string(JSON.stringify({"job": Game.state.job, "step": 0}))
+		var again := Jobs.sound(kept.job, kept.step)
+		_tell("it survives a save", again.get("name", "") == raid.name and again.steps[0].at[0] is int and folk.place(again.steps[0].at).distance_to(folk.place(raid.steps[0].at)) < 0.1)
+		_tell("a damaged one does not", Jobs.sound({"name": 3}, 0.0).is_empty() and Jobs.sound(kept.job.merged({"steps": [{"next": "x"}]}, true), 0.0).is_empty() and Jobs.sound({}, null).is_empty())
+		_to(folk.place(raid.steps[0].at) + Vector3(60, 0, 0))
+		_tell("they are there", await _until(func() -> bool: return main.wilds._live.has("task_job"), 12.0))
+		await _wait(2.5)
+		p.visible = false
+		var there := folk.place(raid.steps[0].at)
+		await _view("notices_raid", there + Vector3(7, 2.0, 7), there + Vector3.UP * 2.0, 60)
+		p.visible = true
+		for f: Variant in main.wilds._live.get("task_job", []):
+			f.hurt(1e5)
+		_tell("done: back to the board", await _until(func() -> bool: return Folk.step_of("job") == 1, 12.0))
+		_to(stand)
+		await _until(func() -> bool: return main.story._spot.get("words", "") == "Read the notices", 12.0)
+		var coins: int = Game.state.coins
+		m.board(i)
+		await _wait(0.5)
+		var pay := _button("Collect")
+		_tell("the pay is ready", pay != null and not pay.disabled)
+		if pay:
+			await _point(pay)
+		_tell("paid: %d coins" % (Game.state.coins - coins), Game.state.coins >= coins + raid.pay and Game.state.job.is_empty() and Jobs.done() == 1)
+		await _shot("notices_paid")
+		# Something to bring; giving it up needs a click on the button itself
+		m.board(i)
+		await _wait(0.4)
+		var want: Dictionary = Jobs.offers(folk, i)[2]
+		await pick.call(2)
+		m.board(i)
+		await _wait(0.4)
+		await _point(_button(want.name))
+		await _wait(0.2)
+		await _point(_button(want.name))
+		_tell("a second click on the row does not throw it away", not Game.state.job.is_empty())
+		var kind: String = want.steps[0].bring
+		if kind == "ore":
+			Game.state.ore += want.steps[0].n
+		else:
+			Game.add_goods(Jobs.WANTS[kind][0], want.steps[0].n)
+		coins = Game.state.coins
+		m.board(i)
+		await _wait(0.4)
+		await _point(_button("Collect"))
+		_tell("%s handed over and paid" % kind, Game.state.coins >= coins + want.pay and Folk.carried(kind) == 0 or kind == "ore" and Game.state.coins >= coins + want.pay)
+		# A parcel, late
+		var parcel: Dictionary = Jobs.offers(folk, i)[1]
+		m.board(i)
+		await _wait(0.4)
+		await pick.call(1)
+		_tell("a parcel for board %d, %d minutes" % [parcel.steps[0].board, parcel.time / 60.0], Jobs.left(Game.state.job) > 60.0 and not Jobs.due(i) and Jobs.due(parcel.steps[0].board))
+		Game.state.time += 3000.0
+		_tell("late it brings half", Jobs.pay(Game.state.job) == ceili(parcel.pay / 2.0))
+		m.board(i)
+		await _wait(0.4)
+		await _point(_button("Give it up"))
+		_tell("given up", Game.state.job.is_empty() and Folk.step_of("job") == -2)
+		m.close()
+		# His own stove
+		Game.state.hour = 20.0
+		Game.state.mission = 5
+		p.hp = 10.0
+		_to(Valley.HOME + Vector3(1.4, 0, 0.2))
+		p.global_position = Valley.HOME + Vector3(1.4, 0.2, 0.0)
+		_tell("a place by the stove", await _until(func() -> bool: return main.story._spot.get("words", "") == "Lie down by the stove", 8.0))
+		await _wait(3.0)
+		main.story.use_spot()
+		await _wait(0.5)
+		await _shot("stove")
+		main.story._worded.emit(0)
+		_tell("slept until morning", await _until(func() -> bool: return absf(Town.hour() - 7.0) < 0.2 and p.control and p.hp > 50.0, 8.0))
+		Game.leave()
+
+
 class Outing extends Chase:
 	var ways: Waysides
 
@@ -3007,6 +3172,39 @@ class Duel extends Node:
 	var main: Main
 	var args: Dictionary
 	var p: Player
+
+	func _button(words: String) -> Button:
+		for b: Button in main.menu.find_children("*", "Button", true, false):
+			if b.is_visible_in_tree() and b.text.contains(words):
+				return b
+		return null
+
+	## With the pointer, as a player does: over the rows to the button, not straight to it.
+	func _point(b: Button, click := true) -> void:
+		var to := b.get_global_transform_with_canvas() * (b.size / 2.0)
+		var k := get_viewport().get_screen_transform()
+		var from := _pointer
+		for i in range(1, 13):
+			var e := InputEventMouseMotion.new()
+			e.position = k * from.lerp(to, i / 12.0)
+			e.global_position = e.position
+			Input.parse_input_event(e)
+			await get_tree().process_frame
+		_pointer = to
+		if not click:
+			return
+		for down: bool in [true, false]:
+			var e := InputEventMouseButton.new()
+			e.button_index = MOUSE_BUTTON_LEFT
+			e.pressed = down
+			e.position = k * to
+			e.global_position = e.position
+			Input.parse_input_event(e)
+			await get_tree().process_frame
+			await get_tree().process_frame
+		await _wait(0.25)
+
+	var _pointer := Vector2(400, 300)
 
 	func _tell(what: String, good: bool) -> void:
 		print("DUEL %s: %s" % ["ok" if good else "FAIL", what])

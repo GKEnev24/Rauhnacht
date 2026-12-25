@@ -55,6 +55,7 @@ func _ready() -> void:
 		story.spot(at, "Rest at the bell", func() -> void: rest(i), 3.6, func() -> bool: return Game.state.mission >= 1 and not Game.flag("no_rest"))
 		if i in Game.state.shrines:
 			_light(i)
+	story.spot(Valley.HOME + Vector3(1.6, 0, 1.0), "Lie down by the stove", town.lie_down, 1.7, func() -> bool: return Game.state.mission >= 1 and not Game.flag("no_rest") and not story.busy and story.offer.is_empty() and story.alive_foes().is_empty())
 	_seams()
 	_holes()
 	for i in Lore.CROSSES.size():

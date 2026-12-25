@@ -450,6 +450,27 @@ def m_hope():
     s.done("hope", 4.0, 3600, .09)
 
 
+def m_carol():
+    """Four people by a fire, singing "Es ist ein Ros entsprungen": a tune printed in 1599, set for four voices here."""
+    s = Score(92, 80, 1)
+    first = [(2, 53, 60, 69, 72), (1, 53, 60, 69, 72), (1, 52, 60, 67, 72), (1, 46, 62, 65, 74), (1, 45, 60, 65, 72), (2, 48, 55, 64, 72), (2, 50, 57, 65, 69)]
+    second = [(2, 55, 58, 62, 70), (1, 53, 57, 60, 69), (2, 52, 55, 60, 67), (2, 50, 57, 62, 65), (1, 48, 55, 60, 64), (3, 41, 57, 60, 65)]
+    middle = [(2, 53, 60, 65, 69), (1, 52, 60, 64, 67), (1, 48, 55, 60, 64), (1, 50, 57, 62, 65), (1, 43, 55, 59, 62), (3, 48, 52, 55, 60)]
+    sung = [[], [], [], []]
+    at, n = 1.0, 0
+    for line in (first, second, first, second, middle, first, second):
+        for i, (d, *notes) in enumerate(line):
+            for v, m in enumerate(notes):
+                last = i == len(line) - 1
+                # Nobody comes in exactly together, and everybody breathes at the end of a line
+                y = choir(m, d * s.b * (.80 if last else .97), "oaouoa"[(n * 5 + i) % 6], 2, .07, .22, 40 + v)
+                s.put(at + .02 * np.sin(n * 3.1 + v * 2), y, (.34, .27, .27, .40)[v], (v - 1.5) * .3, .35)
+            at += d
+            n += 1
+        at += 1
+    s.done("carol", 1.6, 3000, .10)
+
+
 # ---- Effects ----
 
 def fx(name, y, wet=0.0, sec=1.2, peak=.8, dark=4500):
