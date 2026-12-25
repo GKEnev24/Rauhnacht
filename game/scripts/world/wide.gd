@@ -230,6 +230,15 @@ func _grow(c: Vector2i) -> Dictionary:
 					if kind >= 4:
 						turn = atan2(-s.x, -s.y)
 					(stones.get_or_add(kind, []) as Array).append(Transform3D(Basis(Vector3.UP, turn).scaled(Vector3.ONE * size), Vector3(x, land.height(x, z) - (0.25 if kind < 4 else 1.2), z)))
+	for i in 260:
+		var x := (c.x + rng.randf()) * WOOD
+		var z := (c.y + rng.randf()) * WOOD
+		var turn := rng.randf() * TAU
+		var piece := Valley.litter(rng.randf())
+		var k := land.wild(x, z)
+		if rng.randf() > k.g * 0.7 or k.a * 63.75 < 6.0 or k.b < 0.49 or near_place(x, z) or not valley.lies(x, z, piece):
+			continue
+		(stones.get_or_add(piece, []) as Array).append(Transform3D(Basis(Vector3.UP, turn).scaled(Vector3.ONE * rng.randf_range(0.85, 1.25)), Vector3(x, land.height(x, z), z)))
 	var join := func(all: Array) -> PackedFloat32Array:
 		var out := PackedFloat32Array()
 		for r: PackedFloat32Array in all:

@@ -3,7 +3,10 @@ extends Node3D
 ## Kaltental: ground, forest, rocks, the lake, and everything people have built.
 
 const CHUNK := 64.0
-const ROCKS: Array = [["boulder_01", -1, 0.9], ["rock_moss_set_01", 0, 0.9], ["namaqualand_boulder_04", -1, 0.9], ["rock_moss_set_02", 2, 0.9], ["rock_face_02", -1, 0.8], ["rock_face_01", -1, 0.8], ["namaqualand_cliff_02", -1, 0.7], ["mountainside", -1, 0.7]]
+const ROCKS: Array = [["boulder_01", -1, 0.9], ["rock_moss_set_01", 0, 0.9], ["namaqualand_boulder_04", -1, 0.9], ["rock_moss_set_02", 2, 0.9], ["rock_face_02", -1, 0.8], ["rock_face_01", -1, 0.8], ["namaqualand_cliff_02", -1, 0.7], ["mountainside", -1, 0.7],
+	["tree_stump_01", -1, 0.8], ["tree_stump_02", -1, 0.8], ["root_cluster_01", -1, 0.7], ["dry_branches_medium_01", 1, 0.6]]
+## From here on the ROCKS are wood; the last of them is too thin to stop anybody.
+const LITTER := 8
 const LIT := {"house_a": 1, "house_b": 1, "house_c": 1, "house_d": 1, "inn": 2, "manor": 2, "smithy": 1, "church": 1}
 
 ## How thick the stem is to whoever walks into it.
@@ -60,6 +63,10 @@ func _home() -> void:
 		_put_on(q[0], HOME + Vector3(q[1], 0, q[2]), q[3])
 	_put_on("brass_pot_01", HOME + Vector3(-4.0, 0, 0.1), 0.9)
 	_put_on("wooden_candlestick", HOME + Vector3(-4.0, 0, 0.6), 1.0)
+	for q: Array in [["wooden_cutting_board", 2.75, 0.30, 1.0], ["yellow_onion", 2.70, 0.30, 0.9], ["food_apple_01", 3.05, 0.15, 0.8], ["wooden_spoon", 3.25, -0.45, 1.0], ["brass_pan_01", -4.0, -0.25, 0.9], ["book_encyclopedia_set_01", -4.05, 0.32, 0.6]]:
+		_put_on(q[0], HOME + Vector3(q[1], 0, q[2]), q[3])
+	var broom := place("wooden_broom", HOME + Vector3(0.95, 0.15, -2.98), 0.0, 1.0, -1, 0.0, false, _rooms_near)
+	broom.rotation.x = -0.09
 	bed(_rooms_near, HOME + Vector3(-2.6, 0, 2.2), PI)
 	var hide := Mats.building("hide", 0.0)
 	hide.position = HOME + Vector3(1.6, 0, 1.2)
@@ -94,9 +101,8 @@ func _home() -> void:
 
 ## What stands inside the house: brought in from the disk, in the background, when somebody comes near, and thrown out when they are far.
 var _rooms_near: Node3D
-var _asked := false
 const FURNITURE: Array[String] = ["GothicCommode_01", "spinning_wheel_01", "scandinavian_masonry_heater", "wicker_basket_01", "wooden_bookshelf_worn", "WoodenTable_01", "painted_wooden_bench", "wooden_stool_01",
-	"wooden_bowl_01", "jug_01", "carved_wooden_plate", "wooden_candlestick", "brass_pot_01"]
+	"wooden_bowl_01", "jug_01", "carved_wooden_plate", "wooden_candlestick", "brass_pot_01", "wooden_broom", "book_encyclopedia_set_01", "wooden_cutting_board", "food_apple_01", "yellow_onion", "wooden_spoon", "brass_pan_01"]
 
 
 func _process(_dt: float) -> void:
@@ -108,20 +114,11 @@ func _process(_dt: float) -> void:
 		if d > 170.0:
 			_rooms_near.queue_free()
 			_rooms_near = null
-			_asked = false
 			Mats.forget(FURNITURE)
 	elif d < 50.0:
 		_home()
 	elif d < 130.0:
-		var paths := FURNITURE.map(func(n: String) -> String: return "res://assets/props/%s.gltf" % n)
-		if not _asked:
-			_asked = true
-			for p: String in paths:
-				ResourceLoader.load_threaded_request(p, "", true)
-		elif paths.all(func(p: String) -> bool: return ResourceLoader.load_threaded_get_status(p) != ResourceLoader.THREAD_LOAD_IN_PROGRESS):
-			for i in paths.size():
-				if ResourceLoader.load_threaded_get_status(paths[i]) == ResourceLoader.THREAD_LOAD_LOADED:
-					Mats.keep(FURNITURE[i], ResourceLoader.load_threaded_get(paths[i]))
+		if Mats.expect(FURNITURE):
 			_home()
 
 
@@ -129,10 +126,13 @@ var _tops := {}
 
 
 ## Sets something down on whatever furniture stands at that place, no higher than above; a candle with its flame.
-func _put_on(name: String, at: Vector3, size: float, above := 2.6) -> void:
+func _put_on(name: String, at: Vector3, size: float, above := 2.6, root: Node3D = _rooms_near, lying := false) -> void:
 	var top := at.y
-	for m: MeshInstance3D in _rooms_near.find_children("*", "MeshInstance3D", true, false):
-		if m.global_position.distance_squared_to(at) > 9.0 or not (m.global_transform * m.mesh.get_aabb()).grow(0.01).has_point(Vector3(at.x, at.y + 0.1, at.z)):
+	for m: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+		if m.global_position.distance_squared_to(at) > 9.0:
+			continue
+		var box := (m.global_transform * m.mesh.get_aabb()).grow(0.01)
+		if not box.has_point(Vector3(at.x, box.get_center().y, at.z)):
 			continue
 		if not _tops.has(m.mesh):
 			_tops[m.mesh] = m.mesh.generate_triangle_mesh()
@@ -140,9 +140,22 @@ func _put_on(name: String, at: Vector3, size: float, above := 2.6) -> void:
 		var hit: Dictionary = _tops[m.mesh].intersect_ray(back * (at + Vector3.UP * above), (back.basis * Vector3.DOWN).normalized())
 		if not hit.is_empty():
 			top = maxf(top, (m.global_transform * (hit.position as Vector3)).y)
-	place(name, Vector3(at.x, top, at.z), at.x * 7.0, size, -1, 0.0, false, _rooms_near)
+	var n := place(name, Vector3(at.x, top, at.z), at.x * 7.0, size, -1, 0.0, false, root)
+	if lying:
+		lay_down(n, top)
 	if name == "wooden_candlestick":
-		Fire.make(_rooms_near, Vector3(at.x, top + 0.215 * size, at.z), 0.07, 0.9, 5.0)
+		Fire.make(root, Vector3(at.x, top + 0.215 * size, at.z), 0.07, 0.9, 5.0)
+
+
+## Lays a thing on its flat side, with its middle where it stood and its lowest point at that height.
+static func lay_down(n: Node3D, height: float) -> void:
+	var m: MeshInstance3D = n.find_children("*", "MeshInstance3D", true, false)[0]
+	var box := (n.global_transform.affine_inverse() * m.global_transform * m.mesh.get_aabb()).size
+	if box.y > minf(box.x, box.z):
+		n.basis = n.basis * Basis(Vector3.BACK if box.x < box.z else Vector3.RIGHT, PI / 2)
+	var now := m.global_transform * m.mesh.get_aabb()
+	var c := now.get_center()
+	n.global_position += Vector3(n.global_position.x - c.x, height - now.position.y, n.global_position.z - c.z)
 
 
 ## A stake with a burning head: they line the village streets and mark the old roads.
@@ -240,11 +253,32 @@ func _forest() -> void:
 		stand.get_or_add(k, []).append(t)
 		if TRUNK.has(k):
 			bodies.get_or_add(c, []).append([at, TRUNK[k] * d[i + 4]])
+		# What fell or was felled, a step away from some of them
+		var luck := fposmod(r * 91.0, 1.0)
+		if luck < 0.16:
+			var out := at + Vector3(sin(r * 40.0), 0, cos(r * 40.0)) * 2.4
+			var piece := litter(luck / 0.16)
+			if terrain.ways(out.x, out.z).r < 0.05 and lies(out.x, out.z, piece):
+				_litter.append([piece, Transform3D(Basis(Vector3.UP, r * TAU * 3.0).scaled(Vector3.ONE * (0.85 + 0.4 * r)), terrain.ground(out))])
 	add_child(forest)
 	forest.plant(stand)
 	trunks = bodies
 	for c: Vector2i in bodies:
 		add_child(stems(bodies[c]))
+
+
+var _litter := []
+
+
+## Which piece of wood lies there, by luck from 0 to 1: mostly branches, few upturned roots.
+static func litter(luck: float) -> int:
+	return LITTER + (3 if luck < 0.55 else (0 if luck < 0.74 else (1 if luck < 0.93 else 2)))
+
+
+## Whether the ground is level enough there: a slope would swallow half a stump. Called from other threads, too.
+func lies(x: float, z: float, piece: int) -> bool:
+	var fall := Vector2(terrain.height(x + 1.0, z) - terrain.height(x - 1.0, z), terrain.height(x, z + 1.0) - terrain.height(x, z - 1.0)).length() / 2.0
+	return fall < (0.45 if piece == LITTER + 3 else 0.20)
 
 
 ## A body of trunks: [place, radius] each.
@@ -305,6 +339,10 @@ func _rocks() -> void:
 		# Small squares: how finely a stone is drawn goes by how near its square is
 		var side := 32.0 if k < 4 else 64.0
 		groups.get_or_add([Vector2i(floori(d[i] / side), floori(d[i + 2] / side)), k], []).append(t)
+	for l: Array in _litter:
+		var o: Vector3 = l[1].origin
+		groups.get_or_add([Vector2i(floori(o.x / 32.0), floori(o.z / 32.0)), l[0]], []).append(l[1])
+	_litter.clear()
 	for r: Array in ROCKS:
 		var node := Mats.prop(r[0], r[2], r[1])
 		var m := _first_mesh(node)
@@ -325,7 +363,9 @@ func lay(all: Dictionary, parent: Node3D) -> void:
 		var xf: Array = all[kind].map(func(t: Transform3D) -> Transform3D:
 			var u := t * Transform3D(s[2], Vector3.ZERO)
 			return u.translated(Vector3.DOWN * _gap(u, box)))
-		_multimesh(s[0], xf, [s[1]], 0.0, 160.0 if kind < 4 else 700.0, parent)
+		_multimesh(s[0], xf, [s[1]], 0.0, 160.0 if kind < 4 else (90.0 if kind >= LITTER else 700.0), parent)
+		if kind == LITTER + 3:
+			continue
 		var body := StaticBody3D.new()
 		body.collision_mask = 0
 		parent.add_child(body)

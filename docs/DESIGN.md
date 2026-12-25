@@ -135,12 +135,12 @@ Scanned materials and props, human characters with skin shading, fur and carved 
 
 ### Shaders
 
-All 203 are in `game/shaders`. Things of the same kind share one `.gdshaderinc`, which holds the light, the snow and the movement; each shader adds what only its own stuff has. Far away that part is skipped. `--hands` loads every one of them and fails if one does not compile or nothing uses it.
+All 205 are in `game/shaders`. Things of the same kind share one `.gdshaderinc`, which holds the light, the snow and the movement; each shader adds what only its own stuff has. Far away that part is skipped. `--hands` loads every one of them and fails if one does not compile or nothing uses it.
 
 | What | Shaders |
 |---|---|
 | Building materials (31) | `surf_*`: field stone, plaster, boards, beams, shingles, slate, iron, rust, brass, cobbles, marble, masonry, vaults, bark, rope, linen, wool, hides and others |
-| Scanned props (26) | `scan_*`: oak, carved walnut, casks, pails, wicker, goblets, stoneware, tiles, boulders, moss, a bronze gun, a strongbox and others |
+| Scanned props (28) | `scan_*`: oak, carved walnut, casks, pails, wicker, goblets, stoneware, tiles, boulders, moss, a bronze gun, a strongbox, books, fruit and others |
 | Clothes (24) | `wear_*`: knitting, tunic, loden, shawl, habit, apron, hides, scarf, boots, gloves, tweed, veil, brocade, buff leather and others |
 | Caves (8) | `cave_*` for the rock of each and `scree_*` for what has broken out of it |
 | Icons (20) | `icon_*`: steel, gold, leather, bread, fish, glass, wax and others. `Press` draws every icon once in its material when the first menu opens; after that they are plain pictures |

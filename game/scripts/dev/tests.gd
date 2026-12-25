@@ -1483,6 +1483,38 @@ class Folks extends Abroad:
 		main.hud.offset = Vector2(9999, 0)
 		await _wait(0.15)
 		await _shot("f_" + who)
+		if Folk.WORK.has(who):
+			var at: Vector3 = main.wilds.folk._stands[who].get_child(0).global_position
+			lens.fov = 50
+			lens.look_at_from_position(at + f * 2.3 + Vector3.UP * 1.9, at + Vector3.UP * 0.75)
+			await _wait(0.15)
+			await _shot("w_" + who)
+		main.hud.offset = Vector2.ZERO
+		p.cam.make_current()
+
+	func _rooms_and_woods() -> void:
+		var v: Valley = main.valley
+		_to(Valley.HOME + Vector3(0, 0, 14))
+		await _wait(3.0)
+		main.hud.offset = Vector2(9999, 0)
+		lens.fov = 65
+		lens.make_current()
+		var views := [[Vector3(-0.2, 1.7, 0.4), Vector3(3.2, 0.7, -0.6)], [Vector3(1.0, 1.6, 0.6), Vector3(-4.0, 0.8, 0.2)], [Vector3(1.0, 1.6, 1.0), Vector3(0.6, 0.7, -3.2)], [Vector3(2.0, 1.45, -0.2), Vector3(3.1, 0.75, 0.0)]]
+		for i in views.size():
+			lens.look_at_from_position(Valley.HOME + views[i][0], Valley.HOME + views[i][1])
+			await _wait(0.3)
+			await _shot("room_%d" % i)
+		for i in 4:
+			for m: Node in v.get_children():
+				if not m is MultiMeshInstance3D or m.multimesh.mesh != v._stones[Valley.LITTER + i][0]:
+					continue
+				var at: Vector3 = m.global_transform * m.multimesh.get_instance_transform(0).origin
+				_to(at + Vector3(4.5, 0, 9.0))
+				await _wait(2.0)
+				lens.look_at_from_position(v.terrain.ground(at + Vector3(0.5, 0, 2.6)) + Vector3.UP * 1.5, at + Vector3.UP * 0.3)
+				await _wait(0.3)
+				await _shot("wood_%d" % i)
+				break
 		main.hud.offset = Vector2.ZERO
 		p.cam.make_current()
 
@@ -1513,17 +1545,23 @@ class Folks extends Abroad:
 		p.quarry._next = 1e9
 		var folk: Folk = main.wilds.folk
 		var met := 0
+		var busy := 0
 		for who: String in Folk.PEOPLE:
 			_to(folk.home(who) + Vector3(2.4, 0, 2.4))
 			if not await _until(func() -> bool: return folk._here.has(who), 20.0):
 				_tell("%s is at home" % who, false)
 				continue
 			await _wait(0.5)
+			if Folk.WORK.has(who):
+				busy += int(await _until(func() -> bool: return folk._stands.has(who), 10.0))
 			var a: Actor = folk._here[who]
 			var off := absf(a.global_position.y - main.valley.terrain.height(a.global_position.x, a.global_position.z))
 			met += int(off < 0.1)
 			await _portrait(who)
 		_tell("%d of %d people stand in their villages" % [met, Folk.PEOPLE.size()], met == Folk.PEOPLE.size())
+		if args.has("shots"):
+			await _rooms_and_woods()
+		_tell("%d of %d places of work are set up" % [busy, Folk.WORK.size()], busy == Folk.WORK.size())
 		var silent := []
 		for q: Dictionary in Folk.TASKS:
 			for l: Array in q.ask + q.steps.reduce(func(all: Array, s: Dictionary) -> Array: return all + s.get("say", []), []) + [q.late]:

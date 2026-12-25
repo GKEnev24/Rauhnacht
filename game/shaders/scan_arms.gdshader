@@ -11,6 +11,6 @@ void own(inout vec3 a, inout vec2 n, inout vec3 o, inout float metal_, vec2 m, v
 	float bloom = fbm(q * 12.0);
 	a *= mix(vec3(0.92, 0.97, 1.08), vec3(1.05, 1.0, 0.94), bloom);
 	a = mix(a, vec3(0.09, 0.042, 0.020), spot * 0.7);
-	o.g = clamp(o.g * (0.70 + 0.35 * bloom) + spot * 0.4, 0.05, 1.0);
+	o.g = clamp(o.g * (0.70 + 0.35 * bloom) + spot * 0.4, 0.24, 1.0);
 }
 #include "surface.gdshaderinc"

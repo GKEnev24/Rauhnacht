@@ -23,6 +23,9 @@ const SCANS := {
 	"boulder_01": "boulder", "namaqualand_boulder_04": "boulder", "rock_moss_set_01": "moss", "rock_moss_set_02": "moss", "rock_face_01": "face", "rock_face_02": "face",
 	"namaqualand_cliff_02": "face", "mountainside": "face", "modular_fort_01": "fort", "gothic_statue": "statue", "cannon_01": "gun", "antique_estoc": "arms", "ornate_medieval_mace": "arms",
 	"ornate_war_hammer": "arms", "wooden_handle_saber": "arms", "kite_shield": "shield", "picke_dirty_01": "tool", "treasure_chest": "chest", "dead_tree_trunk": "trunk",
+	"tree_stump_01": "trunk", "tree_stump_02": "trunk", "root_cluster_01": "trunk", "dry_branches_medium_01": "trunk", "WoodenChair_01": "gothic", "cross_pein_hammer": "tool",
+	"wooden_hammer_01": "tool", "handsaw_wood": "tool", "wooden_axe": "tool", "wooden_broom": "turned", "brass_pan_01": "kettle", "brass_pot_02": "kettle", "wooden_cutting_board": "turned",
+	"wooden_spoon": "turned", "wooden_bowl_02": "turned", "wicker_basket_02": "wicker", "yellow_onion": "fruit", "food_apple_01": "fruit", "book_encyclopedia_set_01": "book",
 }
 static var _cache := {}
 static var _scenes := {}
@@ -128,6 +131,24 @@ static func dress(node: Node, snow: float) -> void:
 
 static func keep(name: String, scene: PackedScene) -> void:
 	_scenes[name] = scene
+
+
+## Brings props in from the disk in the background; true once all of them are here.
+static func expect(names: Array) -> bool:
+	var all := true
+	for n: String in names:
+		if _scenes.has(n):
+			continue
+		var path := "res://assets/props/%s.gltf" % n
+		match ResourceLoader.load_threaded_get_status(path):
+			ResourceLoader.THREAD_LOAD_LOADED:
+				keep(n, ResourceLoader.load_threaded_get(path))
+			ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
+				ResourceLoader.load_threaded_request(path, "", true)
+				all = false
+			_:
+				all = false
+	return all
 
 
 ## Lets go of props that nobody is near any more; whatever still stands somewhere stays with those who use it.

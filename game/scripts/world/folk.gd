@@ -16,6 +16,16 @@ const CROWD := [
 	["farmer_b", 5, 3.6, 4.2, "sit"], ["farmer_a", 7, 3.2, 2.8, "sit"], ["wife_b", 7, 3.4, 4.1, "idle"], ["farmer_b", 8, 3.6, 3.4, "idle"], ["wife_a", 8, 3.5, 4.6, "talk"],
 	["farmer_a", 9, 3.2, 3.0, "kneel_work"], ["farmer_b", 11, 3.0, 3.2, "sit"], ["wife_b", 12, 3.2, 3.4, "idle"], ["farmer_a", 15, 3.6, 3.0, "talk"], ["wife_b", 15, 3.4, 4.2, "idle"],
 ]
+## What each of them works at: [what it stands on, its size, turned by, [thing, across, towards the fire, size, lying, from how high it is set down]].
+const STANDS := {
+	"tools": ["WoodenTable_01", 0.9, 0.0, [["cross_pein_hammer", -0.55, 0.10, 1.0, true], ["handsaw_wood", -0.10, -0.08, 1.0, true], ["wooden_hammer_01", 0.30, 0.12, 1.0, true], ["wooden_axe", 0.50, -0.02, 1.0, true]]],
+	"kitchen": ["round_wooden_table_01", 0.82, 0.0, [["wooden_cutting_board", 0.18, 0.22, 1.0, false], ["yellow_onion", 0.10, 0.22, 1.0, false], ["yellow_onion", 0.26, 0.20, 0.9, false], ["wooden_bowl_01", -0.28, 0.16, 1.0, false], ["food_apple_01", -0.10, -0.06, 0.9, false], ["food_apple_01", -0.02, -0.14, 1.0, false], ["wooden_spoon", -0.06, 0.36, 1.0, false], ["jug_01", 0.18, -0.26, 0.9, false], ["wooden_candlestick", -0.28, -0.20, 1.0, false]]],
+	"arms": ["WoodenTable_01", 0.9, 0.0, [["ornate_medieval_mace", 0.05, -0.05, 0.9, true], ["wooden_handle_saber", -0.35, 0.14, 0.9, true], ["ornate_war_hammer", 0.42, 0.12, 0.9, true]]],
+	"still": ["wooden_bookshelf_worn", 0.8, 0.0, [["brass_pot_02", -0.30, 0.02, 0.8, false, 1.05], ["jug_01", 0.02, 0.02, 0.8, false, 1.05], ["wicker_basket_02", 0.30, 0.02, 0.8, false, 1.05], ["wooden_bowl_02", -0.32, 0.02, 1.0, false, 0.62], ["wooden_bowl_02", -0.12, 0.04, 1.0, false, 0.62], ["brass_goblets", 0.25, 0.02, 0.7, false, 0.62]]],
+	"books": ["WoodenTable_01", 0.9, 0.0, [["book_encyclopedia_set_01", -0.50, -0.06, 0.9, false], ["wooden_candlestick", 0.35, -0.08, 1.0, false], ["wooden_bowl_02", 0.55, 0.12, 1.0, false]]],
+	"chair": ["WoodenChair_01", 0.85, 0.0, []],
+}
+const WORK := {"kunz": "tools", "rosa": "kitchen", "lorenz": "arms", "ambros": "books", "barbara": "still", "dorn": "chair", "ilse": "kitchen", "matz": "tools", "traudl": "tools", "severin": "kitchen", "jakob": "tools"}
 ## Steps: {"at": [road, how far along it, metres beside it], "foes" or "do", "thing"}, {"bring": kind of goods or "ore", "n"}, {"to": who}.
 ## "next" is what the quest log says while the step lasts, "say" what is said when it is finished.
 const TASKS := [
@@ -111,6 +121,7 @@ var story: Director
 var wilds: Wilds
 var _here := {}
 var _things := {}
+var _stands := {}
 var _t := 0.0
 
 
@@ -221,12 +232,46 @@ func _keep(key: String, model: String, row: Array, p: Vector3) -> void:
 		if PEOPLE.has(key):
 			story.cast[key] = a
 			story.spot(a, "Talk to %s" % Director.NAMES[key] if not Rules.SHOPS.has(key) else "Talk and trade with %s" % Director.NAMES[key], func() -> void: _talk(key), 2.4, func() -> bool: return is_instance_valid(a) and not story.busy and not story.player.small)
+	if WORK.has(key) and not _stands.has(key) and _here.has(key) and Mats.expect(goods(key)):
+		_set_up(key)
 	elif d.length() > 210.0 and _here.has(key):
 		story.spots = story.spots.filter(func(s: Dictionary) -> bool: return s.at is Vector3 or s.at != _here[key])
 		if PEOPLE.has(key):
 			story.cast.erase(key)
 		_here[key].queue_free()
 		_here.erase(key)
+		if _stands.has(key):
+			_stands[key].queue_free()
+			_stands.erase(key)
+			if _stands.is_empty():
+				for who: String in WORK:
+					Mats.forget(goods(who))
+
+
+static func goods(who: String) -> Array:
+	var s: Array = STANDS[WORK[who]]
+	return [s[0]] + s[3].map(func(q: Array) -> String: return q[0])
+
+
+## The table or shelf beside someone, with what they use or sell on it.
+func _set_up(who: String) -> void:
+	var s: Array = STANDS[WORK[who]]
+	var c := _hearth(PEOPLE[who][0])
+	var out := home(who) - c
+	out.y = 0.0
+	var side := out.normalized().cross(Vector3.UP)
+	var at := wilds.valley.terrain.ground(c + out + side * 1.55 + out.normalized() * 0.3)
+	var turn := atan2(c.x - at.x, c.z - at.z)
+	var root := Node3D.new()
+	add_child(root)
+	_stands[who] = root
+	var stand := wilds.valley.place(s[0], at, turn + s[2], s[1], -1, 0.0, true, root)
+	# The scanned table is one to sit on the floor by
+	if s[0] == "WoodenTable_01":
+		stand.scale.y *= 1.6
+	for q: Array in s[3]:
+		wilds.valley._put_on(q[0], at + Vector3(q[1], 0, q[2]).rotated(Vector3.UP, turn), q[3], q[5] if q.size() > 5 else 2.6, root, q[4])
+	wilds.valley._tops.clear()
 
 
 ## The place of a step that is due: whoever waits there, or what stands there to be looked at.
