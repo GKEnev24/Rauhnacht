@@ -814,6 +814,39 @@ class Rescue extends Node:
 		Game.leave()
 
 
+## Those who fight from afar stay where the player can reach them, also when he drives them to the edge of the ground.
+class Pen extends Node:
+	var main: Main
+
+	func _ready() -> void:
+		await get_tree().create_timer(3.0).timeout
+		var s := main.story
+		var p := main.player
+		p.immortal = true
+		s.busy = true
+		var c := s.g(38, 572)
+		p.global_position = c + Vector3.UP * 0.3
+		s.fence(c, 24.0)
+		for kind: String in ["ringer", "marksman"]:
+			var f := s.foe(kind, s.g(38, 562))
+			f.global_position = s.g(38, 541) + Vector3.UP * 0.3
+			await get_tree().create_timer(9.0).timeout
+			print("PEN %s: %s came in, %.1f m from the edge" % ["ok" if f._off_ground() < 0.0 else "FAIL", kind, -f._off_ground()])
+			var most := -INF
+			var until := Time.get_ticks_msec() + 14000
+			while Time.get_ticks_msec() < until:
+				# From the middle outwards at him, again and again
+				var d := (f.global_position - c) * Vector3(1, 0, 1)
+				p.global_position = s.g(c.x + d.x * 0.8, c.z + d.z * 0.8) + Vector3.UP * 0.1
+				await get_tree().create_timer(0.3).timeout
+				most = maxf(most, f._off_ground())
+			print("PEN %s: driven outwards for 14 s, %s got to %.1f m from the edge" % ["ok" if most < 0.5 else "FAIL", kind, -most])
+			f._die(null)
+			await get_tree().create_timer(1.0).timeout
+		s.unfence()
+		Game.leave()
+
+
 ## --wedge=x,y,z: can he get away from there? Walks off in eight directions and tells how far he came each time.
 class Wedge extends Node:
 	var main: Main
@@ -1560,6 +1593,10 @@ class Towns extends Folks:
 				var f := Vector3(sin(r.a.facing), 0, cos(r.a.facing))
 				await _view("shop_" + r.key, r.a.global_position + f * 4.2 + f.cross(Vector3.UP) * 1.3 + Vector3.UP * 1.75, r.a.global_position + Vector3.UP * 1.15, 50)
 		await _view("above", mid + Vector3(60, 55, 80), mid, 60)
+		if args.get("part", "") == "fort":
+			await _tents(row)
+			Game.leave()
+			return
 		# A greeting, and an answer with the right button held
 		var one: Dictionary = here.filter(func(r: Dictionary) -> bool: return r.a != null and r.job == "about" and main.wilds.folk.asks(r.key).is_empty())[0]
 		p.stowed = true
@@ -1660,6 +1697,25 @@ class Towns extends Folks:
 		await _wait(3.0)
 		await _shot("morning")
 
+	## A fort: at night the soldiers lie in their open tents.
+	func _tents(row: Array) -> void:
+		var town: Town = main.wilds.town
+		_hour(22.8)
+		var lie := func() -> Array: return town.all.filter(func(r: Dictionary) -> bool: return r.has("cover"))
+		await _until(func() -> bool: return lie.call().size() == town.all.size(), 45.0)
+		var in_: Array = lie.call()
+		_tell("%d of %d lie in their tents" % [in_.size(), town.all.size()], in_.size() == town.all.size())
+		for r: Dictionary in in_.slice(0, 2):
+			var b: Array = town._rows[r.house]
+			var at: Vector3 = main.valley.terrain.ground(Vector3(b[1], 0, b[2]))
+			await _view("tent_" + r.key, at + Vector3(0.5, 1.7, 2.7).rotated(Vector3.UP, b[3]), at + Vector3.UP * 0.2)
+			var hips: Vector3 = r.a.person.bone_position("pelvis")
+			var head: Vector3 = r.a.person.bone_position("head")
+			_tell("%s: hips %.2f m over the ground, head %.2f" % [r.name, hips.y - at.y, head.y - at.y], absf(hips.y - at.y - 0.28) < 0.25 and absf(head.y - hips.y) < 0.3)
+		_hour(8.0)
+		await _wait(6.0)
+		_tell("up in the morning", lie.call().is_empty() and town.all.all(func(r: Dictionary) -> bool: return r.a == null or r.a.is_physics_processing()))
+
 	## The village of the story: to bed at ten, up at six, and awake at once when a scene begins.
 	func _kaltental() -> void:
 		var story: Story = main.story
@@ -1675,6 +1731,20 @@ class Towns extends Folks:
 		await _until(func() -> bool: return up.call() == 0, 45.0)
 		_tell("%d are still about after ten" % up.call(), up.call() == 0)
 		await _shot("home_night")
+		# Behind Lena's door, and the innkeeper's
+		var town: Town = main.wilds.town
+		await _until(func() -> bool: return town._place == Town.KALTENTAL, 5.0)
+		for k: int in [4, 1]:
+			_to(Town.door_of(town._rows[k]))
+			_tell("the door opens", await _until(func() -> bool: return not town._door.is_empty(), 4.0))
+			await town.enter(k)
+			await _wait(1.0)
+			_tell("%d of Kaltental lie in bed here" % town._in.beds.size(), town._in.beds.size() == Story.LODGING.values().filter(func(h: int) -> bool: return h == k).size())
+			var o: Vector3 = Director.ROOMS.lodge + Vector3.UP * 0.48
+			await _view("home_in_%d" % k, o + Vector3(1.2, 2.1, 1.2), o + Vector3(-2.4, 0.5, -2.2))
+			await town.leave()
+			await _wait(0.6)
+		_tell("and back in the village: %.1f m from the door" % p.global_position.distance_to(Town.door_of(town._rows[1])), story.inside == "" and p.global_position.distance_to(Town.door_of(town._rows[1])) < 2.0)
 		story.cine(true, true)
 		_tell("a scene finds all of them awake", up.call() == who.size())
 		story.uncine()
@@ -1684,6 +1754,13 @@ class Towns extends Folks:
 		_tell("and in the morning they are up again: %d" % up.call(), up.call() == who.size() and story._abed.is_empty())
 		await _wait(6.0)
 		await _shot("home_morning")
+		town._met.clear()
+		town._quiet = 0.0
+		var one: Actor = story.cast.man_1
+		await _until(func() -> bool:
+			_to(one.global_position + Vector3(0, 0, 1.8))
+			return not story.offer.is_empty(), 12.0)
+		_tell("a neighbour greets him", story.offer.get("a") == one)
 
 	## Behind a door, where most of them sleep.
 	func _indoors(row: Array) -> void:
@@ -2413,6 +2490,26 @@ class Chase extends Duel:
 		await _view(foe.global_position + Vector3(1.8, 1.5, -1.6), foe.global_position + Vector3.UP * 1.3, "marksman", 50.0)
 		foe.queue_free()
 		await _until(func() -> bool: return p.state == "move", 3.0)
+		await _wait(0.6)
+		# What the sight lies on is what the bolt meets, whichever way the animal stands
+		var quiver_full: int = Game.count("bolt")
+		var felled := []
+		p.bot = {"aim": true}
+		for i in 8:
+			b = _herd(["hind"], 15.0)
+			b.set_physics_process(false)
+			b.global_basis = Basis(Vector3.UP, p.yaw + i * TAU / 8.0)
+			p._span = 0.0
+			await _wait(0.3)
+			await _face(b.heart())
+			p.press_key("light")
+			await _wait(0.6)
+			felled.append(not b.alive())
+			Game.state.goods["bolt"] = quiver_full
+		_tell("aimed bolts fell %d of 8 hinds, however they stand %s" % [felled.count(true), felled], felled.count(false) == 0)
+		Game.state.goods["bolt"] = quiver_full
+		p.bot = {}
+		p._span = 0.0
 		await _wait(0.6)
 		# The crossbow
 		b = _herd(["hind"], 15.0)

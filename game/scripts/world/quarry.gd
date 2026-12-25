@@ -92,6 +92,14 @@ func _room(p: Vector3) -> bool:
 	return get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty()
 
 
+## Where somebody looking from a to b sets eyes on an animal, or b if there is none. The bow is not where the eye is.
+func sighted(a: Vector3, b: Vector3) -> Vector3:
+	for o in beasts:
+		if o.met(a, b):
+			b = Geometry3D.get_closest_point_to_segment(o.heart(), a, b)
+	return b
+
+
 ## Something flies from a to b: is an animal in the way? It is hurt, and handed back.
 func struck(a: Vector3, b: Vector3, dmg: float, room := 0.0) -> Beast:
 	for o in beasts:

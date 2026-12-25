@@ -127,6 +127,10 @@ func _ready() -> void:
 		r.main = self
 		r.args = args
 		add_child(r)
+	if args.has("pen"):
+		var r := Tests.Pen.new()
+		r.main = self
+		add_child(r)
 	if args.has("wedge"):
 		var r := Tests.Wedge.new()
 		r.main = self

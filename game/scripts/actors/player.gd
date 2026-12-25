@@ -632,6 +632,8 @@ func _shoot() -> void:
 		var near := Geometry3D.get_closest_point_to_segment(f.heart(), eye, eye + look * 90.0)
 		if near.distance_to(f.heart()) < 0.5:
 			to = near
+	if quarry:
+		to = quarry.sighted(eye, to)
 	_bolt(from, (to - from).normalized() * 48.0)
 
 

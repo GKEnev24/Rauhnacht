@@ -7,6 +7,8 @@ extends Node3D
 
 ## Houses with somebody in them: how far the door is from the middle, and how wide the front.
 const HOUSES := {"house_a": [3.25, 8.0], "house_b": [3.0, 6.5], "house_c": [3.5, 9.5], "house_d": [3.75, 7.0], "inn": [4.5, 13.0], "manor": [5.0, 15.0], "farm": [3.5, 9.0], "tent": [1.6, 3.0]}
+## Kaltental is not among the places of wide.json: this number stands for it.
+const KALTENTAL := 1000
 const MANY := {"city": 46, "village": 13, "hamlet": 7, "mine": 8, "abbey": 5, "burnt": 3, "farm": 2, "fort": 6}
 ## The voice somebody has, the bodies that go with it, and whether that is a man.
 const KINDS := [["burgher", ["burgher", "farmer_a"], true], ["youth", ["youth", "farmer_b"], true], ["maid", ["maid", "woman_1"], false], ["granny", ["granny", "wife_b"], false], ["man_1", ["farmer_a", "farmer_b"], true], ["man_2", ["man_2"], true], ["woman_1", ["wife_a", "wife_b"], false]]
@@ -53,7 +55,11 @@ var folk: Folk
 var all: Array = []
 var _place := -1
 var _streets := AStar2D.new()
+## The buildings of the place, as rows of wide.json: [kind, x, z, turned by].
+var _rows: Array = []
 var _haunts: Array = []
+## Kaltental's own people who have a good word for him; the story moves them, not this.
+var _kin: Array = []
 var _fires: Array = []
 var _t := 0.0
 ## Seconds since he came to this place: at first everyone is simply where they belong.
@@ -89,6 +95,8 @@ func _process(dt: float) -> void:
 		var q: Array = folk.places()[i]
 		if MANY.has(q[5]) and Vector2(q[1] - p.x, q[3] - p.z).length() < q[4] + 110.0:
 			near = i
+	if maxf(absf(p.x), absf(p.z - 305.0)) < 130.0:
+		near = KALTENTAL
 	if near != _place:
 		_leave()
 		if near >= 0:
@@ -106,6 +114,7 @@ func _leave() -> void:
 	for r: Dictionary in all:
 		_away(r)
 	all = []
+	_kin = []
 	for w in _wares:
 		w.queue_free()
 	_wares.clear()
@@ -115,11 +124,32 @@ func _leave() -> void:
 	_place = -1
 
 
+## The village of the story: its doors open like any others, and four of its people have a word for him.
+func _at_home() -> void:
+	_rows = wilds.valley.land.buildings.map(func(b: Array) -> Array: return [b[0] if b[0] != "farm" else "", b[1], b[3], b[4]])
+	for who: String in ["man_1", "man_2", "woman_1"]:
+		_kin.append({"key": who, "name": Director.NAMES[who], "voice": who, "model": who, "n": who.hash() % 997, "shop": "", "a": null, "want": ""})
+
+
+## Whoever of Kaltental has gone to bed behind this door.
+func _lodgers(k: int) -> Array:
+	var s := story as Story
+	var out := []
+	for who: String in Story.LODGING:
+		if Story.LODGING[who] == k and s._abed.get(who, false) and s.here(who):
+			out.append({"key": who, "name": Director.NAMES[who], "voice": who, "model": who, "n": who.hash() % 997, "shop": "", "a": null, "want": "", "house": k, "bed": out.size(), "abed": true})
+	return out
+
+
 ## Works out everyone who belongs to a place. The same every time, so that nobody moves house while the player is away.
 func _muster(i: int) -> void:
 	_place = i
 	_new = 0.0
+	if i == KALTENTAL:
+		_at_home()
+		return
 	var q: Array = folk.places()[i]
+	_rows = q[6]
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 700 + i
 	_lay_streets(q[8])
@@ -135,7 +165,7 @@ func _muster(i: int) -> void:
 	var lodge := func(r: Dictionary) -> void:
 		for go in 60:
 			var k: int = homes[rng.randi() % homes.size()] if not homes.is_empty() else -1
-			if k >= 0 and (beds.get(k, 0) < 2 or go > 40 and beds.get(k, 0) < 4) and not (q[6][k][0] == "inn" and beds.get(k, 0) >= 2):
+			if k >= 0 and (beds.get(k, 0) < 2 or go > 40 and beds.get(k, 0) < 4 and q[6][k][0] != "tent") and not (q[6][k][0] == "inn" and beds.get(k, 0) >= 2):
 				r.house = k
 				r.bed = beds.get(k, 0)
 				beds[k] = r.bed + 1
@@ -168,12 +198,14 @@ func _muster(i: int) -> void:
 		r.off = rng.randf_range(-0.2, 0.2)
 		_goods(b, STALLS[k][2])
 		lodge.call(r)
-	while all.size() < MANY[q[5]]:
+	var tents: int = q[6].filter(func(b: Array) -> bool: return b[0] == "tent").size()
+	_pitch()
+	while all.size() < (MANY[q[5]] if q[5] != "fort" else tents * 2):
 		var kind: Array = KINDS[rng.randi() % KINDS.size()]
 		var r := _body("one%d" % all.size(), "", kind[0], kind[1][rng.randi() % kind[1].size()], rng)
 		r.name = _name(kind[0], rng)
 		# Most are about all day; some stay in, and two keep the night watch and sleep by day
-		r.job = "home" if rng.randf() < 0.14 else ("watch" if q[5] == "city" and all.size() % 21 == 0 else "about")
+		r.job = "home" if rng.randf() < 0.14 and q[5] != "fort" else ("watch" if q[5] == "city" and all.size() % 21 == 0 else "about")
 		if r.job == "watch":
 			r.off = 12.0
 		lodge.call(r)
@@ -344,15 +376,28 @@ func _live(p: Vector3) -> void:
 				continue
 			if story.offer.get("a") == r.a or r.has("hails"):
 				continue
+			if r.has("cover"):
+				if w[0] == "bed":
+					continue
+				_get_up(r)
 			if r.want != w[0]:
 				r.want = w[0]
 				r.way = _route(r.a.global_position, r.door if housed else w[1], r.lane)
 				r.end = [] if housed else [w[2], w[3]]
 				_step(r)
 			elif housed and r.way.is_empty() and r.a.flat_to_point(r.door) < 1.6:
+				if _camps(r):
+					_lie_down(r)
+					continue
 				# Home: the door opens and shuts
 				Sound.play_at("door", r.a, -12.0, 1.0, 18.0)
 				_away(r)
+		elif w[0] == "bed" and _camps(r):
+			var d := p.distance_to(r.door)
+			if d < sight and (_new < 1.5 or d > 25.0 or not Paths.seen(r.door, 60.0)) and _known(r):
+				_embody(r, r.door, 0.0, "idle")
+				r.want = "bed"
+				_lie_down(r)
 		elif not housed:
 			var d := p.distance_to(w[1])
 			if d < sight:
@@ -364,9 +409,54 @@ func _live(p: Vector3) -> void:
 		_appear(o[1], o[2])
 
 
-func _appear(r: Dictionary, w: Array) -> void:
+## Whether the body has been read from the disk; if not, that begins now.
+static func _known(r: Dictionary) -> bool:
 	Person.expect([r.model])
-	if ResourceLoader.load_threaded_get_status(Person.PEOPLE % r.model) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+	return ResourceLoader.load_threaded_get_status(Person.PEOPLE % r.model) != ResourceLoader.THREAD_LOAD_IN_PROGRESS
+
+
+## Soldiers sleep in tents, which are open: whoever walks past sees them.
+func _camps(r: Dictionary) -> bool:
+	return r.house >= 0 and _rows[r.house][0] == "tent"
+
+
+## Where the straw bed of somebody lies in their tent, as if it stood on a frame of the usual height.
+func _pallet(k: int, bed: int) -> Vector3:
+	var b: Array = _rows[k]
+	return _g(b[1], b[2]) + Vector3(-0.56 if bed == 0 else 0.56, -0.38, 0.0).rotated(Vector3.UP, b[3])
+
+
+## Two beds of straw in every tent.
+func _pitch() -> void:
+	for k in _rows.size():
+		if _rows[k][0] == "tent":
+			for i in 2:
+				var m := Mats.building("bedding", 0.0)
+				add_child(m)
+				m.global_position = _pallet(k, i) + Vector3.UP * 0.42
+				m.rotation.y = _rows[k][3]
+				_wares.append(m)
+
+
+func _lie_down(r: Dictionary) -> void:
+	var at := _pallet(r.house, r.bed)
+	var turn: float = _rows[r.house][3]
+	lay(r.a, at, turn)
+	r.cover = Mats.building("cover", 0.0)
+	add_child(r.cover)
+	r.cover.global_position = at + Vector3.UP * 0.58
+	r.cover.rotation.y = turn
+
+
+func _get_up(r: Dictionary) -> void:
+	r.cover.queue_free()
+	r.erase("cover")
+	stand(r.a, r.door, _rows[r.house][3])
+	r.want = ""
+
+
+func _appear(r: Dictionary, w: Array) -> void:
+	if not _known(r):
 		return
 	var at: Vector3 = w[1]
 	var walks := false
@@ -388,15 +478,18 @@ func _appear(r: Dictionary, w: Array) -> void:
 				at = way[k]
 				walks = true
 				break
-	var a := Actor.make(story.main, r.key, at, w[2], "idle" if walks else w[3], r.model)
-	r.a = a
+	_embody(r, at, w[2], "idle" if walks else w[3])
 	r.want = w[0]
 	r.way = _route(at, w[1], r.lane) if walks else []
 	r.end = [w[2], w[3]]
 	if walks:
 		_step(r)
-	var own: bool = Folk.PEOPLE.has(r.key)
-	if own:
+
+
+func _embody(r: Dictionary, at: Vector3, face: float, pose: String) -> void:
+	var a := Actor.make(story.main, r.key, at, face, pose, r.model)
+	r.a = a
+	if Folk.PEOPLE.has(r.key):
 		folk.arrived(r.key, a)
 	var words: String = "Speak with %s" % r.name if r.shop == "" else "Talk and trade with %s" % r.name
 	r.spot = story.spot(a, words, func() -> void: _talk(r), 2.3, func() -> bool: return is_instance_valid(a) and not story.busy and not story.player.small and story.offer.is_empty())
@@ -408,6 +501,9 @@ func _away(r: Dictionary) -> void:
 	story.spots.erase(r.spot)
 	if Folk.PEOPLE.has(r.key):
 		folk.gone(r.key)
+	if r.has("cover"):
+		r.cover.queue_free()
+		r.erase("cover")
 	if is_instance_valid(r.a):
 		r.a.queue_free()
 	r.a = null
@@ -467,8 +563,10 @@ func _meet(p: Vector3) -> void:
 	var pl := story.player
 	if not story.offer.is_empty() or pl.small or story.busy or pl.state != "move" or pl.fighting():
 		return
-	for r: Dictionary in all:
-		if r.a == null:
+	for r: Dictionary in _kin:
+		r.a = story.cast.get(r.key) as Actor if story.here(r.key) else null
+	for r: Dictionary in all + _kin:
+		if r.a == null or not r.a.visible or r.has("cover"):
 			continue
 		var d: float = p.distance_to(r.a.global_position)
 		var task := folk.asks(r.key)
@@ -549,6 +647,8 @@ func _let_go(r: Dictionary) -> void:
 	r.want = ""
 	if r.a and is_instance_valid(r.a):
 		r.a.watch = null
+		if r in _kin:
+			r.a.resume()
 
 
 ## A word or two, answered with a key while the right mouse button is held.
@@ -581,6 +681,13 @@ func _answer(r: Dictionary) -> void:
 ## He turns to somebody himself.
 func _talk(r: Dictionary) -> void:
 	r.erase("hails")
+	if r.has("cover"):
+		var line := _line(r, "bed")
+		if not line.is_empty():
+			story.bark(line[0], line[1], r.name)
+			return
+		# Those with a task sit up for him
+		_get_up(r)
 	if Folk.PEOPLE.has(r.key):
 		folk._talk(r.key)
 		return
@@ -595,11 +702,10 @@ func _talk(r: Dictionary) -> void:
 
 ## The nearest door can be opened.
 func _open(p: Vector3) -> void:
-	var q: Array = folk.places()[_place]
 	var best := -1
 	var least := 5.0
-	for k in q[6].size():
-		var b: Array = q[6][k]
+	for k in _rows.size():
+		var b: Array = _rows[k]
 		if HOUSES.has(b[0]) and b[0] != "tent" and absf(b[1] - p.x) < 9.0 and absf(b[2] - p.z) < 9.0:
 			var d := p.distance_to(door_of(b))
 			if d < least:
@@ -610,14 +716,14 @@ func _open(p: Vector3) -> void:
 			story.spots.erase(_door)
 			_door = {}
 		return
-	var at := door_of(q[6][best])
+	var at := door_of(_rows[best])
 	if _door.is_empty() or _door.at != at:
 		story.spots.erase(_door)
-		_door = story.spot(at, "Go into the inn" if q[6][best][0] == "inn" else "Go in", enter.bind(best), 1.9, func() -> bool: return not story.busy and not story.player.small and story.offer.is_empty() and not story.chasing)
+		_door = story.spot(at, "Go into the inn" if _rows[best][0] == "inn" else "Go in", enter.bind(best), 1.9, func() -> bool: return not story.busy and not story.player.small and story.offer.is_empty() and not story.chasing)
 
 
 func enter(k: int) -> void:
-	var b: Array = folk.places()[_place][6][k]
+	var b: Array = _rows[k]
 	_came = [door_of(b), b[3], story.air.current]
 	story.player.control = false
 	Sound.play("door", -6.0)
@@ -660,7 +766,7 @@ func leave() -> void:
 
 ## One room for every house: what stands in it depends on whose it is, and who is in it on the hour.
 func _furnish(k: int) -> void:
-	var b: Array = folk.places()[_place][6][k]
+	var b: Array = _rows[k]
 	var inn: bool = b[0] == "inn"
 	var o: Vector3 = Director.ROOMS.lodge + Vector3.UP * 0.48
 	_room = Node3D.new()
@@ -686,10 +792,10 @@ func _furnish(k: int) -> void:
 		l.shadow_enabled = q[1] > 2.0
 		_room.add_child(l)
 		l.position = o + q[0]
-	var home: Array = all.filter(func(r: Dictionary) -> bool: return r.house == k)
+	var home: Array = all.filter(func(r: Dictionary) -> bool: return r.house == k) if _place != KALTENTAL else _lodgers(k)
 	var taken := []
 	for r: Dictionary in home:
-		var w: String = plan(r)[0]
+		var w: String = "bed" if r.has("abed") else plan(r)[0]
 		taken.append(r.bed)
 		if w == "bed":
 			_tuck_in(r, o)
@@ -718,16 +824,13 @@ func _tuck_in(r: Dictionary, o: Vector3) -> void:
 	if Folk.PEOPLE.has(r.key):
 		folk.arrived(r.key, a)
 		_in.spots.append(story.spot(a, "Wake %s" % r.name, func() -> void:
-			a.set_physics_process(true)
-			dress(a, true)
-			a.put(at + Vector3(0, 0, 1.9), PI, "idle")
-			a.person.player.play()
+			stand(a, at + Vector3(0, 0, 1.9), PI)
 			cover.visible = false
 			folk._talk(r.key), 2.6, func() -> bool: return is_instance_valid(a) and story.offer.is_empty()))
 
 
 ## What hangs over the chair at night.
-const DAYWEAR := ["skirt", "boots", "apron", "fringe", "mantle", "shawl", "scarf", "hat", "veil", "beanie", "robe"]
+const DAYWEAR := ["skirt", "boots", "apron", "fringe", "mantle", "shawl", "scarf", "hat", "veil", "beanie", "robe", "glove", "cap", "hood", "trousers", "pants"]
 
 
 static func dress(a: Actor, on: bool) -> void:
@@ -741,8 +844,16 @@ static func dress(a: Actor, on: bool) -> void:
 		a.person.skeleton.set_bone_pose_scale(a.person.skeleton.find_bone(b), Vector3.ONE * (1.0 if on else 0.02))
 
 
-## On the back, head on the pillow, breathing.
-static func lay(a: Actor, bed: Vector3) -> void:
+## Up and dressed.
+static func stand(a: Actor, at: Vector3, face: float) -> void:
+	a.set_physics_process(true)
+	dress(a, true)
+	a.put(at, face, "idle")
+	a.person.player.play()
+
+
+## On the back, head on the pillow, breathing. The head end of a bed that is not turned lies towards -z.
+static func lay(a: Actor, bed: Vector3, yaw := 0.0) -> void:
 	a.set_physics_process(false)
 	a.rest = "knockdown"
 	a.person.play("knockdown", 0.0)
@@ -755,7 +866,7 @@ static func lay(a: Actor, bed: Vector3) -> void:
 	var hips := a.person.bone_position("pelvis")
 	var head := a.person.bone_position("head")
 	var turn := atan2(head.x - hips.x, head.z - hips.z)
-	a.rotation.y = PI - turn
+	a.rotation.y = yaw + PI - turn
 	a.person.force_update_transform()
 	hips = a.person.bone_position("pelvis")
 	a.global_position += Vector3(bed.x - hips.x, bed.y + 0.64 - hips.y, bed.z + 0.02 - hips.z)

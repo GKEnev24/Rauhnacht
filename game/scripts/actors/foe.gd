@@ -522,6 +522,9 @@ func _hunt(dt: float) -> Vector3:
 	var near := 2.0 * size + target.radius
 	if boss() and _cornered(dt, d):
 		return Vector3.ZERO
+	if not boss() and _off_ground() > 0.0:
+		# The player cannot leave the ground of this fight, so nobody may wait for him outside it
+		return _approach(dt, d, near)
 	var keep: float = data.get("keep", 0.0)
 	if _wait <= 0.0 and mine:
 		turn_to(target.global_position, 6.5, dt)
@@ -723,9 +726,18 @@ func _apart(dir: Vector3) -> Vector3:
 	return out.limit_length(1.0)
 
 
+## How far outside the ground of the fight it stands; less than nothing inside, and where there is no such ground.
+func _off_ground() -> float:
+	return ((global_position - arena) * Vector3(1, 0, 1)).length() - arena_r if arena != Vector3.INF else -INF
+
+
 ## Feels its way past what stands close by. way -1 walks away from dir.
 func _steer(dir: Vector3, way := 1.0) -> Vector3:
 	dir = (dir * way * Vector3(1, 0, 1)).normalized()
+	if _off_ground() > -1.0 and target and dir.dot((target.global_position - global_position).normalized()) < 0.5:
+		# Falling back ends at the edge of the ground: along it, not over it
+		var out := ((global_position - arena) * Vector3(1, 0, 1)).normalized()
+		dir = (dir.slide(out) - out * 0.6).normalized()
 	var space := get_world_3d().direct_space_state
 	var from := global_position + Vector3.UP * 0.7
 	for a: float in [0.0, 0.5, -0.5, 1.0, -1.0, 1.6, -1.6]:
