@@ -2,7 +2,7 @@ class_name Director
 extends Node
 ## The machinery the story is told with: lines, shots, objectives, fights, chases, places to use, interiors.
 
-const NAMES := {"matthias": "Matthias", "peddler": "Ignaz", "kunz": "Kunz", "rosa": "Rosa", "lorenz": "Lorenz", "gretl": "Gretl", "ambros": "Brother Ambros", "barbara": "Barbara", "dorn": "Captain Dorn", "ilse": "Ilse", "matz": "Matz", "traudl": "Traudl", "urban": "Urban", "zenta": "Zenta", "severin": "Severin", "franzi": "Franzi", "jakob": "Jakob", "liesl": "Liesl", "benedikt": "Father Benedikt", "hanne": "Hanne", "korbinian": "Korbinian", "voss": "Burgomaster Voss", "reiss": "Captain Reiss", "ottilie": "Ottilie", "veit": "Old Veit", "perchta": "Frau Perchta", "krampus": "Krampus", "saint": "Nikolaus", "marta": "Marta", "man_1": "Jakob", "man_2": "Old Anton", "woman_1": "Greta", "beak": "The Long Beak", "walburga": "Walburga", "child_1": "Emil", "child_2": "Anni", "percht": "Masked man", "stranger": "The stranger", "carver": "Sepp the carver", "ruprecht": "Knecht Ruprecht", "jost": "Jost", "agnes": "Agnes", "soldier": "The man you were", "child_3": "Leni", "brine": "The boy in the barrel", "trooper": "Tilly's soldier", "huntsman": "The Huntsman", "anselm": "Brother Anselm", "cellarer": "The Cellarer"}
+const NAMES := {"matthias": "Matthias", "peddler": "Ignaz", "kunz": "Kunz", "rosa": "Rosa", "lorenz": "Lorenz", "gretl": "Gretl", "ambros": "Brother Ambros", "barbara": "Barbara", "dorn": "Captain Dorn", "ilse": "Ilse", "matz": "Matz", "traudl": "Traudl", "urban": "Urban", "zenta": "Zenta", "severin": "Severin", "franzi": "Franzi", "jakob": "Jakob", "liesl": "Liesl", "benedikt": "Father Benedikt", "hanne": "Hanne", "korbinian": "Korbinian", "voss": "Burgomaster Voss", "reiss": "Captain Reiss", "ottilie": "Ottilie", "veit": "Old Veit", "perchta": "Frau Perchta", "krampus": "Krampus", "saint": "Nikolaus", "marta": "Marta", "man_1": "Jakob", "man_2": "Old Anton", "woman_1": "Greta", "beak": "The Long Beak", "walburga": "Walburga", "child_1": "Emil", "child_2": "Anni", "percht": "Masked man", "stranger": "The stranger", "carver": "Sepp the carver", "ruprecht": "Knecht Ruprecht", "jost": "Jost", "agnes": "Agnes", "soldier": "The man you were", "child_3": "Leni", "brine": "The boy in the barrel", "trooper": "Tilly's soldier", "huntsman": "The Huntsman", "anselm": "Brother Anselm", "cellarer": "The Cellarer", "burgher": "Pankraz", "youth": "Wastl", "maid": "Veronika", "granny": "Kreszenz"}
 const VISEME := {"a": "viseme_aa", "e": "viseme_E", "i": "viseme_I", "o": "viseme_O", "u": "viseme_U", "p": "viseme_PP", "f": "viseme_FF", "s": "viseme_SS", "d": "viseme_DD"}
 const FACE := {
 	"anger": {"browDownLeft": 0.9, "browDownRight": 0.9, "noseSneerLeft": 0.4, "noseSneerRight": 0.4},
@@ -11,8 +11,8 @@ const FACE := {
 	"warm": {"mouthSmileLeft": 0.5, "mouthSmileRight": 0.5, "browInnerUp": 0.2},
 	"": {},
 }
-const ROOMS := {"mine": Vector3(-1200, -300, 0), "lair": Vector3(0, -300, 0), "nave": Vector3(1200, -300, 0), "burrow": Vector3(-2400, -300, 0), "salt": Vector3(-3600, -300, 0), "crypt": Vector3(2400, -300, 0), "city": Vector3(3600, -300, 0), "hall": Vector3(4800, -300, 0)}
-const AIR := {"mine": "cave", "lair": "ice_cave", "nave": "nave", "burrow": "burrow", "salt": "salt", "crypt": "crypt", "city": "city", "hall": "nave"}
+const ROOMS := {"mine": Vector3(-1200, -300, 0), "lair": Vector3(0, -300, 0), "nave": Vector3(1200, -300, 0), "burrow": Vector3(-2400, -300, 0), "salt": Vector3(-3600, -300, 0), "crypt": Vector3(2400, -300, 0), "city": Vector3(3600, -300, 0), "hall": Vector3(4800, -300, 0), "lodge": Vector3(6000, -300, 0)}
+const AIR := {"mine": "cave", "lair": "ice_cave", "nave": "nave", "burrow": "burrow", "salt": "salt", "crypt": "crypt", "city": "city", "hall": "nave", "lodge": "lodge"}
 
 var main: Main
 var valley: Valley
@@ -27,8 +27,6 @@ var chasing := false
 ## Walking in the procession, and the moments in it when nobody may move.
 var quiet := false
 var still := false
-## Camps where the story has a fight of its own, so theirs stays away.
-var claimed: Array[int] = []
 ## True while a mission holds the player in a fight or a scene, so the open world keeps quiet.
 var busy := false
 var fast := false
@@ -139,8 +137,10 @@ func _process(dt: float) -> void:
 			_whistle = -1.0
 			Game.set_flag("whistled")
 			main.mare.call_to()
+	_wait_for_word()
 	hud.skipping = clampf((_hold - 0.15) / 0.75, 0.0, 1.0)
 	_pass_time(dt)
+	_bedtime(dt)
 	_lips(dt)
 	if cam.current:
 		if not _move.is_empty():
@@ -162,15 +162,76 @@ func weather() -> String:
 
 ## An hour lasts a minute and a half by day and half as long by night. Under a roof and in scenes the clock stands still.
 func _pass_time(dt: float) -> void:
-	if Game.state.hour < 0.0 or inside != "" or hud.in_cinema():
+	if hud.in_cinema() or inside != "" and inside != "lodge" or player == null:
 		return
+	if Game.state.hour < 0.0:
+		Game.state.hour = 16.5
 	var h := fposmod(Game.state.hour, 24.0)
-	var was := Atmosphere.at_hour(Game.state.hour)
 	Game.state.hour += dt / (90.0 if h > 6.5 and h < 17.0 else 45.0)
-	# The sky moves on only where it was the hour's own: storms and chapters with a sky of their own keep theirs
-	var now := Atmosphere.at_hour(Game.state.hour)
-	if now != was and air.current == was and weather() == now:
-		air.set_mood(now, 40.0)
+	if inside != "":
+		return
+	# The sky moves on only where it is the one that should be there: storms and scenes with a sky of their own keep theirs.
+	# Whoever leaves the valley leaves the sky of its chapter behind
+	var now := weather()
+	if now != _sky and air.current == _sky:
+		air.set_mood(now, 9.0 if (_sky in Atmosphere.BY_HOUR) != (now in Atmosphere.BY_HOUR) else 40.0)
+	_sky = now
+
+
+var _sky := ""
+
+
+## Whether the player is out in the country, where the chapters of Kaltental do not reach.
+func abroad() -> bool:
+	if player == null or inside != "" and inside != "lodge" or player.global_position.y < -50.0 and inside == "":
+		return false
+	var p := Vector2(player.global_position.x, player.global_position.z)
+	return inside == "lodge" or maxf(absf(p.x), absf(p.y)) > 950.0 and (_afar == Vector2.INF or p.distance_to(_afar) > 700.0)
+
+
+# ---- Answers ----
+
+## Somebody has spoken to him and waits: {"a": who, "words": what he can say, "till": when they lose patience, "from": when it began}.
+var offer := {}
+signal _worded(k: int)
+
+
+## Lets the player answer: the right mouse button held, and then a key. -1 if he walks on or says nothing.
+func ask(a: Node3D, words: Array, secs := 11.0) -> int:
+	if not offer.is_empty():
+		return -1
+	offer = {"a": a, "words": words, "till": Time.get_ticks_msec() + secs * 1000.0, "from": Time.get_ticks_msec(), "at": player.global_position}
+	player.answering = true
+	var k: int = await _worded
+	offer = {}
+	player.answering = false
+	hud.answers([], false)
+	return k
+
+
+func _wait_for_word() -> void:
+	if offer.is_empty():
+		return
+	var now := Time.get_ticks_msec()
+	var holds := player.held("heavy")
+	if holds:
+		offer.till = maxf(offer.till, now + 2500.0)
+	var a: Variant = offer.a
+	var lost: bool = a != null and (not is_instance_valid(a) or player.global_position.distance_to((a as Node3D).global_position) > 7.0) or player.global_position.distance_to(offer.at) > 14.0
+	if Game.autoplay >= 0 and now - offer.from > 300.0:
+		_worded.emit(mini(Game.autoplay, offer.words.size() - 1))
+	elif lost or now > offer.till or hud.in_cinema() or player.fighting() or not player.alive():
+		_worded.emit(-1)
+	else:
+		hud.answers(offer.words, holds)
+		for i in offer.words.size():
+			var down := Input.is_action_pressed("ability_%d" % (i + 1))
+			var was: bool = offer.get(i, down)
+			offer[i] = down
+			if holds and down and not was:
+				Sound.play("piece", -10.0)
+				_worded.emit(i)
+				return
 
 
 func _physics_process(dt: float) -> void:
@@ -322,6 +383,50 @@ func g(x: float, z: float) -> Vector3:
 	return valley.terrain.ground(Vector3(x, 0, z))
 
 
+## Where the chapters that leave Kaltental are played, from tools/make_steads.py: what was written for "from" happens at "to".
+static var _stages := {}
+var _off := Vector2.ZERO
+var _afar := Vector2.INF
+var _way: Array = []
+
+
+static func stages() -> Dictionary:
+	if _stages.is_empty():
+		_stages = JSON.parse_string(FileAccess.get_file_as_string("res://assets/land/stages.json"))
+	return _stages
+
+
+## From here on out() speaks of that place. Whoever comes back to one of the steps that are played there, stands there.
+func afar(name: String, first := 99, last := 99) -> void:
+	var s: Dictionary = stages()[name]
+	_off = Vector2(s.to[0] - s.from[0], s.to[1] - s.from[1])
+	_afar = Vector2(s.to[0], s.to[1])
+	_way = s.way
+	if Game.state.step >= first and Game.state.step <= last and inside == "" and player.global_position.y > -50.0 and Vector2(player.global_position.x - s.to[0], player.global_position.z - s.to[1]).length() > 260.0:
+		stage(g(s.to[0] + 9.0, s.to[1] + 9.0), PI * 1.25)
+
+
+## A spot of the scene, given where it lay when it was written.
+func out(x: float, z: float) -> Vector3:
+	return g(x + _off.x, z + _off.y)
+
+
+## On the road there: 0 is half way, 1 to 3 are 900, 380 and 120 metres before the end.
+func on_way(i: int) -> Vector3:
+	return g(_way[i][0], _way[i][1])
+
+
+## Foes who wait beside the road there.
+func lurk(i: int, kinds: Array, who := "", words := "") -> void:
+	var here := on_way(i)
+	ambush(here, 34.0, func() -> void:
+		if who != "":
+			bark(who, words)
+		var ahead := on_way(mini(i + 1, 3)) - here if i < 3 else here - on_way(2)
+		for q: Array in around(here + ahead.normalized() * 15.0, kinds, 3.5):
+			foe(q[0], q[1]))
+
+
 ## A point on the floor of an interior, given where it lies in that room.
 func in_room(room: String, x: float, z: float, y := 3.0) -> Vector3:
 	var from: Vector3 = ROOMS[room] + Vector3(x, y, z)
@@ -411,7 +516,18 @@ func face_to(who: String, p: Vector3) -> void:
 
 
 ## A chat that anyone can have at any time is not one of the scenes of the step.
+## Kaltental goes to bed when it is late; see story.gd.
+func _bedtime(_dt: float) -> void:
+	pass
+
+
+## Whoever is in bed gets up: something is about to happen. Kaltental's people are in story.gd.
+func rouse() -> void:
+	pass
+
+
 func cine(skippable := true, chat := false) -> void:
+	rouse()
 	_skippable = skippable
 	if not chat:
 		_scene += 1
@@ -718,8 +834,9 @@ func _sink(b: Person, pose: String) -> void:
 
 
 ## A line spoken over play. Several queue up.
-func bark(who: String, text: String) -> void:
-	_barks.append([who, text])
+## called: whose name the subtitle shows, for people who only lend their voice.
+func bark(who: String, text: String, called := "") -> void:
+	_barks.append([who, text, called if called != "" else String(NAMES[who])])
 	if _barking:
 		return
 	_barking = true
@@ -731,7 +848,7 @@ func bark(who: String, text: String) -> void:
 		if _barks.is_empty():
 			break
 		var l: Array = _barks.pop_front()
-		hud.subtitle(NAMES[l[0]], l[1])
+		hud.subtitle(l[2], l[1])
 		await get_tree().create_timer(_voice_line(l[0], l[1]) + 0.35, false).timeout
 		if not hud.in_cinema():
 			_hush()

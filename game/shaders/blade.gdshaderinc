@@ -16,7 +16,9 @@ void fragment() {
 	float scale_ = smoothstep(0.48, 0.72, fbm(vec2(at.y, at.z + at.x) * 26.0));
 	float pit = smoothstep(0.80, 0.90, vnoise(vec2(at.y, at.z + at.x) * 210.0)) * fine;
 	ALBEDO = clamp(c * tint * (1.0 + stone * 0.30) * (1.0 - scale_ * mix(0.18, 0.40, dark)) * (1.0 - pit * 0.5), vec3(0.0), vec3(1.0));
-	METALLIC = 1.0 - pit * 0.6;
+	// It mirrors more snow and timber than the bare sky it is given
+	ALBEDO *= vec3(1.04, 0.95, 0.80);
+	METALLIC = 0.58 - pit * 0.4;
 	ROUGHNESS = clamp(mix(0.24, 0.42, dark) + texture(orm_tex, UV * uv_scale).g * 0.18 + scale_ * 0.18 + stone * 0.16 + pit * 0.3, 0.08, 1.0);
 	SPECULAR = 0.5;
 	NORMAL = normalize(NORMAL + (VIEW_MATRIX * MODEL_MATRIX * vec4(0.0, stone * 0.12, 0.0, 0.0)).xyz);

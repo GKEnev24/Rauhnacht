@@ -194,6 +194,11 @@ const SHOPS := {
 	"barbara": {"name": "Barbara's Bath-House", "goods": {"Draughts": ["refill", "tea", "root"]}},
 	"ilse": {"name": "The Last Inn", "goods": {"Food": ["bread", "soup", "ham"], "Drink": ["ale", "wine", "schnapps"]}, "tables": ["house", "mill"], "takes": ["meat", "fish"]},
 	"jakob": {"name": "Jakob the Hunter", "goods": {"For the hunt": ["crossbow", "bolt", "hook"], "Odds and ends": ["whetstone", "candle"]}, "takes": ["pelt", "meat"]},
+	"st_bread": {"name": "The Baker's Stall", "goods": {"Food": ["bread", "gingerbread", "soup", "ham"]}, "takes": ["meat", "fish"]},
+	"st_arms": {"name": "The Armourer's Stall", "goods": {"Weapons": ["estoc", "mace", "hammer"], "Armor": ["jack", "buff", "plate", "bracers", "vambraces"], "Odds and ends": ["whetstone", "ore"]}, "buys": true},
+	"st_hunt": {"name": "The Furrier's Stall", "goods": {"For the hunt": ["crossbow", "bolt", "hook"]}, "takes": ["pelt", "meat", "fish"]},
+	"st_herbs": {"name": "Roots and Candles", "goods": {"Draughts": ["refill", "tea", "root"], "Odds and ends": ["candle"]}},
+	"st_ale": {"name": "The Ale Stall", "goods": {"Drink": ["ale", "wine", "schnapps"]}, "tables": ["bones", "house", "mill"]},
 	"peddler": {"name": "Ignaz the Peddler", "goods": {"Odds and ends": ["hook", "bolt", "whetstone", "candle", "ore"]}, "buys": true, "takes": ["pelt"], "tables": ["bones"]},
 }
 const GEAR := ["weapon", "body", "arms"]

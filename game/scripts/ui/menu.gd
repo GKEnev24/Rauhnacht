@@ -258,7 +258,7 @@ func pause() -> void:
 	g.add_theme_constant_override("v_separation", 7)
 	in_.add_child(g)
 	var books := [["map", "Map, skills, quests, inventory"]] if Game.gamepad else [["map", "Map"], ["skills", "Skills"], ["quests", "Quests"], ["inventory", "Inventory"]]
-	for k: Array in [["move", "Walk"], ["sprint", "Run: hold, or tap once"], ["light", "Light attack, execute a broken enemy"], ["heavy", "Heavy attack, hold to charge"], ["dodge", "Dodge, then strike back"], ["parry", "Parry, or hold to guard"], ["lock", "Lock on, or look toward the goal"], ["heal", "Drink a flask"], ["aim", "Raise the crossbow"], ["interact", "Use, talk, rest"]] + books:
+	for k: Array in [["move", "Walk"], ["sprint", "Run: hold, or tap once"], ["light", "Light attack, execute a broken enemy"], ["heavy", "Heavy attack, hold to charge"], ["dodge", "Dodge, then strike back"], ["parry", "Parry, or hold to guard"], ["lock", "Lock on, or look toward the goal"], ["heal", "Drink a flask"], ["aim", "Raise the crossbow"], ["stow", "Stow or draw the axe"], ["interact", "Use, talk, rest"]] + books:
 		var cap := Look.cap(Look.key(k[0]))
 		cap.size_flags_horizontal = Control.SIZE_SHRINK_END
 		g.add_child(cap)
@@ -409,7 +409,7 @@ func settings() -> void:
 const HANDS := [
 	[["Walking"], ["forward", "Forward", "go_up"], ["back", "Back", "go_down"], ["left", "Left", "go_left"], ["right", "Right", "go_right"], ["sprint", "Sprint", "r4"], ["sneak", "Walk softly", "sneak"], ["interact", "Use, talk, rest", "use"],
 		["Books"], ["map", "Map", "map"], ["skills", "Skills", "skills"], ["quests", "Quests", "quests"], ["inventory", "Inventory", "inventory"]],
-	[["Fighting"], ["light", "Light attack", "axe_1"], ["heavy", "Heavy attack", "b6"], ["dodge", "Dodge", "dodge"], ["parry", "Parry", "b2"], ["lock", "Lock on", "target"], ["heal", "Drink a flask", "flask"], ["aim", "Raise the crossbow", "crossbow"],
+	[["Fighting"], ["light", "Light attack", "axe_1"], ["heavy", "Heavy attack", "b6"], ["dodge", "Dodge", "dodge"], ["parry", "Parry", "b2"], ["lock", "Lock on", "target"], ["heal", "Drink a flask", "flask"], ["aim", "Raise the crossbow", "crossbow"], ["stow", "Stow or draw the axe", "blade"],
 		["Powers"], ["ability_1", "chain"], ["ability_2", "ember"], ["ability_3", "frost"], ["ability_4", "hour"]]]
 
 ## The action whose new key is awaited, or ""
@@ -914,7 +914,7 @@ func _map(body: HBoxContainer) -> void:
 	body.add_child(chart)
 	var side := _side(body)
 	side.add_child(Look.label("Kaltental", 42, Look.BONE, "caps"))
-	for k: Array in [["", Color.WHITE, "You"], ["story", Look.BLOOD, "Where the story leads"], ["bell", Chart.BELL, "Bell shrine"], ["quests", Chart.TASK, "A neighbour's task"], ["camp", Chart.CAMP, "Percht camp"], ["camp", Chart.CLEARED, "Camp you have cleared"]]:
+	for k: Array in [["", Color.WHITE, "You"], ["story", Look.BLOOD, "Where the story leads"], ["bell", Chart.BELL, "Bell shrine"], ["quests", Chart.TASK, "A neighbour's task"], ["camp", Chart.CAMP, "Percht camp"], ["camp", Chart.CLEARED, "Where you have been"], ["house", Chart.PLACE, "Farm or cottage"], ["cross", Chart.PLACE, "Chapel"], ["ember", Chart.PLACE, "Travellers' fire"], ["pyre", Chart.CAMP, "Taken by the masked"]]:
 		var h := HBoxContainer.new()
 		h.add_theme_constant_override("separation", 12)
 		var dot := Control.new()
@@ -1124,6 +1124,13 @@ func _beyond(rows: Array) -> void:
 			if "camp%d" % i in Game.state.known:
 				s.add_child(_tally(W.CAMPS[i][0], W.found("camp%d" % i)))
 		_unseen(s, W.CAMPS.size() - Game.state.known.filter(func(k: String) -> bool: return k.begins_with("camp")).size()), "camp"])
+	var been: int = W.count("stead")
+	rows.append(["steads", "Beside the roads", "%d of %d" % [been, W.steads().size()], Look.BONE, func(s: Control) -> void:
+		_page(s, "house", "Side quest", "Beside the roads", "Farms, chapels, fires, old diggings, plague fields, and houses that somebody else has moved into. Ring the bell of a place and what lies round it is marked on the map.")
+		for q: Array in [["farm", "Farms"], ["cottage", "Cottages"], ["chapel", "Chapels"], ["fire", "Travellers' fires"], ["wood", "Woodcutters"], ["digging", "Old diggings"], ["graves", "Plague fields"], ["burnt", "Burnt farms"], ["barricade", "Barricades"], ["tower", "Watchtowers"]]:
+			var all: Array = range(W.steads().size()).filter(func(i: int) -> bool: return W.steads()[i][5] == q[0])
+			var seen: int = all.filter(func(i: int) -> bool: return W.found("stead%d" % i)).size()
+			s.add_child(_tally("%s: %d of %d" % [q[1], seen, all.size()], seen == all.size())), "house"])
 	rows.append(["wagons", "Lost wagons", "%d of %d" % [W.count("wagon"), W.WAGONS.size()], Look.BONE, func(s: Control) -> void:
 		_page(s, "letter", "Side quest", "Lost wagons", "Ten wagons never arrived. The baggage is still there, and so are the letters. A small lamp burns beside each of them, and nobody knows who fills it.")
 		s.add_child(_measure(W.count("wagon") / float(W.WAGONS.size()))), "letter"])

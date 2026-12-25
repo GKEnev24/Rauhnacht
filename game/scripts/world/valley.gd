@@ -30,6 +30,7 @@ func _ready() -> void:
 	for p: Array in wide.plan.places:
 		land.shrines.append([p[0], p[7][0], terrain.height(p[7][0], p[7][1]), p[7][1]])
 		land.buildings.append(["shrine", p[7][0], terrain.height(p[7][0], p[7][1]), p[7][1], 0.0])
+	Waysides.bells = land.shrines
 	ice = freeze(Vector3(330, 0.02, 20), Vector2(440, 440))
 	_forest()
 	_rocks()

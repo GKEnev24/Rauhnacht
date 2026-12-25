@@ -4,6 +4,8 @@ extends Node3D
 
 const LOGS := 8
 var energy := 3.0
+## How much of the day is about: by the sun a fire lights little (set by Atmosphere).
+static var sun := 0.0
 var _light: OmniLight3D
 var _cards: Array[MeshInstance3D] = []
 var _seed := randf() * 100.0
@@ -176,4 +178,4 @@ static func _smoke(size: float) -> GPUParticles3D:
 func _process(_dt: float) -> void:
 	if _light:
 		var t := Time.get_ticks_msec() * 0.001 + _seed
-		_light.light_energy = energy * (1.0 + 0.10 * sin(t * 11.0) * sin(t * 6.3) + 0.06 * sin(t * 23.0))
+		_light.light_energy = energy * (1.0 - 0.72 * sun) * (1.0 + 0.10 * sin(t * 11.0) * sin(t * 6.3) + 0.06 * sin(t * 23.0))

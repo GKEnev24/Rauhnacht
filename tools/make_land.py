@@ -48,7 +48,7 @@ SITES = {"farm": (40, 584, 15, 44, 80), "village": (0, 300, 8, 84, 140), "cleari
 # Level ground for the big fights: x, z, radius. Nothing grows or stands inside.
 ARENAS = [(262, 352, 29), (214, -384, 28), (66, -156, 26), (-426, 446, 29), (38, 572, 26), (-430, 84, 29)]
 SHRINES = [("Rauch's Bell", 20, 512), ("Kaltental", 14, 316), ("The Bell Road", -196, 196), ("Charcoal Clearing", -330, -92), ("Lakeshore", 132, 62), ("Ferryman's Rest", 474, 206), ("The White Wall", 214, -384), ("Abbey Steps", -338, 404)]
-CAMPS = [("Gallows Wood", -110, 62), ("The Kennels", -420, 262), ("Tallow Pit", -590, -96), ("Bone Orchard", -186, -262), ("The Weir", 60, -164), ("Salt Barn", 556, -66), ("Crow Field", 262, 352), ("The Toll", 556, -318)]
+CAMPS = [("Gallows Wood", -110, 62), ("The Old Dog Runs", -420, 262), ("Tallow Pit", -590, -96), ("Bone Orchard", -186, -262), ("The Weir", 60, -164), ("Smugglers' Barn", 556, -66), ("The Gravel Bank", 262, 352), ("The Toll", 556, -318)]
 PATHS = [[(40, 584), (22, 520), (-10, 440), (0, 370), (0, 300)], [(0, 300), (-90, 240), (-196, 190), (-262, 152), (-350, 112), (-430, 66)], [(-430, 60), (-402, -20), (-330, -86), (-384, -176), (-470, -228)],
          [(0, 300), (60, 200), (126, 66)], [(126, 66), (96, -60), (66, -156), (120, -300), (212, -376), (300, -426), (392, -420)], [(212, -376), (126, -470), (44, -530), (20, -590)], [(-330, -86), (-186, -256), (-40, -290), (120, -300)],
          [(0, 370), (-120, 424), (-240, 432), (-332, 400), (-440, 462)], [(0, 300), (140, 310), (262, 344), (400, 296), (468, 210), (580, 70), (560, -60), (590, -200), (556, -312), (470, -392), (410, -420)], [(-420, 262), (-262, 152)], [(-590, -96), (-402, -20)], [(-332, 400), (-420, 262)]]
@@ -207,7 +207,7 @@ def prop(name, x, z, rot=0, scale=1, y=0, child=-1):
 # Camps: a ring of stakes, tents, an effigy, cages; the fire is the middle
 for i, (n_, x, z) in enumerate(CAMPS):
     q = np.random.default_rng(i + 5)
-    wide = 27 if n_ == "Crow Field" else 22
+    wide = 27 if n_ == "The Gravel Bank" else 22
     put("effigy", x + 3, z - wide + 3, rot=q.uniform(0, 6))
     for k in range(3):
         a = q.uniform(0, .6) + k * 2.1 + i

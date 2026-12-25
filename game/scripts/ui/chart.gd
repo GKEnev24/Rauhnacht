@@ -14,6 +14,10 @@ const PAPER := Color("e6d6b0")
 const BELL := Color("e8b45e")
 const CAMP := Color("c9432a")
 const CLEARED := Color("a08a68")
+const PLACE := Color("d9c493")
+## What is drawn as a house, and how many metres of it.
+const LAKES := ["Moosheim Water", "The Long Mere", "Karfels Tarn", "The Kar Lake", "Alder Water"]
+const HOUSES := {"house_a": 10.0, "house_b": 9.0, "house_c": 11.0, "house_d": 10.0, "inn": 15.0, "manor": 17.0, "farm": 11.0, "smithy": 9.0, "church": 18.0, "abbey": 34.0, "town_ruin": 9.0, "ruin": 10.0, "shrine": 5.0, "modular_fort_01": 14.0}
 
 var valley: Valley
 var player: Player
@@ -158,6 +162,15 @@ func _draw_signs() -> void:
 		_signs.draw_colored_polygon(PackedVector2Array([c + d * long, c + n * 6, c]), INK)
 		_signs.draw_colored_polygon(PackedVector2Array([c + d * long, c, c - n * 6]), PAPER)
 	_signs.draw_string(Look.font("caps"), c + Vector2(-20, -48), "N", HORIZONTAL_ALIGNMENT_CENTER, 40, 24, INK)
+	# Houses, as they stand
+	for q: Array in valley.wide.sites:
+		if Rect2(Vector2.ZERO, size).grow(160.0 * _scale + 10.0).has_point(spot(q[1], q[3])):
+			for b: Array in q[6]:
+				if HOUSES.has(b[0]):
+					var wide: float = maxf(HOUSES[b[0]] * _scale, 3.4)
+					_signs.draw_set_transform(spot(b[1], b[2]), -float(b[3]))
+					_signs.draw_rect(Rect2(-wide / 2.0, -wide * 0.4, wide, wide * 0.8), INK)
+	_signs.draw_set_transform(Vector2.ZERO)
 	# Seals first, then each name where it covers none of them
 	var taken: Array[Rect2] = [Rect2(c - Vector2(46, 74), Vector2(92, 120))]
 	var names: Array = []
@@ -186,10 +199,23 @@ func _draw_signs() -> void:
 		names.append(["Kaltental", spot(0, 300), 22, false])
 	for q: Array in Waysides.signs():
 		var p := spot(q[0], q[1])
+		if q.size() > 5:
+			# Beside the roads: small, and paler once he has been there
+			seal(_signs, p, 9.5, q[2], CLEARED if q[3] else (CAMP if q[5] in ["barricade", "burnt", "tower"] else PLACE))
+			taken.append(Rect2(p, Vector2.ZERO).grow(10))
+			if _scale > 0.5:
+				names.append([q[4], p, 17, false])
+			continue
 		seal(_signs, p, 12.0, q[2], CLEARED if q[3] else (CAMP if q[2] == "camp" else GAME))
 		taken.append(Rect2(p, Vector2.ZERO).grow(14))
 		if _scale > 0.3:
 			names.append([q[4], p, 20, false])
+	for i in LAKES.size():
+		var at := spot(valley.wide.plan.lakes[i][0], valley.wide.plan.lakes[i][1])
+		if sheet.has_point(at) and _scale > 0.1:
+			var f := Look.font("caps")
+			var tall := 20 if _scale < 0.3 else 28
+			_signs.draw_string(f, at - Vector2(f.get_string_size(LAKES[i], HORIZONTAL_ALIGNMENT_LEFT, -1, tall).x / 2.0, 0), LAKES[i], HORIZONTAL_ALIGNMENT_LEFT, -1, tall, Color("22343c"))
 	for q: Vector3 in tasks:
 		var p := spot(q.x, q.z)
 		seal(_signs, p, 15.0, "quests", TASK)

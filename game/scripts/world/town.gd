@@ -1,0 +1,786 @@
+class_name Town
+extends Node3D
+## Who lives in the places outside Kaltental. Everyone has a name, a house with a bed in it, something to do by day and a fire to sit
+## at in the evening; when it gets late they walk home, and whoever opens that door finds them asleep. Only the place that is near is
+## peopled, and only those stand there who are close enough to be seen: all others are where their day says they are, on paper.
+## Folk (the fourteen with tasks of their own) lives in the same houses by the same hours.
+
+## Houses with somebody in them: how far the door is from the middle, and how wide the front.
+const HOUSES := {"house_a": [3.25, 8.0], "house_b": [3.0, 6.5], "house_c": [3.5, 9.5], "house_d": [3.75, 7.0], "inn": [4.5, 13.0], "manor": [5.0, 15.0], "farm": [3.5, 9.0], "tent": [1.6, 3.0]}
+const MANY := {"city": 46, "village": 13, "hamlet": 7, "mine": 8, "abbey": 5, "burnt": 3, "farm": 2, "fort": 6}
+## The voice somebody has, the bodies that go with it, and whether that is a man.
+const KINDS := [["burgher", ["burgher", "farmer_a"], true], ["youth", ["youth", "farmer_b"], true], ["maid", ["maid", "woman_1"], false], ["granny", ["granny", "wife_b"], false], ["man_1", ["farmer_a", "farmer_b"], true], ["man_2", ["man_2"], true], ["woman_1", ["wife_a", "wife_b"], false]]
+const MEN := ["Alois", "Balthasar", "Christoph", "Dionys", "Emmeram", "Florian", "Gregor", "Heinrich", "Ildefons", "Jobst", "Kaspar", "Leonhard", "Melchior", "Nepomuk", "Oswald", "Pius", "Quirin", "Rupert", "Sebald", "Thaddäus", "Ulrich", "Valentin", "Wendelin", "Xaver", "Zacharias"]
+const WOMEN := ["Afra", "Brigitta", "Creszentia", "Dorothea", "Eva", "Felizitas", "Gertraud", "Hedwig", "Irmgard", "Josefa", "Kunigunde", "Ludmilla", "Magdalena", "Notburga", "Odilia", "Philomena", "Regina", "Scholastika", "Theres", "Ursula", "Vroni", "Waltraud", "Zita"]
+## The stalls of a city, in the order they stand round the square: what is sold, by whom, and what lies on the counter.
+const STALLS := [
+	["st_bread", "granny", [["wicker_basket_01", -0.8], ["food_apple_01", -0.2], ["food_apple_01", -0.08], ["wooden_cutting_board", 0.35], ["wooden_bowl_01", 0.85]]], ["st_arms", "man_1", [["ornate_medieval_mace", -0.5], ["wooden_handle_saber", 0.1], ["ornate_war_hammer", 0.7]]],
+	["st_hunt", "man_2", [["wicker_basket_02", -0.8], ["wooden_axe", 0.0], ["wooden_bucket_02", 0.8]]], ["", "maid", [["jug_01", -0.7], ["brass_pot_02", 0.0], ["wooden_bowl_02", 0.5], ["wooden_bowl_02", 0.8]]],
+	["st_herbs", "woman_1", [["wooden_bowl_02", -0.9], ["jug_01", -0.4], ["yellow_onion", 0.1], ["yellow_onion", 0.25], ["wicker_basket_02", 0.8]]], ["st_ale", "youth", [["jug_01", -0.8], ["brass_goblets", -0.2], ["jug_01", 0.4], ["wooden_bowl_01", 0.85]]],
+	["", "burgher", [["brass_candleholders", -0.6], ["wooden_candlestick", 0.0], ["brass_pot_01", 0.6]]],
+]
+## What is said in the street: by day, in the evening, about an axe in the hand, in answer to a good word, of news, and out of a warm bed.
+const TALK := {
+	"burgher": {"day": [["burgher", "Good day, good day. Mind the ice by the well, it has already had two of my customers."], ["burgher", "A new face! And a tired one. Welcome, whoever you are."], ["burgher", "Fine weather for business, if anybody had any money."]],
+		"eve": [["burgher", "It is getting late, friend. The watch locks up at nine, and I am in bed by ten."]], "axe": [["burgher", "Would you put that axe away? You are frightening the bread."]], "back": [["burgher", "And to you! You see? Manners. The war has not eaten everything."]],
+		"news": [["burgher", "They say the Swedes are paid off and going home. They have been going home for two years now."], ["burgher", "Carts are vanishing from the roads. Not robbed. Vanished. The horses come back without a scratch."]], "bed": [["burgher", "Who is there? If it is about the bill, it is in the post!"]]},
+	"youth": {"day": [["youth", "Good day! Is it true that you walked here? In this?"], ["youth", "Morning! Sorry, I cannot stop, he counts the minutes."], ["youth", "Are you a soldier? You stand like one."]],
+		"eve": [["youth", "Still out? My mother says only drunks and ghosts are out at this hour. Which one are you?"]], "axe": [["youth", "That is the biggest axe I have ever seen. Can you put it away? They are all looking."]], "back": [["youth", "Thank you! Nobody ever says that to me. They mostly say, watch out."]],
+		"news": [["youth", "There were lights on the moor last night. A whole row of them, and no sound at all."], ["youth", "Somebody has moved into the old watchtower. Somebody with horns, my cousin says. My cousin lies a lot."]], "bed": [["youth", "Five more minutes. The cow can wait. Hey, you are not my mother!"]]},
+	"maid": {"day": [["maid", "Good day to you. You have snow in your beard. It suits you."], ["maid", "Careful, this is hot! And good morning."], ["maid", "Are you here for the market? You are late for the good things and early for the bad ones."]],
+		"eve": [["maid", "Good evening. I am on my way home, so walk with me as far as the corner, if you like."]], "axe": [["maid", "There are children here. Put that thing on your back, please."]], "back": [["maid", "Well, that is the nicest thing I have heard since Sunday."]],
+		"news": [["maid", "My sister saw a man in a red coat, walking on the lake. She says he had no footprints."], ["maid", "The farm by the road has gone quiet. They always waved to me. Now there is a mask on the gate."]], "bed": [["maid", "Get out! Get out, or I will scream so that they hear it in Augsburg!"]]},
+	"granny": {"day": [["granny", "God greet you, my boy. You are too thin."], ["granny", "Good day. Slowly, slowly. The street is not going anywhere."], ["granny", "Ah, a stranger. I like strangers. They have not heard my stories yet."]],
+		"eve": [["granny", "Home with you. The Twelve Nights have begun, and the street belongs to somebody else after dark."]], "axe": [["granny", "I have seen three armies walk up this street with things like that in their hands. Put it away, child."]], "back": [["granny", "God bless you. You had a mother who took trouble over you."]],
+		"news": [["granny", "The old fires by the road are lit again. That is good. A fire means that somebody trusts somebody."], ["granny", "I hear bells in my left ear. The right one is deaf, so it must be true."]], "bed": [["granny", "Is it you, Franz? No. Franz has been dead for thirty years. Then close the door, it is cold."]]},
+	"man_1": {"day": [["man_1", "Good day. Come far?"], ["man_1", "Day. If you are looking for work, there is none. If you are looking for snow, help yourself."]], "eve": [["man_1", "Evening. I am done for today. My back was done at noon."]], "axe": [["man_1", "Easy with that axe, friend. Nobody here owes you anything."]], "back": [["man_1", "Same to you. Keep warm."]],
+		"news": [["man_1", "They have thrown carts across the road again. Not soldiers. Soldiers would have asked for money."], ["man_1", "There is silver in the old diggings yet. Nobody goes, because of what else is in there."]], "bed": [["man_1", "What is it? Is it burning? No? Then go away."]]},
+	"man_2": {"day": [["man_2", "Good day, is it? I will be the judge of that."], ["man_2", "Another one. They come up this road, and I never see them go back."]], "eve": [["man_2", "Getting dark. I have never liked it, and I am seventy-one."]], "axe": [["man_2", "Put it away. If you wanted to hit me, you should have come forty years ago."]], "back": [["man_2", "Hm. Well. Good day, then."]],
+		"news": [["man_2", "A wolf has been following the road. An old one. It waits until you look away."], ["man_2", "They buried the plague dead beside the road, so that they would not get lost. Go and read the crosses. Somebody should."]], "bed": [["man_2", "I was not asleep. I have not slept since the Battle of the White Mountain."]]},
+	"woman_1": {"day": [["woman_1", "Good day. Do you have children? Then keep them in at night."], ["woman_1", "God greet you. You look as if you could use a hot soup."]], "eve": [["woman_1", "I have to get home before the lamps go out. Good night to you."]], "axe": [["woman_1", "Please, not with that in your hand. Not here."]], "back": [["woman_1", "Thank you. Go with God, and go by the road."]],
+		"news": [["woman_1", "A wagon never arrived. My brother was driving it. It must be lying somewhere out there."], ["woman_1", "There is a chapel by the road where the candle never goes out. I pray there, and I do not ask who lights it."]], "bed": [["woman_1", "Quiet! You will wake the little one. What do you want, in the middle of the night?"]]},
+}
+## What Matthias answers.
+const REPLY := {"good": ["matthias", "Good day to you."], "eve": ["matthias", "Good evening. Get home safely."], "news": ["matthias", "What is the news here?"], "trade": ["matthias", "Show me what you have."], "what": ["matthias", "Tell me what is wrong."], "yes": ["matthias", "I will see to it."], "no": ["matthias", "Not today. I am sorry."]}
+## How many of them stand in the street at once, and how far off, for each quality of the picture.
+const CROWD: Array[int] = [10, 14, 19, 24]
+const SIGHT: Array[float] = [46.0, 54.0, 62.0, 70.0]
+const BEDS := [Vector3(-3.55, 0, -2.25), Vector3(-1.95, 0, -2.25), Vector3(3.6, 0, -2.25), Vector3(2.05, 0, -2.25)]
+
+var story: Director
+var wilds: Wilds
+var folk: Folk
+var all: Array = []
+var _place := -1
+var _streets := AStar2D.new()
+var _haunts: Array = []
+var _fires: Array = []
+var _t := 0.0
+## Seconds since he came to this place: at first everyone is simply where they belong.
+var _new := 0.0
+var _quiet := 0.0
+var _met := {}
+var _declined := {}
+var _door := {}
+var _room: Node3D
+var _in := {}
+var _came: Array = []
+var _wares: Array[Node3D] = []
+
+
+static func hour() -> float:
+	return fposmod(maxf(Game.state.hour, 0.0), 24.0)
+
+
+func _ready() -> void:
+	set_physics_process(true)
+
+
+func _process(dt: float) -> void:
+	_t -= dt
+	_new += dt
+	_quiet -= dt
+	if _t > 0.0 or story == null or story.player == null or Game.state.mission < 1 or story.inside != "" or story.hud.in_cinema():
+		return
+	_t = 0.25
+	var p := story.player.global_position
+	var near := -1
+	for i in folk.places().size():
+		var q: Array = folk.places()[i]
+		if MANY.has(q[5]) and Vector2(q[1] - p.x, q[3] - p.z).length() < q[4] + 110.0:
+			near = i
+	if near != _place:
+		_leave()
+		if near >= 0:
+			_muster(near)
+	if _place < 0:
+		return
+	_live(p)
+	_open(p)
+	_meet(p)
+
+
+# ---- Who lives here ----
+
+func _leave() -> void:
+	for r: Dictionary in all:
+		_away(r)
+	all = []
+	for w in _wares:
+		w.queue_free()
+	_wares.clear()
+	if not _door.is_empty():
+		story.spots.erase(_door)
+		_door = {}
+	_place = -1
+
+
+## Works out everyone who belongs to a place. The same every time, so that nobody moves house while the player is away.
+func _muster(i: int) -> void:
+	_place = i
+	_new = 0.0
+	var q: Array = folk.places()[i]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 700 + i
+	_lay_streets(q[8])
+	var homes := []
+	for k in q[6].size():
+		if HOUSES.has(q[6][k][0]):
+			homes.append(k)
+	var mid := Vector2(q[1], q[3])
+	homes.sort_custom(func(a: int, b: int) -> bool: return Vector2(q[6][a][1], q[6][a][2]).distance_to(mid) < Vector2(q[6][b][1], q[6][b][2]).distance_to(mid))
+	homes.resize(mini(homes.size(), 34))
+	_find_haunts(q)
+	var beds := {}
+	var lodge := func(r: Dictionary) -> void:
+		for go in 60:
+			var k: int = homes[rng.randi() % homes.size()] if not homes.is_empty() else -1
+			if k >= 0 and (beds.get(k, 0) < 2 or go > 40 and beds.get(k, 0) < 4) and not (q[6][k][0] == "inn" and beds.get(k, 0) >= 2):
+				r.house = k
+				r.bed = beds.get(k, 0)
+				beds[k] = r.bed + 1
+				r.door = door_of(q[6][k])
+				return
+		r.house = -1
+		r.door = _haunts[0][0] if not _haunts.is_empty() else folk._hearth(i)
+	# Those with a task or a trade of their own first
+	for who: String in Folk.PEOPLE:
+		if Folk.PEOPLE[who][0] == i:
+			var r := _body(who, Director.NAMES[who], who, who, rng)
+			r.post = _by_fire(Folk.PEOPLE[who])
+			r.off = 0.0
+			lodge.call(r)
+	for k in Folk.CROWD.size():
+		var c: Array = Folk.CROWD[k]
+		if c[1] == i:
+			var v: String = {"farmer_a": "man_1", "farmer_b": "burgher", "wife_a": "maid", "wife_b": "woman_1"}[c[0]]
+			var r := _body("crowd%d" % k, _name(v, rng), v, c[0], rng)
+			r.post = _by_fire(c.slice(1))
+			lodge.call(r)
+	var stalls: Array = q[6].filter(func(b: Array) -> bool: return String(b[0]).begins_with("stall"))
+	for k in mini(stalls.size(), STALLS.size()):
+		var b: Array = stalls[k]
+		var r := _body("stall%d" % k, "", STALLS[k][1], "", rng)
+		r.name = _name(r.voice, rng)
+		r.shop = STALLS[k][0]
+		var f := Vector3(sin(b[3]), 0, cos(b[3]))
+		r.post = [_g(b[1] - f.x * 0.15, b[2] - f.z * 0.15), b[3], ["idle", "arms_folded"][k % 2]]
+		r.off = rng.randf_range(-0.2, 0.2)
+		_goods(b, STALLS[k][2])
+		lodge.call(r)
+	while all.size() < MANY[q[5]]:
+		var kind: Array = KINDS[rng.randi() % KINDS.size()]
+		var r := _body("one%d" % all.size(), "", kind[0], kind[1][rng.randi() % kind[1].size()], rng)
+		r.name = _name(kind[0], rng)
+		# Most are about all day; some stay in, and two keep the night watch and sleep by day
+		r.job = "home" if rng.randf() < 0.14 else ("watch" if q[5] == "city" and all.size() % 21 == 0 else "about")
+		if r.job == "watch":
+			r.off = 12.0
+		lodge.call(r)
+
+
+func _body(key: String, called: String, voice: String, model: String, rng: RandomNumberGenerator) -> Dictionary:
+	if model == "":
+		for k: Array in KINDS:
+			if k[0] == voice:
+				model = k[1][0]
+	var r := {"key": key, "name": called, "voice": voice, "model": model, "post": [], "job": "post", "shop": key if Rules.SHOPS.has(key) else "", "off": rng.randf_range(-0.7, 0.7), "n": rng.randi() % 997, "house": -1, "bed": 0, "door": Vector3.ZERO,
+		"lane": Vector2(rng.randf_range(-1.3, 1.3), rng.randf_range(-1.3, 1.3)), "pace": rng.randf_range(1.2, 1.6), "a": null, "want": "", "way": [], "spot": {}}
+	all.append(r)
+	return r
+
+
+static func _name(voice: String, rng: RandomNumberGenerator) -> String:
+	for k: Array in KINDS:
+		if k[0] == voice:
+			var list := MEN if k[2] else WOMEN
+			return list[rng.randi() % list.size()]
+	return "Somebody"
+
+
+func _g(x: float, z: float) -> Vector3:
+	return wilds.valley.terrain.ground(Vector3(x, 0, z))
+
+
+func _by_fire(row: Array) -> Array:
+	var p := folk._round_fire(row[0], row[1], row[2])
+	var c := folk._hearth(row[0])
+	return [p, atan2(c.x - p.x, c.z - p.z), row[3]]
+
+
+## In front of the door of a house, looking away from it.
+static func door_of(b: Array) -> Vector3:
+	var out: float = HOUSES[b[0]][0] + 1.75
+	return Paths.it.player.terrain.ground(Vector3(b[1] + sin(b[3]) * out, 0, b[2] + cos(b[3]) * out))
+
+
+func _lay_streets(lines: Array) -> void:
+	_streets.clear()
+	var n := 0
+	for l: Array in lines:
+		for k in l.size():
+			_streets.add_point(n, Vector2(l[k][0], l[k][1]))
+			if k > 0:
+				_streets.connect_points(n - 1, n)
+			n += 1
+	for a in n:
+		for b in range(a + 1, n):
+			if _streets.get_point_position(a).distance_squared_to(_streets.get_point_position(b)) < 64.0:
+				_streets.connect_points(a, b)
+
+
+## Where people stand about: by the fire and the well, before the stalls and doors, at barrels and woodpiles, on their knees at the church.
+func _find_haunts(q: Array) -> void:
+	_haunts = []
+	_fires = []
+	for b: Array in q[6]:
+		var f := Vector3(sin(b[3]), 0, cos(b[3])) if b[0] != "fire" and b[0] != "torch" else Vector3.ZERO
+		var s := Vector3(f.z, 0, -f.x)
+		var c := Vector3(b[1], 0, b[2])
+		var add := func(at: Vector3, face: float, pose: String, fire := false) -> void:
+			(_fires if fire else _haunts).append([_g(at.x, at.z), face, pose])
+		match b[0]:
+			"fire":
+				for k in 7:
+					var a := k * TAU / 7.0 + 0.35
+					add.call(c + Vector3(sin(a), 0, cos(a)) * (4.6 + 0.5 * (k % 2)), a + PI, ["idle", "talk", "arms_folded", "sit"][k % 4], true)
+			"well":
+				for k in 3:
+					add.call(c + Vector3(sin(k * 2.1), 0, cos(k * 2.1)) * 1.75, k * 2.1 + PI, ["idle", "talk", "lean"][k])
+			"stall_0", "stall_1", "stall_2":
+				add.call(c + f * 2.3 + s * 0.4, b[3] + PI, "idle")
+			"inn":
+				for k in 4:
+					add.call(c + f * 7.0 + s * (k * 1.5 - 5.2), b[3] + (PI / 2 if k % 2 else -PI / 2), ["talk", "idle"][k % 2], true)
+			"church":
+				add.call(c + f * 12.6, b[3] + PI, "pray")
+			"woodpile", "wooden_crate_01", "wooden_crate_02", "wine_barrel_01":
+				if _haunts.size() < 60:
+					add.call(c + f * 1.25, b[3] + PI, "kneel_work")
+			"house_a", "house_b", "house_c", "house_d":
+				if _haunts.size() < 60:
+					add.call(c + f * (HOUSES[b[0]][0] + 1.5) + s * 1.9, b[3], ["arms_folded", "idle", "talk"][_haunts.size() % 3])
+	for k in range(4, _streets.get_point_count(), 9):
+		var p := _streets.get_point_position(k)
+		_haunts.append([_g(p.x + 1.7, p.y + 0.9), k * 1.7, "idle"])
+
+
+## What lies on the counter of a stall.
+func _goods(b: Array, things: Array) -> void:
+	var root := Node3D.new()
+	add_child(root)
+	_wares.append(root)
+	var at := _g(b[1], b[2])
+	for t: Array in things:
+		var off := Vector3(t[1], 0.97, 0.62).rotated(Vector3.UP, b[3])
+		var n := Mats.prop(t[0], 0.05)
+		root.add_child(n)
+		n.global_position = at + off
+		n.rotation.y = b[3] + t[1] * 2.0
+		if t[0] in ["ornate_medieval_mace", "ornate_war_hammer", "wooden_handle_saber", "wooden_axe"]:
+			n.rotation = Vector3(PI / 2, b[3], 0)
+			n.scale = Vector3.ONE * 0.8
+		var low := 0.0
+		for m: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
+			low = minf(low, (m.global_transform * m.mesh.get_aabb()).position.y - at.y - 0.97)
+			m.visibility_range_end = 45.0
+		n.position.y -= low
+
+
+# ---- Their day ----
+
+## Where somebody should be now: [a name for it, place, facing, pose]; no place means under their own roof, in bed or not.
+func plan(r: Dictionary) -> Array:
+	var h := fposmod(hour() + r.off, 24.0)
+	if h < 6.3 or h >= 21.0:
+		return ["bed"]
+	if r.job == "home":
+		return ["in"]
+	if not r.post.is_empty() and (h < 18.0 or Folk.PEOPLE.has(r.key) or r.shop != ""):
+		return ["post"] + r.post
+	if h >= 17.8 and not _fires.is_empty() or h >= 12.0 and h < 12.8 and r.n % 2 == 0 and not _fires.is_empty():
+		var k: int = r.n % _fires.size() if h < 19.4 else (r.n / 7) % _fires.size()
+		return ["fire%d" % k] + _fires[k]
+	if _haunts.is_empty():
+		return ["in"]
+	# From one errand to the next, all day long
+	var leg := int(h * 1.35 + r.n * 0.01)
+	var k := hash(Vector2i(r.n, leg)) % _haunts.size()
+	return ["at%d" % k] + _haunts[k]
+
+
+func asleep(r: Dictionary) -> bool:
+	return plan(r)[0] == "bed" and r.a == null
+
+
+func by_name(key: String) -> Dictionary:
+	for r: Dictionary in all:
+		if r.key == key:
+			return r
+	return {}
+
+
+## Where to look for somebody, and their door if they have gone to bed.
+func whereabouts(key: String) -> Vector3:
+	var r := by_name(key)
+	if r.is_empty():
+		return Vector3.INF
+	return r.a.global_position if r.a else (r.door if plan(r)[0] in ["bed", "in"] else plan(r)[1])
+
+
+func _live(p: Vector3) -> void:
+	var sight: float = SIGHT[Game.settings.quality]
+	var out: Array = []
+	for r: Dictionary in all:
+		var w := plan(r)
+		var housed: bool = w[0] in ["bed", "in"]
+		if r.a:
+			if not is_instance_valid(r.a):
+				r.a = null
+				continue
+			var d := p.distance_to(r.a.global_position)
+			if d > sight + 24.0:
+				_away(r)
+				continue
+			if story.offer.get("a") == r.a or r.has("hails"):
+				continue
+			if r.want != w[0]:
+				r.want = w[0]
+				r.way = _route(r.a.global_position, r.door if housed else w[1], r.lane)
+				r.end = [] if housed else [w[2], w[3]]
+				_step(r)
+			elif housed and r.way.is_empty() and r.a.flat_to_point(r.door) < 1.6:
+				# Home: the door opens and shuts
+				Sound.play_at("door", r.a, -12.0, 1.0, 18.0)
+				_away(r)
+		elif not housed:
+			var d := p.distance_to(w[1])
+			if d < sight:
+				# Whoever sells or asks for something is there before the passers-by
+				out.append([d - (100.0 if r.job == "post" else 0.0), r, w])
+	var room: int = CROWD[Game.settings.quality] - all.filter(func(r: Dictionary) -> bool: return r.a != null).size()
+	out.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	for o: Array in out.slice(0, maxi(room, 0)):
+		_appear(o[1], o[2])
+
+
+func _appear(r: Dictionary, w: Array) -> void:
+	Person.expect([r.model])
+	if ResourceLoader.load_threaded_get_status(Person.PEOPLE % r.model) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+		return
+	var at: Vector3 = w[1]
+	var walks := false
+	if _new > 1.5 and not story.hud.dark() and Paths.seen(at, 60.0):
+		# In plain sight nobody comes out of the air, but out of their door, or up the street from where it lies
+		var p := story.player.global_position
+		var way := [r.door] + _route(r.door, at, r.lane)
+		var from := way.filter(func(o: Vector3) -> bool: return o.distance_to(p) < SIGHT[Game.settings.quality] + 10.0 and (o == r.door and r.house >= 0 or o.distance_to(p) > 40.0 or not Paths.seen(o, 60.0)))
+		if from.is_empty():
+			return
+		at = from[0]
+		walks = true
+	elif r.job == "about" and r.n % 3 > 0:
+		# On the way there already
+		var from: Array = _haunts[(r.n * 7) % _haunts.size()]
+		var way := _route(from[0], at, r.lane)
+		for k in range(way.size() / 2, way.size()):
+			if way[k].distance_to(story.player.global_position) > 12.0 and not Paths.seen(way[k], 60.0):
+				at = way[k]
+				walks = true
+				break
+	var a := Actor.make(story.main, r.key, at, w[2], "idle" if walks else w[3], r.model)
+	r.a = a
+	r.want = w[0]
+	r.way = _route(at, w[1], r.lane) if walks else []
+	r.end = [w[2], w[3]]
+	if walks:
+		_step(r)
+	var own: bool = Folk.PEOPLE.has(r.key)
+	if own:
+		folk.arrived(r.key, a)
+	var words: String = "Speak with %s" % r.name if r.shop == "" else "Talk and trade with %s" % r.name
+	r.spot = story.spot(a, words, func() -> void: _talk(r), 2.3, func() -> bool: return is_instance_valid(a) and not story.busy and not story.player.small and story.offer.is_empty())
+
+
+func _away(r: Dictionary) -> void:
+	if r.a == null:
+		return
+	story.spots.erase(r.spot)
+	if Folk.PEOPLE.has(r.key):
+		folk.gone(r.key)
+	if is_instance_valid(r.a):
+		r.a.queue_free()
+	r.a = null
+	r.want = ""
+	r.way = []
+	r.erase("hails")
+
+
+## Along the streets, each on their own side of them.
+func _route(from: Vector3, to: Vector3, lane: Vector2) -> Array:
+	var out := []
+	if _streets.get_point_count() > 0 and from.distance_to(to) > 9.0:
+		var a := Vector2(from.x, from.z)
+		var b := Vector2(to.x, to.z)
+		for q: Vector2 in _streets.get_point_path(_streets.get_closest_point(a), _streets.get_closest_point(b)):
+			if q.distance_to(a) > 2.5 and q.distance_to(b) > 2.5:
+				out.append(_g(q.x + lane.x, q.y + lane.y))
+	out.append(to)
+	return out
+
+
+func _step(r: Dictionary) -> void:
+	if r.way.is_empty():
+		return
+	# Homeward they do not dawdle
+	var pace: float = r.pace * (1.0 if not r.end.is_empty() else 1.3)
+	if r.way.size() == 1 and not r.end.is_empty():
+		r.a.settle_at(r.way[0], r.end[0], r.end[1], pace)
+	else:
+		r.a.walk(r.way[0], pace)
+		r.a.rest = "idle"
+
+
+func _physics_process(_dt: float) -> void:
+	if story == null or story.hud.in_cinema():
+		return
+	for r: Dictionary in all:
+		if r.a == null or not is_instance_valid(r.a) or r.way.is_empty() or story.offer.get("a") == r.a:
+			continue
+		var a: Actor = r.a
+		# On to the next corner before this one is quite reached, so that nobody halts at every step
+		if a.flat_to_point(r.way[0]) < (1.1 if r.way.size() > 1 else 0.2) or a._goal == Vector3.INF:
+			if a._goal == Vector3.INF and a.flat_to_point(r.way[0]) > 1.2 and not r.get("held", false):
+				# Something stood in the way: round it by the next point, or give this errand up
+				r.held = true
+				_step(r)
+				continue
+			r.held = false
+			r.way.pop_front()
+			_step(r)
+
+
+# ---- Words in the street ----
+
+## Whoever he comes close to says good day; whoever has a worry comes to him with it.
+func _meet(p: Vector3) -> void:
+	var pl := story.player
+	if not story.offer.is_empty() or pl.small or story.busy or pl.state != "move" or pl.fighting():
+		return
+	for r: Dictionary in all:
+		if r.a == null:
+			continue
+		var d: float = p.distance_to(r.a.global_position)
+		var task := folk.asks(r.key)
+		if not task.is_empty() and Time.get_ticks_msec() > _declined.get(r.key, 0) and _quiet <= 0.0:
+			if d < 13.0 and d > 2.6 and not r.has("hails") and (Folk.STAY.has(r.key) == false):
+				r.hails = true
+				r.a.watch = pl
+			if r.has("hails") and d > 2.4:
+				if d > 20.0:
+					r.erase("hails")
+					r.a.watch = null
+					r.want = ""
+				else:
+					r.a.walk(p + (r.a.global_position - p).normalized() * 1.9, 2.0 if d > 6.0 else 1.5)
+			elif d < 3.4:
+				_quiet = 12.0
+				r.erase("hails")
+				r.want = ""
+				_hail(r, task)
+				return
+		elif d < 3.3 and _quiet <= 0.0 and Time.get_ticks_msec() > _met.get(r.key, 0):
+			_met[r.key] = Time.get_ticks_msec() + 200000
+			_quiet = 14.0
+			_greet(r)
+			return
+
+
+func _line(r: Dictionary, kind: String) -> Array:
+	# The fourteen speak with voices of their own, and what they have to say is written with their tasks
+	var v: String = r.voice if TALK.has(r.voice) else ""
+	if v == "":
+		return []
+	var list: Array = TALK[v][kind]
+	return list[(r.n + int(hour() * 3.0)) % list.size()]
+
+
+func _say(r: Dictionary, line: Array) -> void:
+	if not line.is_empty() and r.a:
+		story.bark(line[0], line[1], r.name)
+		r.a.act("talk")
+
+
+func _greet(r: Dictionary) -> void:
+	var armed: bool = not story.player.stowed and r.n % 3 != 1
+	var line := _line(r, "axe" if armed else ("eve" if hour() >= 17.5 or hour() < 5.0 else "day"))
+	if line.is_empty():
+		return
+	_say(r, line)
+	if armed and not Game.flag("told_stow"):
+		Game.set_flag("told_stow")
+		story.hud.tip("stow", "Put the axe on your back, or take it in hand again", 8.0)
+	if story.player.pace() < 3.2:
+		_answer(r)
+
+
+func _hail(r: Dictionary, task: Dictionary) -> void:
+	r.a.look(story.player.global_position)
+	_say(r, task.hail)
+	r.hails = true
+	r.a.halt()
+	r.a.watch = story.player
+	var k: int = await story.ask(r.a, ["What is it?", "Not now."])
+	if k == 0:
+		story.bark(REPLY.what[0], REPLY.what[1])
+		await get_tree().create_timer(1.5, false).timeout
+		if r.a and not story.busy and not story.hud.in_cinema():
+			await folk._talk(r.key)
+	else:
+		_declined[r.key] = Time.get_ticks_msec() + (150000 if k == 1 else 60000)
+		if k == 1:
+			story.bark(REPLY.no[0], REPLY.no[1])
+	_let_go(r)
+
+
+## Back to what they were doing.
+func _let_go(r: Dictionary) -> void:
+	r.erase("hails")
+	r.want = ""
+	if r.a and is_instance_valid(r.a):
+		r.a.watch = null
+
+
+## A word or two, answered with a key while the right mouse button is held.
+func _answer(r: Dictionary) -> void:
+	var late := hour() >= 17.5
+	var can := ["Wish them %s" % ("a good evening" if late else "a good day"), "Ask for news"]
+	if r.shop != "":
+		can.append("See what is for sale")
+	r.a.halt()
+	r.a.watch = story.player
+	var k: int = await story.ask(r.a, can)
+	_let_go(r)
+	if k < 0 or r.a == null:
+		return
+	r.a.look(story.player.global_position)
+	var mine: Array = REPLY[["eve" if late else "good", "news", "trade"][k]]
+	story.bark(mine[0], mine[1])
+	match k:
+		0:
+			_say(r, _line(r, "back"))
+		1:
+			_say(r, _line(r, "news"))
+			if wilds.ways.hear(["wagon", "camp", "trail"][r.n % 3]) != "" or wilds.ways.point_out():
+				story.hud.gain("Marked on the map", Look.BONE, "map")
+		2:
+			await get_tree().create_timer(1.2, false).timeout
+			story._trade(r.shop)
+
+
+## He turns to somebody himself.
+func _talk(r: Dictionary) -> void:
+	r.erase("hails")
+	if Folk.PEOPLE.has(r.key):
+		folk._talk(r.key)
+		return
+	r.a.look(story.player.global_position)
+	_met[r.key] = Time.get_ticks_msec() + 200000
+	_quiet = 14.0
+	_say(r, _line(r, "eve" if hour() >= 17.5 else "day"))
+	_answer(r)
+
+
+# ---- Under their roof ----
+
+## The nearest door can be opened.
+func _open(p: Vector3) -> void:
+	var q: Array = folk.places()[_place]
+	var best := -1
+	var least := 5.0
+	for k in q[6].size():
+		var b: Array = q[6][k]
+		if HOUSES.has(b[0]) and b[0] != "tent" and absf(b[1] - p.x) < 9.0 and absf(b[2] - p.z) < 9.0:
+			var d := p.distance_to(door_of(b))
+			if d < least:
+				least = d
+				best = k
+	if best < 0:
+		if not _door.is_empty():
+			story.spots.erase(_door)
+			_door = {}
+		return
+	var at := door_of(q[6][best])
+	if _door.is_empty() or _door.at != at:
+		story.spots.erase(_door)
+		_door = story.spot(at, "Go into the inn" if q[6][best][0] == "inn" else "Go in", enter.bind(best), 1.9, func() -> bool: return not story.busy and not story.player.small and story.offer.is_empty() and not story.chasing)
+
+
+func enter(k: int) -> void:
+	var b: Array = folk.places()[_place][6][k]
+	_came = [door_of(b), b[3], story.air.current]
+	story.player.control = false
+	Sound.play("door", -6.0)
+	await story.fade_out(0.35)
+	for r: Dictionary in all:
+		_away(r)
+	await story.into("lodge", 0.0, 2.15, PI)
+	_furnish(k)
+	story.player.control = true
+	await story.fade_in(0.5)
+	if not _in.beds.is_empty() and _in.beds[0].a:
+		var r: Dictionary = _in.beds[0]
+		var line := _line(r, "bed")
+		if not line.is_empty():
+			story.bark(line[0], line[1], r.name)
+
+
+func leave() -> void:
+	story.player.control = false
+	Sound.play("door", -6.0)
+	await story.fade_out(0.3)
+	for s: Dictionary in _in.get("spots", []):
+		story.spots.erase(s)
+	for r: Dictionary in _in.get("beds", []) + _in.get("up", []):
+		if r.a and is_instance_valid(r.a):
+			if Folk.PEOPLE.has(r.key):
+				folk.gone(r.key)
+			r.a.queue_free()
+		r.a = null
+	_in = {}
+	if _room:
+		_room.queue_free()
+		_room = null
+	story.out_to(_came[0], _came[1], story.weather())
+	story.player.control = true
+	_t = 0.0
+	await get_tree().physics_frame
+	await story.fade_in(0.5)
+
+
+## One room for every house: what stands in it depends on whose it is, and who is in it on the hour.
+func _furnish(k: int) -> void:
+	var b: Array = folk.places()[_place][6][k]
+	var inn: bool = b[0] == "inn"
+	var o: Vector3 = Director.ROOMS.lodge + Vector3.UP * 0.48
+	_room = Node3D.new()
+	add_child(_room)
+	_in = {"beds": [], "up": [], "spots": []}
+	var v := wilds.valley
+	for q: Array in [["scandinavian_masonry_heater", 0.05, -2.8, 0.0, 1.0], ["WoodenTable_01", 2.7, 0.9, PI / 2, 1.36], ["painted_wooden_bench", 3.75, 0.9, -PI / 2, 1.05], ["wooden_stool_01", 1.9, 0.5, 0.5, 1.0], ["wooden_stool_01", 1.95, 1.5, 2.1, 1.0],
+			["GothicCommode_01", -4.0, 1.0, PI / 2, 0.85], [["wine_barrel_01", "spinning_wheel_01", "wooden_barrels_01"][1 if not inn and k % 2 else 0], -3.4, 2.5, 0.8, 1.0], ["wicker_basket_01", 1.0, -2.9, 0.4, 1.0], ["wooden_bucket_01", -1.0, 2.9, 0.7, 1.0]]:
+		v.place(q[0], o + Vector3(q[1], 0, q[2]), q[3], q[4], -1, 0.0, true, _room)
+	for q: Array in [["wooden_bowl_01", 2.6, 0.5, 1.0], ["wooden_bowl_01", 2.75, 1.3, 1.0], ["jug_01", 2.95, 1.05, 1.0], ["wooden_candlestick", 2.65, 0.9, 1.0], ["brass_pot_01", -4.0, 0.8, 0.9], ["wooden_cutting_board", 2.9, 0.4, 1.0]]:
+		v._put_on(q[0], o + Vector3(q[1], 0, q[2]), q[3], 2.6, _room)
+	v._tops.clear()
+	var hide := Mats.building("hide", 0.0)
+	hide.position = o + Vector3(0.2, 0, 0.3)
+	_room.add_child(hide)
+	for q: Array in [[Vector3(0.05, 0.8, -1.9), 2.6, 8.0], [Vector3(2.65, 1.5, 0.9), 1.1, 6.0]]:
+		var l := OmniLight3D.new()
+		l.light_color = Color("ff9a4c")
+		l.light_energy = q[1]
+		l.omni_range = q[2]
+		l.light_size = 0.2
+		l.light_specular = 0.2
+		l.shadow_enabled = q[1] > 2.0
+		_room.add_child(l)
+		l.position = o + q[0]
+	var home: Array = all.filter(func(r: Dictionary) -> bool: return r.house == k)
+	var taken := []
+	for r: Dictionary in home:
+		var w: String = plan(r)[0]
+		taken.append(r.bed)
+		if w == "bed":
+			_tuck_in(r, o)
+		elif w == "in":
+			var a := Actor.make(story.main, r.key, o + Vector3(1.9, 0, 0.5), 1.2, "sit", r.model)
+			r.a = a
+			_in.up.append(r)
+			_in.spots.append(story.spot(a, "Speak with %s" % r.name, func() -> void: _talk(r), 2.0, func() -> bool: return is_instance_valid(a) and story.offer.is_empty()))
+	for i in BEDS.size():
+		if inn or i in taken or i < 2:
+			v.bed(_room, o + BEDS[i], 0.0)
+	if inn:
+		_in.spots.append(story.spot(o + BEDS[3] + Vector3(0, 0.4, 0.6), "Take a bed. Four coins", _rest.bind(4), 1.8, func() -> bool: return story.offer.is_empty()))
+	_in.spots.append(story.spot(o + Vector3(0, 0, 2.9), "Go out", leave, 1.3))
+
+
+func _tuck_in(r: Dictionary, o: Vector3) -> void:
+	var at: Vector3 = o + BEDS[r.bed]
+	var a := Actor.make(story.main, r.key, at, 0.0, "idle", r.model)
+	r.a = a
+	lay(a, at)
+	var cover := Mats.building("cover", 0.0)
+	cover.position = at + Vector3.UP * 0.58
+	_room.add_child(cover)
+	_in.beds.append(r)
+	if Folk.PEOPLE.has(r.key):
+		folk.arrived(r.key, a)
+		_in.spots.append(story.spot(a, "Wake %s" % r.name, func() -> void:
+			a.set_physics_process(true)
+			dress(a, true)
+			a.put(at + Vector3(0, 0, 1.9), PI, "idle")
+			a.person.player.play()
+			cover.visible = false
+			folk._talk(r.key), 2.6, func() -> bool: return is_instance_valid(a) and story.offer.is_empty()))
+
+
+## What hangs over the chair at night.
+const DAYWEAR := ["skirt", "boots", "apron", "fringe", "mantle", "shawl", "scarf", "hat", "veil", "beanie", "robe"]
+
+
+static func dress(a: Actor, on: bool) -> void:
+	for m: MeshInstance3D in a.person.find_children("*", "MeshInstance3D", true, false):
+		var called := (String(m.name) + " " + (m.mesh.resource_name if m.mesh else "")).to_lower()
+		if DAYWEAR.any(func(w: String) -> bool: return called.contains(w)):
+			m.visible = on
+	a.person.mood = {} if on else {"eyeBlinkLeft": 1.0, "eyeBlinkRight": 1.0}
+	# Hands stay under the blanket
+	for b: String in ["hand_l", "hand_r"]:
+		a.person.skeleton.set_bone_pose_scale(a.person.skeleton.find_bone(b), Vector3.ONE * (1.0 if on else 0.02))
+
+
+## On the back, head on the pillow, breathing.
+static func lay(a: Actor, bed: Vector3) -> void:
+	a.set_physics_process(false)
+	a.rest = "knockdown"
+	a.person.play("knockdown", 0.0)
+	a.person.player.seek(a.person.length("knockdown") - 0.02, true)
+	a.person.player.pause()
+	a.rotation.y = 0.0
+	a.global_position = Vector3(bed.x, bed.y + 0.60, bed.z)
+	a.person.force_update_transform()
+	# Wherever the fall has carried the body, the hips come to lie in the middle of the bed
+	var hips := a.person.bone_position("pelvis")
+	var head := a.person.bone_position("head")
+	var turn := atan2(head.x - hips.x, head.z - hips.z)
+	a.rotation.y = PI - turn
+	a.person.force_update_transform()
+	hips = a.person.bone_position("pelvis")
+	a.global_position += Vector3(bed.x - hips.x, bed.y + 0.64 - hips.y, bed.z + 0.02 - hips.z)
+	dress(a, false)
+
+
+## A night's sleep, or a rest until the evening.
+func _rest(price: int) -> void:
+	var k: int = await story.ask(null, ["Sleep until morning", "Rest until evening"])
+	if k < 0:
+		return
+	if Game.state.coins < price:
+		story.hud.gain("Not enough coins", Look.DIM, "coins")
+		return
+	Game.state.coins -= price
+	await sleep_until(7.0 if k == 0 else 17.0)
+
+
+func sleep_until(h: float) -> void:
+	story.player.control = false
+	await story.fade_out(1.0)
+	Game.state.hour += fposmod(h - Game.state.hour, 24.0)
+	story.player.rest()
+	await get_tree().create_timer(0.8).timeout
+	story.player.control = true
+	story.hud.banner("Morning" if h < 12.0 else "Evening", "Rested", 3.0, Look.BRASS, "hour")
+	await story.fade_in(1.2)
+	wilds.save()

@@ -84,8 +84,13 @@ Matthias Rauch came home from the war with an axe, a limp and gaps in his memory
 
 One continuous country of 10 by 30 km, open after mission 1. Kaltental, the valley of the story, is 1.5 km across and lies a little south of the middle; four passes lead out of it.
 
-- **The country** (`scripts/world/wide.gd`): 17 places (a town, villages, an abbey, a mine, two forts, ruins), 86 km of road, five lakes. Ground, forest, stones and houses exist only near the player and are made on other threads; behind them they are freed. Each place has a bell for fast travel. `land.gdshaderinc` and `Terrain` compute the same height, one on the graphics card and one for walking.
+- **The country** (`scripts/world/wide.gd`): 17 places (two walled cities, villages, an abbey, a mine, two forts, ruins), 221 smaller ones beside the roads, 86 km of road, five lakes. Ground, forest, stones and houses exist only near the player and are made on other threads; behind them they are freed. Each place has a bell for fast travel. `land.gdshaderinc` and `Terrain` compute the same height, one on the graphics card and one for walking.
 
+- **The story uses all of it.** Six chapters are played out in the country: *Silver* at Eisenau, *The Man Who Carved Faces* past Grenzfeld, *The Procession* on the road to the Alder water, *Your Own Grave* on the Crow Field near Lindtal, *The Other Servant* in the salt mine at Salzbrück, *The Wild Hunt* on the high moor by Windisch.
+- **Cities** (`scripts/world/town.gd`): Salzbrück with 188 houses and Obergmünd with 121, each round a square with a well, a fire and seven stalls, inside a wall. Bread, arms, furs, herbs and ale (with a table for dice) are sold in both.
+- **Everyone has a day and a bed.** Whoever lives in a place has a name, a house, a bed in it and something to do: a stall, a post, errands from door to door, the evening at the fire. After nine they walk home, and the door shuts behind them; the stalls stand empty until morning. Any house can be entered, and shows who is at home at that hour, asleep or up. Two watchmen in each city do it the other way round. Kaltental goes to bed at ten, unless the story needs somebody.
+- **Words in the street.** Whoever he passes closely says good day, good evening, or asks him to put the axe away. Whoever has a task comes over and says so. He answers by holding the right mouse button and pressing 1, 2 or 3: a greeting, a question for news (which marks a place on the map), trade, yes or no. Walking on is an answer too.
+- **Beside the roads:** farms, watchtowers, chapels, shrines, ruins, gallows and diggings, one every few hundred metres. Some are held by the masked, some by people who trade a word or a meal.
 - **Bell shrines (8, and one in each of the 17 places):** rest, refill, save, fast travel.
 - **Percht camps (8):** clear for ore and experience.
 - **Coins and shops:** the fallen, camps, chests and hunts give coins, and the peddler buys silver ore. Korbinian sells weapons and armor, Ottilie food and drink, Hanne draughts, and Ignaz the peddler odds and ends. A weapon has its own damage, balance, speed and reach beside the axe, and what the smith makes of the axe counts for all of them. Armor shows on Matthias (`tools/blender/armor.py` cuts it from his own tunic). Food, drink and a fresh edge last ten minutes, one of each at a time; the third strong drink makes the road sway, and nobody serves a child. Everything is in `Rules.GOODS` and `Rules.SHOPS`. Without buying anything the fights are what they were.
@@ -99,12 +104,12 @@ One continuous country of 10 by 30 km, open after mission 1. Kaltental, the vall
 - **Contests** (`scripts/ui/contest.gd`): ice-stock on three rinks, crossbow matches at three targets, and four rides along torches against the clock, with bronze, silver and gold. No patrol walks into a contest.
 - **Travellers:** now and then somebody comes the other way. Some ask for bread, a flask or something strong, and tell in return what lies near the road.
 - **Hunts (4):** named elites from Ottilie's board; each gives a skill point and silver.
-- **People beyond the valley** (`scripts/world/folk.gd`): 15 with a name, a face and a voice, and their neighbours round the fire. 14 of them have a task, of one to three steps: a fight, something to look at, goods to bring, a word to carry. Each has a small turn at the end, and the longest carries a letter from the south gate to the last farm in the north. Five of them keep a shop.
+- **People beyond the valley** (`scripts/world/folk.gd`): 19 with a name, a face and a voice. 18 of them have a task, of one to three steps: a fight, something to look at, goods to bring, a word to carry. Each has a small turn at the end, and the longest carries a letter from the south gate to the last farm in the north. Five of them keep a shop.
 - **The mare** (`scripts/world/mare.gd`): holding the use key anywhere outdoors whistles for her. She trots at 6 m/s and gallops at 13; a blow or an attack brings him down from the saddle.
 - **Neighbours on the road (3):** cornered by Perchten, and grateful.
 - **Lost names (12):** a child's token and one line about them. They change the last scene.
 - **Ore seams and chests:** material for the axe.
-- **Day and night:** morning, clear day, golden afternoon, dusk and moonlit night pass while the player is out of doors, a whole day in about 26 minutes; every third day it snows softly. Nine chapters begin at an hour of the day; the others keep the sky their story needs (`saga.gd`, `Atmosphere.HOURS`).
+- **Day and night:** a clock beside the compass shows the hour. Morning, clear day, golden afternoon, dusk and moonlit night pass while the player is out of doors, a whole day in about 26 minutes; every third day it snows softly. Nine chapters begin at an hour of the day; the others keep the sky their story needs, but only in the valley and where they are played: everywhere else it is the hour that counts (`saga.gd`, `Atmosphere.HOURS`).
 - Blizzards and roaming patrols.
 
 ## Combat
@@ -127,7 +132,8 @@ A normal action-adventure, not a punishing one: easy to pick up, spectacular to 
 - **Attack tokens:** a group takes turns, one at a time (two on Hard). The rest circle, sidestep and taunt.
 - **Boss fights** happen on wide, flat, open ground, and a boss cannot be pinned to a wall.
 - **People stay.** When a fight starts, villagers run for shelter and the smith and the guard fight.
-- **The axe** is the only weapon. Five tiers, each changing its look and its moves.
+- **Stowing the axe** (X): it hangs on his back, and the first blow or parry brings it into the hand again.
+- **The axe** is the first weapon. Five tiers, each changing its look and its moves.
 - **Skill trees:** three. *Fighter*: Blade, Winter, Blood, with six skills on each limb and three beside it, four of them new techniques or new uses of old ones (the Mill, the Answer, the Ram, the Second Tree, Cold Iron). *Wanderer*: Scavenger (more silver, flasks from the fallen, chests and seams on the compass, cheaper forging), Wayfarer (faster roads, more experience, shorter storms, travel to every bell) and Merchant (better prices, fuller purses, meals that last, a hard head, armor that fits). *Idler*: Gambler (another throw, the odds in plain numbers, higher stakes, a loaded die). Fisher (more and rarer fish) and Hunter (better shots, more meat and hides). `Rules.SKILLS` holds them all, `Rules.needs()` what each grows from.
 - Enemies: Runner, Reaver, Shieldbearer, Bellringer (raises the others), Brute, Marksman, Gravekeeper, and the Beaked One, which is blind: it hears a walk at 8 m and a run at 15, forgets whoever keeps still, and goes to any other noise.
 

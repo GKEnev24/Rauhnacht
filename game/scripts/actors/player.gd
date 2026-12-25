@@ -32,6 +32,11 @@ var yaw := PI
 var pitch := -0.16
 var control := true
 var unarmed := false
+## The axe hangs on his back. A blow or a parry brings it into the hand again.
+var stowed := false
+var _slung: Node3D
+## Somebody waits for a word from him: the button of the heavy blow and the keys of the powers belong to the answer.
+var answering := false
 var ember := 0.0
 var hour := 0.0
 var terrain: Terrain
@@ -151,9 +156,54 @@ func refresh() -> void:
 	if not small:
 		person.armor([Game.state.body, Game.state.arms].filter(func(id: String) -> bool: return id != ""))
 	if not unarmed:
-		arm(in_hand(), 0.2)
+		arm("" if stowed else in_hand(), 0.2)
 	else:
 		arm("")
+	_sling()
+
+
+func pace() -> float:
+	return _pace.length()
+
+
+## Hangs the axe on his back, or takes it down again.
+func stow(on: bool) -> void:
+	if on == stowed or unarmed or small or _thrown or state != "move":
+		return
+	stowed = on
+	# The hand goes over the shoulder first
+	person.play("throw", 0.12, 1.5)
+	enter("cast")
+	Sound.play_at("block", self, -16.0, 0.8)
+	await get_tree().create_timer(0.26, false).timeout
+	if is_inside_tree() and alive():
+		refresh()
+		await get_tree().create_timer(0.12, false).timeout
+		if is_inside_tree() and state == "cast":
+			enter("move")
+
+
+func _sling() -> void:
+	if is_instance_valid(_slung):
+		_slung.queue_free()
+	_slung = null
+	if not stowed or unarmed or small:
+		return
+	var grip := person.skeleton.get_node_or_null("Grip_r")
+	if grip:
+		person.skeleton.remove_child(grip)
+		grip.queue_free()
+	var k := person.skeleton.motion_scale
+	var b := person.skeleton.find_bone("spine_03")
+	var rest_ := person.skeleton.get_bone_global_rest(b)
+	# Across the back from the right shoulder to the left hip, the head up and the edge outward
+	var on_back := Transform3D(Basis(Vector3.RIGHT, -0.17) * Basis(Vector3.BACK, SLUNG_TILT) * Basis(Vector3.UP, SLUNG_TURN), rest_.origin + SLUNG_AT)
+	_slung = person.attach(Fighter.blade(in_hand()), "spine_03", rest_.affine_inverse() * on_back.scaled_local(Vector3.ONE * k))
+
+
+const SLUNG_TILT := -0.62
+const SLUNG_TURN := PI / 2
+const SLUNG_AT := Vector3(-0.02, 0.0, -0.19)
 
 
 ## What the night leaves on him: snow that gathers and is shaken off, blood that dries. And where he looks.
@@ -280,9 +330,13 @@ func _unhandled_input(e: InputEvent) -> void:
 			press_key(a)
 	if e.is_action_pressed("lock"):
 		toggle_lock()
+	if e.is_action_pressed("stow"):
+		stow(not stowed)
 
 
 func press_key(a: String) -> void:
+	if answering and (a == "heavy" or a.begins_with("ability") and held("heavy")):
+		return
 	_buffer = a
 	_buffer_t = 0.32
 
@@ -771,6 +825,10 @@ func _act(w: Vector3) -> void:
 		return
 	if unarmed and a in ["light", "heavy", "parry"] or unarmed and a.begins_with("ability"):
 		return
+	if stowed and (a in ["light", "heavy", "parry"] or a.begins_with("ability")):
+		# Drawn in the same movement
+		stowed = false
+		refresh()
 	if _thrown and a in ["light", "heavy", "parry"]:
 		# Until it is back in his hand
 		_buffer = a

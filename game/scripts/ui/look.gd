@@ -201,7 +201,7 @@ static func fill(c: Control) -> Control:
 	return c
 
 
-const PAD := {"sneak": "LS", "interact": "A", "light": "RB", "heavy": "RT", "dodge": "B", "parry": "LB", "lock": "R3", "heal": "X", "aim": "LT", "sprint": "L3", "skills": "BACK", "quests": "BACK", "inventory": "BACK", "map": "BACK", "skip": "A", "pause": "START", "ability_1": "UP", "ability_2": "RIGHT", "ability_3": "DOWN", "ability_4": "LEFT", "move": "LS"}
+const PAD := {"sneak": "LS", "interact": "A", "light": "RB", "heavy": "RT", "dodge": "B", "parry": "LB", "lock": "R3", "heal": "X", "aim": "LT", "stow": "Y", "sprint": "L3", "skills": "BACK", "quests": "BACK", "inventory": "BACK", "map": "BACK", "skip": "A", "pause": "START", "ability_1": "UP", "ability_2": "RIGHT", "ability_3": "DOWN", "ability_4": "LEFT", "move": "LS"}
 
 
 static func key(action: String) -> String:

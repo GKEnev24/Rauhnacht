@@ -20,7 +20,7 @@ Create `build/` before exporting. The export templates for 4.8 must be installed
 | `core/` | `game.gd` (input, settings, saves), `rules.gd` (every number in the fighting: weapons, skills, enemies), `sound.gd` |
 | `actors/` | `fighter.gd` with `player.gd` and `foe.gd` on top, `person.gd` (a body, its face and what it holds), `actor.gd` (people in scenes), `fx.gd` |
 | `story/` | `director.gd` stages scenes: cameras, dialogue, lip movement, chases, interiors. `story.gd` and `saga.gd` are the plot, one function per mission; the table at the top of `saga.gd` is the order of play |
-| `world/` | Terrain, trees, weather, fires, materials. `life.gd` is what nobody asked for: chimney smoke, snow off the boughs, crows, a hare, calls in the night. `paths.gd` finds ways round obstacles near the player. `wilds.gd` runs everything between missions |
+| `world/` | Terrain, trees, weather, fires, materials. `life.gd` is what nobody asked for: chimney smoke, snow off the boughs, crows, a hare, calls in the night. `paths.gd` finds ways round obstacles near the player. `wilds.gd` runs everything between missions. `town.gd` says who lives where and what they do at each hour; only those near enough to be seen exist |
 | `ui/` | On-screen display and menus |
 | `dev/` | The automated player and the tests |
 
@@ -75,6 +75,8 @@ The generated files are committed, so this is only needed after changing a scrip
     python tools/make_materials.py
     python tools/make_land.py               the valley, roads, camps and map
     python tools/make_wide.py               the 10 by 30 km round the valley; cuts the passes into what make_land.py has just written, so run it once after each make_land.py
+    python tools/make_towns.py              the two cities, and the streets of every place; after make_wide.py
+    python tools/make_steads.py             what stands beside the roads, where the chapters outside the valley are played, and the map; after make_towns.py
     python tools/make_roads.py              the lie of the roads, for the ruts in them; after make_wide.py
     python tools/make_face.py               pores, creases, freckles and stubble for every face
     python tools/make_audio.py              music and sound effects
@@ -106,6 +108,7 @@ A line of dialogue is found by a hash of the speaker and the words. After changi
     godot --path game -- --sandbox --flow                            new game, death, retry, title, continue
     godot --path game -- --sandbox --mission=6 --abroad --shots=a/   all 17 places, a gallop, a far lake; --few or --place=6,10 for some
     godot --path game -- --sandbox --mission=6 --folk --shots=a/     the people beyond the valley, every task to its reward, and a ride; --task=mill for one
+    godot --path game -- --sandbox --mission=6 --town --part=day     a city by day: walkers, stalls, greetings, answers, the stowed axe; --part=night: the way home, beds, a night's sleep; --part=bed; --part=home for Kaltental; --place=8 for the other city
     godot --path game -- --sandbox --mission=6 --ways                camps, wagons, trails, wolves, waters, contests, rides, travellers; --part=wolf,ride for some
     godot --path game -- --sandbox --mission=6 --chase --looks=wolf  one kind of animal, whole and its head from three sides; needs --shots=a/
     godot --path game -- --sandbox --mission=6 --wild                shrines, camps, hunts, names, silver

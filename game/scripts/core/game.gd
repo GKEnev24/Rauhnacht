@@ -11,7 +11,7 @@ const FPS: Array[int] = [30, 60, 120, 0]
 const CONFIG := "user://settings.cfg"
 
 ## The keys the player may change: a key by its place on the board, or a mouse button as a number below zero.
-const KEYS := {"forward": KEY_W, "back": KEY_S, "left": KEY_A, "right": KEY_D, "sprint": KEY_SHIFT, "sneak": KEY_CTRL, "interact": KEY_E, "light": -MOUSE_BUTTON_LEFT, "heavy": -MOUSE_BUTTON_RIGHT, "dodge": KEY_SPACE, "parry": KEY_Q, "lock": KEY_TAB, "heal": KEY_R, "aim": KEY_F, "ability_1": KEY_1, "ability_2": KEY_2, "ability_3": KEY_3, "ability_4": KEY_4, "map": KEY_M, "skills": KEY_K, "quests": KEY_J, "inventory": KEY_I}
+const KEYS := {"forward": KEY_W, "back": KEY_S, "left": KEY_A, "right": KEY_D, "sprint": KEY_SHIFT, "sneak": KEY_CTRL, "interact": KEY_E, "light": -MOUSE_BUTTON_LEFT, "heavy": -MOUSE_BUTTON_RIGHT, "dodge": KEY_SPACE, "parry": KEY_Q, "lock": KEY_TAB, "heal": KEY_R, "aim": KEY_F, "stow": KEY_X, "ability_1": KEY_1, "ability_2": KEY_2, "ability_3": KEY_3, "ability_4": KEY_4, "map": KEY_M, "skills": KEY_K, "quests": KEY_J, "inventory": KEY_I}
 const BUTTONS: Array[int] = [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE, MOUSE_BUTTON_XBUTTON1, MOUSE_BUTTON_XBUTTON2]
 
 ## Everything a playthrough remembers.
@@ -55,6 +55,7 @@ func _enter_tree() -> void:
 	_bind("ability_3", [], [JOY_BUTTON_DPAD_DOWN])
 	_bind("ability_4", [], [JOY_BUTTON_DPAD_LEFT])
 	_bind("map", [], [JOY_BUTTON_BACK])
+	_bind("stow", [], [JOY_BUTTON_Y])
 	_bind("skills", [])
 	_bind("quests", [])
 	_bind("inventory", [])

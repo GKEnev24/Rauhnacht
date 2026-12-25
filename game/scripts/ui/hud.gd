@@ -286,6 +286,9 @@ func _behind_words() -> void:
 		for c: Control in box.get_children():
 			if not c.is_queued_for_deletion():
 				_behind(c.get_global_rect(), c.modulate.a * _vitals * (1.0 if box == _prompt else 0.8), 0.25, 0.8)
+	for c: Control in _answers.get_children():
+		if not c.is_queued_for_deletion():
+			_behind(Rect2(c.global_position, c.get_combined_minimum_size()), _vitals, 0.2, 0.55)
 	for l: Label in _gains.get_children():
 		var w := l.get_theme_font("font").get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 25).x
 		var r := l.get_global_rect()
@@ -508,6 +511,7 @@ func _draw_compass(s: Vector2) -> void:
 				_text(Vector2(x, c.y + 4), ["S", "E", "N", "W"][i / 6], 20, Color(Look.BONE, f), "caps", 1)
 			else:
 				_paint.draw_line(Vector2(x, c.y + 6), Vector2(x, c.y + 12), Color(Look.BONE, 0.45 * f), 1.0)
+	_draw_clock(c + Vector2(w / 2 + 52, 4), a)
 	for m: Array in marks:
 		var v: Vector3 = m[1] - player.global_position
 		if v.length() < m[2]:
@@ -617,6 +621,50 @@ func prompt(action: String, words: String) -> void:
 		c.queue_free()
 	if words != "":
 		_prompt.add_child(Look.hint(action, words, 28))
+
+
+## What he can say to whoever has spoken to him: one line until he holds the button, then every answer with its key.
+var _answers := VBoxContainer.new()
+var _answers_for := ""
+
+
+func answers(words: Array, open_: bool) -> void:
+	var k := "%s%s%s" % [words, open_, Game.gamepad]
+	if k == _answers_for:
+		return
+	_answers_for = k
+	if _answers.get_parent() == null:
+		_place(_answers, Vector2(0.5, 1), Vector2(300, -470), Vector2(560, 200))
+		_answers.add_theme_constant_override("separation", 12)
+		_answers.alignment = BoxContainer.ALIGNMENT_END
+	for c in _answers.get_children():
+		c.queue_free()
+	if words.is_empty():
+		return
+	if not open_:
+		_answers.add_child(Look.hint("heavy", "Hold to answer", 27))
+		return
+	for i in words.size():
+		_answers.add_child(Look.hint("ability_%d" % (i + 1), words[i], 30))
+
+
+## The hour: sun or moon on their way across a small arch, at the end of the compass.
+func _draw_clock(at: Vector2, a: float) -> void:
+	if Game.state.hour < 0.0:
+		return
+	var h := fposmod(Game.state.hour, 24.0)
+	var sun := h >= 6.5 and h < 18.0
+	var k := (h - 6.5) / 11.5 if sun else fposmod(h - 18.0, 24.0) / 12.5
+	_behind(Rect2(at + Vector2(-30, -26), Vector2(118, 44)), a * 0.7, 0.3, 0.7)
+	_paint.draw_arc(at + Vector2(0, 8), 20.0, PI, TAU, 32, Color(Look.BONE, 0.40 * a), 1.5, true)
+	_paint.draw_line(at + Vector2(-25, 8), at + Vector2(25, 8), Color(Look.BONE, 0.40 * a), 1.5, true)
+	var p := at + Vector2(0, 8) + Vector2.from_angle(PI + PI * k) * 20.0
+	if sun:
+		_paint.draw_circle(p, 6.0, Color(Color("f0b45a"), a), true, -1, true)
+	else:
+		_paint.draw_circle(p, 6.0, Color(Color("b9cdf0"), a), true, -1, true)
+		_paint.draw_circle(p + Vector2(2.8, -1.6), 4.6, Color(Color("1c222e"), a), true, -1, true)
+	_text(at + Vector2(36, 9), "%d:%02d" % [int(h), int(h * 6.0) % 6 * 10], 21, Color(Look.BONE, 0.85 * a))
 
 
 func tip(action: String, words: String, secs := 7.0) -> void:

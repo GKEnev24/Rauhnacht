@@ -9,6 +9,7 @@ var story: Director
 var player: Player
 var valley: Valley
 var folk := Folk.new()
+var town := Town.new()
 var ways := Waysides.new()
 var _live := {}
 var _t := 0.0
@@ -29,6 +30,11 @@ func _ready() -> void:
 	folk.story = story
 	folk.wilds = self
 	add_child(folk)
+	town.story = story
+	town.wilds = self
+	town.folk = folk
+	folk.town = town
+	add_child(town)
 	ways.story = story
 	ways.player = player
 	ways.valley = valley
@@ -401,7 +407,7 @@ func _physics_process(dt: float) -> void:
 		var d := p.distance_to(at)
 		if d < 165.0 and not _live.has(key) and not i in Game.state.camps:
 			Person.expect(CAMPS[i].map(func(k: String) -> String: return Rules.foe(k).who))
-		if d < 130.0 and not _live.has(key) and not i in Game.state.camps and not i in story.claimed and (story.hud.dark() or not Paths.seen(at)):
+		if d < 130.0 and not _live.has(key) and not i in Game.state.camps and (story.hud.dark() or not Paths.seen(at)):
 			_spawn(key, CAMPS[i], at)
 		elif d > 175.0 and _live.has(key) and not i in Game.state.camps:
 			_leave(key)

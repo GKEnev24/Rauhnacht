@@ -192,10 +192,17 @@ class Runner extends Node:
 			p.yaw = lerp_angle(p.yaw, atan2(-off.x, -off.z), 0.2)
 			p.bot = {"on": true, "move": Vector2(0, -1) if off.length() > 0.8 and not main.story.still else Vector2.ZERO}
 			return
+		# The long roads outside the valley are not walked in a test
+		if goal.y > -50.0 and p.global_position.distance_to(goal) > 420.0 and maxf(maxf(absf(goal.x), absf(goal.z)), maxf(absf(p.global_position.x), absf(p.global_position.z))) > Terrain.HALF:
+			var off := Vector3(-0.8, 0, 0.6) * 46.0
+			p.global_position = main.story.g(goal.x + off.x, goal.z + off.z) + Vector3.UP * 0.5
+			p.velocity = Vector3.ZERO
+			log_("RODE to %s" % goal)
+			return
 		var to := goal
 		if _for.distance_to(goal) <= 1.0 and _path.is_empty():
 			pass
-		elif p.global_position.distance_to(goal) > (30.0 if goal.y > -50.0 else 9.0) and not main.story.chasing:
+		elif (goal.y < -50.0 or maxf(absf(goal.x), absf(goal.z)) < Terrain.HALF) and p.global_position.distance_to(goal) > (30.0 if goal.y > -50.0 else 9.0) and not main.story.chasing:
 			if _for.distance_to(goal) > 1.0:
 				_for = goal
 				_path = _astar.get_point_path(_astar.get_closest_point(p.global_position), _astar.get_closest_point(goal))
@@ -1468,6 +1475,250 @@ class Abroad extends Duel:
 
 
 ## The people outside the valley, their tasks and the mare: --mission=6 --folk [--shots=dir/]
+## A city by day and by night: people in the streets, stalls, greetings and answers, everyone in their own bed, the axe on his back.
+class Towns extends Folks:
+	func _view(name_: String, from: Vector3, to: Vector3, fov := 60.0) -> void:
+		if not args.has("shots"):
+			return
+		main.hud.offset = Vector2(9999, 0)
+		lens.fov = fov
+		lens.look_at_from_position(from, to)
+		lens.make_current()
+		await _wait(0.35)
+		await _shot(name_)
+		main.hud.offset = Vector2.ZERO
+		p.cam.make_current()
+
+	## So far back from the fire, seen from the middle of the square.
+	func _from(mid: Vector3, row: Array, far: float, up: float) -> Vector3:
+		var d := (mid - Vector3(row[1], mid.y, row[3])) * Vector3(1, 0, 1)
+		return (d.normalized() if d.length() > 1.0 else Vector3.BACK) * far + Vector3.UP * up
+
+	func _ready() -> void:
+		process_mode = Node.PROCESS_MODE_ALWAYS
+		add_child(lens)
+		await _wait(3.0)
+		p = main.player
+		p.control = true
+		p.immortal = true
+		main.wilds._patrol = 1e9
+		main.wilds._cry = 1e9
+		p.quarry._next = 1e9
+		Game.state.hour = 10.0 if args.get("part", "") != "bed" else 22.3
+		var town: Town = main.wilds.town
+		var story := main.story
+		var i := int(args.get("place", "1"))
+		var row: Array = main.valley.wide.plan.places[i]
+		if args.get("part", "") == "home":
+			await _kaltental()
+			Game.leave()
+			return
+		var mid := main.valley.terrain.ground(main.wilds.folk._hearth(i))
+		town._quiet = 1e9
+		_to(mid + Vector3(5, 0, 7))
+		await _until(func() -> bool: return town._place == i, 10.0)
+		await _wait(9.0 if args.get("part", "") != "bed" else 1.0)
+		var out := func() -> Array: return town.all.filter(func(r: Dictionary) -> bool: return r.a != null)
+		var here: Array = out.call()
+		_tell("%s: %d live here, %d in the street round him" % [ascii(row[0]), town.all.size(), here.size()], here.size() >= mini(8, town.all.size() / 2) or args.get("part", "") == "bed")
+		var off := here.filter(func(r: Dictionary) -> bool: return absf(r.a.global_position.y - main.valley.terrain.height(r.a.global_position.x, r.a.global_position.z)) > 0.12)
+		_tell("all of them on the ground", off.is_empty())
+		if args.get("part", "") == "bed":
+			await _indoors(row)
+			Game.leave()
+			return
+		if args.get("part", "") == "night":
+			await _night(i, row, mid)
+			Game.leave()
+			return
+		var was := here.map(func(r: Dictionary) -> Vector3: return r.a.global_position)
+		var sum := 0.0
+		var worst := 0.0
+		for f in 240:
+			await get_tree().process_frame
+			sum += get_process_delta_time()
+			worst = maxf(worst, get_process_delta_time())
+		var went := 0
+		for k in here.size():
+			went += int(here[k].a != null and is_instance_valid(here[k].a) and here[k].a.global_position.distance_to(was[k]) > 0.8)
+		await _wait(6.0)
+		for k in here.size():
+			went += int(here[k].a != null and is_instance_valid(here[k].a) and here[k].a.global_position.distance_to(was[k]) > 3.0)
+		_tell("%d walk about; %.0f frames a second, longest %.0f ms" % [went, 240.0 / sum, worst * 1000.0], went >= (3 if row[5] == "city" else 0) and 240.0 / sum > 45.0)
+		var beds := {}
+		var none := 0
+		for r: Dictionary in town.all:
+			none += int(r.house < 0 or beds.has([r.house, r.bed]))
+			beds[[r.house, r.bed]] = true
+		_tell("everyone has a bed of their own, %d without" % none, none == 0)
+		var keeps: Array = town.all.filter(func(r: Dictionary) -> bool: return r.shop.begins_with("st_"))
+		_tell("%d stalls sell something, %d of their keepers stand there" % [keeps.size(), keeps.filter(func(r: Dictionary) -> bool: return r.a != null).size()], row[5] != "city" or keeps.size() >= 4 and keeps.all(func(r: Dictionary) -> bool: return r.a != null))
+		await _view("day_wide", mid + _from(mid, row, 9.0, 5.0), mid + _from(mid, row, -30.0, 0.5))
+		await _view("day_street", mid + _from(mid, row, 2.0, 1.7) + Vector3(2, 0, 0), mid + _from(mid, row, -20.0, 1.4))
+		for r: Dictionary in keeps:
+			if r.a:
+				var f := Vector3(sin(r.a.facing), 0, cos(r.a.facing))
+				await _view("shop_" + r.key, r.a.global_position + f * 4.2 + f.cross(Vector3.UP) * 1.3 + Vector3.UP * 1.75, r.a.global_position + Vector3.UP * 1.15, 50)
+		await _view("above", mid + Vector3(60, 55, 80), mid, 60)
+		# A greeting, and an answer with the right button held
+		var one: Dictionary = here.filter(func(r: Dictionary) -> bool: return r.a != null and r.job == "about" and main.wilds.folk.asks(r.key).is_empty())[0]
+		p.stowed = true
+		p.refresh()
+		town._quiet = 0.0
+		town._met.clear()
+		for r: Dictionary in town.all:
+			town._declined[r.key] = 1 << 40
+			if r != one:
+				town._met[r.key] = 1 << 40
+		_to(one.a.global_position + Vector3(sin(one.a.facing), 0, cos(one.a.facing)) * 1.9)
+		var greeted := await _until(func() -> bool: return not story.offer.is_empty(), 6.0)
+		_tell("%s says good day and waits for a word" % one.name, greeted)
+		if greeted:
+			await _wait(0.5)
+			await _shot("offer")
+			Input.action_press("heavy")
+			await _wait(0.4)
+			await _shot("answers")
+			var state := p.state
+			Input.action_press("ability_1")
+			await _wait(0.1)
+			Input.action_release("ability_1")
+			Input.action_release("heavy")
+			await _wait(0.2)
+			_tell("answered by key, without a blow: %s, %s, %s" % [state, p.state, story.offer.keys()], story.offer.is_empty() and state == "move" and p.state == "move")
+		await _wait(1.0)
+		# A quest giver comes up to him
+		var asks: Array = town.all.filter(func(r: Dictionary) -> bool: return r.a != null and not main.wilds.folk.asks(r.key).is_empty() and not Folk.STAY.has(r.key))
+		if not asks.is_empty():
+			var q: Dictionary = asks[0]
+			town._declined.clear()
+			for r: Dictionary in asks.slice(1):
+				town._declined[r.key] = 1 << 40
+			town._quiet = 0.0
+			_to(q.a.global_position + Vector3(sin(q.a.facing), 0, cos(q.a.facing)) * 7.0)
+			var hailed := await _until(func() -> bool: return story.offer.get("a") == q.a, 14.0)
+			_tell("%s comes over and asks for help" % q.name, hailed)
+			await _shot("hail")
+			Game.autoplay = 0
+			await _until(func() -> bool: return main.hud.in_cinema(), 6.0)
+			await _wait(1.0)
+			await _shot("hail_scene")
+			await _until(func() -> bool:
+				main.story._skip = true
+				return Folk.step_of(main.wilds.folk.TASKS.filter(func(t: Dictionary) -> bool: return t.who == q.key)[0].id) == 0, 15.0)
+			_tell("the task is taken on by an answer", Folk.open().size() == 1)
+			Game.autoplay = -1
+		await _wait(0.5)
+		# The axe on his back
+		p.refresh()
+		await _wait(0.6)
+		await _view("stowed", p.global_position - p.forward() * 2.2 + Vector3.UP * 1.6 + p.forward().cross(Vector3.UP) * 0.7, p.global_position + Vector3.UP * 1.2, 45)
+		await _view("stowed_side", p.global_position + p.forward().cross(Vector3.UP) * 2.2 + Vector3.UP * 1.5, p.global_position + Vector3.UP * 1.2, 45)
+		_tell("the axe hangs on his back", p.weapon == null and is_instance_valid(p._slung))
+		p.press_key("light")
+		await _wait(0.3)
+		_tell("and is in his hand for the first blow", p.weapon != null and not p.stowed and not is_instance_valid(p._slung))
+		await _wait(1.2)
+		p.stow(true)
+		await _wait(0.8)
+		_tell("stowed by key", p.stowed and p.state == "move")
+		if args.get("part", "") != "day":
+			await _night(i, row, mid)
+		Game.leave()
+
+	## The sky of the hour at once, not in the forty seconds it takes itself.
+	func _hour(h: float) -> void:
+		Game.state.hour = h
+		main.story._sky = main.story.weather()
+		main.story.air.set_mood(main.story._sky, 0.0)
+
+	func _night(i: int, row: Array, mid: Vector3) -> void:
+		var town: Town = main.wilds.town
+		var story := main.story
+		var out := func() -> Array: return town.all.filter(func(r: Dictionary) -> bool: return r.a != null)
+		town._quiet = 1e9
+		_hour(18.6)
+		_to(mid + Vector3(5, 0, 7))
+		await _wait(8.0)
+		await _view("eve_wide", mid + _from(mid, row, 9.0, 5.0), mid + _from(mid, row, -30.0, 0.5))
+		await _view("eve_street", mid + _from(mid, row, 2.0, 1.7) + Vector3(2, 0, 0), mid + _from(mid, row, -20.0, 1.4))
+		await _shot("eve_hud")
+		var late: int = out.call().size()
+		_hour(22.3)
+		await _wait(5.0)
+		await _view("night_walk", mid + _from(mid, row, 9.0, 5.0), mid + _from(mid, row, -30.0, 0.5))
+		await _until(func() -> bool: return out.call().size() <= 3, 50.0)
+		var left: Array = out.call().filter(func(r: Dictionary) -> bool: return r.job != "watch")
+		_tell("%d were out at dusk, %d are still on their way home at night" % [late, left.size()], left.size() <= 5 and left.all(func(r: Dictionary) -> bool: return r.want == "bed"))
+		for r: Dictionary in left:
+			print("TOWN still out: ", r.key, " ", r.want, " way ", r.way.size(), " to door ", r.a.flat_to_point(r.door))
+		await _view("night_street", mid + _from(mid, row, 2.0, 1.7) + Vector3(2, 0, 0), mid + _from(mid, row, -20.0, 1.4))
+		await _indoors(row)
+		var before: float = Game.state.hour
+		await town.sleep_until(7.0)
+		_tell("slept until %.1f" % Town.hour(), absf(Town.hour() - 7.0) < 0.3 and Game.state.hour > before)
+		await _wait(3.0)
+		await _shot("morning")
+
+	## The village of the story: to bed at ten, up at six, and awake at once when a scene begins.
+	func _kaltental() -> void:
+		var story: Story = main.story
+		_to(Vector3(2, 0, 318))
+		_hour(20.0)
+		await _wait(3.0)
+		var who := story._homes.keys().filter(func(w: String) -> bool: return story.here(w))
+		var up := func() -> int: return who.filter(func(w: String) -> bool: return story.here(w) and story.cast[w].visible).size()
+		_tell("%d of Kaltental's %d are about at eight" % [up.call(), who.size()], up.call() == who.size() and who.size() >= 8)
+		_hour(22.2)
+		await _wait(12.0)
+		await _shot("home_walk")
+		await _until(func() -> bool: return up.call() == 0, 45.0)
+		_tell("%d are still about after ten" % up.call(), up.call() == 0)
+		await _shot("home_night")
+		story.cine(true, true)
+		_tell("a scene finds all of them awake", up.call() == who.size())
+		story.uncine()
+		await _wait(8.0)
+		_hour(6.2)
+		await _wait(2.0)
+		_tell("and in the morning they are up again: %d" % up.call(), up.call() == who.size() and story._abed.is_empty())
+		await _wait(6.0)
+		await _shot("home_morning")
+
+	## Behind a door, where most of them sleep.
+	func _indoors(row: Array) -> void:
+		var town: Town = main.wilds.town
+		var story := main.story
+		var n := {}
+		for r: Dictionary in town.all:
+			if r.a == null and town.plan(r)[0] == "bed":
+				n[r.house] = n.get(r.house, 0) + 1
+		var full: int = n.keys().reduce(func(a: int, b: int) -> int: return b if n[b] > n[a] else a)
+		_to(Town.door_of(row[6][full]))
+		_tell("there is a door to open", await _until(func() -> bool: return not town._door.is_empty(), 4.0))
+		await town.enter(full)
+		await _wait(1.0)
+		await _shot("in")
+		var o: Vector3 = Director.ROOMS.lodge + Vector3.UP * 0.48
+		_tell("%d lie in bed behind it" % town._in.beds.size(), town._in.beds.size() == n[full])
+		_tell("and he stands on the floor: %.2f" % (p.global_position.y - o.y), absf(p.global_position.y - o.y) < 0.12)
+		for r: Dictionary in town._in.beds:
+			var hips: Vector3 = r.a.person.bone_position("pelvis")
+			var head: Vector3 = r.a.person.bone_position("head")
+			var bed: Vector3 = o + Town.BEDS[r.bed]
+			_tell("%s lies in it: hips %.2f m beside the middle, %.2f high, head %.2f" % [r.name, Vector2(hips.x - bed.x, hips.z - bed.z).length(), hips.y - o.y, head.y - o.y], Vector2(hips.x - bed.x, hips.z - bed.z).length() < 0.25 and head.z < hips.z and absf(head.y - hips.y) < 0.3)
+			await _view("bed_%d" % r.bed, bed + Vector3(0.7, 1.9, 1.0), bed + Vector3(0, 0.6, -0.25), 60)
+			print("TOWN wears ", r.model, " ", r.a.person.find_children("*", "MeshInstance3D", true, false).filter(func(m: MeshInstance3D) -> bool: return m.visible).map(func(m: MeshInstance3D) -> String: return m.name))
+		await _view("lodge_a", o + Vector3(3.9, 2.0, 2.9), o + Vector3(-2, 0.6, -2))
+		await _view("lodge_b", o + Vector3(-3.8, 2.0, 2.4), o + Vector3(2.4, 0.6, -0.4))
+		await town.leave()
+		await _wait(1.0)
+		_tell("outside again", story.inside == "" and p.global_position.distance_to(Town.door_of(row[6][full])) < 3.0)
+
+	static func ascii(s: String) -> String:
+		return s.to_ascii_buffer().get_string_from_ascii()
+
+
 class Folks extends Abroad:
 	var lens := Camera3D.new()
 
@@ -1524,11 +1775,16 @@ class Folks extends Abroad:
 
 	func _speak(who: String) -> void:
 		var folk: Folk = main.wilds.folk
+		# They may be on their way to their place still
+		_to(folk._here[who].global_position + Vector3(1.4, 0, 1.0))
+		await _wait(0.2)
 		folk._talk(who)
 		await _wait(0.1)
 		while main.hud.in_cinema():
 			main.story._skip = true
 			await get_tree().process_frame
+		await _wait(0.2)
+		await _until(func() -> bool: return main.story.offer.is_empty(), 3.0)
 		if get_tree().paused:
 			main.menu.close()
 		await _wait(0.1)
@@ -1544,6 +1800,10 @@ class Folks extends Abroad:
 		main.wilds._cry = 1e9
 		p.quarry._next = 1e9
 		var folk: Folk = main.wilds.folk
+		# At an hour when they are all about, and nobody runs up to him while he has business elsewhere
+		Game.autoplay = 0
+		Game.state.hour = 9.0
+		main.wilds.town._quiet = 1e9
 		var met := 0
 		var busy := 0
 		for who: String in Folk.PEOPLE:
@@ -1603,7 +1863,7 @@ class Folks extends Abroad:
 						if s.bring == "ore":
 							Game.state.ore += s.n
 						else:
-							Game.state.goods[{"meat": "venison", "fish": "char", "pelt": "hide"}[s.bring]] = s.n
+							Game.state.goods[{"meat": "venison", "fish": "char", "pelt": "hide", "food": "bread"}[s.bring]] = s.n
 					var who: String = s.get("to", q.who)
 					_to(folk.home(who) + Vector3(1.6, 0, 1.6))
 					ok = await _until(func() -> bool: return folk._here.has(who), 20.0)

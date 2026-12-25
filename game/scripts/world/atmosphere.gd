@@ -14,6 +14,7 @@ const MOODS := {
 	"ice_cave": {"zenith": Color("000000"), "horizon": Color("04121c"), "stars": 0.0, "cloud": 1.0, "moon": 0.00, "moon_c": Color("a8c0f0"), "ambient": Color("6a9ecf"), "ambient_e": 0.84, "fog": Color("102b40"), "fog_d": 0.010, "vol": 0.015, "snow": 0.05, "gust": 0.0, "sat": 0.88},
 	"nave": {"zenith": Color("000000"), "horizon": Color("060404"), "stars": 0.0, "cloud": 1.0, "moon": 0.00, "moon_c": Color("a8c0f0"), "ambient": Color("677186"), "ambient_e": 0.94, "fog": Color("1b120e"), "fog_d": 0.006, "vol": 0.011, "snow": 0.0, "gust": 0.0, "sat": 0.94},
 	"burrow": {"zenith": Color("000000"), "horizon": Color("060403"), "stars": 0.0, "cloud": 1.0, "moon": 0.00, "moon_c": Color("ffd0a0"), "ambient": Color("78849b"), "ambient_e": 0.81, "fog": Color("181009"), "fog_d": 0.010, "vol": 0.012, "snow": 0.0, "gust": 0.0, "sat": 0.88},
+	"lodge": {"zenith": Color("000000"), "horizon": Color("060403"), "stars": 0.0, "cloud": 1.0, "moon": 0.00, "moon_c": Color("ffd0a0"), "ambient": Color("8a7258"), "ambient_e": 0.62, "fog": Color("181009"), "fog_d": 0.002, "vol": 0.004, "snow": 0.0, "gust": 0.0, "sat": 0.88},
 	"crypt": {"zenith": Color("000000"), "horizon": Color("030303"), "stars": 0.0, "cloud": 1.0, "moon": 0.00, "moon_c": Color("a8c0f0"), "ambient": Color("7d8d7a"), "ambient_e": 1.22, "fog": Color("0d110d"), "fog_d": 0.016, "vol": 0.017, "snow": 0.0, "gust": 0.0, "sat": 0.80},
 	"salt": {"zenith": Color("000000"), "horizon": Color("060404"), "stars": 0.0, "cloud": 1.0, "moon": 0.00, "moon_c": Color("ffd0c0"), "ambient": Color("7d849e"), "ambient_e": 0.94, "fog": Color("1c1412"), "fog_d": 0.012, "vol": 0.013, "snow": 0.0, "gust": 0.0, "sat": 0.82},
 	"city": {"zenith": Color("120a0a"), "horizon": Color("bd4d1f"), "stars": 0.0, "cloud": 1.0, "moon": 1.42, "moon_c": Color("f09058"), "ambient": Color("6a5e67"), "ambient_e": 1.42, "fog": Color("763920"), "fog_d": 0.006, "vol": 0.011, "snow": 0.6, "gust": 0.35, "sat": 0.86},
@@ -26,7 +27,9 @@ const MOODS := {
 }
 ## What the sky does through a day: from this hour on, this mood. Every third day it snows softly.
 const HOURS := [[0.0, "night"], [6.5, "morning"], [8.5, "day"], [14.0, "gold"], [16.5, "dusk"], [18.5, "night"]]
-const INSIDE := ["cave", "ice_cave", "nave", "crypt", "salt", "burrow"]
+const INSIDE := ["cave", "ice_cave", "nave", "crypt", "salt", "burrow", "lodge"]
+## The skies that belong to an hour and not to a chapter.
+const BY_HOUR := ["night", "morning", "day", "flurry", "gold", "dusk"]
 const MOON := Vector3(-0.45, 0.42, -0.6)
 
 ## Where the light comes from, before and after a change.
@@ -259,7 +262,7 @@ func set_mood(name: String, seconds := 6.0) -> void:
 	_bounce.basis = Basis.looking_at(Vector3(0.25, 1, 0.3) if _moon.visible else Vector3(0.35, -1, -0.45), Vector3.RIGHT)
 	_near.visible = not _moon.visible
 	_flakes.emitting = not name in INSIDE
-	Person.icy = not name in ["burrow", "salt"]
+	Person.icy = not name in ["burrow", "salt", "lodge"]
 
 
 func _blend(k: float) -> void:
@@ -275,6 +278,7 @@ func _blend(k: float) -> void:
 	_moon.basis = Basis.looking_at(-_dir, Vector3.UP)
 	env.ambient_light_color = _now.ambient
 	env.ambient_light_energy = _now.ambient_e
+	Fire.sun = _now.day
 	env.fog_light_color = _now.fog
 	# Haze thickens with distance but never swallows the mountains on a clear night
 	env.fog_density = clampf(0.50 + _now.fog_d * 110.0, 0.0, 1.0)

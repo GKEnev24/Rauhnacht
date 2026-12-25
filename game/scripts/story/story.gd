@@ -68,8 +68,68 @@ func _errands(who: String) -> Array:
 var _homes := {}
 
 
+## Where they sleep: in front of their own doors, two or three to a house. Ottilie and the peddler have the inn.
+const LODGING := {"ottilie": 1, "peddler": 1, "hanne": 7, "veit": 8, "korbinian": 6, "voss": 2, "man_1": 4, "man_2": 5, "woman_1": 4, "child_2": 4}
+## Who has gone to bed: {who: whether the door has shut behind them}.
+var _abed := {}
+var _look_in := 0.0
+
+
+## On a quiet night they walk home at ten and come out again at six. The story wakes them whenever it needs them.
+func _bedtime(dt: float) -> void:
+	_look_in -= dt
+	if _look_in > 0.0 or player == null:
+		return
+	_look_in = 0.5
+	var h := fposmod(maxf(Game.state.hour, 0.0), 24.0)
+	var late: bool = Game.state.mission >= 1 and (h >= 22.0 or h < 6.0) and not busy and not hud.in_cinema() and alive_foes().is_empty()
+	if not late:
+		if not _abed.is_empty():
+			rouse()
+		return
+	var i := 0
+	for who: String in _homes:
+		i += 1
+		if not here(who) or not cast[who] is Actor:
+			continue
+		var a: Actor = cast[who]
+		var b: Array = valley.land.buildings[LODGING[who]]
+		var out: float = Town.HOUSES[b[0]][0] + 1.6
+		var door := g(b[1] + sin(b[4]) * out, b[3] + cos(b[4]) * out)
+		if not _abed.has(who):
+			# One after another, and nobody who is just being spoken to
+			if player.flat_to(a) < 3.0 or randf() < 0.5 and Paths.seen(a.global_position):
+				continue
+			_abed[who] = false
+			a.rounds = []
+			if Paths.seen(a.global_position) and Paths.reaches(a.global_position, door):
+				a.settle_at(door, b[4] + PI, "idle", 1.4)
+			else:
+				a.put(door, b[4] + PI, "idle")
+		elif not _abed[who] and (a._goal == Vector3.INF or a.flat_to_point(door) < 0.8 or player.flat_to(a) > 70.0):
+			_abed[who] = true
+			a.visible = false
+			Sound.play_at("door", a, -12.0, 1.0, 18.0)
+
+
+func rouse() -> void:
+	for who: String in _abed:
+		if not here(who) or not cast[who] is Actor or not _homes.has(who):
+			continue
+		var a: Actor = cast[who]
+		var h: Array = _homes[who]
+		a.visible = true
+		a.rounds = _errands(who)
+		if hud.in_cinema() or hud.dark() or busy or not Paths.seen(a.global_position) and not Paths.seen(g(h[1], h[2])):
+			a.put(g(h[1], h[2]), h[3], h[4])
+		else:
+			a.settle_at(g(h[1], h[2]), h[3], h[4], 1.5)
+	_abed.clear()
+
+
 ## Everyone who cannot fight runs for the church and huddles by its wall until it is over; afterwards they walk back.
 func _shelter(on: bool) -> void:
+	rouse()
 	var i := 0
 	for who: String in _homes:
 		if not here(who) or not cast[who] is Actor:
@@ -88,6 +148,7 @@ func _shelter(on: bool) -> void:
 
 ## A villager takes up a weapon and fights beside the player.
 func _stand(who: String, kind: String) -> Foe:
+	rouse()
 	if here(who) and cast[who] is Foe:
 		return cast[who]
 	var from: Vector3 = cast[who].global_position if here(who) else g(player.global_position.x + 2.5, player.global_position.z + 1.5)
@@ -578,7 +639,7 @@ func _bell_road() -> void:
 		await say("benedikt", "They do not trouble an old priest. There is so little left on me to eat.", "warm")
 		await say("matthias", "One of them spoke, Father. It asked for its daughter.")
 		await say("benedikt", "The Devil is a ventriloquist, my son. Do not answer him.")
-		await say("benedikt", "You will need silver before you face the drowned one. The old mine, north of here. The smith is waiting at its mouth.")
+		await say("benedikt", "You will need silver before you face the drowned one. The old mine at Eisenau, in the north. It is a long road, so take the mare. The smith is waiting at its mouth.")
 		uncine()
 		mark(5)
 
@@ -609,18 +670,18 @@ func _smith(at_: Vector3) -> Foe:
 
 func _silver() -> void:
 	people()
-	var mouth := g(-470, -226)
+	afar("mine")
+	var mouth := out(-470, -226)
 	if at(0):
 		busy = false
 		_outside()
-		var k := actor("korbinian", g(-466, -228), 0.4, "arms_folded")
-		ambush(g(-382, -39), 30, func() -> void:
-			for q: Array in [["reaver", g(-368, -56)], ["runner", g(-362, -46)], ["ringer", g(-352, -66)]]:
-				foe(q[0], q[1]))
-		await go("Meet the smith at the old silver mine", mouth, 9.0)
+		var k := actor("korbinian", out(-466, -228), 0.4, "arms_folded")
+		lurk(0, ["runner", "reaver"])
+		lurk(2, ["reaver", "runner", "ringer"])
+		await go("Meet the smith at the silver mine of Eisenau", mouth, 9.0)
 		await clear()
 		cine()
-		stage(g(-468.6, -224.4), PI)
+		stage(out(-468.6, -224.4), PI)
 		k.look(player.global_position)
 		await say("korbinian", "I dug here as a boy. Marta kept the lamps. She said the dark was only shy.", "warm")
 		await say("matthias", "You should go home, Korbinian.")
@@ -768,6 +829,7 @@ func _hunted() -> void:
 		cine()
 		shot(g(-462, -214) + Vector3.UP * 1.2, g(-466, -222) + Vector3.UP * 1.4, 40, 6.0, g(-463, -216) + Vector3.UP * 1.3)
 		fade_in(1.6)
+		await say("matthias", "The old gallery. It runs the whole way under the mountain, and comes out above Kaltental.", "", false)
 		await say("matthias", "Every mask I split tonight had a strap at the back. I never looked.", "grief", false)
 		Sound.play("chain", 2.0, 0.8)
 		await wait(0.8)

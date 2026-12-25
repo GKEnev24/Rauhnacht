@@ -691,7 +691,7 @@ def m_clack():
     fx("clack", mix(.7, (0, stick(230, .16, 6), 1), (.002, stick(410, .10, 7), .6), (0, np.sin(TAU * 1240 * T(.2)) * np.exp(-T(.2) * 30), .16)), .16, .9, .85, 6000)
 
 
-JOBS = {**{k[2:]: v for k, v in list(globals().items()) if k.startswith("m_")}, "effects": effects, "snip": lambda: fx("snip", mix(1.1, (0, snip(), 1), (.33, snip(.13, 3), .7)), .22, .9, .8, 6500)}
+JOBS = {**{k[2:]: v for k, v in list(globals().items()) if k.startswith("m_")}, "effects": effects, "door": lambda: fx("door", mix(1.5, (0, stick(240, .1), .8), (.08, growl(.55, 95, 31, 10, (500, 1100)), .16), (.74, drum(92, .3, .5), 1), (.80, stick(430, .1), .5)), .2, .9, .7), "snip": lambda: fx("snip", mix(1.1, (0, snip(), 1), (.33, snip(.13, 3), .7)), .22, .9, .8, 6500)}
 
 
 def run(name):

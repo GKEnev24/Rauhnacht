@@ -17,6 +17,8 @@ var _ground := {}
 var _wood := {}
 var _stone := {}
 var _homes := {}
+## Places first, then what stands beside the roads and where the story goes: rows as in wide.json.
+var sites: Array
 var _build := []
 var _asked := {}
 var _done := []
@@ -29,6 +31,9 @@ var _bare := {}
 func _init(v: Valley) -> void:
 	valley = v
 	plan = JSON.parse_string(FileAccess.get_file_as_string("res://assets/land/wide.json"))
+	sites = plan.places + Waysides.steads()
+	for s: Dictionary in Director.stages().values():
+		sites.append(["", s.to[0], 0.0, s.to[1], s.r, "stage", s.things])
 	for q: Array in Waysides.clearings():
 		for x: float in [-1.0, 1.0]:
 			for z: float in [-1.0, 1.0]:
@@ -118,15 +123,16 @@ func _process(_dt: float) -> void:
 		if Vector2(c - here).length() > STONES + 2.0 or not _wood.has(c):
 			_stone[c].queue_free()
 			_stone.erase(c)
-	for i in plan.places.size():
-		var p: Array = plan.places[i]
+	for i in sites.size():
+		var p: Array = sites[i]
+		var near := 620.0 if i < plan.places.size() else 400.0
 		var d := Vector2(p[1] - cam.global_position.x, p[3] - cam.global_position.z).length()
-		if d < 620.0 and not _homes.has(i):
+		if d < near and not _homes.has(i):
 			_homes[i] = Node3D.new()
 			add_child(_homes[i])
 			for b: Array in p[6]:
 				_build.append([_homes[i], b])
-		elif d > 760.0 and _homes.has(i):
+		elif d > near + 140.0 and _homes.has(i):
 			_homes[i].queue_free()
 			_homes.erase(i)
 	# Whoever travels by bell stands in the middle of it: then all at once

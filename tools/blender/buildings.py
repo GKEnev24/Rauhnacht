@@ -1558,6 +1558,81 @@ wheel(k, (1.25, 1.75, .13), .48, rot=Matrix.Rotation(1.42, 4, "Y") @ Matrix.Rota
 print("WAGON lowest", round(low, 2))
 k.done()
 
+# A market stall: a counter to the street under a striped roof of cloth, room for one behind it
+for n, (one, two) in enumerate((("linen", "wool"), ("hide", "linen"), ("linen", "linen"))):
+    k = Kit("stall_%d" % n)
+    for x in (-1.35, 1.35):
+        k.beam((x, -.75, -.3), (x, -.75, 2.18), .09)
+        k.beam((x, .85, -.3), (x, .85, 2.62), .09)
+        k.beam((x, -1.25, 2.02), (x, .95, 2.65), .06)
+    k.beam((-1.45, -.75, 2.18), (1.45, -.75, 2.18), .07)
+    k.beam((-1.45, .85, 2.62), (1.45, .85, 2.62), .07)
+    # The counter, boarded up in front, and a shelf behind
+    k.box((0, -.55, .93), (2.75, .72, .06), "plank_old")
+    for i in range(9):
+        k.box((-1.2 + i * .3, -.86, .47 + rng.uniform(-.015, .015)), (.285, .03, .86), "plank", tilt=(0, rng.uniform(-.01, .01)))
+    k.box((0, .80, .62), (2.6, .34, .04), "plank_old")
+    k.box((0, .80, 1.30), (2.6, .30, .04), "plank_old")
+    sag = lambda u, v: 2.68 - .66 * v - .07 * math.sin(u * math.pi * 2) ** 2 * math.sin(v * math.pi)
+    m = 12
+    for i in range(m):
+        for j in range(5):
+            f = [(-1.6 + 3.2 * a / m, .98 - 2.35 * b / 5, sag(a / m, b / 5)) for a, b in ((i, j), (i, j + 1), (i + 1, j + 1), (i + 1, j))]
+            k.poly(f, (one, two)[i // 2 % 2], True)
+            k.poly([(x, y, z - .012) for x, y, z in reversed(f)], (one, two)[i // 2 % 2], True)
+        # The scalloped edge that hangs in front
+        a, b = -1.6 + 3.2 * i / m, -1.6 + 3.2 * (i + 1) / m
+        f = [(a, -1.37, 2.02), (a, -1.385, 1.86), ((a + b) / 2, -1.39, 1.78), (b, -1.385, 1.86), (b, -1.37, 2.02)]
+        k.poly(f, (one, two)[i // 2 % 2])
+        k.poly([(x, y + .01, z) for x, y, z in reversed(f)], (one, two)[i // 2 % 2])
+    k.done()
+
+# A draw well: a ring of stone, two posts, a little roof, the roller with its rope and pail
+k = Kit("well")
+for row_ in range(4):
+    for i in range(12):
+        a = (i + .5 * (row_ % 2)) / 12 * math.tau
+        k.box((math.cos(a) * .95, math.sin(a) * .95, -.28 + row_ * .3), (.50, .30, .29), "stone", a + math.pi / 2, bevel=.03, jitter=.012)
+k.lathe((0, 0, .5), [(.82, 0), (0, 0)], "void", 16, False)
+for x in (-1.05, 1.05):
+    k.beam((x, 0, -.3), (x, 0, 2.3), .14)
+k.beam((-1.15, 0, 1.75), (1.15, 0, 1.75), .15, "bark")
+k.beam((1.15, 0, 1.75), (1.32, 0, 1.75), .04, "iron")
+k.beam((1.32, 0, 1.75), (1.32, .28, 1.60), .04, "iron")
+k.beam((0, .07, 1.75), (0, .07, 1.18), .02, "rope")
+k.lathe((0, .07, .90), [(.0, 0), (.12, 0), (.15, .26), (.13, .26), (.10, .02)], "plank_old", 12)
+k.roof(2.1, 1.5, 2.3, .8, .3)
+k.done()
+
+# A blanket with somebody under it: high over the breast and the feet, tucked in at the sides. Its head end towards +y
+k = Kit("cover")
+def fold(u, v):
+    x, y = -.48 + .96 * u, -.92 + 1.30 * v
+    body = math.sin(u * math.pi) ** .42
+    legs = .17 + .05 * math.exp(-((u - .34) / .12) ** 2) + .05 * math.exp(-((u - .66) / .12) ** 2) + (.09 if v < .16 else 0) * (1 - v / .16 if v < .16 else 0)
+    high = legs + .10 * step_(v, .35, .62) - .05 * step_(v, .84, 1)
+    return (x * (1 + .02 * math.sin(v * 21)), y, body * high + .012 * math.sin(u * 17 + v * 9) + .009 * math.sin(v * 31 - u * 6) - (.10 if u in (0, 1) else 0))
+step_ = lambda v, a, b: (lambda t: t * t * (3 - 2 * t))(min(max((v - a) / (b - a), 0), 1))
+m, n_ = 18, 26
+P = [[Vector(fold(i / m, j / n_)) for i in range(m + 1)] for j in range(n_ + 1)]
+for j in range(n_):
+    for i in range(m):
+        k.poly([P[j][i], P[j][i + 1], P[j + 1][i + 1], P[j + 1][i]], "wool_in", True)
+# The sheet turned back over its edge
+for i in range(m):
+    a, b = P[n_][i], P[n_][i + 1]
+    k.poly([a + Vector((0, -.17, .012)), b + Vector((0, -.17, .012)), b + Vector((0, .02, .014)), a + Vector((0, .02, .014))], "linen_in", True)
+k.done()
+
+# What every house in the towns looks like within: one room under a low ceiling, a wall across a corner of it, and its door shut
+k = house("lodge", 9, 7, 2.7, 0, 3.2, "plaster", "siding", open_door=True, lit=0)
+k.box((0, 0, 3.17), (8.7, 6.7, .12), "plank_old_in")
+for x in (-3, -1, 1, 3):
+    k.beam((x, -3.4, 3.02), (x, 3.4, 3.02), .2, "beam_in")
+n_ = max(1, int(9 / 2.7))
+k.door((-4.5 + (n_ // 2 + .5) * 9 / n_, -3.5, .45), math.pi, 1.05, 2.1)
+k.done()
+
 for o in bpy.context.scene.objects:
     o.select_set(True)
 bpy.ops.export_scene.gltf(filepath=str(OUT / "buildings.glb"), export_animations=False, export_materials="EXPORT", export_apply=True)

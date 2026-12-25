@@ -86,6 +86,11 @@ static func clearings() -> Array:
 	var out := []
 	for c: Array in CAMPS:
 		out.append([c[1], c[2], 15.0])
+	for s: Array in steads():
+		out.append([s[1], s[3], s[4] + 1.0])
+	for s: Dictionary in Director.stages().values():
+		if s.r > 0.0:
+			out.append([s.to[0], s.to[1], s.r])
 	for w: Array in WAGONS:
 		out.append([w[0], w[1], 6.0])
 	for s: Array in SEAMS:
@@ -97,6 +102,18 @@ static func clearings() -> Array:
 		for i in 9:
 			out.append([b[0] + sin(b[2]) * i * 6.0, b[1] + cos(b[2]) * i * 6.0, 7.0])
 	return out
+
+
+## Beside the roads: [name, x, height, z, how wide, kind, things, facing, [x, z] of what is to be done there], from tools/make_steads.py.
+static var _steads := []
+## All bells, as the valley has them.
+static var bells := []
+
+
+static func steads() -> Array:
+	if _steads.is_empty():
+		_steads = JSON.parse_string(FileAccess.get_file_as_string("res://assets/land/steads.json"))
+	return _steads
 
 
 static func found(key: String) -> bool:
@@ -144,6 +161,12 @@ static func signs() -> Array:
 		if "ride%d" % i in Game.state.known:
 			var at := _post(i)
 			out.append([at.x, at.z, "horseshoe", false, RIDES[i][0]])
+	# Whoever has rung a bell has seen what lies round it
+	var rung: Array = Game.state.shrines.map(func(i: int) -> Vector2: return Vector2(bells[i][1], bells[i][3]))
+	for i in steads().size():
+		var s: Array = steads()[i]
+		if "stead%d" % i in Game.state.known or rung.any(func(b: Vector2) -> bool: return b.distance_to(Vector2(s[1], s[3])) < 2400.0):
+			out.append([s[1], s[3], STEADS[s[5]][0], found("stead%d" % i), s[0], s[5]])
 	return out
 
 
@@ -188,6 +211,8 @@ func _physics_process(dt: float) -> void:
 		var w: Array = WAGONS[i]
 		_thing("wagon%d" % i, w[0], w[1], 190.0, p, _wagon.bind(i))
 		_mark("wagon%d" % i, "wagon", w[0], w[1], 130.0 * sight, p)
+	for i in steads().size():
+		_stead(i, p, sight)
 	for i in SEAMS.size():
 		if not 1000 + i in Game.state.chests:
 			_thing("seam%d" % i, SEAMS[i][0], SEAMS[i][1], 130.0, p, _seam.bind(i))
@@ -246,6 +271,8 @@ func _thing(key: String, x: float, z: float, far: float, p: Vector3, build: Call
 func _down(key: String) -> void:
 	for s: Dictionary in _up[key].spots:
 		story.spots.erase(s)
+		if s.at is Actor and is_instance_valid(s.at):
+			s.at.queue_free()
 	_up[key].root.queue_free()
 	_up.erase(key)
 
@@ -322,6 +349,132 @@ func _open(chest: Node3D, ore: int, coins: int) -> void:
 	Game.add_ore(ore * k)
 	Game.add_coins(coins * k)
 	Game.add_xp(30)
+	wilds.save()
+
+
+# ---- Beside the roads ----
+
+## Kinds of places: sign on the map, what can be done there, and who has taken it over.
+const STEADS := {
+	"farm": ["house", "Speak with the farmer"], "cottage": ["house", "Speak with them"], "chapel": ["cross", "Pray"], "fire": ["ember", "Warm yourself"], "wood": ["hammer", "Speak with the woodcutter"],
+	"digging": ["ore", "Search the ore cart"], "graves": ["names", "Read the crosses"], "burnt": ["pyre", "Open the chest"], "barricade": ["camp", "Open the chest"], "tower": ["lock", "Open the chest"],
+}
+const GUARDS := {
+	"burnt": [["runner", "reaver"], [], ["runner", "runner", "ringer"], []], "barricade": [["reaver", "shield", "runner"], ["marksman", "reaver", "runner"], ["shield", "ringer", "runner", "runner"]],
+	"tower": [["marksman", "marksman"], ["marksman", "shield"], ["reaver", "marksman", "runner"]], "graves": [[], [], ["gravekeeper", "gravekeeper"]],
+}
+## Who lives there: body, and what they say when they are spoken to.
+const HOSTS := [
+	["farmer_a", ["man_1", "Come in out of the wind. No? Then take this with you, it is only going stale."]], ["wife_a", ["woman_1", "You have the look of somebody who has not eaten. Here. Do not argue."]],
+	["farmer_b", ["man_2", "We keep the light in the window until Epiphany. My wife says it is for the lost ones. I say it is for thieves."]], ["wife_b", ["woman_1", "They went by last night, forty of them, and not one looked at the house. I had put out the milk."]],
+	["man_1", ["man_1", "The bishop's day is past, and nobody has filled a shoe in this house. We are quite glad of it."]], ["farmer_a", ["man_1", "I have two cows, one stove, and nine people. Somebody always has to sleep beside the cow."]],
+	["wife_a", ["woman_1", "My boy hears bells that nobody is ringing. Take this, and if you pass a church, light one for him."]], ["farmer_b", ["man_2", "If you are going far, keep to the road. What lies beside it is mostly holes and mostly hungry."]],
+]
+const CREW := [["farmer_b", ["man_2", "Fir burns quick and beech burns long, and wet wood only makes you cry. Have some bolts, I cut them out of ash."]], ["man_2", ["man_2", "We were four. Then three. We have stopped counting out loud."]], ["farmer_a", ["man_1", "Mind the axe. Not mine. Yours. Where did you get such a thing?"]]]
+const CROSSES := ["Here lie the nine of the lower mill. They shared one coat.", "Ursula, aged four. She was not afraid of the dog.", "A stranger. He gave his bread away and would not say why.", "Hans and Hans, father and son, of the same fever, within the hour.",
+	"She outlived three armies.", "Nobody knows. God does. We have dug it deep all the same.", "He asked to lie where he could hear the road."]
+
+
+func _stead(i: int, p: Vector3, sight: float) -> void:
+	var s: Array = steads()[i]
+	var d := Vector2(s[1] - p.x, s[3] - p.z).length()
+	if d > 260.0:
+		return
+	var key := "stead%d" % i
+	if d < 170.0 * sight:
+		know(key)
+	_thing(key, s[1], s[3], 165.0, p, _settle.bind(i))
+	var guards: Array = GUARDS[s[5]][i % GUARDS[s[5]].size()] if GUARDS.has(s[5]) else []
+	var live := "watch%d" % i
+	if not guards.is_empty() and not found(live):
+		var here := at(s[1], s[3])
+		if d < 160.0 and not wilds._live.has(live):
+			Person.expect(guards.map(func(k: String) -> String: return Rules.foe(k).who))
+		if d < 125.0 and not wilds._live.has(live) and (story.hud.dark() or not Paths.seen(here)):
+			wilds._spawn(live, guards, here - Vector3(sin(s[7]), 0, cos(s[7])) * -4.5, 2.4)
+		elif d > 180.0 and wilds._live.has(live):
+			wilds._leave(live)
+		elif wilds._live.has(live) and wilds._all_dead(wilds._live[live]):
+			wilds._live.erase(live)
+			Game.state.finds.append(live)
+			Game.add_xp(40)
+			wilds.save()
+	if d < 130.0 and not found(key) and not s[5] in ["farm", "cottage", "wood", "fire"]:
+		_marks.append([{"chapel": "cross", "digging": "seam", "graves": "name"}.get(s[5], "chest"), Vector3(s[8][0], p.y, s[8][1]), 1e9])
+
+
+func _settle(root: Node3D, spots: Array, i: int) -> void:
+	var s: Array = steads()[i]
+	var kind: String = s[5]
+	var use: Vector3 = at(s[8][0], s[8][1])
+	var look: float = s[7]
+	var key := "stead%d" % i
+	var words: String = STEADS[kind][1]
+	var once := func() -> bool: return not found(key) and _on_road()
+	match kind:
+		"farm", "cottage", "wood":
+			var row: Array = CREW[i % CREW.size()] if kind == "wood" else HOSTS[i % HOSTS.size()]
+			var a := Actor.make(story.main, key, use, look, "chop" if kind == "wood" else ["idle", "arms_folded", "lean"][i % 3], row[0])
+			if kind == "wood":
+				a.person.hold(Mats.weapon("axe_1"), "r", 0.0, a.person.skeleton.motion_scale)
+			spots.append(story.spot(a, words, _host.bind(i, a, row), 2.6, func() -> bool: return is_instance_valid(a) and _on_road()))
+		"fire":
+			var a := Actor.make(story.main, key, at(s[8][0] + cos(look) * 2.1 - sin(look) * 1.2, s[8][1] - sin(look) * 2.1 - cos(look) * 1.2), look - 1.0, "sit", ["man_2", "farmer_b", "man_1", "wife_b"][i % 4])
+			spots.append(story.spot(a, "Speak with them", _host.bind(i, a, HOSTS[(i * 3 + 2) % HOSTS.size()]), 2.2, func() -> bool: return is_instance_valid(a) and _on_road()))
+			spots.append(story.spot(use, words, func() -> void:
+				player.enter("cast")
+				player.person.play("kneel_work", 0.2, 1.2)
+				player.hp = player.max_hp
+				Sound.play("name", -6.0)
+				story.hud.gain("Warm again", Color("e08a4a"), "ember"), 1.9, func() -> bool: return _on_road() and player.hp < player.max_hp - 1.0))
+		"chapel":
+			spots.append(story.spot(use, words, func() -> void:
+				Game.state.finds.append(key)
+				player.enter("cast")
+				player.person.play("pray", 0.3)
+				Sound.play("choir", -6.0)
+				player.hp = player.max_hp
+				Game.add_xp(35)
+				story.hud.gain(s[0], Look.BRASS, "cross")
+				wilds.save(), 2.4, once))
+		"digging":
+			spots.append(story.spot(use, words, func() -> void:
+				Game.state.finds.append(key)
+				player.enter("cast")
+				player.person.play("kneel_work", 0.2, 1.5)
+				Sound.play("chest", -2.0)
+				Game.add_ore(3)
+				wilds.save(), 2.4, once))
+		"graves":
+			spots.append(story.spot(use, words, func() -> void:
+				Game.state.finds.append(key)
+				Game.add_xp(25)
+				story.hud.banner("A plague field", "", 6.0, Look.BONE, "names", CROSSES[i % CROSSES.size()])
+				wilds.save(), 3.0, once))
+		_:
+			var chest := valley.place("treasure_chest", use, look, 0.95, -1, 0.4, true, root)
+			spots.append(story.spot(use, words, func() -> void:
+				if wilds._live.has("watch%d" % i):
+					story.hud.gain("Not while they are watching.", Look.DIM, "lock")
+					return
+				Game.state.finds.append(key)
+				_open(chest, 2, 15), 2.3, once))
+
+
+## They say their piece; the first time there is something to go with it, and word of what lies near.
+func _host(i: int, a: Actor, row: Array) -> void:
+	a.watch = player
+	a.act("talk")
+	story.bark(row[1][0], row[1][1], "A stranger")
+	var key := "stead%d" % i
+	if found(key):
+		return
+	Game.state.finds.append(key)
+	var gift: String = "bolt" if steads()[i][5] == "wood" else ["bread", "ham", "ale", "soup"][i % 4]
+	Game.add_goods(gift, 4 if gift == "bolt" else 1)
+	Game.add_xp(20)
+	if hear(["wagon", "camp", "trail"][i % 3]) != "":
+		story.hud.gain("Marked on the map", Look.BONE, "map")
 	wilds.save()
 
 
@@ -571,7 +724,7 @@ func _walk_on(p: Vector3) -> void:
 		_who.walk(at(o.x, o.y), 1.35)
 	if not _hailed and d < 7.5 and player.state != "ride":
 		_hailed = true
-		story.bark(_row[0], _row[1])
+		story.bark(_row[0], _row[1], "A traveller")
 		if _row[2] != "":
 			_who.halt()
 			_who._held = []
@@ -614,7 +767,7 @@ func _give() -> void:
 		ids.sort_custom(func(a: String, b: String) -> bool: return Rules.GOODS[a].get("price", 9) < Rules.GOODS[b].get("price", 9))
 		Game.state.goods[ids[0]] = Game.count(ids[0]) - 1
 	Sound.play("name", -8.0)
-	story.bark(_row[3][0], _row[3][1])
+	story.bark(_row[3][0], _row[3][1], "A traveller")
 	_who.act("talk")
 	_forget()
 	Game.add_xp(45)
@@ -645,3 +798,18 @@ func hear(kind: String) -> String:
 		know(near)
 		know("heard" + near)
 	return near
+
+
+## The nearest place beside a road that is not on his map yet goes on it.
+func point_out() -> bool:
+	var p := player.global_position
+	var near := -1
+	var least := 4000.0
+	for i in steads().size():
+		var d := Vector2(steads()[i][1] - p.x, steads()[i][3] - p.z).length()
+		if d < least and not found("stead%d" % i) and not "stead%d" % i in Game.state.known:
+			least = d
+			near = i
+	if near >= 0:
+		know("stead%d" % near)
+	return near >= 0

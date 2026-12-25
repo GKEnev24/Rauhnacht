@@ -147,6 +147,11 @@ func _ready() -> void:
 		n.main = self
 		n.args = args
 		add_child(n)
+	if args.has("town"):
+		var n := Tests.Towns.new()
+		n.main = self
+		n.args = args
+		add_child(n)
 	if args.has("abroad"):
 		var n := Tests.Abroad.new()
 		n.main = self

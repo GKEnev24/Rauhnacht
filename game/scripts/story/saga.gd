@@ -55,10 +55,10 @@ func run() -> void:
 ## Some chapters have a sky of their own. The others begin at an hour of the day, and from there time passes.
 func weather() -> String:
 	var sky: Variant = MISSIONS[mini(Game.state.mission, MISSIONS.size() - 1)][3]
-	if sky is String:
+	if sky is String and not abroad():
 		return sky
 	if Game.state.hour < 0.0:
-		Game.state.hour = sky
+		Game.state.hour = sky if sky is float else 16.5
 	return Atmosphere.at_hour(Game.state.hour)
 
 
@@ -76,13 +76,10 @@ func _sweep() -> void:
 	pack.clear()
 
 
-## A camp the story has emptied counts as cleared.
-func _took(i: int) -> void:
-	claimed = []
-	if not i in Game.state.camps:
-		Game.state.camps.append(i)
-		Game.add_xp(60)
-		Game.add_ore(2)
+## What a place that the story has emptied is worth.
+func _spoils() -> void:
+	Game.add_xp(60)
+	Game.add_ore(2)
 
 
 func _lie(who: String) -> void:
@@ -103,9 +100,9 @@ func _giant(who: String, at_: Vector3, face: float, anim := "boss_idle") -> Acto
 # ---- V: The Man Who Carved Faces ----
 
 func _carver() -> void:
-	claimed = [1]
 	people()
-	var kennels := g(-420, 262)
+	afar("kennels", 2, 2)
+	var kennels := out(-420, 262)
 	if at(0):
 		busy = false
 		_outside("dread")
@@ -124,7 +121,7 @@ func _carver() -> void:
 		await say("hanne", "There was one man in this valley who worked lime like that. Sepp Holzer. He carved the crib for our church. He carved my daughter's cradle.")
 		await say("matthias", "Holzer is dead.")
 		await say("hanne", "Holzer was buried with the lid down. Nobody asked why.")
-		await say("hanne", "He kept his timber at the Kennels, above the Bell Road. If somebody is strapping faces on our neighbours, that is where they are fitted.", "anger")
+		await say("hanne", "He kept his timber at the Kennels. That is a long way south, past Grenzfeld, the village that burned. If somebody is strapping faces on our neighbours, that is where they are fitted.", "anger")
 		await say("matthias", "Go home. Tell nobody what they are. Not yet. They would open their doors to them.")
 		uncine()
 		h.walk(g(108, 92), 1.6)
@@ -133,13 +130,10 @@ func _carver() -> void:
 	if at(1):
 		busy = false
 		_outside("wander")
-		_trap(g(52, 180), [["reaver", 44, 164], ["runner", 56, 158]])
-		_trap(g(-120, 222), [["shield", -134, 214], ["runner", -138, 222], ["marksman", -148, 212]])
-		ambush(g(-318, 190), 30, func() -> void:
-			bark("matthias", "I will not aim for the head. I will not aim for the head.")
-			for q: Array in [["reaver", g(-336, 204)], ["reaver", g(-330, 212)], ["ringer", g(-346, 212)]]:
-				foe(q[0], q[1]))
-		await go("Climb to the Kennels", kennels, 16.0)
+		lurk(0, ["reaver", "runner"])
+		lurk(1, ["shield", "runner", "marksman"])
+		lurk(3, ["reaver", "reaver", "ringer"], "matthias", "I will not aim for the head. I will not aim for the head.")
+		await go("Ride south to the Kennels", kennels, 16.0)
 		await clear()
 		mark(2)
 	if at(2):
@@ -148,9 +142,9 @@ func _carver() -> void:
 		objective("Clear the Kennels", kennels)
 		await fight(around(kennels, ["runner", "reaver", "runner"], 17, 0.0, 2.6))
 		await fight(around(kennels, ["shield", "ringer", "reaver", "runner"], 17, PI, 2.6))
-		_took(1)
+		_spoils()
 		Sound.music("dread", 2.0)
-		var j := actor("man_1", g(-412, 254), 2.4, "crouch")
+		var j := actor("man_1", out(-412, 254), 2.4, "crouch")
 		await use(j, "Help the man in the snow", 3.0)
 		cine()
 		face_to("matthias", j.global_position)
@@ -165,9 +159,9 @@ func _carver() -> void:
 		await say("man_1", "What name?", "fear")
 		await say("matthias", "Any name. One of them will be right.", "grief")
 		uncine()
-		j.walk(g(-380, 236), 3.2)
+		j.walk(out(-380, 236), 3.2)
 		_drop_later("man_1")
-		await use(g(-428, 270), "Go down the hatch", 3.0)
+		await use(out(-428, 270), "Go down the hatch", 3.0)
 		mark(3)
 	if at(3):
 		await fade_out(0.6)
@@ -281,7 +275,7 @@ func _carver() -> void:
 		Game.set_flag("mask")
 		Sound.play("name", 0.0, 0.7)
 		await fade_out(0.8)
-		out_to(g(-414, 252), 2.4, "dread")
+		out_to(out(-414, 252), 2.4, "dread")
 
 
 ## Lets someone walk out of sight before they vanish.
@@ -295,18 +289,25 @@ func _drop_later(who: String) -> void:
 var mask: Array[Node] = []
 
 func _procession() -> void:
-	claimed = [4]
 	people()
-	var road := [[-330, -86], [-300, -118], [-262, -170], [-186, -256], [-112, -276], [-40, -290]]
-	var weir := g(66, -156)
+	afar("march", 1, 2)
+	var road: Array = stages().march.line
+	var weir := out(0, 0)
+	var head := g(road[0][0], road[0][1])
+	# Along the road, and across it
+	var on := (g(road[1][0], road[1][1]) - head).normalized()
+	var side := Vector3(on.z, 0, -on.x)
+	var by := func(along: float, across: float) -> Vector3:
+		var q := head + on * along + side * across
+		return g(q.x, q.z)
 	if at(0):
 		busy = false
 		_outside("dread")
 		fade_in(1.4)
-		bark("matthias", "Bells on the high road. Dozens of them, and all in step.")
-		_trap(g(-300, 172), [["runner", -284, 162], ["runner", -290, 154]])
-		_trap(g(-404, 0), [["shield", -404, -20], ["reaver", -396, -26], ["marksman", -390, -40]])
-		await go("Follow the bells to the high road", g(-330, -76), 9.0)
+		bark("matthias", "Bells on the western road. Dozens of them, and all in step.")
+		lurk(0, ["runner", "runner"])
+		lurk(2, ["shield", "reaver", "marksman"])
+		await go("Follow the bells to the western road", by.call(-14.0, 5.0), 9.0)
 		await clear()
 		mark(1)
 	if at(1):
@@ -314,12 +315,12 @@ func _procession() -> void:
 		air.set_mood("dread", 3.0)
 		Sound.music("", 1.5)
 		cine()
-		stage(g(-334, -78), 2.2)
+		stage(by.call(-9.0, 6.0), atan2(on.x, on.z))
 		var row := []
 		for i in 5:
-			row.append(actor("march_%d" % i, g(-318 + i * 3.4, -106 - i * 3.6), 2.4, "shamble", ["percht_ringer", "percht_reaver", "percht_runner", "percht_shield", "percht_brute"][i]))
-			row[i].walk(g(-290 + i * 3.4, -136 - i * 4.0), 1.4)
-		shot(g(-326, -103) + Vector3.UP * 2.1, g(-306, -120) + Vector3.UP * 1.2, 46, 9.0, g(-323, -106) + Vector3.UP * 1.7)
+			row.append(actor("march_%d" % i, by.call(20.0 + i * 5.0, 0.0), atan2(on.x, on.z), "shamble", ["percht_ringer", "percht_reaver", "percht_runner", "percht_shield", "percht_brute"][i]))
+			row[i].walk(by.call(56.0 + i * 5.0, 0.0), 1.4)
+		shot(by.call(12.0, 4.4) + Vector3.UP * 2.1, by.call(36.0, 0.0) + Vector3.UP * 1.2, 46, 9.0, by.call(16.0, 4.0) + Vector3.UP * 1.7)
 		await say("matthias", "Forty of them. All the ones I have not met yet.", "", false)
 		await say("matthias", "They are going down to the lake, and I cannot fight forty.", "", false)
 		await say("matthias", "He carved it for me. Let us see if it fits.", "fear", false)
@@ -404,7 +405,7 @@ func _procession() -> void:
 			bark("matthias", "More of them. I should have held my tongue.")
 			await fight(around(weir, ["shield", "runner", "runner"], 15, PI, 3.0))
 		await fight(around(weir, ["brute", "runner", "reaver", "runner"], 16, 0.0, TAU))
-		_took(4)
+		_spoils()
 		mark(3)
 	if at(3):
 		busy = true
@@ -430,16 +431,16 @@ func _procession() -> void:
 		busy = false
 		_outside("wander")
 		_trap(g(96, -62), [["reaver", 104, -40], ["marksman", 108, -28], ["runner", 100, -36]], 26.0)
-		await go("Go down to the lake", g(126, 60), 9.0)
+		await go("Go back to the lake of Kaltental", g(126, 60), 9.0)
 		await clear()
 
 
 # ---- VIII: Your Own Grave ----
 
 func _grave() -> void:
-	claimed = [6]
 	people()
-	var field := g(262, 352)
+	afar("crow", 2, 4)
+	var field := out(262, 352)
 	if at(0):
 		busy = false
 		_outside("lake")
@@ -459,7 +460,7 @@ func _grave() -> void:
 		await wait(0.8)
 		await say("matthias", "Say that again.", "fear")
 		await say("veit", "The second week of Advent. They brought you down off the pass on a door. Stiff as the door. I said the words myself, the priest being elsewhere.")
-		await say("veit", "Crow Field, by the thorn hedge. And on Christmas morning you walked into the square and asked for soup.", "fear")
+		await say("veit", "Crow Field, on the road to Lindtal, by the thorn hedge. And on Christmas morning you walked into the square and asked for soup.", "fear")
 		await say("matthias", "And you said nothing. Seven years.", "anger")
 		await say("veit", "Who would I tell? Your wife was laughing. She had not laughed since the harvest.", "grief")
 		await say("veit", "I never went back to look. I am looking now. Bring your axe. The ground will be hard.")
@@ -469,19 +470,16 @@ func _grave() -> void:
 		busy = false
 		_outside("wander")
 		dismiss("veit")
-		ambush(g(440, 252), 26, func() -> void:
-			bark("matthias", "Spades. Those ones carry spades.")
-			for q: Array in [["gravekeeper", g(424, 272)], ["runner", g(430, 266)]]:
-				foe(q[0], q[1]))
-		_trap(g(376, 304), [["gravekeeper", 358, 312], ["gravekeeper", 352, 306], ["runner", 356, 320]])
-		await go("Go to Crow Field", field, 15.0)
+		lurk(1, ["gravekeeper", "runner"], "matthias", "Spades. Those ones carry spades.")
+		lurk(2, ["gravekeeper", "gravekeeper", "runner"])
+		await go("Ride east to Crow Field", field, 15.0)
 		await clear()
 		mark(2)
 	if at(2):
 		busy = true
 		air.set_mood(weather(), 3.0)
 		Sound.music("dread")
-		var hole := g(272, 358)
+		var hole := out(272, 358)
 		var stone := Mats.building("grave")
 		stone.position = hole
 		main.add_child(stone)
@@ -552,7 +550,7 @@ func _grave() -> void:
 			hud.boss = next if is_instance_valid(next) and next.alive() else (one if one.alive() else two)
 			await get_tree().physics_frame
 		await beat(one)
-		_took(6)
+		_spoils()
 		mark(4)
 	if at(4):
 		busy = true
@@ -574,7 +572,7 @@ func _grave() -> void:
 		hud.gain("A skill point", Look.BRASS, "points")
 		v.walk(g(field.x + 20, field.z - 10), 1.5)
 		_drop_later("veit")
-		_trap(g(150, 312), [["runner", 132, 306], ["reaver", 128, 314], ["gravekeeper", 124, 308]], 24.0)
+		lurk(1, ["runner", "reaver", "gravekeeper"])
 		busy = false
 		_outside("wander")
 		await go("Take the road back to Kaltental", g(112, 306), 9.0)
@@ -995,31 +993,29 @@ func _magdeburg() -> void:
 # ---- XII: The Other Servant ----
 
 func _other_servant() -> void:
-	claimed = [5]
 	people()
-	var barn := g(556, -66)
+	afar("salt", 2, 2)
+	var barn := out(556, -66)
 	if at(0):
 		busy = false
 		_outside("dread")
 		air.set_mood(weather(), 2.0)
-		bark("matthias", "One set of tracks, going east. Deep ones. It is carrying something.")
-		_trap(g(140, 310), [["runner", 158, 316], ["runner", 162, 308], ["reaver", 166, 322]])
-		ambush(g(300, 332), 30, func() -> void:
+		bark("matthias", "One set of tracks, going south. Deep ones. It is carrying something.")
+		_trap(g(4, 384), [["runner", -4, 402], ["runner", 6, 404], ["reaver", 0, 408]])
+		var thorn := on_way(0)
+		ambush(thorn, 60, func() -> void:
 			bark("matthias", "Red wool, on a thorn. She pulled a thread out of her sleeve. Clever girl. Clever girl.")
-			for q: Array in [["shield", g(318, 326)], ["marksman", g(328, 320)], ["reaver", g(322, 316)]]:
+			for q: Array in around(thorn, ["shield", "marksman", "reaver"], 6.0):
 				foe(q[0], q[1]))
-		await go("Follow the tracks east", g(462, 214), 12.0)
+		await go("Follow the tracks south", on_way(0), 14.0)
 		await clear()
 		mark(1)
 	if at(1):
 		busy = false
 		_outside("climb")
-		_trap(g(532, 140), [["brute", 546, 118], ["runner", 540, 122], ["runner", 550, 126]])
-		ambush(g(572, 36), 30, func() -> void:
-			bark("matthias", "More thread. She is still pulling.")
-			for q: Array in [["reaver", g(568, 14)], ["reaver", g(574, 12)], ["ringer", g(568, 2)]]:
-				foe(q[0], q[1]))
-		await go("Follow the thread to the Salt Barn", barn, 15.0)
+		lurk(1, ["brute", "runner", "runner"])
+		lurk(2, ["reaver", "reaver", "ringer"], "matthias", "More thread. She is still pulling.")
+		await go("Follow the thread to the Salt Barn of Salzbrück", barn, 15.0)
 		await clear()
 		mark(2)
 	if at(2):
@@ -1028,10 +1024,10 @@ func _other_servant() -> void:
 		objective("Take the Salt Barn", barn)
 		await fight(around(barn, ["shield", "marksman", "reaver", "runner"], 16, 0.0, 3.0))
 		await fight(around(barn, ["brute", "marksman", "runner", "runner"], 16, PI, 3.0))
-		_took(5)
+		_spoils()
 		await wait(0.6)
 		Sound.music("dread", 1.5)
-		await use(g(562, -74), "Climb down the salt shaft", 3.4)
+		await use(out(562, -74), "Climb down the salt shaft", 3.4)
 		await fade_out(0.6)
 		await into("salt", 0, -3, PI)
 		remember()
@@ -1183,9 +1179,9 @@ const STONES := [[431, 327], [444, 332], [447, 349], [463, 351], [469, 368], [48
 const FIRE := Vector3(500, 0, 402)
 
 func _wild_hunt() -> void:
-	claimed = [6]
 	people()
-	var c := g(FIRE.x, FIRE.z)
+	afar("moor", 2, 5)
+	var c := out(FIRE.x, FIRE.z)
 	if at(0):
 		busy = true
 		_outside("dread")
@@ -1202,16 +1198,16 @@ func _wild_hunt() -> void:
 		await say("matthias", "Let them hunt. I am going up the mountain.", "anger")
 		await say("veit", "They ride down whoever is on the road and ought to be in the ground. That used to be nobody. And then I opened your coffin.", "fear")
 		await say("matthias", "What do they want with me?")
-		await say("veit", "What is owed. Go to them before they come to you. East, past Crow Field, up on the open moor. They will not cut down a man who walks up and asks.")
+		await say("veit", "What is owed. Go to them before they come to you. North, past Eisenau, up on the open moor before Windisch. They will not cut down a man who walks up and asks.")
 		await say("veit", "When the horn blows, put a stone between you and them. And do not look at their faces. You might know one.", "grief")
 		uncine()
 		mark(1)
 	if at(1):
 		busy = false
 		_outside("wander")
-		_trap(g(262, 344), [["gravekeeper", 278, 336], ["gravekeeper", 280, 346], ["runner", 284, 340]])
-		_trap(g(372, 306), [["shield", 388, 300], ["marksman", 398, 306], ["runner", 390, 310]])
-		await go("Go east to the high moor", g(414, 312), 9.0)
+		lurk(0, ["gravekeeper", "gravekeeper", "runner"])
+		lurk(2, ["shield", "marksman", "runner"])
+		await go("Ride north to the high moor", out(414, 312), 9.0)
 		await clear()
 		mark(2)
 	if at(2):
@@ -1357,7 +1353,7 @@ func _stones() -> void:
 	all.name = "stones"
 	main.add_child(all)
 	for i in STONES.size():
-		var p := g(STONES[i][0], STONES[i][1])
+		var p := out(STONES[i][0], STONES[i][1])
 		var s := Mats.prop("boulder_01", 0.0)
 		all.add_child(s)
 		var m: MeshInstance3D = s.find_children("*", "MeshInstance3D", true, false)[0]
@@ -1388,7 +1384,7 @@ func _horn(hunt: Hunt) -> void:
 	var dir := Vector3(0.62, 0, 0.78)
 	var near := Vector3.INF
 	for s: Array in STONES:
-		var q := g(s[0], s[1])
+		var q := out(s[0], s[1])
 		if near == Vector3.INF or player.flat_to_point(q) < player.flat_to_point(near):
 			near = q
 	var lee := near + dir * 1.9
@@ -1402,7 +1398,7 @@ func _horn(hunt: Hunt) -> void:
 		hud.goal = g(lee.x, lee.z)
 	var sheltered := func() -> bool:
 		for s: Array in STONES:
-			var off := (player.global_position - Vector3(s[0], player.global_position.y, s[1]))
+			var off := player.global_position - Vector3(s[0] + _off.x, player.global_position.y, s[1] + _off.y)
 			if off.length() < 3.4 and off.dot(dir) > 0.0:
 				return true
 		return false
