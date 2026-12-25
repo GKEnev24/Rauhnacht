@@ -626,7 +626,7 @@ func _skills(body: HBoxContainer) -> void:
 		head.add_child(Look.label(BRANCHES[br][0], 30, Look.BRASS, "caps"))
 		tree.add_child(head)
 		head.size = Vector2(190, 40)
-		head.position = limbs[br][0] + Vector2(-248 if limbs[br] == LEFT else 54, -20)
+		head.position = limbs[br][0] + (Vector2(50, -76) if limbs[br] == MIDDLE else Vector2(-248 if limbs[br] == LEFT else 54, -20))
 	for id: String in Rules.SKILLS:
 		if not limbs.has(id[0]):
 			continue

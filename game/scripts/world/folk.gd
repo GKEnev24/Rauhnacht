@@ -5,7 +5,7 @@ extends Node3D
 
 ## who: [village in wide.json, metres from its fire, angle, pose, name of the trade they follow]
 const PEOPLE := {
-	"kunz": [0, 2.6, 0.4, "arms_folded"], "rosa": [1, 2.7, 0.2, "idle"], "lorenz": [1, 3.4, 2.4, "arms_folded"], "gretl": [2, 2.2, 1.0, "lean"],
+	"kunz": [0, 2.6, 0.4, "arms_folded"], "rosa": [1, 2.7, 0.2, "idle"], "lorenz": [1, 3.4, 2.4, "idle"], "gretl": [2, 2.2, 1.0, "lean"],
 	"ambros": [3, 2.8, 0.8, "pray"], "barbara": [5, 2.6, 0.3, "idle"], "dorn": [6, 2.4, 1.2, "arms_folded"], "ilse": [7, 2.7, 0.5, "idle"],
 	"matz": [8, 2.8, 1.5, "arms_folded"], "traudl": [9, 2.6, 0.9, "idle"], "urban": [11, 2.5, 0.6, "lean"], "zenta": [12, 2.6, 1.1, "arms_folded"],
 	"severin": [14, 3.0, 0.7, "sit"], "franzi": [15, 2.4, 0.4, "crouch"], "jakob": [16, 2.5, 0.8, "lean"],
