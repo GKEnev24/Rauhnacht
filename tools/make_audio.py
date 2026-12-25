@@ -631,6 +631,26 @@ def m_piece():
     """One piece set down on wood."""
     fx("piece", mix(.35, (0, stick(1250, .05, 4), .7), (.002, stick(270, .11, 5), 1.0)), .14, .5, .6, 8000)
 
+
+def m_bow():
+    """The string of a crossbow, and the knock that goes through the stock."""
+    n = np.arange(int(.35 * SR)) / SR
+    twang = np.sin(TAU * (118 - 40 * n) * n) * np.exp(-n * 17) + .5 * np.sin(TAU * 317 * n) * np.exp(-n * 30)
+    fx("bow", mix(.6, (0, stick(640, .06, 3), 1.0), (.003, twang, .75), (.0, noise(.03, 8) * np.linspace(1, 0, int(.03 * SR)), .5)), .16, .7, .85, 7000)
+
+
+def m_drip():
+    """A float that is pulled under."""
+    n = np.arange(int(.16 * SR)) / SR
+    fx("drip", mix(.5, (0, np.sin(TAU * (420 + 2600 * n) * n) * np.exp(-n * 26), .8), (.07, np.sin(TAU * (640 + 3000 * n) * n) * np.exp(-n * 34), .5)), .25, .8, .6, 8000)
+
+
+def m_drink():
+    """Three swallows and the mug put down."""
+    n = np.arange(int(.13 * SR)) / SR
+    gulp = lambda f: np.sin(TAU * (f + 700 * n) * n) * np.sin(np.pi * n / .13) ** 2
+    fx("drink", mix(1.5, (0, gulp(170), .8), (.30, gulp(190), .8), (.60, gulp(160), .9), (1.10, stick(380, .12, 6), .7)), .12, .6, .6, 5000)
+
 JOBS = {**{k[2:]: v for k, v in list(globals().items()) if k.startswith("m_")}, "effects": effects, "snip": lambda: fx("snip", mix(1.1, (0, snip(), 1), (.33, snip(.13, 3), .7)), .22, .9, .8, 6500)}
 
 

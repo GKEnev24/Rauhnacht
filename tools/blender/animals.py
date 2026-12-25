@@ -1,6 +1,6 @@
 """The wild things of the valley: crows, sitting and on the wing, and the snow hare.
 
-blender -b -P tools/blender/animals.py     writes game/assets/animals/animals.glb
+blender -b -P tools/blender/animals.py -- [folder]     writes game/assets/animals/animals.glb
 Vertex colours tell beast.gdshader what moves: red how far out on a wing or up an ear, green the fore legs, blue the hind legs; alpha is shade.
 """
 import math
@@ -13,7 +13,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).parent))
 import skel
 
-OUT = skel.GAME / "assets" / "animals"
+OUT = Path(sys.argv[sys.argv.index("--") + 1]) if "--" in sys.argv else skel.GAME / "assets" / "animals"
 bpy.ops.wm.read_homefile(use_empty=True)
 MAT = bpy.data.materials.new("beast")
 
@@ -80,6 +80,66 @@ class Beast:
             bpy.ops.mesh.normals_make_consistent(inside=False)
             bpy.ops.object.mode_set(mode="OBJECT")
         print("BEAST", self.name, len(me.polygons), "faces")
+
+
+    def ear(self, root, tip, open_, wide, cup, sharp=.62):
+        """A thin leaf, hollow towards open_; red says how far up, alpha that it is dark within."""
+        root, tip = np.array(root, float), np.array(tip, float)
+        way = tip - root
+        face = np.array(open_, float)
+        face -= way * (face @ way) / (way @ way)
+        face /= np.linalg.norm(face)
+        across = np.cross(way / np.linalg.norm(way), face)
+        n, m, k = 13, 11, len(self.V)
+        for lay in (0, 1):
+            for i in range(n):
+                u = i / (n - 1)
+                w = wide * (max(math.sin(math.pi * (.16 + .84 * u) ** sharp), 0) ** .8 + .004)
+                for j in range(m):
+                    v = j / (m - 1) * 2 - 1
+                    deep = cup * w * (1 - v * v) * (1.15 - .75 * u)
+                    p = root + way * u + across * v * w - face * (deep + .0035 * lay * (1 - v * v)) - face * .10 * wide * math.sin(u * math.pi)
+                    self.V.append(p)
+                    self.C.append((max(u, .3), 0, 0, 1.0 if lay else .25 + .45 * abs(v)))
+        for lay in (0, 1):
+            for i in range(n - 1):
+                for j in range(m - 1):
+                    q = [k + lay * n * m + i * m + j, k + lay * n * m + i * m + j + 1, k + lay * n * m + (i + 1) * m + j + 1, k + lay * n * m + (i + 1) * m + j]
+                    self.F.append(tuple(q) if lay else tuple(reversed(q)))
+
+    def skin(self, voxel=.0095, faces=16000, soft=9):
+        """Melts the parts into one skin, as they are under a coat, and hands the painted colours on."""
+        self.done()
+        o = bpy.data.objects[self.name]
+        old, col = np.array(self.V, "f4"), np.array(self.C, "f4")
+        with bpy.context.temp_override(object=o, active_object=o, selected_editable_objects=[o]):
+            for kind, values in (("REMESH", {"mode": "VOXEL", "voxel_size": voxel}), ("SMOOTH", {"factor": .5, "iterations": soft}), ("DECIMATE", {"ratio": 1.0})):
+                m = o.modifiers.new(kind, kind)
+                for k, v in values.items():
+                    setattr(m, k, v)
+                if kind == "DECIMATE":
+                    m.ratio = min(faces / (len(o.data.polygons) * 2), 1)
+                bpy.ops.object.modifier_apply(modifier=m.name)
+        me = o.data
+        co = np.zeros(len(me.vertices) * 3, "f4")
+        me.vertices.foreach_get("co", co)
+        co = co.reshape(-1, 3)
+        from mathutils.kdtree import KDTree
+        t = KDTree(len(old))
+        for i, v in enumerate(old):
+            t.insert(v, i)
+        t.balance()
+        out = np.zeros((len(co), 4), "f4")
+        for i, v in enumerate(co):
+            near = t.find_n(v, 6)
+            w = np.array([1 / (d + .004) for _, _, d in near])
+            out[i] = (col[[k for _, k, _ in near]] * w[:, None]).sum(0) / w.sum()
+        for a in list(me.color_attributes):
+            me.color_attributes.remove(a)
+        me.color_attributes.new("Col", "FLOAT_COLOR", "POINT").data.foreach_set("color", out.ravel())
+        me.color_attributes.active_color = me.color_attributes[0]
+        me.polygons.foreach_set("use_smooth", [True] * len(me.polygons))
+        print("SKIN", self.name, len(me.polygons), "faces", co.min(0).round(2), co.max(0).round(2))
 
 
 def fingers(j, m, deep=.45, n=6):
@@ -171,4 +231,83 @@ for k in range(38): # tail
             C[i, j] = (min(v * 1.2, 1), 0, 0, .55 + .45 * v)
     b.sheet(P, C, .003)
 b.done()
+
+# ---- Red deer: hind and stag. red: ears and tail; green, blue: how far down a fore or hind leg
+HOOF = bpy.data.materials.new("horn")
+
+
+def ears(o, all_, sharp=.62):
+    """Too thin to be melted into the skin with the rest: set on afterwards."""
+    e = Beast("ears")
+    for one in all_:
+        e.ear(*one, sharp=sharp)
+    e.done()
+    h = bpy.data.objects["ears"]
+    with bpy.context.temp_override(object=o, active_object=o, selected_editable_objects=[o, h], selected_objects=[o, h]):
+        bpy.ops.object.join()
+
+
+def deer(name, stag):
+    b = Beast(name)
+    k, S = (1.12 if stag else 1.0), dict(seg=22, side_on=True)
+    w = 1.0 + .10 * stag
+    b.loft([(0, -.74, 1.02, .02, .03), (0, -.69, 1.03, .105, .135), (0, -.55, 1.015, .168, .205), (0, -.32, .975, .170, .200), (0, -.06, .945, .190 * w, .225), (0, .18, .940, .186 * w, .252), (0, .38, .975, .150 * w, .250), (0, .52, 1.03, .080, .150), (0, .56, 1.05, .02, .04)], **S)
+    b.loft([(0, .10, .99, .115 * w, .185), (0, .26, 1.045, .110 * w, .20), (0, .42, 1.13, .092 * w, .185 * w), (0, .54, 1.27, .070 * w, .135 * w), (0, .625, 1.42, .056 * w, .100 * w), (0, .67, 1.535, .050, .072), (0, .69, 1.58, .02, .03)], **S)
+    b.loft([(0, .625, 1.560, .02, .03), (0, .665, 1.572, .046, .058), (0, .725, 1.572, .057, .070), (0, .790, 1.556, .055, .068), (0, .850, 1.526, .040, .052), (0, .915, 1.492, .029, .040), (0, .980, 1.460, .025, .033), (0, 1.035, 1.434, .027, .031), (0, 1.075, 1.413, .027, .028), (0, 1.094, 1.402, .019, .020), (0, 1.100, 1.398, .008, .008)], **S)
+    b.loft([(0, -.70, 1.10, .030, .020), (0, -.755, 1.06, .030, .020), (0, -.785, .985, .022, .014), (0, -.79, .94, .005, .004)], 10, lambda t: (t * .6, 0, 0))
+    for s in (-1, 1):
+        # Cheek, the ridge over the eye, nostril
+        b.loft([(s * .026, .69, 1.520, .018, .030), (s * .040, .745, 1.500, .017, .043), (s * .034, .810, 1.474, .013, .034), (s * .018, .90, 1.443, .010, .018), (s * .010, 1.00, 1.408, .010, .012), (s * .006, 1.055, 1.390, .009, .010)], 10)
+        b.loft([(s * .044, .745, 1.604, .006, .006), (s * .061, .785, 1.594, .011, .010), (s * .052, .835, 1.566, .006, .006)], 10)
+        b.loft([(s * .052, .760, 1.560, .006, .008), (s * .061, .790, 1.553, .009, .009), (s * .046, .840, 1.532, .005, .006)], 8)
+        b.loft([(s * .017, 1.045, 1.438, .006, .006), (s * .026, 1.074, 1.424, .010, .010), (s * .018, 1.094, 1.408, .006, .006)], 8)
+        fore = lambda t: (0, min(max(t - .08, 0) * 2.6, 1), 0)
+        hind = lambda t: (0, 0, min(max(t - .08, 0) * 2.6, 1))
+        b.loft([(s * .095, .33, 1.06, .055, .150), (s * .122, .32, .88, .064, .110), (s * .118, .325, .71, .044, .064), (s * .112, .345, .56, .030, .035), (s * .112, .350, .49, .032, .036), (s * .112, .345, .43, .022, .025), (s * .112, .340, .26, .018, .021), (s * .112, .340, .145, .022, .025), (s * .112, .358, .090, .018, .020), (s * .112, .378, .050, .022, .031), (s * .112, .390, .004, .026, .041)], 14, fore, side_on=True)
+        b.loft([(s * .085, -.50, 1.08, .075, .175), (s * .130, -.47, .92, .088, .170), (s * .130, -.46, .77, .064, .118), (s * .122, -.53, .64, .038, .060), (s * .116, -.625, .53, .027, .042), (s * .116, -.640, .47, .025, .036), (s * .116, -.620, .39, .021, .026), (s * .116, -.590, .24, .018, .022), (s * .116, -.572, .140, .022, .026), (s * .116, -.552, .090, .018, .020), (s * .116, -.532, .050, .022, .031), (s * .116, -.520, .004, .026, .041)], 14, hind, side_on=True)
+    if stag:  # the mane under the neck
+        b.loft([(0, .40, .86, .04, .06), (0, .50, 1.02, .070, .115), (0, .60, 1.20, .058, .100), (0, .665, 1.38, .046, .070), (0, .70, 1.48, .02, .02)], **S)
+    b.skin(.0068, 17000, 6)
+    o = bpy.data.objects[name]
+    ears(o, [((s * .036, .672, 1.600), (s * .182, .640, 1.735), (s * .30, 1, -.10), .040, .75) for s in (-1, 1)])
+    if stag:  # twelve points
+        a = Beast(name + "_horn")
+        for s in (-1, 1):
+            p = lambda *q: [(s * x, y, z, r, r) for x, y, z, r in q]
+            a.loft(p((.034, .705, 1.615, .021), (.040, .695, 1.650, .024), (.060, .670, 1.70, .017), (.150, .600, 1.83, .0165), (.255, .535, 1.98, .0155), (.330, .530, 2.13, .0145), (.350, .580, 2.27, .013), (.335, .625, 2.36, .008), (.325, .650, 2.41, .002)), 10)
+            a.loft(p((.050, .690, 1.665, .013), (.070, .770, 1.690, .012), (.090, .850, 1.735, .010), (.095, .900, 1.800, .006), (.094, .915, 1.840, .002)), 8)
+            a.loft(p((.085, .650, 1.735, .012), (.120, .710, 1.775, .011), (.150, .770, 1.830, .008), (.160, .800, 1.880, .002)), 8)
+            a.loft(p((.235, .550, 1.950, .012), (.270, .610, 1.985, .011), (.300, .675, 2.040, .008), (.310, .705, 2.090, .002)), 8)
+            a.loft(p((.345, .560, 2.220, .011), (.390, .545, 2.290, .010), (.425, .545, 2.365, .006), (.435, .550, 2.400, .002)), 8)
+            a.loft(p((.343, .600, 2.300, .010), (.320, .660, 2.345, .008), (.305, .705, 2.400, .002)), 8)
+        rng = np.random.default_rng(4)  # burrs and furrows
+        V = np.array(a.V)
+        a.V = list(V + rng.normal(0, .0008, V.shape))
+        a.done()
+        h = bpy.data.objects[name + "_horn"]
+        h.data.materials.clear()
+        h.data.materials.append(HOOF)
+        with bpy.context.temp_override(object=o, active_object=o, selected_editable_objects=[o, h], selected_objects=[o, h]):
+            bpy.ops.object.join()
+    for v in o.data.vertices:
+        v.co *= k
+
+
+deer("hind", False)
+deer("stag", True)
+
+# ---- Fox
+b = Beast("fox")
+S = dict(seg=18, side_on=True)
+b.loft([(0, -.33, .36, .01, .015), (0, -.30, .365, .050, .060), (0, -.18, .355, .068, .078), (0, .0, .345, .062, .072), (0, .14, .345, .066, .088), (0, .22, .365, .045, .070), (0, .26, .38, .01, .02)], **S)
+b.loft([(0, .04, .350, .050, .062), (0, .14, .375, .048, .070), (0, .22, .420, .044, .060), (0, .29, .465, .038, .046), (0, .31, .48, .01, .02)], **S)
+b.loft([(0, .255, .475, .015, .02), (0, .285, .482, .044, .042), (0, .318, .482, .053, .044), (0, .350, .468, .042, .036), (0, .376, .452, .023, .023), (0, .410, .442, .0165, .0175), (0, .442, .434, .0125, .0135), (0, .458, .431, .009, .009), (0, .463, .430, .003, .003)], **S)
+b.loft([(0, -.31, .375, .022, .022), (0, -.40, .345, .040, .040), (0, -.52, .275, .055, .055), (0, -.64, .205, .050, .050), (0, -.73, .165, .028, .028), (0, -.77, .150, .004, .004)], 14, lambda t: (t * .8, 0, 0))
+for s in (-1, 1):
+    b.loft([(s * .036, .300, .462, .014, .020), (s * .050, .322, .456, .014, .022), (s * .030, .356, .446, .008, .012)], 10)
+    b.loft([(s * .024, .338, .503, .006, .005), (s * .034, .352, .492, .007, .006), (s * .024, .372, .472, .004, .004)], 8)
+    b.loft([(s * .036, .165, .37, .026, .060), (s * .044, .160, .28, .020, .032), (s * .044, .165, .19, .013, .017), (s * .044, .165, .10, .010, .012), (s * .044, .172, .035, .012, .014), (s * .044, .190, .008, .014, .022)], 10, lambda t: (0, min(t * 1.8, 1), 0), side_on=True)
+    b.loft([(s * .032, -.245, .37, .034, .072), (s * .046, -.225, .28, .028, .050), (s * .046, -.255, .20, .015, .022), (s * .044, -.300, .145, .010, .014), (s * .044, -.275, .06, .010, .011), (s * .044, -.255, .008, .014, .022)], 10, lambda t: (0, 0, min(t * 1.8, 1)), side_on=True)
+b.skin(.0045, 10000, 5)
+ears(bpy.data.objects["fox"], [((s * .030, .300, .508), (s * .052, .286, .598), (s * .30, 1, .05), .027, .70) for s in (-1, 1)], .45)
 bpy.ops.export_scene.gltf(filepath=str(OUT / "animals.glb"), export_animations=False, export_vertex_color="ACTIVE", export_materials="EXPORT")

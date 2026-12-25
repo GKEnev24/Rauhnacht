@@ -87,6 +87,12 @@ func _ready() -> void:
 	life.player = player
 	life.valley = valley
 	add_child(life)
+	var quarry := Quarry.new()
+	quarry.story = story
+	quarry.player = player
+	quarry.valley = valley
+	add_child(quarry)
+	player.quarry = quarry
 	wilds = Wilds.new()
 	wilds.story = story
 	wilds.player = player
@@ -125,6 +131,11 @@ func _ready() -> void:
 		add_child(n)
 	if args.has("trade"):
 		var n := Tests.Trade.new()
+		n.main = self
+		n.args = args
+		add_child(n)
+	if args.has("chase"):
+		var n := Tests.Chase.new()
 		n.main = self
 		n.args = args
 		add_child(n)

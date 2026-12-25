@@ -96,6 +96,11 @@ var _felled := 0
 var _peace := 0.0
 ## The axe is in the air.
 var _thrown := false
+## The animals of the valley, which a throw or a bolt can meet.
+var quarry: Quarry
+var _bow: Node3D
+## Seconds until the crossbow is spanned again.
+var _span := 0.0
 
 
 func _ready() -> void:
@@ -124,6 +129,7 @@ func become(who: String) -> void:
 	ember = 0.0
 	_timers(0.0)
 	weapon = null
+	_bow = null
 	trail.tip = null
 	person.queue_free()
 	for c in get_children():
@@ -260,7 +266,7 @@ func felled(great: bool) -> void:
 
 func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		var k: float = 0.0022 * Game.settings.sensitivity
+		var k: float = 0.0022 * Game.settings.sensitivity * (0.55 if state == "aim" else 1.0)
 		yaw -= e.relative.x * k
 		pitch = clampf(pitch - e.relative.y * k * (-1.0 if Game.settings.invert_y else 1.0), -1.15, 0.75)
 		if e.relative.length() > 4.0:
@@ -394,6 +400,8 @@ func _physics_process(dt: float) -> void:
 		"move":
 			want = _move(w, dt)
 			_act(w)
+			if state == "move" and can_aim() and held("aim"):
+				enter("aim")
 		"attack":
 			if t < _hit[0] and _aim():
 				turn_to(_aim().global_position, 9.0, dt)
@@ -435,6 +443,19 @@ func _physics_process(dt: float) -> void:
 				_act(w)
 			elif not held("parry") or not control:
 				_free()
+		"aim":
+			facing = rotate_toward(facing, yaw + PI, 12.0 * dt)
+			if _span <= 0.0 or person.current != "reload":
+				person.loop("shoot_idle", 0.18)
+			if _buffer == "light" and _span <= 0.0:
+				_buffer = ""
+				_shoot()
+			elif _buffer == "dodge":
+				_act(w)
+			elif _buffer in ["light", "heavy"]:
+				_buffer = "" # no blow of the axe that was never meant
+			if state == "aim" and (not held("aim") or not can_aim()):
+				_free()
 		"hit":
 			if t > 0.36 or t > 0.16 and _buffer == "dodge":
 				_free()
@@ -468,6 +489,8 @@ func _physics_process(dt: float) -> void:
 		_pace = _pace.move_toward(Vector3.ZERO, STOP * 1.3 * dt)
 		if state in ["attack", "parry", "charge", "cast"]:
 			want += _pace * 0.7
+	_show_bow()
+	_span = maxf(_span - dt, 0.0)
 	settle(dt, want)
 	_bend(dt)
 	_wear(dt, want.length())
@@ -477,6 +500,94 @@ func _physics_process(dt: float) -> void:
 		velocity = Vector3.ZERO
 	footsteps(dt, Vector2(velocity.x, velocity.z).length() if state in ["move", "drink"] else 0.0, terrain)
 	_camera(dt)
+
+
+# ---- The crossbow ----
+
+func can_aim() -> bool:
+	return control and not (unarmed or small or hushed or run_only or _thrown) and Game.owns("crossbow")
+
+
+## In his hands only while he aims.
+func _show_bow() -> void:
+	var on := state == "aim"
+	if on and _bow == null:
+		_bow = Mats.weapon("crossbow")
+		person.hold(_bow, "r", 0.2, person.skeleton.motion_scale)
+	if _bow:
+		_bow.visible = on
+		if on:
+			level(_bow, forward() * cos(pitch) + Vector3.UP * sin(pitch))
+		if weapon and not _thrown:
+			weapon.visible = not on
+
+
+## How far the crossbow is from being ready, 0 to 1.
+func spanning() -> float:
+	return _span / _span_time()
+
+
+func _span_time() -> float:
+	return 1.15 if Game.has("h4") else 2.3
+
+
+func _shoot() -> void:
+	if Game.count("bolt") < 1:
+		Sound.play("deny", -8.0)
+		return
+	Game.state.goods["bolt"] = Game.count("bolt") - 1
+	_span = _span_time()
+	Sound.play_at("bow", self, 0.0, randf_range(0.95, 1.05))
+	person.play("reload", 0.25, 1.667 / _span)
+	shake(0.12)
+	var space := get_world_3d().direct_space_state
+	var eye := cam.global_position
+	var look := -cam.global_basis.z
+	var aimed := space.intersect_ray(PhysicsRayQueryParameters3D.create(eye, eye + look * 90.0, 1))
+	var from := global_position + Vector3.UP * 1.42 + forward() * 0.6
+	var to: Vector3 = aimed.position if not aimed.is_empty() else eye + look * 90.0
+	for f: Fighter in _around(60.0):
+		var near := Geometry3D.get_closest_point_to_segment(f.heart(), eye, eye + look * 90.0)
+		if near.distance_to(f.heart()) < 0.5:
+			to = near
+	_bolt(from, (to - from).normalized() * 48.0)
+
+
+## One bolt, from the bow to whatever it meets.
+func _bolt(at: Vector3, v: Vector3) -> void:
+	var b := Mats.weapon("bolt")
+	get_parent().add_child(b)
+	var space := get_world_3d().direct_space_state
+	var dmg: float = Rules.GOODS["crossbow"].dmg * (1.5 if Game.has("h5") else 1.0)
+	var flown := 0.0
+	while is_inside_tree() and flown < 2.0:
+		var dt := get_physics_process_delta_time()
+		flown += dt
+		v.y -= 2.2 * dt
+		var next := at + v * dt
+		b.global_transform = Transform3D(Basis(Quaternion(Vector3.UP, v.normalized())), at)
+		if quarry:
+			var hit := quarry.struck(at, next, dmg)
+			if hit:
+				hit.bolts += 1
+				Sound.play_at("hit_flesh", hit, -2.0, 1.2)
+				b.queue_free()
+				return
+		for f: Fighter in _around(60.0):
+			if Geometry3D.get_closest_point_to_segment(f.heart(), at, next).distance_to(f.heart()) < 0.38 + f.radius * 0.5:
+				(f as Foe).take(self, dmg * 0.6, 10.0, {"hurl": true})
+				b.queue_free()
+				return
+		var wall := space.intersect_ray(PhysicsRayQueryParameters3D.create(at, next, 1))
+		if not wall.is_empty():
+			b.global_position = wall.position - v.normalized() * 0.22
+			Sound.play_at("hit_stone", b, -12.0, 1.6)
+			get_tree().create_timer(25.0, false).timeout.connect(b.queue_free)
+			return
+		at = next
+		await get_tree().physics_frame
+	if is_instance_valid(b):
+		b.queue_free()
 
 
 ## Small steps behind the axe.
@@ -805,6 +916,8 @@ func _execute(v: Fighter) -> void:
 
 func on_swing() -> void:
 	super()
+	if quarry and not move.has("hurl"):
+		quarry.struck(center(), center() + forward() * 1.7, power(), 0.3)
 	if move.has("hurl"):
 		_hurl(move)
 	elif move.has("ring"):
@@ -848,8 +961,9 @@ func _hurl(m: Dictionary) -> void:
 	get_parent().add_child(a)
 	var f := lock if lock else pick_target(20.0, 0.5)
 	var from := center() + forward() * 0.5 + Vector3.UP * 0.25
-	var way := (f.heart() - from).normalized() if f else -cam.global_basis.z
-	if not f:
+	var prey: Beast = quarry.ahead(cam.global_position, -cam.global_basis.z, 24.0) if quarry and not f else null
+	var way: Vector3 = (f.heart() - from).normalized() if f else ((prey.heart() - from).normalized() if prey else -cam.global_basis.z)
+	if not f and not prey:
 		way = Vector3(way.x, clampf(way.y, -0.15, 0.3), way.z).normalized()
 	var turn := atan2(way.x, way.z)
 	var at := from
@@ -871,6 +985,10 @@ func _hurl(m: Dictionary) -> void:
 			var next := at + way * 27.0 * dt
 			var wall := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(at, next + way * 0.2, 1))
 			gone += 27.0 * dt
+			if quarry and quarry.struck(at, next, power() * m.dmg, 0.22):
+				back = true
+				stuck = 0.08
+				Sound.play_at("hit_flesh", self, -4.0)
 			at = next
 			if not wall.is_empty():
 				at = wall.position
@@ -1226,6 +1344,8 @@ func _camera(dt: float) -> void:
 	var want := (2.5 if small else (3.9 if _fighting() else 3.3)) + close * 5.0
 	if state == "execute":
 		want = 2.7
+	elif state == "aim":
+		want = 1.5
 	var wide := 0.72 if lock else 0.5
 	_over = move_toward(_over, _over_to, dt * 5.0)
 	var shoulder := _sweep(_cam_at, _cam_at + b.x * wide * _over)
@@ -1248,4 +1368,4 @@ func _camera(dt: float) -> void:
 	# Pressed against a wall the camera would sit in the head: hide the body instead of showing its inside
 	person.visible = _cam_dist > 0.75
 	_clear_view(cam.global_position, head)
-	cam.fov = lerpf(cam.fov, 50.0 if state == "execute" else (69.0 + 4.0 * smoothstep(1.5, 4.0, _stride) if _sprint else 62.0), 1.0 - exp(-5.0 * dt))
+	cam.fov = lerpf(cam.fov, 50.0 if state == "execute" else 42.0 if state == "aim" else (69.0 + 4.0 * smoothstep(1.5, 4.0, _stride) if _sprint else 62.0), 1.0 - exp(-5.0 * dt))

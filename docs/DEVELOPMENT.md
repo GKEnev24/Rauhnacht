@@ -86,7 +86,8 @@ The generated files are committed, so this is only needed after changing a scrip
     python tools/make_icons.py              the icons of the menus and the display
     blender -b -P tools/blender/buildings.py
     blender -b -P tools/blender/weapons.py
-    blender -b -P tools/blender/animals.py  crows and the hare
+    python tools/make_boards.py             the boards and tables of the games for coins
+    blender -b -P tools/blender/animals.py  crows, the hare, deer, the fox and the horse of the Wild Hunt
     python tools/make_horse.py              the drawings in the ice cave
 
 `people.py` dresses a MakeHuman body; `dress.py` grows the hair, brows and beards strand by strand, drapes shawls, winds scarves and ties aprons, tucks each layer of clothing under the next, and bakes the shade between them into the vertex colours. Materials whose name ends in `_in` are under a roof and get no snow.

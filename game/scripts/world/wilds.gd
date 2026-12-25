@@ -40,6 +40,7 @@ func _ready() -> void:
 		if i in Game.state.shrines:
 			_light(i)
 	_seams()
+	_holes()
 	for i in Lore.CROSSES.size():
 		_cross(i)
 
@@ -152,6 +153,101 @@ func _seams() -> void:
 			holder.queue_free(), 2.4, func() -> bool: return not id in Game.state.chests and not player.unarmed)
 
 
+# ---- Fishing ----
+
+## Holes in the ice, a stone's throw from the shore; each feeds a man for a while.
+const HOLES := [0.35, 1.5, 2.55, 3.7, 4.75, 5.7]
+const ENOUGH := 6
+var _holes_at: Array[Vector3] = []
+var _caught := {}
+var _angling := false
+
+
+func _holes() -> void:
+	for i in HOLES.size():
+		var d := Vector3(cos(HOLES[i]), 0, sin(HOLES[i]))
+		var mid := Vector3(330, 0, 20)
+		var r := 30.0
+		while r < 188.0 and valley.terrain.height(mid.x + d.x * r, mid.z + d.z * r) < -0.4:
+			r += 2.0
+		var at := mid + d * (r - 11.0)
+		at.y = 0.03
+		_holes_at.append(at)
+		var m := MeshInstance3D.new()
+		var p := PlaneMesh.new()
+		p.size = Vector2(1.24, 1.24)
+		m.mesh = p
+		m.material_override = Mats.shader("hole")
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		m.visibility_range_end = 90.0
+		add_child(m)
+		m.global_position = at + Vector3.UP * 0.012
+		var pail := Mats.prop("wooden_bucket_01", 0.3)
+		add_child(pail)
+		pail.global_position = at - d.rotated(Vector3.UP, 1.0) * 1.15
+		story.spot(at, "Fish through the ice", func() -> void: _fish(i), 2.0, func() -> bool: return not _angling and Game.state.mission >= 1 and not player.unarmed)
+
+
+func _fish(i: int) -> void:
+	if not Game.owns("hook"):
+		story.hud.gain("You need a hook and line. The peddler in the square sells them.", Look.DIM, "hook")
+		return
+	var at := _holes_at[i]
+	_angling = true
+	player.control = false
+	player.enter("cast")
+	var d := ((player.global_position - at) * Vector3(1, 0, 1)).normalized()
+	player.global_position = at + d * 0.95 + Vector3.UP * (player.global_position.y - at.y)
+	player.facing = atan2(-d.x, -d.z)
+	player.yaw = atan2(d.x, d.z) + 0.5
+	var layer := CanvasLayer.new()
+	layer.layer = 4
+	add_child(layer)
+	var on := true
+	while on:
+		if _caught.get(i, 0) >= ENOUGH:
+			story.hud.gain("Nothing stirs down there any more. Try another hole, or rest first.", Look.DIM, "hook")
+			break
+		var a := Angling.new()
+		a.player = player
+		a.hole = at
+		layer.add_child(Look.fill(a))
+		var got: Array = [""]
+		a.done.connect(func(f: String) -> void: got[0] = f)
+		var over := [false]
+		a.done.connect(func(_f: String) -> void: over[0] = true)
+		while not over[0]:
+			# He stays on his knees, until something with teeth comes over the ice
+			player.t = 0.0
+			player.person.loop("crouch", 0.3)
+			if player.state != "cast" or player.fighting():
+				over[0] = true
+				on = false
+			await get_tree().physics_frame
+		on = on and not a.given_up
+		a.queue_free()
+		if got[0] != "":
+			var n := 2 if Game.has("f3") and randf() < 0.5 else 1
+			_caught[i] = _caught.get(i, 0) + 1
+			Game.add_goods(got[0], n)
+			Game.add_xp({"pike": 20, "waller": 120}.get(got[0], 8))
+			if got[0] == "waller":
+				story.hud.banner("The Old Waller", "Nobody will believe this", 5.0, Look.FROST, "waller", Rules.GOODS["waller"].text)
+	layer.queue_free()
+	_angling = false
+	player.control = true
+	if player.state == "cast":
+		player.enter("move")
+	save()
+
+
+## A fire to roast something over: every bell that has been rung has one.
+func by_fire() -> bool:
+	return Game.state.shrines.any(func(i: int) -> bool:
+		var s: Array = valley.land.shrines[i]
+		return player.global_position.distance_to(Vector3(s[1], s[2], s[3])) < 9.0)
+
+
 func _token(i: int) -> void:
 	var n: Array = Lore.NAMES[i]
 	var at := valley.terrain.ground(Vector3(n[2], 0, n[3]))
@@ -212,6 +308,7 @@ func rest(i: int) -> void:
 		_light(i)
 		story.hud.banner(s[0], "Bell rung", 3.0, Look.BRASS, "bell")
 		Game.add_xp(25)
+	_caught.clear()
 	Sound.play_at("toll", player, 3.0, 1.0, 120.0)
 	player.enter("cast")
 	player.person.play("kneel_work", 0.2, 1.4)
@@ -327,6 +424,12 @@ func _marks(p: Vector3) -> void:
 			if not i in Game.state.chests:
 				var c: Array = valley.land.camps[i]
 				m.append(["chest", Vector3(c[1] + 4.0, c[2], c[3] + 3.0), 120.0])
+	if Game.owns("hook"):
+		for at in _holes_at:
+			m.append(["hole", at, 120.0])
+	if Game.has("h2"):
+		for b in player.quarry.beasts:
+			m.append(["beast", b.global_position, 90.0])
 	for i in valley.land.shrines.size():
 		var s: Array = valley.land.shrines[i]
 		m.append(["shrine", Vector3(s[1], s[2], s[3]), 1e9 if i in Game.state.shrines else 170.0])

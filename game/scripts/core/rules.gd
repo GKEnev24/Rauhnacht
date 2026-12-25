@@ -107,6 +107,18 @@ const SKILLS := {
 	"m4": ["Merchant", "Fair Scales", "Traders pay you a third more for silver."],
 	"m5": ["Merchant", "Hard Head", "Drink goes to your head half as fast, and does you as much good."],
 	"m6": ["Merchant", "Made to Measure", "Armor protects you a quarter better."],
+	"f1": ["Fisher", "Patient Hand", "The fish bite in half the time."],
+	"f2": ["Fisher", "Feel for the Line", "You have half as long again to strike."],
+	"f3": ["Fisher", "Second Hook", "Every other fish comes up with a friend."],
+	"f4": ["Fisher", "Greased Line", "The line takes a quarter more before it breaks."],
+	"f5": ["Fisher", "Friday's Price", "Fish sell for half as much again."],
+	"f6": ["Fisher", "The Deep Hole", "The big ones find your hook: pike, and what lives under the pike."],
+	"h1": ["Hunter", "Soft Steps", "Animals notice you from a third nearer."],
+	"h2": ["Hunter", "Tracker", "Animals nearby show on the compass."],
+	"h3": ["Hunter", "Clean Knife", "One more hide, fur or antler from everything you skin."],
+	"h4": ["Hunter", "Quick Hands", "You span the crossbow in half the time."],
+	"h5": ["Hunter", "Straight Flight", "Your bolts strike half as hard again."],
+	"h6": ["Hunter", "Nothing Wasted", "Twice as much meat from every animal."],
 	"g1": ["Gambler", "Steady Hand", "Once at every sitting of Six Bones, throw again when nothing counts."],
 	"g2": ["Gambler", "Counting Odds", "You see how likely the next throw is to cost you everything."],
 	"g3": ["Gambler", "Deep Pockets", "Play for 50 coins. The others bring more to the table, too."],
@@ -144,16 +156,35 @@ const GOODS := {
 	"refill": {"kind": "now", "name": "Fill the Flasks", "price": 6, "fill": true, "text": "Every flask you carry, filled to the neck."},
 	"whetstone": {"kind": "edge", "name": "Whetstone", "price": 8, "gives": {"dmg": 0.08}, "text": "A slip of blue stone from Belgium, good for one long evening. A fresh edge bites deeper."},
 	"candle": {"kind": "now", "name": "Blessed Candle", "price": 10, "wrath": 60.0, "text": "Lit at both ends of Advent, it says on the paper. Hold it until it goes out, and you remember exactly what you are angry about."},
+	"crossbow": {"kind": "tool", "name": "Hunting Crossbow", "price": 90, "dmg": 30.0, "text": "Ash, horn and a steel bow. Hold {aim} to raise it. An animal that has not noticed you falls to a single bolt."},
+	"bolt": {"kind": "ammo", "name": "Crossbow Bolts", "price": 8, "pack": 6, "text": "Six in a bundle, with goose feathers. Skin what you shoot, and you get them back."},
+	"hook": {"kind": "tool", "name": "Hook and Line", "price": 14, "text": "Horsehair, a float, and a hook made from a needle. There are holes in the ice on the lake, close to the shore."},
+	"venison": {"kind": "meat", "name": "Venison", "sells": 6, "cooks": "roast", "text": "Dark, lean, and still warm. It wants a fire."},
+	"hare": {"kind": "meat", "name": "Hare", "sells": 4, "cooks": "stew", "text": "Small, and all of it legs."},
+	"hide": {"kind": "pelt", "name": "Deer Hide", "sells": 9, "text": "Thick winter hair. Somebody will be warm in it."},
+	"fox": {"kind": "pelt", "name": "Fox Fur", "sells": 13, "text": "Red as a coal. The burgomaster's wife would have worn it to church."},
+	"antlers": {"kind": "pelt", "name": "Antlers", "sells": 18, "text": "Twelve points. In this valley people look twice before they hang such a thing over a door."},
+	"char": {"kind": "fish", "name": "Char", "sells": 3, "cooks": "fried", "text": "Red belly, white fins. It only lives where the water never gets warm."},
+	"trout": {"kind": "fish", "name": "Lake Trout", "sells": 4, "cooks": "fried", "text": "Silver, with black crosses along the side."},
+	"whitefish": {"kind": "fish", "name": "Whitefish", "sells": 3, "cooks": "fried", "text": "The bread of the lake. Everybody in the valley grew up on it."},
+	"burbot": {"kind": "fish", "name": "Burbot", "sells": 6, "cooks": "fried", "text": "Spawns at midwinter and looks like a bad dream. The liver is worth the rest of it."},
+	"pike": {"kind": "fish", "name": "Pike", "sells": 11, "cooks": "fried", "text": "As long as an arm, and most of that is teeth."},
+	"waller": {"kind": "fish", "name": "The Old Waller", "sells": 45, "cooks": "fried", "text": "A catfish with a head like a bucket, older than the church bell. Fishermen are not believed when they talk about it."},
+	"roast": {"kind": "food", "name": "Roast Venison", "gives": {"hp": 35, "wind": 0.1}, "text": "Turned slowly, with juniper. For as long as it lasts, nothing is wrong."},
+	"stew": {"kind": "food", "name": "Hare Stew", "gives": {"hp": 20, "heal": 0.5}, "text": "Hare, an onion and snow water. Better than it has any right to be."},
+	"fried": {"kind": "food", "name": "Fish from the Coals", "gives": {"breath": 20, "wrath": 0.1}, "text": "Blackened outside, white inside. Mind the bones."},
 	"ore": {"kind": "now", "name": "Silver Ore", "price": 11, "ore": 1, "text": "From the Kaltental mine. The peddler does not say who dug it."},
 }
 ## Who sells what, and what they say about themselves. Whoever buys silver pays in coin.
 const SHOPS := {
-	"korbinian": {"name": "Korbinian's Forge", "goods": {"Weapons": ["estoc", "mace", "hammer"], "Armor": ["jack", "buff", "plate", "bracers", "vambraces"]}, "tables": ["mill"]},
-	"ottilie": {"name": "Ottilie's Inn", "goods": {"Food": ["bread", "gingerbread", "soup", "ham"], "Drink": ["ale", "wine", "schnapps"]}, "tables": ["bones", "house"]},
+	"korbinian": {"name": "Korbinian's Forge", "goods": {"Weapons": ["estoc", "mace", "hammer"], "For the hunt": ["crossbow", "bolt"], "Armor": ["jack", "buff", "plate", "bracers", "vambraces"]}, "tables": ["mill"]},
+	"ottilie": {"name": "Ottilie's Inn", "goods": {"Food": ["bread", "gingerbread", "soup", "ham"], "Drink": ["ale", "wine", "schnapps"]}, "tables": ["bones", "house"], "takes": ["meat", "fish"]},
 	"hanne": {"name": "Hanne's Still-Room", "goods": {"Draughts": ["refill", "tea", "root"]}},
-	"peddler": {"name": "Ignaz the Peddler", "goods": {"Odds and ends": ["whetstone", "candle", "ore"]}, "buys": true, "tables": ["bones"]},
+	"peddler": {"name": "Ignaz the Peddler", "goods": {"Odds and ends": ["hook", "bolt", "whetstone", "candle", "ore"]}, "buys": true, "takes": ["pelt"], "tables": ["bones"]},
 }
 const GEAR := ["weapon", "body", "arms"]
+## What is bought once and kept, worn or not.
+const KEPT := ["weapon", "body", "arms", "tool"]
 ## Seconds that a meal, a drink or a fresh edge lasts.
 const LASTS := 600.0
 ## More than this, and he cannot take another drop.
@@ -162,6 +193,11 @@ const FULL := 2.0
 
 static func asks(id: String) -> int:
 	return maxi(roundi(GOODS[id].price * (0.9 if Game.has("m1") else 1.0)), 1)
+
+
+## Coins for something shot or caught.
+static func fetches(id: String) -> int:
+	return roundi(GOODS[id].sells * (1.5 if GOODS[id].kind == "fish" and Game.has("f5") else 1.0))
 
 
 ## Coins for a piece of silver ore.

@@ -23,7 +23,8 @@ var t := 0.0
 var move: Dictionary = {}
 var facing := 0.0
 var weapon: Node3D
-var _grip := Basis.IDENTITY
+var _grip := Transform3D.IDENTITY
+var _long := false
 var _twist := 0.0
 var trail := Fx.Trail.new()
 var frozen := 0.0
@@ -92,10 +93,19 @@ func arm(mesh: String, up := 0.2) -> void:
 	var k := person.skeleton.motion_scale
 	weapon = blade(mesh)
 	person.hold(weapon, "r", up, k)
-	_grip = weapon.basis
+	_grip = weapon.transform
+	_long = mesh == "musket"
 	trail.tip = weapon
 	trail.a = Vector3(0, 0.1, 0)
 	trail.b = Vector3(0, weapon.get_meta("top", 0.45 if up > 0.1 else 0.9), 0.1)
+
+
+## The arms of the shooting poses are made for a pistol: whatever is longer is laid along the line of sight, its butt to the shoulder.
+func level(w: Node3D, dir: Vector3, grip := 0.12) -> void:
+	var up := (Vector3.UP - dir * dir.y).normalized()
+	var k := person.skeleton.motion_scale
+	var hand := (person.bone_position("hand_r") + person.bone_position("hand_l")) * 0.5
+	w.global_transform = Transform3D(Basis(dir.cross(up), dir, up).scaled(Vector3.ONE * k), hand + dir * grip * k + up * 0.03 * k)
 
 
 func flat_to_point(p: Vector3) -> float:
@@ -240,7 +250,10 @@ func settle(dt: float, want: Vector3) -> void:
 	person.rotation.y = facing
 	if weapon:
 		_twist = move_toward(_twist, deg_to_rad(TWIST.get(person.current, 0.0)), dt * 9.0)
-		weapon.basis = _grip * Basis(Vector3.UP, _twist)
+		if _long and person.current in ["shoot_idle", "shoot"] and alive():
+			level(weapon, forward(), 0.02)
+		else:
+			weapon.transform = _grip * Transform3D(Basis(Vector3.UP, _twist), Vector3.ZERO)
 
 
 ## People are solid: whoever walks into one slides round.

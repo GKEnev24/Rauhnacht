@@ -1824,6 +1824,327 @@ def g6(i):  # Fortune's Friend: her wheel
     i.disc(32, 32, 2.4, cut=True)
 
 
+def fish_(i, x=32, y=32, long=27, high=11, tail=11, turn=0, belly=1.0, mouth=.16):
+    """A fish swimming left; long and high are half its length and height."""
+    i.turned(turn, x, y)
+    back = [(x - long, y + 1), (x - long * .72, y - high * .62), (x - long * .2, y - high), (x + long * .35, y - high * .68), (x + long * .78, y - high * .22)]
+    under = [(x + long * .78, y + high * .22), (x + long * .3, y + high * .72 * belly), (x - long * .25, y + high * belly), (x - long * .75, y + high * .6), (x - long, y + 1)]
+    i.poly(*curve(*back), (x + long, y - tail), *curve((x + long, y - tail), (x + long * .88, y), (x + long, y + tail)), *curve(*under))
+    i.disc(x - long * .74, y - high * .12, 1.9, cut=True)
+    i.arc(x - long * .30, y, high * .72, 118, 242, w=1.8, cut=True, ry=high * .85)
+    i.line((x - long, y + high * .25), (x - long * (1 - mouth), y + high * .34), w=1.6, cut=True)
+    i.straight()
+
+
+def fin_(i, *p):
+    i.poly(*p)
+
+
+@icon
+def char(i):
+    fish_(i, turn=-12)
+    for x, y in ((28, 28), (35, 27), (41, 28), (31, 34), (38, 33)):
+        i.disc(x, y, 1.3, cut=True)
+    i.poly((30, 18), (41, 16), (38, 25))
+    i.poly((30, 44), (38, 49), (36, 41))
+
+
+@icon
+def trout(i):
+    fish_(i, y=33, turn=10, high=12)
+    for x, y in ((27, 27), (34, 27), (41, 31), (31, 33), (37, 35), (45, 36)):
+        i.line((x - 1.8, y - 1.8), (x + 1.8, y + 1.8), w=1.4, cut=True)
+        i.line((x - 1.8, y + 1.8), (x + 1.8, y - 1.8), w=1.4, cut=True)
+    i.poly((32, 21), (42, 16), (43, 27))
+
+
+@icon
+def whitefish(i):
+    fish_(i, high=9.5, y=22, long=25)
+    fish_(i, high=9.5, y=43, x=34, long=25)
+
+
+@icon
+def burbot(i):  # long, with a frill and one hair on the chin
+    i.poly(*curve((5, 24), (14, 15), (26, 16), (38, 24), (48, 36), (58, 50)), *curve((58, 50), (46, 47), (34, 41), (22, 34), (10, 31), (5, 24)))
+    i.poly(*curve((26, 14), (38, 14), (52, 30), (61, 50)), *curve((60, 50), (48, 34), (38, 22), (26, 17)))
+    i.disc(13, 21, 2, cut=True)
+    i.line(*curve((11, 31), (12, 37), (9, 42)), w=2, taper=.8)
+    i.line((22, 20), (24, 31), w=1.8, cut=True)
+    i.poly((24, 33), (22, 45), (32, 40))
+
+
+@icon
+def pike(i):  # a mouth like a duck and the fins far back
+    i.poly(*curve((2, 34), (12, 28), (24, 24), (40, 25), (52, 29)), (62, 20), (58, 32), (62, 44), *curve((52, 36), (40, 41), (24, 41), (12, 38), (2, 34)))
+    i.poly((40, 26), (47, 14), (53, 28))
+    i.poly((40, 40), (46, 50), (52, 36))
+    i.line((2, 34.5), (16, 34.5), w=1.7, cut=True)
+    for x in (5, 9, 13):
+        i.poly((x - 1.4, 34), (x + 1.4, 34), (x, 30.6), cut=True)
+    i.disc(18, 30, 2, cut=True)
+    for x, y in ((28, 30), (34, 34), (40, 31), (30, 37)):
+        i.disc(x, y, 1.5, cut=True)
+
+
+@icon
+def waller(i):  # the old catfish, from the front: all mouth and whiskers
+    i.poly(*loop((32, 10), (50, 16), (60, 34), (50, 50), (32, 55), (14, 50), (4, 34), (14, 16)))
+    i.poly(*curve((11, 36), (22, 30), (32, 29), (42, 30), (53, 36)), *curve((53, 36), (42, 46), (32, 48), (22, 46), (11, 36)), cut=True)
+    for x in (17, 47):
+        i.disc(x, 23, 2.6, cut=True)
+    for q in (-1, 1):
+        i.line(*curve((32 + q * 14, 28), (32 + q * 27, 20), (32 + q * 30, 6)), w=2.4, taper=.9)
+        i.line(*curve((32 + q * 8, 53), (32 + q * 12, 59), (32 + q * 20, 62)), w=2, taper=.8)
+
+
+@icon
+def hook(i):  # a hook, its line and a float
+    i.line(*curve((44, 2), (42, 10), (43, 20)), w=1.8)
+    i.arc(43, 24, 4, w=2.6)
+    i.line((43, 28), (43, 44), w=4)
+    i.arc(32, 44, 11, 0, 168, w=4, ry=14)
+    i.poly((16, 48), (27, 47), (20, 34))
+    i.disc(16, 16, 8, 10)
+    i.line((8, 16), (24, 16), w=2, cut=True)
+    i.line((16, 3), (16, 29), w=2)
+
+
+@icon
+def fisher(i):  # a fish and the hook it is about to take
+    fish_(i, x=38, y=42, long=23, high=10, tail=9)
+    i.line((12, 2), (12, 30), w=2)
+    i.arc(7.5, 30, 4.6, 0, 180, w=2.6)
+    i.line((2.9, 30), (4.6, 25), w=2)
+
+
+@icon
+def hunter(i):  # a stag's head
+    i.poly(*loop((32, 30), (40, 34), (38, 46), (35, 58), (32, 61), (29, 58), (26, 46), (24, 34)))
+    for q in (-1, 1):
+        x = lambda v: 32 + q * v
+        i.poly((x(7), 34), (x(20), 29), (x(17), 37), (x(9), 40))
+        i.line(*curve((x(4), 31), (x(9), 22), (x(20), 16), (x(20), 3)), w=3.4, taper=1.8)
+        i.line((x(8), 23), (x(5), 12), w=2.6, taper=1.4)
+        i.line((x(15), 18.5), (x(12), 6), w=2.6, taper=1.4)
+        i.line((x(20.5), 12), (x(28), 4), w=2.6, taper=1.4)
+        i.disc(x(4.2), 41, 1.4, cut=True)
+
+
+@icon
+def antlers(i):
+    for q in (-1, 1):
+        x = lambda v: 32 + q * v
+        i.line(*curve((x(3), 58), (x(8), 44), (x(24), 32), (x(25), 6)), w=5, taper=2)
+        i.line(*curve((x(7), 47), (x(6), 38), (x(10), 28)), w=3.6, taper=1.6)
+        i.line(*curve((x(17), 37), (x(12), 27), (x(14), 16)), w=3.6, taper=1.6)
+        i.line(*curve((x(25), 22), (x(19), 14), (x(18), 6)), w=3.2, taper=1.4)
+        i.line((x(25.5), 16), (x(30), 7), w=2.8, taper=1.4)
+    i.poly((24, 54), (40, 54), (37, 62), (27, 62))
+
+
+@icon
+def crossbow(i):
+    i.turned(-45)
+    i.poly((28.5, 12), (35.5, 12), (36, 58), (38, 66), (27, 66), (28, 58))
+    i.line(*curve((4, 26), (16, 17), (32, 13), (48, 17), (60, 26)), w=5, taper=5)
+    i.line((4, 26), (32, 38), w=1.8)
+    i.line((60, 26), (32, 38), w=1.8)
+    i.arc(32, 5, 5.5, w=2.6)
+    i.disc(32, 38, 3.2, cut=True)
+    i.disc(32, 38, 1.4)
+    i.straight()
+
+
+@icon
+def bolt(i):
+    for dx in (-9, 9):
+        i.turned(45, dx=dx, dy=dx * .5)
+        i.line((32, 10), (32, 54), w=3)
+        i.poly((32, 0), (37, 11), (32, 9), (27, 11))
+        for q in (-1, 1):
+            i.poly((32 + q * 2, 40), (32 + q * 8, 46), (32 + q * 8, 58), (32 + q * 2, 52))
+    i.straight()
+
+
+@icon
+def hide(i):  # a skin stretched flat
+    i.poly(*loop((32, 4), (40, 14), (58, 8), (52, 24), (50, 38), (60, 56), (42, 50), (32, 62), (22, 50), (4, 56), (14, 38), (12, 24), (6, 8), (24, 14)))
+    for x, y, a in ((26, 26, 2), (36, 24, -2), (31, 35, 1), (24, 41, 2), (40, 38, -2)):
+        i.line((x, y), (x + a, y + 6), w=1.8, cut=True, taper=.8)
+
+
+@icon
+def fox(i):  # its face
+    i.poly((6, 6), (24, 20), (40, 20), (58, 6), (56, 32), (32, 60), (8, 32))
+    i.poly(*curve((9, 33), (20, 36), (29, 52)), (32, 57), *curve((35, 52), (44, 36), (55, 33)), (32, 60), cut=True)
+    i.poly((11, 13), (20, 21), (13, 27), cut=True)
+    i.poly((53, 13), (44, 21), (51, 27), cut=True)
+    for x, q in ((23, 1), (41, -1)):
+        i.poly((x - 4 * q, 29), (x + 3 * q, 33), (x - 2 * q, 34), cut=True)
+    i.disc(32, 56, 3.6)
+
+
+@icon
+def hare(i):  # running flat out
+    i.poly(*loop((14, 36), (26, 27), (40, 29), (50, 26), (58, 30), (56, 36), (46, 40), (34, 43), (20, 45)))
+    i.line(*curve((50, 27), (42, 19), (32, 16)), w=4.4, taper=2)
+    i.line(*curve((53, 26), (47, 16), (38, 11)), w=4.2, taper=2)
+    i.line(*curve((44, 38), (54, 43), (62, 50)), w=4, taper=2.4)
+    i.line(*curve((40, 40), (46, 47), (54, 54)), w=4, taper=2.4)
+    i.line(*curve((20, 40), (12, 48), (2, 50)), w=5.4, taper=2.6)
+    i.line(*curve((24, 43), (18, 52), (8, 57)), w=5, taper=2.6)
+    i.disc(12, 34, 4.4)
+    i.disc(53, 31, 1.5, cut=True)
+
+
+@icon
+def venison(i):  # a haunch
+    i.poly(*loop((40, 6), (56, 16), (56, 34), (42, 48), (28, 46), (22, 34), (26, 14)))
+    i.line((27, 44), (12, 57), w=6.4)
+    i.disc(9, 55, 4.6)
+    i.disc(13, 60, 4.2)
+    i.arc(40, 26, 10, w=2.2, cut=True, ry=11)
+    i.disc(40, 26, 3.4, cut=True)
+
+
+@icon
+def roast(i):  # on a spit over the fire
+    i.line((2, 26), (62, 18), w=2.6)
+    i.over(lambda o: o.poly(*loop((16, 22), (30, 9), (48, 12), (52, 24), (40, 35), (22, 34))), 1.6)
+    i.line((26, 15), (29, 30), w=1.9, cut=True)
+    i.line((36, 13), (39, 29), w=1.9, cut=True)
+    for x, h in ((18, 15), (32, 20), (46, 15)):
+        i.poly(*loop((x, 62 - h), (x + 6, 56), (x, 63), (x - 6, 56)))
+
+
+@icon
+def stew(i):
+    i.poly(*curve((8, 30), (10, 50), (22, 58)), *curve((42, 58), (54, 50), (56, 30)))
+    i.line((5, 30), (59, 30), w=5)
+    i.arc(32, 30, 25, 180, 360, w=2.6, ry=22)
+    i.line((20, 60), (17, 63), w=3.4)
+    i.line((44, 60), (47, 63), w=3.4)
+    i.line(*curve((24, 24), (21, 18), (26, 13)), w=2.2, taper=1)
+    i.line(*curve((36, 24), (33, 18), (38, 13)), w=2.2, taper=1)
+
+
+@icon
+def fried(i):  # a fish on a stick beside the coals
+    i.line((32, 1), (32, 60), w=2.6)
+    i.over(lambda o: fish_(o, x=32, y=28, long=22, high=9, tail=8, turn=90), 1.4)
+    for x, y, r in ((12, 58, 5), (22, 60, 4), (43, 60, 4.4), (53, 57, 5.4)):
+        i.disc(x, y, r, r * .8)
+
+
+@icon
+def f1(i):  # Patient Hand: an hourglass of water with a fish in it
+    for y in (5, 59):
+        i.line((14, y), (50, y), w=5)
+    i.line(*curve((18, 8), (20, 22), (30, 32), (20, 42), (18, 56)), w=2.6)
+    i.line(*curve((46, 8), (44, 22), (34, 32), (44, 42), (46, 56)), w=2.6)
+    fish_(i, x=32, y=49, long=10, high=5, tail=4.4)
+    i.poly((24, 18), (40, 18), (33, 29), (31, 29))
+
+
+@icon
+def f2(i):  # Feel for the Line: the line between two fingers
+    i.line(*curve((32, 1), (31, 20), (33, 40), (32, 63)), w=1.8)
+    i.poly(*curve((2, 26), (16, 22), (27, 27)), *curve((28, 34), (16, 34), (2, 40)))
+    i.poly(*curve((62, 34), (48, 30), (37, 33)), *curve((36, 40), (48, 42), (62, 50)))
+    for y, r in ((14, 6), (50, 7)):
+        i.arc(32, y, r, -50, 50, w=1.8)
+        i.arc(32, y, r, 130, 230, w=1.8)
+
+
+@icon
+def f3(i):  # Second Hook
+    for x, y in ((20, 0), (44, 10)):
+        i.line((x, 0), (x, 34 + y), w=3)
+        i.arc(x - 8, 34 + y, 8, 0, 170, w=3.4, ry=11)
+        i.poly((x - 20, 36 + y), (x - 11.5, 36 + y), (x - 16.5, 26 + y))
+
+
+@icon
+def f4(i):  # Greased Line: a rope that holds
+    for k in range(7):
+        y = 6 + k * 8.7
+        i.line((22, y + 5), (42, y - 5), w=6.6)
+        i.line((22, y + 9.4), (42, y - .6), w=1.6, cut=True)
+
+
+@icon
+def f5(i):  # Friday's Price: a fish worth a coin
+    fish_(i, y=20, long=28, high=11)
+    i.over(lambda o: coin_(o, 40, 45, 16))
+
+
+@icon
+def f6(i):  # The Deep Hole
+    for r, w in ((29, 2.2), (22, 2.6)):
+        i.arc(32, 24, r, w=w, ry=r * .5)
+    i.disc(32, 24, 16, 8)
+    i.disc(26, 25, 2.2, 1.6, cut=True)
+    i.disc(38, 25, 2.2, 1.6, cut=True)
+    i.line((32, 40), (32, 60), w=2.6)
+    i.line((25, 53), (32, 61), (39, 53), w=2.6)
+
+
+@icon
+def h1(i):  # Soft Steps: a hoof print and a boot beside it
+    for q in (-1, 1):
+        i.poly(*loop((20 + q * 2, 12), (20 + q * 9, 20), (20 + q * 8, 34), (20 + q * 2, 32)))
+    i.disc(44, 26, 7.4, 10)
+    i.disc(43, 44, 5.4, 6)
+    i.line((36, 36), (52, 36), w=2, cut=True)
+    i.line((10, 56), (54, 56), w=2, taper=1)
+
+
+@icon
+def h2(i):  # Tracker: prints that lead away
+    for x, y, k in ((16, 54, 1.0), (30, 40, .82), (40, 28, .66), (47, 17, .5), (52, 9, .36)):
+        for q in (-1, 1):
+            i.poly(*loop((x + q * 1.4 * k, y - 8 * k), (x + q * 6 * k, y - 2 * k), (x + q * 5.4 * k, y + 7 * k), (x + q * 1.6 * k, y + 6 * k)))
+
+
+@icon
+def h3(i):  # Clean Knife
+    i.turned(40)
+    i.poly(*curve((28, -2), (37, 8), (38, 34)), (28, 34))
+    i.line((23, 36), (42, 36), w=4)
+    i.poly((28, 39), (37, 39), (39, 62), (30, 64), (27, 58))
+    i.disc(33, 46, 1.7, cut=True)
+    i.disc(33.6, 55, 1.7, cut=True)
+    i.straight()
+
+
+@icon
+def h4(i):  # Quick Hands: a string drawn back twice
+    i.line(*curve((14, 4), (34, 14), (40, 32), (34, 50), (14, 60)), w=5, taper=5)
+    i.line((14, 4), (22, 32), (14, 60), w=1.8)
+    i.line((14, 4), (6, 32), (14, 60), w=1.8)
+    i.line((8, 32), (56, 32), w=2.8)
+    i.poly((52, 25), (63, 32), (52, 39))
+
+
+@icon
+def h5(i):  # Straight Flight: a bolt through the middle
+    for r, w in ((26, 3), (16, 3)):
+        i.arc(38, 32, r, w=w)
+    i.disc(38, 32, 6)
+    i.over(lambda o: (o.line((0, 32), (34, 32), w=3.4), o.poly((0, 25), (10, 25), (14, 31), (0, 31)), o.poly((0, 39), (10, 39), (14, 33), (0, 33))), 2)
+
+
+@icon
+def h6(i):  # Nothing Wasted: a full larder
+    i.line((4, 6), (60, 6), w=4)
+    for x, k in ((14, 1.0), (32, 1.25), (50, 1.0)):
+        i.line((x, 6), (x, 16), w=2)
+        i.poly(*loop((x, 15), (x + 7 * k, 26), (x + 7.4 * k, 38 * k), (x, 47 * k), (x - 7.4 * k, 38 * k), (x - 7 * k, 26)))
+        i.line((x - 3, 26), (x + 3, 26), w=1.7, cut=True)
+        i.line((x - 3, 33), (x + 3, 33), w=1.7, cut=True)
+
+
 @icon
 def m1(i):  # Haggler
     coin_(i, 32, 32, 27, False)

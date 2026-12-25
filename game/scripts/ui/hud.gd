@@ -4,8 +4,8 @@ extends CanvasLayer
 ## top left objective, top middle compass or boss, top right gains, centre banners, lower middle prompt then subtitles,
 ## bottom left vitals, bottom right abilities.
 
-const PIP := {"shrine": "bell", "camp": "camp", "hunt": "board", "name": "names", "cross": "cross", "seam": "ore", "chest": "chest", "trouble": "voice", "smith": "sfx", "talk": "subtitles"}
-const MARK := {"goal": Look.BLOOD, "shrine": Look.BRASS, "camp": Color("c9583a"), "hunt": Color("d8d2c4"), "name": Look.FROST, "cross": Look.BONE, "seam": Look.FROST, "chest": Look.BRASS, "trouble": Look.BLOOD, "smith": Look.BRASS, "talk": Look.BONE}
+const PIP := {"shrine": "bell", "camp": "camp", "hunt": "board", "name": "names", "cross": "cross", "seam": "ore", "chest": "chest", "trouble": "voice", "smith": "sfx", "talk": "subtitles", "hole": "fisher", "beast": "hunter"}
+const MARK := {"goal": Look.BLOOD, "shrine": Look.BRASS, "camp": Color("c9583a"), "hunt": Color("d8d2c4"), "name": Look.FROST, "cross": Look.BONE, "seam": Look.FROST, "chest": Look.BRASS, "trouble": Look.BLOOD, "smith": Look.BRASS, "talk": Look.BONE, "hole": Look.FROST, "beast": Color("c8a878")}
 
 ## A choice is put to the player: whatever hurries must stop.
 signal asked
@@ -326,6 +326,8 @@ func _draw_play() -> void:
 		Look.sign(_paint, "story", Vector2(40, 67), 15.0, Color(Color("e0402f"), a * _objective.get_child(-1).modulate.a))
 	_draw_ring(Vector2(s.x - 100, 82), a * _earning())
 	_draw_blows(s / 2.0, a)
+	if player.state == "aim":
+		_draw_sight(s / 2.0)
 	if Game.state.points > 0 and _calm > 0.5 and _risen <= 0.0 and not player.run_only:
 		var at := Vector2(64, s.y - 56)
 		var k := a * minf(_calm - 0.5, 1.0)
@@ -415,6 +417,20 @@ func _draw_ring(at: Vector2, a: float) -> void:
 
 
 ## A dark red breath round the middle of the picture, on the side a blow came from.
+## Where the bolt will go, how far the bow is spanned, and how many bolts there are.
+func _draw_sight(m: Vector2) -> void:
+	var k := player.spanning()
+	var c := Color(Look.BONE, 0.35 if k > 0.0 or Game.count("bolt") < 1 else 0.9)
+	_paint.draw_circle(m, 3.4, Color(0, 0, 0, 0.5), true, -1, true)
+	_paint.draw_circle(m, 2.2, c, true, -1, true)
+	for x: float in [-1.0, 1.0]:
+		_paint.draw_line(m + Vector2(x * 13, 0), m + Vector2(x * 25, 0), c, 2.0, true)
+	if k > 0.0:
+		_paint.draw_arc(m, 19.0, -PI / 2, -PI / 2 + TAU * (1.0 - k), 40, Color(Look.BRASS, 0.9), 2.5, true)
+	Look.sign(_paint, "bolt", m + Vector2(44, 30), 12.0, Color(Look.BONE, 0.8))
+	_text(m + Vector2(62, 38), str(Game.count("bolt")), 24, Color(Look.BONE, 0.9))
+
+
 func _draw_blows(m: Vector2, a: float) -> void:
 	for b: Array in _blows:
 		var v: Vector3 = b[0] - player.global_position
@@ -747,6 +763,10 @@ func _on_gain(what: String, n: int) -> void:
 		"ability":
 			id = Rules.ABILITY_ORDER[n]
 			banner(Rules.ABILITIES[id].name, "A new power", 4.0, Look.BONE, id)
+	if what.begins_with("goods:"):
+		id = what.trim_prefix("goods:")
+		words = Rules.GOODS[id].name + (" ×%d" % n if n > 1 else "")
+		color = Look.BONE
 	if words != "":
 		gain(words, color, id)
 

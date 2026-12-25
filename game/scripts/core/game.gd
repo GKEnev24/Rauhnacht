@@ -11,7 +11,7 @@ const FPS: Array[int] = [30, 60, 120, 0]
 const CONFIG := "user://settings.cfg"
 
 ## The keys the player may change: a key by its place on the board, or a mouse button as a number below zero.
-const KEYS := {"forward": KEY_W, "back": KEY_S, "left": KEY_A, "right": KEY_D, "sprint": KEY_SHIFT, "sneak": KEY_CTRL, "interact": KEY_E, "light": -MOUSE_BUTTON_LEFT, "heavy": -MOUSE_BUTTON_RIGHT, "dodge": KEY_SPACE, "parry": KEY_Q, "lock": KEY_TAB, "heal": KEY_R, "ability_1": KEY_1, "ability_2": KEY_2, "ability_3": KEY_3, "ability_4": KEY_4, "map": KEY_M, "skills": KEY_K, "quests": KEY_J, "inventory": KEY_I}
+const KEYS := {"forward": KEY_W, "back": KEY_S, "left": KEY_A, "right": KEY_D, "sprint": KEY_SHIFT, "sneak": KEY_CTRL, "interact": KEY_E, "light": -MOUSE_BUTTON_LEFT, "heavy": -MOUSE_BUTTON_RIGHT, "dodge": KEY_SPACE, "parry": KEY_Q, "lock": KEY_TAB, "heal": KEY_R, "aim": KEY_F, "ability_1": KEY_1, "ability_2": KEY_2, "ability_3": KEY_3, "ability_4": KEY_4, "map": KEY_M, "skills": KEY_K, "quests": KEY_J, "inventory": KEY_I}
 const BUTTONS: Array[int] = [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE, MOUSE_BUTTON_XBUTTON1, MOUSE_BUTTON_XBUTTON2]
 
 ## Everything a playthrough remembers.
@@ -49,6 +49,7 @@ func _enter_tree() -> void:
 	_bind("lock", [], [JOY_BUTTON_RIGHT_STICK])
 	_bind("heal", [], [JOY_BUTTON_X])
 	_bind("interact", [], [JOY_BUTTON_A])
+	_bind("aim", [], [], [[JOY_AXIS_TRIGGER_LEFT, 1.0]])
 	_bind("ability_1", [], [JOY_BUTTON_DPAD_UP])
 	_bind("ability_2", [], [JOY_BUTTON_DPAD_RIGHT])
 	_bind("ability_3", [], [JOY_BUTTON_DPAD_DOWN])
@@ -276,13 +277,32 @@ func buy(id: String) -> bool:
 	if state.coins < Rules.asks(id) or owns(id):
 		return false
 	state.coins -= Rules.asks(id)
-	if g.kind in Rules.GEAR:
+	if g.kind in Rules.KEPT:
 		state.gear.append(id)
 	elif g.has("ore"):
 		add_ore(g.ore)
 	else:
-		state.goods[id] = count(id) + 1
+		state.goods[id] = count(id) + g.get("pack", 1)
 	return true
+
+
+## What was found, shot or caught.
+func add_goods(id: String, n: int) -> void:
+	state.goods[id] = count(id) + n
+	gained.emit("goods:" + id, n)
+
+
+func sell(id: String) -> void:
+	if count(id) > 0:
+		state.goods[id] = count(id) - 1
+		add_coins(Rules.fetches(id))
+
+
+## Over a fire raw things become a meal.
+func cook(id: String) -> void:
+	if count(id) > 0:
+		state.goods[id] = count(id) - 1
+		add_goods(Rules.GOODS[id].cooks, 1)
 
 
 func sell_ore(n: int) -> void:

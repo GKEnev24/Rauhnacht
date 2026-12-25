@@ -262,7 +262,7 @@ func pause() -> void:
 	g.add_theme_constant_override("v_separation", 7)
 	in_.add_child(g)
 	var books := [["map", "Map, skills, quests, inventory"]] if Game.gamepad else [["map", "Map"], ["skills", "Skills"], ["quests", "Quests"], ["inventory", "Inventory"]]
-	for k: Array in [["move", "Walk"], ["sprint", "Run: hold, or tap once"], ["light", "Light attack, execute a broken enemy"], ["heavy", "Heavy attack, hold to charge"], ["dodge", "Dodge, then strike back"], ["parry", "Parry, or hold to guard"], ["lock", "Lock on, or look toward the goal"], ["heal", "Drink a flask"], ["interact", "Use, talk, rest"]] + books:
+	for k: Array in [["move", "Walk"], ["sprint", "Run: hold, or tap once"], ["light", "Light attack, execute a broken enemy"], ["heavy", "Heavy attack, hold to charge"], ["dodge", "Dodge, then strike back"], ["parry", "Parry, or hold to guard"], ["lock", "Lock on, or look toward the goal"], ["heal", "Drink a flask"], ["aim", "Raise the crossbow"], ["interact", "Use, talk, rest"]] + books:
 		var cap := Look.cap(Look.key(k[0]))
 		cap.size_flags_horizontal = Control.SIZE_SHRINK_END
 		g.add_child(cap)
@@ -413,7 +413,7 @@ func settings() -> void:
 const HANDS := [
 	[["Walking"], ["forward", "Forward", "go_up"], ["back", "Back", "go_down"], ["left", "Left", "go_left"], ["right", "Right", "go_right"], ["sprint", "Sprint", "r4"], ["sneak", "Walk softly", "sneak"], ["interact", "Use, talk, rest", "use"],
 		["Books"], ["map", "Map", "map"], ["skills", "Skills", "skills"], ["quests", "Quests", "quests"], ["inventory", "Inventory", "inventory"]],
-	[["Fighting"], ["light", "Light attack", "axe_1"], ["heavy", "Heavy attack", "b6"], ["dodge", "Dodge", "dodge"], ["parry", "Parry", "b2"], ["lock", "Lock on", "target"], ["heal", "Drink a flask", "flask"],
+	[["Fighting"], ["light", "Light attack", "axe_1"], ["heavy", "Heavy attack", "b6"], ["dodge", "Dodge", "dodge"], ["parry", "Parry", "b2"], ["lock", "Lock on", "target"], ["heal", "Drink a flask", "flask"], ["aim", "Raise the crossbow", "crossbow"],
 		["Powers"], ["ability_1", "chain"], ["ability_2", "ember"], ["ability_3", "frost"], ["ability_4", "hour"]]]
 
 ## The action whose new key is awaited, or ""
@@ -595,10 +595,10 @@ func _side(body: HBoxContainer) -> VBoxContainer:
 const LEFT := [Vector2(328, 634), Vector2(268, 526), Vector2(222, 414), Vector2(192, 300), Vector2(150, 188), Vector2(176, 68)]
 const MIDDLE := [Vector2(580, 640), Vector2(566, 528), Vector2(592, 416), Vector2(568, 304), Vector2(590, 190), Vector2(580, 68)]
 const RIGHT := [Vector2(832, 634), Vector2(892, 526), Vector2(938, 414), Vector2(968, 300), Vector2(1010, 188), Vector2(984, 68)]
-const TREES := [["Fighter", "blade", {"b": LEFT, "w": MIDDLE, "r": RIGHT}], ["Wanderer", "road", {"s": LEFT, "m": MIDDLE, "y": RIGHT}], ["Idler", "dice", {"g": MIDDLE}]]
+const TREES := [["Fighter", "blade", {"b": LEFT, "w": MIDDLE, "r": RIGHT}], ["Wanderer", "road", {"s": LEFT, "m": MIDDLE, "y": RIGHT}], ["Idler", "dice", {"f": LEFT, "g": MIDDLE, "h": RIGHT}]]
 ## The skills that grow beside a limb, and how far from the one they grow from.
 const TWIGS := {"b8": Vector2(122, -34), "b9": Vector2(124, -32), "b7": Vector2(124, -30), "w7": Vector2(-116, -32), "w8": Vector2(112, -32), "w9": Vector2(-114, -32), "r7": Vector2(-122, -34), "r8": Vector2(-122, -32), "r9": Vector2(-124, -30)}
-const BRANCHES := {"b": ["Blade", "blade"], "w": ["Winter", "winter"], "r": ["Blood", "blood"], "s": ["Scavenger", "scavenger"], "y": ["Wayfarer", "road"], "m": ["Merchant", "trade"], "g": ["Gambler", "dice"]}
+const BRANCHES := {"b": ["Blade", "blade"], "w": ["Winter", "winter"], "r": ["Blood", "blood"], "s": ["Scavenger", "scavenger"], "y": ["Wayfarer", "road"], "m": ["Merchant", "trade"], "g": ["Gambler", "dice"], "f": ["Fisher", "fisher"], "h": ["Hunter", "hunter"]}
 const ROOT := Vector2(580, 806)
 var _tree := 0
 
@@ -1177,7 +1177,7 @@ func _inventory(body: HBoxContainer) -> void:
 		_page(s, "ore", "Material", "Silver ore", "They do not like silver. It goes into the axe, or to Hanne for another flask. Look for it in camps, in chests, and where the rock shines blue beside the old roads."), "ore"])
 	var food := Rules.GOODS.keys().filter(func(id: String) -> bool: return Game.count(id) > 0)
 	if not food.is_empty():
-		rows.append(["Food, drink and tools"])
+		rows.append(["Bags"])
 		for id: String in food:
 			rows.append(_good_row(id))
 	if not Game.state.abilities.is_empty():
@@ -1317,6 +1317,16 @@ func shop(who: String) -> void:
 					Sound.play("coins", -4.0)
 					shop(who), 28)
 				b.disabled = Game.state.ore < n, "ore"])
+	var wanted := Rules.GOODS.keys().filter(func(id: String) -> bool: return Game.count(id) > 0 and Rules.GOODS[id].kind in s.get("takes", []))
+	if not wanted.is_empty() and not s.get("buys", false):
+		rows.append(["You sell"])
+	for id: String in wanted:
+		rows.append(["sell_" + id, "%s (%d)" % [Rules.GOODS[id].name, Game.count(id)], "%d coins each" % Rules.fetches(id), Look.BONE, func(side: Control) -> void:
+			_page(side, id, "You have %d" % Game.count(id), Rules.GOODS[id].name, Rules.GOODS[id].text)
+			_add(side, "coins", "Sell one for %d coins" % Rules.fetches(id), func() -> void:
+				Game.sell(id)
+				Sound.play("coins", -4.0)
+				shop(who), 28), id])
 	if s.has("tables"):
 		rows.append(["At the table"])
 	for game: String in s.get("tables", []):
@@ -1349,7 +1359,7 @@ func table(game: String, who: String) -> void:
 
 func _good_row(id: String) -> Array:
 	var g: Dictionary = Rules.GOODS[id]
-	return [id, g.name, str(Game.count(id)) if not g.kind in Rules.GEAR else "", Look.BONE, func(s: Control) -> void: _good_page(s, id, false), id]
+	return [id, g.name, str(Game.count(id)) if not g.kind in Rules.KEPT else "", Look.BONE, func(s: Control) -> void: _good_page(s, id, false), id]
 
 
 ## In plain numbers what a thing does.
@@ -1382,7 +1392,7 @@ static func effects(id: String) -> Array:
 func _good_page(side: Control, id: String, buying: bool) -> void:
 	var g: Dictionary = Rules.GOODS[id]
 	var gear: bool = g.kind in Rules.GEAR
-	var kind: String = {"weapon": "Weapon", "body": "Armor for the body", "arms": "Armor for the arms", "food": "Food", "drink": "Drink", "edge": "For the blade", "now": "Works at once"}[g.kind]
+	var kind: String = {"weapon": "Weapon", "body": "Armor for the body", "arms": "Armor for the arms", "food": "Food", "drink": "Drink", "edge": "For the blade", "now": "Works at once", "tool": "Yours for good", "ammo": "For the crossbow", "meat": "Raw meat", "fish": "Fish", "pelt": "To sell"}[g.kind]
 	if gear:
 		for l: Label in [Look.label(kind, 22, Look.BRASS, "caps"), Look.para(g.name, 42, Look.BONE, "caps")]:
 			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1390,8 +1400,10 @@ func _good_page(side: Control, id: String, buying: bool) -> void:
 		side.add_child(_axe_view(g.mesh, true) if g.kind == "weapon" else _worn_view(id))
 		side.add_child(Look.para(g.text, 24, Look.DIM))
 	else:
-		_page(side, id, kind, g.name, g.text)
+		_page(side, id, kind, g.name, g.text.replace("{aim}", Look.said("aim")))
 	side.add_child(Look.rule())
+	if g.has("sells"):
+		side.add_child(_noted("coins", "Fetches %d coins" % Rules.fetches(id), Look.BONE))
 	for e: Array in effects(id):
 		side.add_child(_noted(e[0], e[1], Look.BONE))
 	if buying and not Game.owns(id):
@@ -1405,6 +1417,16 @@ func _good_page(side: Control, id: String, buying: bool) -> void:
 			b.disabled = on or _at_odds()
 		else:
 			_add(side, id, "Take it off" if on else "Put it on", func() -> void: _put_on(id), 28).disabled = _at_odds()
+	elif Game.count(id) > 0 and g.kind in ["meat", "fish", "pelt", "ammo"]:
+		if buying:
+			side.add_child(_noted("inventory", "You carry %d" % Game.count(id), Look.DIM))
+		elif g.has("cooks"):
+			var warm: bool = story != null and story.main.wilds != null and story.main.wilds.by_fire()
+			var b := _add(side, g.cooks, "Roast it over the fire" if warm else "Roast it where a bell has been rung", func() -> void:
+				Game.cook(id)
+				Sound.play("ignite", -10.0)
+				_again(), 28)
+			b.disabled = not warm or _at_odds()
 	elif Game.count(id) > 0:
 		if buying:
 			side.add_child(_noted("inventory", "You carry %d" % Game.count(id), Look.DIM))

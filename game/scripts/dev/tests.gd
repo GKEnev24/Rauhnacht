@@ -168,7 +168,7 @@ class Runner extends Node:
 				log_("FOLK %s calm %s" % [get_tree().get_nodes_in_group("actors").map(func(a: Actor) -> String: return "%s %s %.0f,%.0f" % [a.who, a.person.current, a.global_position.x, a.global_position.z]), Actor.calm])
 				for l: Node in main.get_children():
 					if l is Life:
-						log_("BEASTS crows %d (up %d) hare %s" % [l._crows.size(), l._crows.filter(func(c: Dictionary) -> bool: return c.up).size(), "none" if l._hare.is_empty() else ("runs" if l._hare.off else "sits")])
+						log_("BEASTS crows %d (up %d) others %s" % [l._crows.size(), l._crows.filter(func(c: Dictionary) -> bool: return c.up).size(), main.player.quarry.beasts.map(func(b: Beast) -> String: return b.kind + " " + b.state)])
 			return
 		if not p.alive():
 			_deaths += 1
@@ -1339,6 +1339,262 @@ class Trade extends Duel:
 				await _wait(0.8)
 				await RenderingServer.frame_post_draw
 				get_viewport().get_texture().get_image().save_jpg("%speddler_%d.jpg" % [args.shots, i], 0.9)
+		Game.leave()
+
+
+## Hunting and fishing, from the shop to the fire: --mission=6 --chase [--shots=dir/]
+class Chase extends Duel:
+	var lens := Camera3D.new()
+
+	func _view(from: Vector3, to: Vector3, name_: String, wide := 40.0) -> void:
+		if not args.has("shots"):
+			return
+		lens.fov = wide
+		lens.look_at_from_position(from, to)
+		lens.make_current()
+		main.hud.offset = Vector2(9999, 0)
+		await _wait(0.12)
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_jpg(args.shots + name_ + ".jpg", 0.9)
+		main.hud.offset = Vector2.ZERO
+		p.cam.make_current()
+
+	func _shot(name_: String) -> void:
+		if args.has("shots"):
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_jpg(args.shots + name_ + ".jpg", 0.9)
+
+	func _herd(kinds: Array, far: float) -> Beast:
+		var q := p.quarry
+		for b: Beast in q.beasts.duplicate():
+			q._gone(b)
+		var h := q.settle(kinds, p.global_position + p.forward() * far)
+		q._next = 1e9
+		return h[0]
+
+	func _face(at: Vector3) -> void:
+		for i in 12:
+			var d := at - p.cam.global_position
+			p.yaw = atan2(-d.x, -d.z)
+			p.pitch = atan2(d.y, Vector2(d.x, d.z).length())
+			await get_tree().physics_frame
+
+	func _ready() -> void:
+		process_mode = Node.PROCESS_MODE_ALWAYS
+		await _wait(3.0)
+		p = main.player
+		p.control = true
+		p.immortal = true
+		main.add_child(lens)
+		Game.state.coins = 300
+		p.quarry._next = 1e9
+		_tell("no crossbow, no aiming", not p.can_aim())
+		_tell("bought: crossbow, bolts, hook", Game.buy("crossbow") and Game.buy("bolt") and Game.buy("hook") and not Game.buy("hook") and Game.count("bolt") == 6)
+		# A clearing without anyone in it
+		for f in get_tree().get_nodes_in_group("fighters"):
+			if f is Foe:
+				f.queue_free()
+		var land := main.valley
+		var c: Vector3 = main.wilds._holes_at[1].lerp(Vector3(330, 0.03, 20), 0.25)
+		p.global_position = c + Vector3.UP * 0.2
+		p.facing = 0.0
+		p.yaw = PI
+		await _wait(1.0)
+		await _wait(5.0)
+		# Ears
+		var b := _herd(["hind", "hind", "stag"], 20.0)
+		await _wait(3.0)
+		_tell("a man who stands still at 20 m frightens nobody", b.state == "graze" and b.fear < 0.1)
+		for k: String in ["hind", "stag", "fox", "hare"]:
+			b = _herd([k], 9.0)
+			b.set_physics_process(false)
+			b._speed = 0.0
+			b._graze = 0.0
+			b.global_basis = Basis(Vector3.UP, PI / 2)
+			b._dir = -b.global_basis.z
+			b._step(0.001)
+			var at := b.global_position
+			var s: float = b.data.tall
+			await _view(at + Vector3(-1.2, 1.05, -2.3) * maxf(s, 0.3), at + Vector3.UP * s * 0.95, k + "_stand", 50.0)
+			await _view(at + Vector3(-1.75, 1.6, -0.75) * maxf(s, 0.2), at + Vector3(-0.75, 1.55, 0) * s, k + "_face", 34.0)
+			b._graze = 1.0
+			b._step(0.001)
+			await _view(at + Vector3(-0.6, 0.9, -2.6) * maxf(s, 0.3), at + Vector3.UP * s * 0.7, k + "_graze", 50.0)
+			if k in ["hind", "stag", "fox"]:
+				b._graze = 0.0
+				b._pace = 2.0
+				b._speed = 0.0
+				for q: float in [0.6, 3.6]:
+					b._beat = q
+					b._say("beat", q)
+					b._say("pace", 2.0)
+					b._say("graze", 0.0)
+					await _view(at + Vector3(0.1, 0.9, -2.7) * maxf(s, 0.3), at + Vector3.UP * s * 0.8, "%s_run_%d" % [k, int(q)], 50.0)
+		if args.has("looks"):
+			Game.leave()
+			return
+		# The marksman's musket lies along his line of sight, too
+		var foe := _foe("marksman", 0, 6, true)
+		await _until(func() -> bool: return foe.person.current in ["shoot_idle", "shoot"], 8.0)
+		await _wait(0.4)
+		_tell("a musket points at somebody, not at the sky", foe.weapon.global_basis.y.normalized().dot(foe.forward()) > 0.9)
+		await _view(foe.global_position + Vector3(1.8, 1.5, -1.6), foe.global_position + Vector3.UP * 1.3, "marksman", 50.0)
+		foe.queue_free()
+		await _until(func() -> bool: return p.state == "move", 3.0)
+		await _wait(0.6)
+		# The crossbow
+		b = _herd(["hind"], 15.0)
+		p.bot = {"aim": true}
+		await _wait(0.7)
+		_tell("he stands and aims, the axe is put away", p.state == "aim" and p._bow.visible and not p.weapon.visible)
+		b.set_physics_process(false)
+		await _face(b.heart())
+		await _shot("aim")
+		await _view(p.global_position + Vector3(1.5, 1.5, 1.6), p.global_position + Vector3(0, 1.3, 0.2), "bowman", 45.0)
+		p.press_key("light")
+		await _wait(0.8)
+		_tell("one bolt fells what has not noticed him", not b.alive() and Game.count("bolt") == 5)
+		b.set_physics_process(true)
+		await _shot("spanning")
+		await _wait(1.2)
+		await _view(b.global_position + Vector3(1.6, 1.3, -2.2), b.global_position + Vector3.UP * 0.2, "fallen", 48.0)
+		p.press_key("light")
+		await _wait(0.1)
+		_tell("the bow must be spanned first", Game.count("bolt") == 5 or p.spanning() > 0.9)
+		p.bot = {}
+		await _wait(0.4)
+		_tell("and the axe is back in his hand", p.state == "move" and p.weapon.visible and not p._bow.visible)
+		p.global_position = b.global_position + Vector3(0.9, 0.3, -0.9)
+		await _wait(0.4)
+		_tell("it can be skinned", main.story._spot.get("words", "") == "Skin the deer")
+		var bolts := Game.count("bolt")
+		p.quarry._skin(b)
+		await _wait(0.2)
+		_tell("a hide, two pieces of meat, and the bolt back", Game.count("hide") == 1 and Game.count("venison") == 2 and Game.count("bolt") == bolts + 1)
+		p.enter("move")
+		# The thrown axe
+		p.global_position = c + Vector3.UP * 0.2
+		p.facing = 0.0
+		await _wait(0.4)
+		b = _herd(["stag"], 11.0)
+		b.set_physics_process(false)
+		await _face(b.heart())
+		p.strike(Rules.HURL)
+		await _wait(1.6)
+		_tell("the thrown axe brings down a stag", not b.alive() and p.weapon.visible)
+		# Flight
+		b = _herd(["hind", "hind"], 16.0)
+		p.bot = {"sprint": true, "move": Vector2(0, 1)}
+		var other: Beast = b.herd[-1]
+		for i in 240:
+			p._pace = p.forward() * 7.0
+			p.velocity = p.forward() * 7.0
+			await get_tree().physics_frame
+			if b.state == "flee":
+				break
+		_tell("whoever runs at them sees them run, all of them", b.state == "flee" and other.state == "flee")
+		p.bot = {}
+		var was := b.global_position.distance_to(p.global_position)
+		await _wait(1.5)
+		_tell("and they are faster: %.0f m, then %.0f m" % [was, b.global_position.distance_to(p.global_position)], b.global_position.distance_to(p.global_position) > was + 5.0)
+		await _view(b.global_position + b.global_basis.x * 6.0 + Vector3.UP * 1.5, b.global_position + Vector3.UP * 0.8, "flight", 50.0)
+		# The fight with a fish, by somebody who lets go in time and by somebody who does not
+		var landed := []
+		var broke := 0
+		for f: String in Angling.FISH:
+			var n := 0
+			for wise: bool in [true, false]:
+				for i in 20:
+					var deep: float = Angling.FISH[f].deep
+					var full := deep
+					var strain := 0.3
+					var pull := 0.0
+					var reel := true
+					var tm := randf() * 10.0
+					for s in 60 * 90:
+						tm += 1.0 / 60.0
+						var run := smoothstep(0.15, 0.75, sin(tm * 1.35 + sin(tm * 0.53) * 1.7) * 0.5 + 0.5)
+						pull = lerpf(pull, Angling.FISH[f].pull * (0.22 + 0.78 * run) * (1.0 if deep > 2.0 else 0.8), 0.095)
+						if wise:
+							reel = strain < (0.72 if reel else 0.25)
+						var now := Angling.fight(deep, strain, pull, reel, 1.0 / 60.0)
+						deep = minf(now[0], full + 4.0)
+						strain = maxf(now[1], 0.0)
+						if deep <= 0.0 or strain >= 1.0:
+							break
+					if wise:
+						n += int(deep <= 0.0)
+					else:
+						broke += int(strain >= 1.0)
+			landed.append(n)
+		_tell("who lets go in time lands %s of 20 of each fish" % [landed], landed.all(func(n: int) -> bool: return n >= 18))
+		_tell("who only pulls breaks the line %d times of 120" % broke, broke > 70)
+		var kinds := {}
+		for i in 400:
+			var f := Angling.draw_fish()
+			kinds[f] = kinds.get(f, 0) + 1
+		_tell("what bites: %s" % [kinds], kinds.get("char", 0) > kinds.get("pike", 0) and kinds.get("waller", 0) < 20)
+		# On the ice
+		var w := main.wilds
+		_tell("six holes in the ice", w._holes_at.size() == 6 and w._holes_at.all(func(h: Vector3) -> bool: return land.terrain.height(h.x, h.z) < -0.2))
+		p.global_position = w._holes_at[1] + Vector3(1.4, 0.3, 0.2)
+		await _wait(1.2)
+		_tell("the prompt at the hole", main.story._spot.get("words", "") == "Fish through the ice")
+		await _view(w._holes_at[1] + Vector3(0.9, 1.3, 0.9), w._holes_at[1], "hole", 45.0)
+		var fish := func() -> int:
+			var n := 0
+			for f: String in Angling.FISH:
+				n += Game.count(f)
+			return n
+		p.bot = {"light": false}
+		w._fish(1)
+		var end := Time.get_ticks_msec() + 70000
+		Engine.time_scale = 3.0
+		var seen := false
+		while Time.get_ticks_msec() < end and fish.call() == 0:
+			var a: Angling = main.find_children("*", "Angling", true, false)[0] if not main.find_children("*", "Angling", true, false).is_empty() else null
+			if a:
+				p.bot["light"] = a.state == "bite" or a.state == "fight" and a.strain < (0.7 if p.bot["light"] else 0.3)
+				if a.state == "fight" and a.deep < a._full * 0.6 and not seen:
+					seen = true
+					Engine.time_scale = 1.0
+					await _wait(0.3)
+					await _shot("fishing")
+					await _view(p.global_position + Vector3(1.9, 1.2, 1.9), p.global_position + Vector3(0, 0.6, 0), "angler", 45.0)
+					Engine.time_scale = 3.0
+			await get_tree().process_frame
+		Engine.time_scale = 1.0
+		_tell("a fish is landed", fish.call() > 0)
+		var e := InputEventAction.new()
+		e.action = "dodge"
+		e.pressed = true
+		await _wait(0.8)
+		Input.parse_input_event(e)
+		await _wait(1.0)
+		p.bot = {}
+		_tell("he gets up again", p.control and p.state == "move" and not w._angling)
+		# Fire and market
+		_tell("no fire on the ice", not w.by_fire())
+		Game.state.shrines = [0]
+		var s: Array = land.land.shrines[0]
+		p.global_position = land.terrain.ground(Vector3(s[1] + 2.5, 0, s[3] + 2.5)) + Vector3.UP * 0.2
+		await _wait(0.5)
+		_tell("a rung bell has one", w.by_fire())
+		Game.cook("venison")
+		_tell("raw meat becomes a meal, and the meal can be eaten", Game.count("venison") == 1 and Game.count("roast") == 1 and p.consume("roast") and Game.boon("hp") >= 35.0)
+		var had: int = Game.state.coins
+		Game.sell("hide")
+		_tell("a hide becomes 9 coins", Game.state.coins == had + 9 and Game.count("hide") == 0)
+		Game.state.goods = {"venison": 2, "pike": 1, "fox": 1, "antlers": 1, "bolt": 4}
+		for who: String in ["ottilie", "peddler"]:
+			main.menu.shop(who)
+			await _wait(0.6)
+			await _shot("sell_" + who)
+		main.menu.journal(3)
+		await _wait(0.6)
+		await _shot("bags")
+		main.menu.close()
+		_tell("and the night goes on", not get_tree().paused)
 		Game.leave()
 
 

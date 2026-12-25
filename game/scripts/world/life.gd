@@ -1,6 +1,6 @@
 class_name Life
 extends Node3D
-## What goes on in the valley without anyone asking: chimneys smoke, boughs drop their snow, crows feed and fly up, hares bolt, something calls in the dark.
+## What goes on in the valley without anyone asking: chimneys smoke, boughs drop their snow, crows feed and fly up, something calls in the dark.
 
 const HOUSES := ["inn", "manor", "smithy", "house_a", "house_b", "house_c", "house_d", "farm"]
 
@@ -9,17 +9,13 @@ var player: Player
 var valley: Valley
 var _shapes := {}
 var _crows: Array[Dictionary] = []
-var _hare := {}
-var _next := {"crow": 14.0, "hare": 24.0, "bough": 4.0, "call": 18.0}
+var _next := {"crow": 14.0, "bough": 4.0, "call": 18.0}
 var _coat := {}
 
 
 func _ready() -> void:
-	var scene: Node = load("res://assets/animals/animals.glb").instantiate()
-	for m: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
-		_shapes[String(m.name)] = m.mesh
-	scene.free()
-	_coat = {"crow": Mats.shader("beast"), "hare": Mats.shader("beast", {"coat": Color(0.46, 0.45, 0.45), "sheen": Color.BLACK, "fur": 1.0})}
+	_shapes = Beast.shapes()
+	_coat = {"crow": Mats.shader("beast")}
 	for b: Array in valley.land.buildings:
 		if b[0] in HOUSES:
 			_chimney(b)
@@ -89,7 +85,6 @@ func _plume() -> GPUParticles3D:
 func _process(dt: float) -> void:
 	var out := player.global_position.y > -100.0
 	_fly(dt)
-	_run(dt)
 	if not out or story.hud.in_cinema():
 		return
 	var quiet: bool = story.alive_foes().is_empty()
@@ -103,8 +98,6 @@ func _process(dt: float) -> void:
 				_shed()
 			"crow":
 				_next[k] = randf_range(35.0, 70.0) if quiet and _flock() else 8.0
-			"hare":
-				_next[k] = randf_range(45.0, 100.0) if quiet and _start_hare() else 10.0
 			"call":
 				_next[k] = randf_range(30.0, 75.0)
 				if quiet:
@@ -223,60 +216,3 @@ func _fly(dt: float) -> void:
 		if m.global_position.distance_to(p) > 90.0:
 			m.queue_free()
 			_crows.erase(c)
-
-
-# ---- The hare ----
-
-func _start_hare() -> bool:
-	if not _hare.is_empty():
-		return false
-	var at := Paths.hidden(player.global_position, 13.0, 26.0)
-	if at == Vector3.INF or at.y < 0.2 or _near_town(at):
-		return false
-	var m := _body("hare", "hare")
-	m.global_position = valley.terrain.ground(at)
-	m.rotation.y = randf() * TAU
-	_hare = {"m": m, "t": 0.0, "dir": Vector3.ZERO, "off": false, "hop": 0.0}
-	return true
-
-
-func _run(dt: float) -> void:
-	if _hare.is_empty():
-		return
-	var m: MeshInstance3D = _hare.m
-	var p := player.global_position
-	var d := (m.global_position - p) * Vector3(1, 0, 1)
-	_hare.t += dt
-	if d.length() > 75.0:
-		m.queue_free()
-		_hare = {}
-		return
-	if not _hare.off:
-		if d.length() < 12.0 or _hare.t > 9.0 and Paths.seen(m.global_position, 30.0):
-			_hare.off = true
-			_hare.t = 0.0
-			_hare.dir = d.normalized().rotated(Vector3.UP, 0.7 if randf() < 0.5 else -0.7)
-		return
-	# It doubles back and forth, and goes round what is in its way
-	var dir: Vector3 = _hare.dir
-	var want := d.normalized().rotated(Vector3.UP, sin(_hare.t * 1.9) * 0.9)
-	for turn: float in [0.0, 0.5, -0.5, 1.0, -1.0]:
-		if Paths.open(m.global_position + want.rotated(Vector3.UP, turn) * 1.6):
-			want = want.rotated(Vector3.UP, turn)
-			break
-	dir = dir.slerp(want, 1.0 - exp(-4.0 * dt)).normalized() if dir.dot(want) > -0.95 else want
-	_hare.dir = dir
-	var before: float = _hare.hop
-	_hare.hop += dt * 2.9
-	var k := fposmod(_hare.hop, 1.0)
-	var to := m.global_position + dir * 8.8 * dt
-	var here := valley.terrain.ground(to)
-	m.global_position = here + Vector3.UP * (sin(k * PI) * 0.24 + 0.02)
-	var ahead := (valley.terrain.ground(to + dir * 0.4) - here).normalized()
-	m.basis = Basis.looking_at((ahead + Vector3.UP * cos(k * PI) * 0.28).normalized(), Vector3.UP)
-	m.set_instance_shader_parameter("moving", 1.0)
-	m.set_instance_shader_parameter("beat", _hare.hop * TAU)
-	if int(before) != int(_hare.hop):
-		for s: float in [-0.06, 0.06]:
-			valley.terrain.press(here + dir.cross(Vector3.UP) * s, 0.055, 0.8, dir, 1.6)
-		Fx.kick(self, here, dir)
