@@ -16,8 +16,14 @@ uniform float wall = 0.0; // 1 for old masonry and plaster
 uniform float worn = 0.0; // 1 for paved ground: trodden, stained, wet in the hollows
 uniform vec2 blocks = vec2(0.0); // length and height in metres of cut stones laid in courses
 varying vec3 wpos;
+#ifdef SCAN
+varying vec3 spot; // the place on the thing itself
+#endif
 
 void vertex() {
+#ifdef SCAN
+	spot = VERTEX;
+#endif
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	UV *= uv_scale;
 	if (band.y < 100000.0 || band.x > 0.0) {
@@ -32,7 +38,7 @@ void fragment() {
 	if (!IN_SHADOW_PASS && smoothstep(0.55, 1.35, -VERTEX.z) < fract(52.9829189 * fract(dot(floor(FRAGCOORD.xy), vec2(0.06711056, 0.00583715))))) discard;
 #endif
 	vec2 uv = UV, dx = dFdx(UV), dy = dFdy(UV), lip = vec2(0.0);
-	float joint = 0.0, own = 1.0;
+	float joint = 0.0, each = 1.0;
 	if (blocks.x > 0.0) {
 		// Every stone is cut from another place of the picture, and the mortar between them lies deeper
 		vec2 m = UV / uv_scale, c = m / blocks;
@@ -42,15 +48,35 @@ void fragment() {
 		float px = length(fwidth(m)), seen = clamp(0.022 / px, 0.0, 1.0);
 		joint = (1.0 - smoothstep(0.004, 0.011 + px, min(e.x, e.y))) * seen;
 		lip = sign(f - 0.5) * (1.0 - smoothstep(vec2(0.006), vec2(0.028), e)) * seen * vec2(1.0, 1.0);
-		own = 0.72 + 0.50 * hash12(id + 17.3);
+		each = 0.72 + 0.50 * hash12(id + 17.3);
 		uv += vec2(hash12(id), hash12(id + 5.1)) * 7.0;
 	}
-	vec3 a = textureGrad(albedo_tex, uv, dx, dy).rgb * tint.rgb * own;
+	vec3 a = textureGrad(albedo_tex, uv, dx, dy).rgb * tint.rgb * each;
 	vec3 orm = textureGrad(orm_tex, uv, dx, dy).rgb;
 	vec3 nm = textureGrad(normal_tex, uv, dx, dy).xyz;
 	nm.xy = (nm.xy * 2.0 - 1.0) * normal_depth + lip * mix(0.5, 0.25, worn);
 	a *= 1.0 - 0.62 * joint;
 	orm.g = mix(orm.g, 1.0, joint);
+	float metal_ = max(metal, metal_map * orm.b);
+#ifdef OWN
+	// What makes this stuff itself. Far away nobody sees it, and it costs nothing there
+	float seen_ = smoothstep(70.0, 45.0, -VERTEX.z);
+	if (seen_ > 0.0) {
+		vec3 a2 = a, o2 = orm;
+		vec2 n2 = nm.xy;
+		float m2 = metal_;
+#ifdef SCAN
+		own(a2, n2, o2, m2, UV, spot, clamp(1.6 + VERTEX.z * 0.25, 0.0, 1.0));
+		m2 = max(metal, metal_map * o2.b);
+#else
+		own(a2, n2, o2, m2, UV / uv_scale, wpos, clamp(1.6 + VERTEX.z * 0.25, 0.0, 1.0));
+#endif
+		a = mix(a, max(a2, vec3(0.0)), seen_);
+		orm = mix(orm, o2, seen_);
+		nm.xy = mix(nm.xy, n2, seen_);
+		metal_ = mix(metal_, m2, seen_);
+	}
+#endif
 	vec3 vn = normalize(NORMAL + TANGENT * nm.x + BINORMAL * nm.y);
 	float macro = 0.82 + 0.36 * fbm(wpos.xz * 0.35 + wpos.y * 0.41);
 	a *= macro;
@@ -94,7 +120,7 @@ void fragment() {
 	ROUGHNESS = mix(clamp(orm.g * rough, 0.04, 1.0), 0.72, s);
 	ROUGHNESS = mix(ROUGHNESS, 0.20, pool * (1.0 - s));
 	gloss = mix(0.4, 0.22, pool);
-	METALLIC = mix(max(metal, metal_map * orm.b), 0.0, s);
+	METALLIC = mix(metal_, 0.0, s);
 	AO = mix(orm.r, 1.0, s * 0.7);
 	AO_LIGHT_AFFECT = 0.4;
 	SPECULAR = gloss;

@@ -913,11 +913,12 @@ func _map(body: HBoxContainer) -> void:
 	chart.valley = valley
 	chart.player = player
 	chart.goal = get_tree().get_first_node_in_group("director").goal_on_map()
+	chart.tasks = Folk.open().map(func(q: Dictionary) -> Vector3: return story.main.wilds.folk.target(q)) if story else []
 	chart.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	body.add_child(chart)
 	var side := _side(body)
 	side.add_child(Look.label("Kaltental", 42, Look.BONE, "caps"))
-	for k: Array in [["", Color.WHITE, "You"], ["story", Look.BLOOD, "Where the story leads"], ["bell", Chart.BELL, "Bell shrine"], ["camp", Chart.CAMP, "Percht camp"], ["camp", Chart.CLEARED, "Camp you have cleared"]]:
+	for k: Array in [["", Color.WHITE, "You"], ["story", Look.BLOOD, "Where the story leads"], ["bell", Chart.BELL, "Bell shrine"], ["quests", Chart.TASK, "A neighbour's task"], ["camp", Chart.CAMP, "Percht camp"], ["camp", Chart.CLEARED, "Camp you have cleared"]]:
 		var h := HBoxContainer.new()
 		h.add_theme_constant_override("separation", 12)
 		var dot := Control.new()
@@ -1069,6 +1070,17 @@ func _quests(body: HBoxContainer) -> void:
 			if story and story.hud.goal != Vector3.INF and story.hud.goal.y > -50.0:
 				s.add_child(_glimpse(story.hud.goal, "story", Look.BLOOD)), "story"])
 	if m >= 1:
+		var given := Folk.open()
+		if not given.is_empty():
+			rows.append(["For the neighbours"])
+		for q: Dictionary in given:
+			var s_: Dictionary = q.steps[Folk.step_of(q.id)]
+			rows.append(["t_" + q.id, q.name, Director.NAMES[q.who], Look.BONE, func(s: Control) -> void:
+				_page(s, "quests", "Task", q.name, s_.next + ".")
+				if s_.has("bring"):
+					s.add_child(_measure(minf(Folk.carried(s_.bring) / float(s_.n), 1.0)))
+				if story:
+					s.add_child(_glimpse(story.main.wilds.folk.target(q), "quests", Color("8a6a2c"))), "quests"])
 		rows.append(["In the valley"])
 		var land := valley.land
 		rows.append(["camps", "Percht camps", "%d of %d" % [Game.state.camps.size(), land.camps.size()], Look.BONE, func(s: Control) -> void:
@@ -1090,11 +1102,14 @@ func _quests(body: HBoxContainer) -> void:
 				for i in Wilds.HUNTS.size():
 					s.add_child(_tally(Rules.foe(Wilds.HUNTS[i][0]).name, i in Game.state.hunts)), "board"])
 		rows.append(["bells", "Bell shrines", "%d of %d" % [Game.state.shrines.size(), land.shrines.size()], Look.BONE, func(s: Control) -> void:
-			_page(s, "bell", "Side quest", "Bell shrines", "Rest at each of the eight small bells. They fill your flasks, and you can travel between them on the map.")
+			_page(s, "bell", "Side quest", "Bell shrines", "Rest at each of the small bells, eight in the valley and one in every place beyond it. They fill your flasks, and you can travel between them on the map.")
 			for i in land.shrines.size():
 				s.add_child(_tally(land.shrines[i][0], i in Game.state.shrines)), "bell"])
 	if m > 0:
 		rows.append(["Behind you"])
+		for q: Dictionary in Folk.finished():
+			rows.append(["t_" + q.id, q.name, Director.NAMES[q.who], Look.DIM, func(s: Control) -> void:
+				_page(s, "done", "Finished", q.name, q.late[1]), "done"])
 		for i in range(mini(m, Saga.MISSIONS.size()) - 1, -1, -1):
 			rows.append(["m%d" % i, Saga.MISSIONS[i][0], Saga.MISSIONS[i][1], Look.DIM, func(s: Control) -> void:
 				_page(s, "done", "Finished", Saga.MISSIONS[i][0], Lore.QUESTS[i][1]), "done"])

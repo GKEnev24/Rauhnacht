@@ -651,6 +651,28 @@ def m_drink():
     gulp = lambda f: np.sin(TAU * (f + 700 * n) * n) * np.sin(np.pi * n / .13) ** 2
     fx("drink", mix(1.5, (0, gulp(170), .8), (.30, gulp(190), .8), (.60, gulp(160), .9), (1.10, stick(380, .12, 6), .7)), .12, .6, .6, 5000)
 
+def m_whistle():
+    """Two fingers in the mouth: up, a break, and up again."""
+    def call(s, a, b, seed):
+        t = T(s)
+        f = a + (b - a) * np.sin(np.clip(t / s, 0, 1) * np.pi * .62) ** 1.6 + 22 * np.sin(TAU * 7 * t)
+        breath = band(noise(s, seed), 1500, 5200) * .10
+        return (np.sin(TAU * np.cumsum(f) / SR) + .12 * np.sin(2 * TAU * np.cumsum(f) / SR) + breath) * env(len(t), .025, .07)
+    fx("whistle", mix(1.6, (0, call(.30, 1500, 2350, 1), .8), (.36, call(.55, 1650, 2900, 2), 1.0)), .32, 1.6, .55, 9000)
+
+
+def m_hoof():
+    """A shod hoof in packed snow."""
+    fx("hoof", mix(.4, (0, crunch(.26, 12, 300, 2600, 46, 92), .9), (.004, stick(210, .08, 5), .6), (.0, np.sin(TAU * 62 * T(.16)) * np.exp(-T(.16) * 26), .9)), .06, .4, .8, 5000)
+
+
+def m_snort():
+    """Air through a wide nose, fluttering."""
+    t = T(.62)
+    flutter = .55 + .45 * np.sign(np.sin(TAU * np.cumsum(34 - 16 * t) / SR))
+    fx("snort", band(noise(.62, 9), 180, 2400) * (flutter * .8 + .2) * np.sin(np.pi * np.clip(t / .62, 0, 1)) ** .6, .12, .6, .6, 4500)
+
+
 JOBS = {**{k[2:]: v for k, v in list(globals().items()) if k.startswith("m_")}, "effects": effects, "snip": lambda: fx("snip", mix(1.1, (0, snip(), 1), (.33, snip(.13, 3), .7)), .22, .9, .8, 6500)}
 
 

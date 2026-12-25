@@ -97,6 +97,7 @@ var _peace := 0.0
 ## The axe is in the air.
 var _thrown := false
 ## The animals of the valley, which a throw or a bolt can meet.
+var mount: Mare
 var quarry: Quarry
 var _bow: Node3D
 ## Seconds until the crossbow is spanned again.
@@ -394,6 +395,8 @@ func _physics_process(dt: float) -> void:
 	if lock and (not is_instance_valid(lock) or not lock.alive() or flat_to(lock) > 30.0):
 		lock = pick_target(14.0, 2.2) if is_instance_valid(lock) and not lock.alive() else null
 	t += dt if not state in ["attack"] else 0.0
+	if mount and (state != "ride" or global_position.y < -50.0):
+		_off()
 	var want := Vector3.ZERO
 	var w := wish() if control else Vector3.ZERO
 	match state:
@@ -402,6 +405,10 @@ func _physics_process(dt: float) -> void:
 			_act(w)
 			if state == "move" and can_aim() and held("aim"):
 				enter("aim")
+		"ride":
+			want = mount.carry(w, held("sprint") or _latched, dt)
+			if _buffer in ["dodge", "light", "heavy", "parry"]:
+				_free()
 		"attack":
 			if t < _hit[0] and _aim():
 				turn_to(_aim().global_position, 9.0, dt)
@@ -484,7 +491,7 @@ func _physics_process(dt: float) -> void:
 				turn_to(_victim.global_position, 14.0, dt)
 			if t > 1.35:
 				_free()
-	if not state in ["move", "drink", "roll", "guard"]:
+	if not state in ["move", "drink", "roll", "guard", "ride"]:
 		# What he had in the way of speed runs out, it does not end
 		_pace = _pace.move_toward(Vector3.ZERO, STOP * 1.3 * dt)
 		if state in ["attack", "parry", "charge", "cast"]:
@@ -492,6 +499,9 @@ func _physics_process(dt: float) -> void:
 	_show_bow()
 	_span = maxf(_span - dt, 0.0)
 	settle(dt, want)
+	if state == "ride":
+		person.grounded = false
+		person.position.y = lerpf(person.position.y, Mare.SEAT + mount.bob(), 1.0 - exp(-14.0 * dt))
 	_bend(dt)
 	_wear(dt, want.length())
 	# Never leave the player under the ground
@@ -503,6 +513,24 @@ func _physics_process(dt: float) -> void:
 
 
 # ---- The crossbow ----
+
+## Up into the saddle. Any other state than this one takes him down again.
+func ride(m: Mare) -> void:
+	lock = null
+	mount = m
+	_pace = Vector3.ZERO
+	enter("ride")
+	person.loop("sit", 0.25)
+
+
+func _off() -> void:
+	if state == "ride":
+		_free()
+		mount.visible = false
+	person.position.y = 0.0
+	mount.leave()
+	mount = null
+
 
 func can_aim() -> bool:
 	return control and not (unarmed or small or hushed or run_only or _thrown) and Game.owns("crossbow")
@@ -1084,6 +1112,8 @@ func land(f: Fighter) -> void:
 
 ## An enemy's blow arrives. Returns what became of it.
 func take(from: Fighter, dmg: float, m: Dictionary) -> String:
+	if state == "ride":
+		_free()
 	if not alive() or state == "execute" or not control and not run_only:
 		return "miss"
 	if _iframes > 0.0:
@@ -1338,7 +1368,7 @@ func _camera(dt: float) -> void:
 		close = lock.size - 1.0
 	_focus_on = lock
 	# Head, lagging pivot, shoulder, lens: each step is swept, so the lens can never end up behind a wall
-	var head := global_position + Vector3.UP * (1.10 if small else 1.52)
+	var head := global_position + Vector3.UP * (1.10 if small else (2.35 if state == "ride" else 1.52))
 	_cam_at = _sweep(head, _cam_at.lerp(head, 1.0 - exp(-15.0 * dt)))
 	var b := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch)
 	var want := (2.5 if small else (3.9 if _fighting() else 3.3)) + close * 5.0
@@ -1346,6 +1376,8 @@ func _camera(dt: float) -> void:
 		want = 2.7
 	elif state == "aim":
 		want = 1.5
+	elif state == "ride":
+		want = 5.2
 	var wide := 0.72 if lock else 0.5
 	_over = move_toward(_over, _over_to, dt * 5.0)
 	var shoulder := _sweep(_cam_at, _cam_at + b.x * wide * _over)

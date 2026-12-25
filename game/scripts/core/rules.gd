@@ -180,6 +180,11 @@ const SHOPS := {
 	"korbinian": {"name": "Korbinian's Forge", "goods": {"Weapons": ["estoc", "mace", "hammer"], "For the hunt": ["crossbow", "bolt"], "Armor": ["jack", "buff", "plate", "bracers", "vambraces"]}, "tables": ["mill"]},
 	"ottilie": {"name": "Ottilie's Inn", "goods": {"Food": ["bread", "gingerbread", "soup", "ham"], "Drink": ["ale", "wine", "schnapps"]}, "tables": ["bones", "house"], "takes": ["meat", "fish"]},
 	"hanne": {"name": "Hanne's Still-Room", "goods": {"Draughts": ["refill", "tea", "root"]}},
+	"rosa": {"name": "The Salt Star", "goods": {"Food": ["bread", "gingerbread", "soup", "ham"], "Drink": ["ale", "wine", "schnapps"]}, "tables": ["bones", "house"], "takes": ["meat", "fish"]},
+	"lorenz": {"name": "Lorenz, Salt and Steel", "goods": {"Weapons": ["estoc", "mace", "hammer"], "For the hunt": ["crossbow", "bolt"], "Armor": ["jack", "buff", "plate", "bracers", "vambraces"], "Odds and ends": ["whetstone", "ore"]}, "buys": true, "takes": ["pelt"]},
+	"barbara": {"name": "Barbara's Bath-House", "goods": {"Draughts": ["refill", "tea", "root"]}},
+	"ilse": {"name": "The Last Inn", "goods": {"Food": ["bread", "soup", "ham"], "Drink": ["ale", "wine", "schnapps"]}, "tables": ["house", "mill"], "takes": ["meat", "fish"]},
+	"jakob": {"name": "Jakob the Hunter", "goods": {"For the hunt": ["crossbow", "bolt", "hook"], "Odds and ends": ["whetstone", "candle"]}, "takes": ["pelt", "meat"]},
 	"peddler": {"name": "Ignaz the Peddler", "goods": {"Odds and ends": ["hook", "bolt", "whetstone", "candle", "ore"]}, "buys": true, "takes": ["pelt"], "tables": ["bones"]},
 }
 const GEAR := ["weapon", "body", "arms"]

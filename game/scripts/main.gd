@@ -13,6 +13,7 @@ var hud: Hud
 var menu := Menu.new()
 var player: Player
 var story: Story
+var mare: Mare
 var wilds: Wilds
 var _spin := 0.0
 var _cam: Camera3D
@@ -99,6 +100,12 @@ func _ready() -> void:
 	wilds.player = player
 	wilds.valley = valley
 	add_child(wilds)
+	mare = Mare.new()
+	mare.player = player
+	mare.valley = valley
+	mare.visible = false
+	add_child(mare)
+	story.spot(mare, "Ride the mare", mare.mount, 2.4, func() -> bool: return mare.visible and not mare.ridden and not mare._coming and Mare.may(player))
 	player.rest()
 	Fx.warm.call_deferred(player)
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -132,6 +139,11 @@ func _ready() -> void:
 		add_child(n)
 	if args.has("trade"):
 		var n := Tests.Trade.new()
+		n.main = self
+		n.args = args
+		add_child(n)
+	if args.has("folk"):
+		var n := Tests.Folks.new()
 		n.main = self
 		n.args = args
 		add_child(n)

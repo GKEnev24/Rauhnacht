@@ -34,7 +34,7 @@ The mine, the ice cave and the abbey are far below the valley, at y = -300.
 - **Occlusion.** Hills, houses, the inn and the manor are occluders, so what stands behind them is not drawn. Distant shadows come from the terrain alone.
 - **Streaming.** People and the inside of the house are loaded in the background when the player comes near and given back when he leaves (`Person.expect`, `Person._forget`, `Mats.forget`, `Valley._process`).
 - `tests/gauge.tscn -- --sandbox --mission=1 --step=1` prints the milliseconds, triangles and memory of four places; `at=x,z,yaw` (several with `;`, and `room=mine` for an indoor place) measures one place of your choice, `parts` switches one thing off at a time, `textures` lists what is loaded.
-- Cut stone (`masonry`, `slab`) has no texture of its own: `blocks` in `surface.gdshader` lays marble in courses. The skulls and bones in the crypt are MultiMeshes placed by `Director._dead`; they throw no shadow and end at 48 m, or they would be drawn through the walls.
+- Cut stone (`masonry`, `slab`) has no texture of its own: `blocks` in `surface.gdshaderinc` lays marble in courses. The skulls and bones in the crypt are MultiMeshes placed by `Director._dead`; they throw no shadow and end at 48 m, or they would be drawn through the walls.
 - `tests/ram.tscn` shows what each effect costs in memory.
 - Screen reflections run only over the lake and under a roof; soft shadow edges that widen with distance only on Ultra.
 
@@ -59,7 +59,7 @@ Use `terrain.ground()` for where feet stand: it knows the ice of the lake. `terr
 
 ## What moves by itself
 
-- **Clothes, hair and fur** (`garment.gdshader`, `fibre.gdshaderinc`). How loose a piece of cloth is was measured in Blender from its distance to the body and stored in the vertex alpha; `Person._sway` tells the shader which way the body is going, `Person._loose` how freely that garment swings. Snow (`settled`) and blood (`gore`) are per person as well.
+- **Clothes, hair and fur** (`garment.gdshaderinc` with one `wear_*.gdshader` per kind of cloth, `fibre.gdshaderinc`). How loose a piece of cloth is was measured in Blender from its distance to the body and stored in the vertex alpha; `Person._sway` tells the shader which way the body is going, `Person._loose` how freely that garment swings. Snow (`settled`) and blood (`gore`) are per person as well.
 - **Bodies.** `Glance` turns the head to `Person.gaze`, `Soles` puts each foot on the ground under it. Villagers with `rounds` run errands while `Actor.calm`.
 - **Wind** is one global, `wind_strength`, set by `atmosphere.gd`; trees, cloth, flames and drifting snow all read it.
 - **The lens** (`film.gdshader`) sharpens, darkens the corners, adds grain, and lets frost grow at the edges in a blizzard. It is off on Low.
@@ -103,6 +103,7 @@ A line of dialogue is found by a hash of the speaker and the words. After changi
     godot --path game -- --sandbox --bot --talk --mission=5          talks to whoever the story waits for, checks that the marker moves on
     godot --path game -- --sandbox --flow                            new game, death, retry, title, continue
     godot --path game -- --sandbox --mission=6 --abroad --shots=a/   all 17 places, a gallop, a far lake; --few or --place=6,10 for some
+    godot --path game -- --sandbox --mission=6 --folk --shots=a/     the people beyond the valley, every task to its reward, and a ride; --task=mill for one
     godot --path game -- --sandbox --mission=6 --wild                shrines, camps, hunts, names, silver
     godot --path game -- --sandbox --mission=6 --ui=shots/a          every screen, with a check for overlapping text
 

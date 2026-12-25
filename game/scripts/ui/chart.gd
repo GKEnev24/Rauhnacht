@@ -7,6 +7,7 @@ signal picked(shrine: int)
 
 const LAND := Vector2(10240, 30720)
 const VALLEY := 1536.0
+const TASK := Color("8a6a2c")
 const INK := Color(0.15, 0.09, 0.05)
 const PAPER := Color("e6d6b0")
 const BELL := Color("e8b45e")
@@ -15,6 +16,8 @@ const CLEARED := Color("a08a68")
 
 var valley: Valley
 var player: Player
+## Where the neighbours' tasks lead.
+var tasks: Array = []
 var goal := Vector3.INF
 ## The bell the pointer rests on, here or in the list beside the map
 var chosen := -1
@@ -180,6 +183,10 @@ func _draw_signs() -> void:
 			names.append([q[0], p, 20, false])
 	if _scale < 0.3 and not 1 in Game.state.shrines:
 		names.append(["Kaltental", spot(0, 300), 22, false])
+	for q: Vector3 in tasks:
+		var p := spot(q.x, q.z)
+		seal(_signs, p, 15.0, "quests", TASK)
+		taken.append(Rect2(p, Vector2.ZERO).grow(17))
 	if goal != Vector3.INF and goal.y > -50.0:
 		var p := spot(goal.x, goal.z)
 		seal(_signs, p, 19.0, "story", Look.BLOOD)

@@ -214,7 +214,7 @@ func material(src: Material) -> Material:
 				made.set_shader_parameter("glow", (Vector3(1.0, 0.26, 0.04) if who == "krampus" else (Vector3(1.0, 0.22, 0.12) if who == "perchta_crone" else Vector3(0.45, 0.78, 1.0))) * 3.0)
 		elif n.begins_with("cloth"):
 			var hide := "boot" in n or "leather" in n or "belt" in n or "glove" in n or "shoe" in n
-			made = Mats.shader("garment", {"albedo_tex": b.albedo_texture, "normal_tex": b.normal_texture if b.normal_enabled else Mats.tex("cloth", "n"), "weave_c": Mats.tex("leather" if hide else "cloth"), "weave_n": Mats.tex("leather" if hide else "cloth", "n"), "leather": 1.0 if hide else 0.0, "over": 1.0 if "apron" in n else 0.0, "sway": _loose(n),
+			made = Mats.shader("wear_" + _woven(n), {"albedo_tex": b.albedo_texture, "normal_tex": b.normal_texture if b.normal_enabled else Mats.tex("cloth", "n"), "weave_c": Mats.tex("leather" if hide else "cloth"), "weave_n": Mats.tex("leather" if hide else "cloth", "n"), "leather": 1.0 if hide else 0.0, "over": 1.0 if "apron" in n else 0.0, "sway": _loose(n),
 				"cut": 0.4 if b.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED else 0.0})
 		elif "brow" in n or "lash" in n:
 			made = Mats.shader("brow", {"albedo_tex": b.albedo_texture, "strength": 0.95 if "brow" in n else 0.6})
@@ -345,7 +345,7 @@ func _made_of(src: BaseMaterial3D) -> Material:
 			var dot := Image.create(1, 1, false, Image.FORMAT_RGB8)
 			dot.set_pixel(0, 0, c)
 			var hide := "leather" in n
-			_mats[n] = Mats.shader("garment", {"albedo_tex": ImageTexture.create_from_image(dot), "weave_c": Mats.tex("leather" if hide else "cloth"), "weave_n": Mats.tex("leather" if hide else "cloth", "n"), "leather": 1.0 if hide else 0.0,
+			_mats[n] = Mats.shader("wear_" + _woven(n), {"albedo_tex": ImageTexture.create_from_image(dot), "weave_c": Mats.tex("leather" if hide else "cloth"), "weave_n": Mats.tex("leather" if hide else "cloth", "n"), "leather": 1.0 if hide else 0.0,
 				"quilted": 1.0 if n == "cloth_quilt" else 0.0})
 		_mats[n].resource_name = n
 	return _mats[n]
@@ -435,6 +435,19 @@ func _process(dt: float) -> void:
 
 
 ## How freely a garment swings: a boot not at all, a sleeve a little, a skirt fully.
+## Which cloth it is. The first word that fits counts, so the narrower ones come first.
+const WOVEN := [["sweater", "knit"], ["tunic", "tunic"], ["skirt", "skirt"], ["shawl", "shawl"], ["monk", "robe"], ["apron", "apron"], ["band", "band"], ["hide", "pelt"], ["wrap", "wrap"],
+	["scarf", "scarf"], ["buff", "buff"], ["strap", "strap"], ["riding", "riding"], ["boot", "boot"], ["glove", "glove"], ["pants", "breeches"], ["trousers", "breeches"], ["dress", "dress"],
+	["cap", "cap"], ["hat", "felt"], ["beanie", "felt"], ["veil", "veil"], ["kimono", "coat"], ["mitre", "brocade"], ["wizard", "brocade"], ["quilt", "jack"], ["tongue", "tongue"], ["coat", "coat"]]
+
+
+static func _woven(cloth: String) -> String:
+	for w: Array in WOVEN:
+		if w[0] in cloth:
+			return w[1]
+	return "coat"
+
+
 static func _loose(cloth: String) -> float:
 	for stiff: String in ["boot", "belt", "glove", "shoe", "strap", "hat", "beanie", "cap", "band", "mitre", "tongue"]:
 		if stiff in cloth:

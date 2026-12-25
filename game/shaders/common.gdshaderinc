@@ -1,3 +1,5 @@
+#ifndef COMMON_IN
+#define COMMON_IN
 float hash12(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 // Noise between the corners of a grid. The corners are read from a small picture: one look-up in place of sixteen multiplications
 global uniform sampler2D lattice : filter_linear, repeat_enable;
@@ -15,3 +17,4 @@ float glints(vec3 w, vec3 view, float dist) {
 	float s = pow(max(dot(n, normalize(view + vec3(0.36, 0.5, 0.48))), 0.0), 90.0);
 	return s * step(0.72, r) * smoothstep(0.45, 0.1, length(fract(c) - 0.5)) * smoothstep(16.0, 3.0, dist);
 }
+#endif

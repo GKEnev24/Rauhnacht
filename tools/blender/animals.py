@@ -232,10 +232,6 @@ for k in range(38): # tail
     b.sheet(P, C, .003)
 b.done()
 
-# ---- Red deer: hind and stag. red: ears and tail; green, blue: how far down a fore or hind leg
-HOOF = bpy.data.materials.new("horn")
-
-
 def ears(o, all_, sharp=.62):
     """Too thin to be melted into the skin with the rest: set on afterwards."""
     e = Beast("ears")
@@ -245,6 +241,86 @@ def ears(o, all_, sharp=.62):
     h = bpy.data.objects["ears"]
     with bpy.context.temp_override(object=o, active_object=o, selected_editable_objects=[o, h], selected_objects=[o, h]):
         bpy.ops.object.join()
+
+
+# ---- The smith's mare: warm-blooded, well fed, saddled. The same bones as the horse above, so she moves the same way
+b = Beast("mare")
+S = dict(seg=22, side_on=True)
+b.loft([(0, -.90, 1.25, .02, .03), (0, -.84, 1.26, .15, .19), (0, -.68, 1.23, .265, .315), (0, -.46, 1.16, .285, .34), (0, -.22, 1.10, .290, .345), (0, .05, 1.07, .295, .355), (0, .30, 1.09, .285, .375), (0, .50, 1.15, .240, .36), (0, .66, 1.19, .185, .285), (0, .78, 1.20, .08, .15)], **S)
+b.loft([(0, .40, 1.28, .15, .32), (0, .62, 1.43, .120, .270), (0, .80, 1.61, .092, .205), (0, .95, 1.78, .076, .155), (0, 1.05, 1.90, .064, .110), (0, 1.09, 1.96, .02, .03)], **S)
+b.loft([(0, .99, 1.955, .03, .03), (0, 1.05, 1.93, .072, .085), (0, 1.14, 1.875, .092, .128), (0, 1.25, 1.785, .084, .122), (0, 1.36, 1.685, .064, .090), (0, 1.47, 1.585, .054, .070), (0, 1.55, 1.515, .055, .066), (0, 1.60, 1.470, .044, .050), (0, 1.625, 1.450, .01, .012)], **S)
+for s in (-1, 1):
+    b.loft([(s * .068, 1.10, 1.925, .008, .008), (s * .088, 1.145, 1.905, .018, .016), (s * .082, 1.19, 1.875, .008, .008)], 10)
+    b.loft([(s * .036, 1.545, 1.555, .008, .008), (s * .050, 1.575, 1.525, .012, .015), (s * .038, 1.60, 1.49, .006, .008)], 10)
+    leg = lambda fore: lambda t: (0, min(max(t - .10, 0) * 3.2, 1), 0) if fore else (0, 0, min(max(t - .10, 0) * 3.2, 1))
+    b.loft([(s * .14, .50, 1.24, .080, .19), (s * .160, .49, 1.02, .092, .150), (s * .152, .50, .82, .066, .094), (s * .145, .515, .64, .046, .060), (s * .145, .525, .54, .048, .056), (s * .145, .52, .45, .035, .041), (s * .145, .515, .28, .030, .037), (s * .145, .515, .17, .039, .047), (s * .145, .545, .10, .034, .038), (s * .145, .565, .065, .052, .056), (s * .145, .575, .005, .062, .070)], 14, leg(True), side_on=True)
+    b.loft([(s * .13, -.60, 1.26, .11, .27), (s * .160, -.56, 1.05, .118, .235), (s * .158, -.56, .86, .090, .160), (s * .150, -.64, .68, .056, .086), (s * .148, -.735, .56, .044, .062), (s * .148, -.735, .47, .038, .049), (s * .148, -.70, .30, .032, .039), (s * .148, -.68, .18, .040, .048), (s * .148, -.65, .105, .034, .038), (s * .148, -.63, .065, .052, .056), (s * .148, -.62, .005, .062, .070)], 14, leg(False), side_on=True)
+b.skin(.0105, 22000, 5)
+ears(bpy.data.objects["mare"], [((s * .044, 1.02, 1.955), (s * .060, 1.045, 2.105), (s * .45, 1, .05), .030, .65) for s in (-1, 1)], .55)
+b = Beast("mare_hair")
+random.seed(4)
+for k in range(260): # mane and forelock
+    t = k / 259
+    y, z = .42 + .66 * t, 1.585 + .405 * t - .02 * math.sin(t * math.pi)
+    fore = t > .95
+    L, side = random.uniform(.24, .36) * (1 - .30 * t), (1 if k % 9 else -1)
+    P, C = np.zeros((8, 2, 3)), np.zeros((8, 2, 4))
+    w0, drift = random.uniform(.020, .034), random.uniform(-.04, .02)
+    for i in range(8):
+        v = i / 7
+        w = w0 * (1 - v) ** .6 + .001
+        for j in (0, 1):
+            if fore:
+                P[i, j] = (random.uniform(-.002, .002) + (j - .5) * 2 * w + math.sin(k * 2.4) * .035, 1.075 + .13 * v, 1.985 + .02 * (1 - v) - .15 * v)
+            else:
+                P[i, j] = (side * (.012 + (.085 + .055 * (1 - t)) * min(v * 1.7, 1) + .010 * math.sin(k * 1.7)), y + drift * v + (j - .5) * 2 * w, z + .025 * math.sin(min(v * 3, 1) * 1.57) - L * v ** 1.2)
+            C[i, j] = (v * .8, 0, 0, .55 + .45 * v)
+    b.sheet(P, C, .002)
+for k in range(110): # tail
+    a, L = random.uniform(0, math.tau), random.uniform(.72, 1.02)
+    P, C = np.zeros((10, 2, 3)), np.zeros((10, 2, 4))
+    q = random.uniform(.3, 1)
+    for i in range(10):
+        v = i / 9
+        r = (.016 + .080 * math.sin(min(v * 1.25, 1) * 2.4)) * q
+        for j in (0, 1):
+            P[i, j] = (math.cos(a) * r + (j - .5) * .022 * (1 - v * .8), -.88 - .17 * math.sin(min(v * 1.9, 1) * 1.57) + math.sin(a) * r, 1.36 - L * v ** 1.25)
+            C[i, j] = (min(v * 1.1, 1), 0, 0, .55 + .45 * v)
+    b.sheet(P, C, .002)
+b.done()
+b = Beast("mare_tack") # red: 0 wool, .5 leather, 1 metal. It is painted by that and never hangs loose
+def strap(points, wide, thick=.005, what=.5):
+    b.loft([(*q, wide, thick) for q in points], 8, (what, 0, 0))
+def over(y, a, out): # a point on the barrel, a from the spine downwards
+    z0, rx, rz = np.interp(y, (-.46, -.22, .05, .30, .50), (1.16, 1.10, 1.07, 1.09, 1.15)), np.interp(y, (-.46, -.22, .05, .30, .50), (.285, .290, .295, .285, .24)), np.interp(y, (-.46, -.22, .05, .30, .50), (.34, .345, .355, .375, .36))
+    return np.array((math.sin(a) * (rx + out), y, z0 + math.cos(a) * (rz + out)))
+def cloth(y0, y1, a1, out, what, n=12, m=33, wave=0.):
+    P, C = np.zeros((n, m, 3)), np.zeros((n, m, 4))
+    for i in range(n):
+        for j in range(m):
+            a = (j / (m - 1) * 2 - 1) * a1
+            P[i, j] = over(y0 + (y1 - y0) * i / (n - 1), a, out + wave * math.sin(j * 1.3 + i * .4) * abs(a / a1) ** 3)
+            C[i, j] = (what, 0, 0, .8 if i in (0, n - 1) or j in (0, m - 1) else 1)
+    b.sheet(P, C, .006)
+cloth(-.40, .34, 1.62, .016, 0., wave=.004)      # blanket
+cloth(-.10, .20, 2.02, .032, .5, n=8)            # flaps
+b.loft([(0, -.30, 1.545, .15, .012), (0, -.27, 1.565, .165, .045), (0, -.22, 1.530, .150, .050), (0, -.08, 1.475, .125, .045), (0, .06, 1.475, .115, .045), (0, .16, 1.515, .100, .050), (0, .21, 1.560, .070, .050), (0, .235, 1.575, .03, .02)], 18, (.5, 0, 0), side_on=True)
+ring = [over(.12, a, .018) for a in np.linspace(1.9, math.tau - 1.9, 9)]
+strap(ring, .030)
+for s in (-1, 1):
+    strap([over(.06, s * 1.2, .045), over(.07, s * 1.75, .050), (s * .345, .08, .92), (s * .345, .08, .80)], .013)
+    b.loft([(s * .345 + math.sin(t) * .062, .08, .745 + math.cos(t) * .058, .009, .006) for t in np.linspace(0, math.tau, 13)], 8, (1., 0, 0))
+    b.loft([(s * .345 - .055, .08, .692, .006, .030), (s * .345 + .055, .08, .692, .006, .030)], 8, (1., 0, 0))
+    # Bridle: cheek, brow, nose, and the rein to his hands
+    strap([(s * .050, 1.00, 1.975), (s * .080, 1.09, 1.88), (s * .088, 1.20, 1.78), (s * .070, 1.36, 1.665), (s * .063, 1.47, 1.56)], .009)
+    b.loft([(s * .064, 1.48 + math.sin(t) * .024, 1.545 + math.cos(t) * .024, .004, .004) for t in np.linspace(0, math.tau, 9)], 6, (1., 0, 0))
+    strap([(s * .066, 1.47, 1.54), (s * .14, 1.20, 1.50), (s * .185, .86, 1.55), (s * .165, .58, 1.64), (s * .09, .36, 1.70), (s * .03, .27, 1.72)], .008)
+b.loft([(math.sin(t) * .072, 1.355 + math.cos(t) * .060, 1.680 + math.cos(t) * .085, .009, .005) for t in np.linspace(0, math.tau, 17)], 8, (.5, 0, 0))
+strap([(-.080, 1.085, 1.90), (-.05, 1.12, 1.975), (0, 1.13, 1.985), (.05, 1.12, 1.975), (.080, 1.085, 1.90)], .009)
+b.done()
+
+# ---- Red deer: hind and stag. red: ears and tail; green, blue: how far down a fore or hind leg
+HOOF = bpy.data.materials.new("horn")
 
 
 def deer(name, stag):

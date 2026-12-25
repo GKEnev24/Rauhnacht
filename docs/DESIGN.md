@@ -93,6 +93,8 @@ One continuous country of 10 by 30 km, open after mission 1. Kaltental, the vall
 - **Hunting** (`scripts/world/quarry.gd`, `beast.gd`): red deer, foxes and snow hares live in the valley. They hear whoever runs and run themselves, and one takes the herd with it. The crossbow is aimed with F and spanned again after each bolt; a thrown axe works as well. What is skinned gives hide, meat, antlers and, most of the time, the bolt. A bolt into an animal that has noticed nothing does twice the damage.
 - **Fishing** (`scripts/ui/angling.gd`): six holes in the lake ice and six kinds of fish. Pull while it is tired, let go while it runs, or the line breaks. A hole gives six fish until the next rest. Fish and meat are sold to Ottilie, skins to the peddler, or roasted at any fire where a bell has been rung, for a meal that strengthens.
 - **Hunts (4):** named elites from Ottilie's board; each gives a skill point and silver.
+- **People beyond the valley** (`scripts/world/folk.gd`): 15 with a name, a face and a voice, and their neighbours round the fire. 14 of them have a task, of one to three steps: a fight, something to look at, goods to bring, a word to carry. Each has a small turn at the end, and the longest carries a letter from the south gate to the last farm in the north. Five of them keep a shop.
+- **The mare** (`scripts/world/mare.gd`): holding the use key anywhere outdoors whistles for her. She trots at 6 m/s and gallops at 13; a blow or an attack brings him down from the saddle.
 - **Neighbours on the road (3):** cornered by Perchten, and grateful.
 - **Lost names (12):** a child's token and one line about them. They change the last scene.
 - **Ore seams and chests:** material for the axe.

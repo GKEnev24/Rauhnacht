@@ -14,6 +14,16 @@ const SURFACES := {
 	"cutwood": ["beam", 0.6, Color(2.6, 2.8, 3.0)], "rock": ["cliff", 1.4, Color(1.0, 0.98, 1.0)], "wax": ["plaster", 3.0, Color(0.95, 0.85, 0.65)], "paving": ["paving", 2.4, Color(0.7, 0.7, 0.75)],
 	"edge": ["steel", 0.3, Color(1.5, 1.55, 1.6), 1.0], "black_steel": ["iron", 0.5, Color(0.75, 0.75, 0.85), 0.95], "linen": ["cloth", 0.7, Color(1.5, 1.4, 1.2)], "wool": ["cloth", 0.35, Color(0.62, 0.22, 0.16)], "horn": ["bark", 0.5, Color(0.22, 0.18, 0.15)], "bone": ["plaster", 0.6, Color(0.72, 0.64, 0.48)],
 }
+## What a scanned prop is made of, by the name of its material or of the prop itself.
+const SCANS := {
+	"GothicCommode_01": "gothic", "WoodenTable_01": "oak", "wooden_bookshelf_worn": "oak", "painted_wooden_bench": "bench", "wine_barrel_01": "cask", "wooden_barrels_01": "cask",
+	"wooden_bucket_01": "pail", "wooden_bucket_02": "pail", "wooden_crate_01": "crate", "wooden_crate_02": "crate", "wooden_bowl_01": "turned", "carved_wooden_plate": "turned",
+	"wooden_candlestick": "turned", "spinning_wheel_01": "turned", "wooden_stool_01": "oak", "wooden_lantern_01": "oak", "wicker_basket_01": "wicker", "wooden_ladder": "ladder",
+	"brass_goblets": "goblet", "brass_candleholders": "holder", "brass_pot_01": "kettle", "jug_01": "jug", "scandinavian_masonry_heater": "tile", "stone_fire_pit": "hearth",
+	"boulder_01": "boulder", "namaqualand_boulder_04": "boulder", "rock_moss_set_01": "moss", "rock_moss_set_02": "moss", "rock_face_01": "face", "rock_face_02": "face",
+	"namaqualand_cliff_02": "face", "mountainside": "face", "modular_fort_01": "fort", "gothic_statue": "statue", "cannon_01": "gun", "antique_estoc": "arms", "ornate_medieval_mace": "arms",
+	"ornate_war_hammer": "arms", "wooden_handle_saber": "arms", "kite_shield": "shield", "picke_dirty_01": "tool", "treasure_chest": "chest", "dead_tree_trunk": "trunk",
+}
 static var _cache := {}
 static var _scenes := {}
 static var _owned := {}
@@ -88,7 +98,7 @@ static func surface(name: String, snow := 0.0) -> Material:
 			m = shader("rock", {"albedo_tex": tex("ice"), "normal_tex": tex("rock", "n"), "orm_tex": tex("ice", "r"), "floor_tex": tex("snow"), "tint": Color(0.72, 0.86, 1.0), "floor_tint": Color(0.40, 0.47, 0.56), "rough": 0.75, "scale": 0.13, "glow": Color(0.03, 0.12, 0.22), "deep": 1.0})
 		_:
 			var s: Array = SURFACES.get(name, SURFACES["rock"])
-			m = shader("surface_near" if name.begins_with("pit_") else "surface", {"albedo_tex": tex(s[0]), "normal_tex": tex(s[0], "n"), "orm_tex": tex(s[0], "r"), "snow_n": tex("snow", "n"), "tint": s[2], "uv_scale": 1.0 / s[1], "metal": s[3] if s.size() > 3 else 0.0, "snow": snow if name != "snow" else 0.0, "worn": 1.0 if name in ["flag", "paving", "slab"] else 0.0, "rough": {"ashlar": 11.0, "masonry": 12.0, "slab": 5.5}.get(name, 1.0), "blocks": {"masonry": Vector2(0.95, 0.42), "slab": Vector2(1.15, 0.80)}.get(name, Vector2.ZERO), "wall": {"stone": 1.0, "plaster": 0.6, "slate": 0.5, "masonry": 0.7, "vault": 0.6}.get(name, 0.0)})
+			m = shader("surf_" + (name if SURFACES.has(name) else "rock"), {"albedo_tex": tex(s[0]), "normal_tex": tex(s[0], "n"), "orm_tex": tex(s[0], "r"), "snow_n": tex("snow", "n"), "tint": s[2], "uv_scale": 1.0 / s[1], "metal": s[3] if s.size() > 3 else 0.0, "snow": snow if name != "snow" else 0.0, "worn": 1.0 if name in ["flag", "paving", "slab"] else 0.0, "rough": {"ashlar": 11.0, "masonry": 12.0, "slab": 5.5}.get(name, 1.0), "blocks": {"masonry": Vector2(0.95, 0.42), "slab": Vector2(1.15, 0.80)}.get(name, Vector2.ZERO), "wall": {"stone": 1.0, "plaster": 0.6, "slate": 0.5, "masonry": 0.7, "vault": 0.6}.get(name, 0.0)})
 	_cache[key] = m
 	return m
 
@@ -106,7 +116,7 @@ static func scanned(src: Material, snow: float) -> Material:
 		elif b.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED or b.albedo_texture == null:
 			_cache[key] = src
 		else:
-			_cache[key] = shader("surface", {"albedo_tex": b.albedo_texture, "normal_tex": b.normal_texture if b.normal_enabled else tex("plaster", "n"), "orm_tex": b.roughness_texture, "snow_n": tex("snow", "n"), "metal_map": b.metallic if b.metallic_texture else 0.0, "snow": snow, "rough": 1.0})
+			_cache[key] = shader("scan_" + SCANS.get(src.resource_name, SCANS.get(_for, "oak")), {"albedo_tex": b.albedo_texture, "normal_tex": b.normal_texture if b.normal_enabled else tex("plaster", "n"), "orm_tex": b.roughness_texture, "snow_n": tex("snow", "n"), "metal_map": b.metallic if b.metallic_texture else 0.0, "snow": snow, "rough": 1.0})
 	return _cache[key]
 
 

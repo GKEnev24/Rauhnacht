@@ -964,10 +964,34 @@ class Hands extends Node:
 	func _tell(what: String, good: bool) -> void:
 		print("HANDS %s: %s" % ["ok" if good else "FAIL", what])
 
+	## Loads every shader there is, so that a mistake in any of them shows in the log, and looks for one that nothing uses.
+	func _shaders() -> void:
+		var code := ""
+		for dir: String in ["core", "actors", "story", "world", "ui"]:
+			for f in DirAccess.get_files_at("res://scripts/" + dir):
+				if f.ends_with(".gd"):
+					code += FileAccess.get_file_as_string("res://scripts/%s/%s" % [dir, f])
+		var all := 0
+		var idle: Array[String] = []
+		for f in DirAccess.get_files_at("res://shaders"):
+			if not f.ends_with(".gdshader"):
+				continue
+			all += 1
+			var kept: Shader = load("res://shaders/" + f)
+			var n := f.get_basename()
+			var family := n.get_slice("_", 0)
+			var of := n.trim_prefix(family + "_")
+			var used: bool = "\"%s\"" % n in code or "/%s.gdshader" % n in code or (family == "surf" and Mats.SURFACES.has(of)) or (family == "scan" and of in Mats.SCANS.values()) \
+				or (family == "wear" and Person.WOVEN.any(func(w: Array) -> bool: return w[1] == of))
+			if kept == null or not used:
+				idle.append(n)
+		_tell("%d shaders, none of them idle %s" % [all, idle], idle.is_empty())
+
 	func _wait(sec: float) -> void:
 		await get_tree().create_timer(sec, true, false, true).timeout
 
 	func _ready() -> void:
+		_shaders()
 		await _wait(2.5)
 		var p := main.player
 		var hud := main.hud
@@ -1441,6 +1465,178 @@ class Abroad extends Duel:
 		_tell("and home again everything outside is gone from memory: %d squares of ground" % land.wide._ground.size(), land.wide._ground.size() < 60)
 		print("ABROAD memory: %.0f MB graphics, %.0f MB main" % [Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1e6, OS.get_static_memory_usage() / 1e6])
 		Game.leave()
+
+
+## The people outside the valley, their tasks and the mare: --mission=6 --folk [--shots=dir/]
+class Folks extends Abroad:
+	var lens := Camera3D.new()
+
+	func _portrait(who: String) -> void:
+		if not args.has("shots"):
+			return
+		var a: Actor = main.wilds.folk._here[who]
+		var head: Vector3 = a.person.skeleton.global_transform * a.person.skeleton.get_bone_global_pose(a.person.skeleton.find_bone("head")).origin
+		var f := Vector3(sin(a.facing), 0, cos(a.facing))
+		lens.fov = 30
+		lens.look_at_from_position(head + f.rotated(Vector3.UP, 0.35) * 1.5 + Vector3.UP * 0.02, head + Vector3.DOWN * 0.10)
+		lens.make_current()
+		main.hud.offset = Vector2(9999, 0)
+		await _wait(0.15)
+		await _shot("f_" + who)
+		main.hud.offset = Vector2.ZERO
+		p.cam.make_current()
+
+	func _to(at: Vector3) -> void:
+		p.global_position = main.valley.terrain.ground(at) + Vector3.UP * 0.2
+		p.enter("move")
+
+	func _speak(who: String) -> void:
+		var folk: Folk = main.wilds.folk
+		folk._talk(who)
+		await _wait(0.1)
+		while main.hud.in_cinema():
+			main.story._skip = true
+			await get_tree().process_frame
+		if get_tree().paused:
+			main.menu.close()
+		await _wait(0.1)
+
+	func _ready() -> void:
+		process_mode = Node.PROCESS_MODE_ALWAYS
+		add_child(lens)
+		await _wait(3.0)
+		p = main.player
+		p.control = true
+		p.immortal = true
+		main.wilds._patrol = 1e9
+		main.wilds._cry = 1e9
+		p.quarry._next = 1e9
+		var folk: Folk = main.wilds.folk
+		var met := 0
+		for who: String in Folk.PEOPLE:
+			_to(folk.home(who) + Vector3(2.4, 0, 2.4))
+			if not await _until(func() -> bool: return folk._here.has(who), 20.0):
+				_tell("%s is at home" % who, false)
+				continue
+			await _wait(0.5)
+			var a: Actor = folk._here[who]
+			var off := absf(a.global_position.y - main.valley.terrain.height(a.global_position.x, a.global_position.z))
+			met += int(off < 0.1)
+			await _portrait(who)
+		_tell("%d of %d people stand in their villages" % [met, Folk.PEOPLE.size()], met == Folk.PEOPLE.size())
+		var silent := []
+		for q: Dictionary in Folk.TASKS:
+			for l: Array in q.ask + q.steps.reduce(func(all: Array, s: Dictionary) -> Array: return all + s.get("say", []), []) + [q.late]:
+				if not main.story._index.has(main.story._id(l[0], l[1])):
+					silent.append(l[1])
+		_tell("every line has its voice, %d missing" % silent.size(), silent.is_empty())
+		# Every task from the asking to the reward
+		var done := 0
+		for q: Dictionary in Folk.TASKS:
+			if args.has("task") and args.task != q.id:
+				continue
+			_to(folk.home(q.who) + Vector3(1.6, 0, 1.6))
+			await _until(func() -> bool: return folk._here.has(q.who), 20.0)
+			await _speak(q.who)
+			if Folk.step_of(q.id) != 0:
+				_tell("%s: asked" % q.id, false)
+				continue
+			var coins: int = Game.state.coins
+			var ok := true
+			for n in q.steps.size():
+				var s: Dictionary = q.steps[n]
+				var at := folk.target(q)
+				if s.has("foes"):
+					_to(at + Vector3(95, 0, 0) if n % 2 else at + Vector3(0, 0, 95))
+					ok = await _until(func() -> bool: return main.wilds._live.has("task_" + q.id), 15.0)
+					if ok:
+						for f: Foe in main.wilds._live["task_" + q.id]:
+							f._die(null)
+				elif s.has("do"):
+					_to(at + Vector3(0, 0, 1.7))
+					p.yaw = 0.0
+					ok = await _until(func() -> bool: return main.story._spot.get("task", "") == q.id, 8.0)
+					if args.has("shots"):
+						await _wait(0.6)
+						await _shot("t_" + q.id)
+					main.story.use_spot()
+				else:
+					if s.has("bring"):
+						if s.bring == "ore":
+							Game.state.ore += s.n
+						else:
+							Game.state.goods[{"meat": "venison", "fish": "char", "pelt": "hide"}[s.bring]] = s.n
+					var who: String = s.get("to", q.who)
+					_to(folk.home(who) + Vector3(1.6, 0, 1.6))
+					ok = await _until(func() -> bool: return folk._here.has(who), 20.0)
+					await _speak(who)
+				ok = ok and await _until(func() -> bool: return Folk.step_of(q.id) in [n + 1, -1], 8.0)
+				if not ok:
+					_tell("%s: step %d" % [q.id, n], false)
+					break
+			if ok:
+				done += 1
+				if Folk.step_of(q.id) != -1 or Game.state.coins < coins + q.pay:
+					_tell("%s: finished and paid" % q.id, false)
+		var all := 1 if args.has("task") else Folk.TASKS.size()
+		_tell("%d of %d tasks can be played from the asking to the reward" % [done, all], done == all)
+		await _ride()
+		Game.leave()
+
+	func _ride() -> void:
+		var way: Array = main.valley.wide.plan.roads[4]
+		_to(Vector3(way[20][0], 0, way[20][1]))
+		await _wait(2.5)
+		var mare: Mare = main.mare
+		p.facing = atan2(way[24][0] - way[20][0], way[24][1] - way[20][1])
+		p.yaw = p.facing + PI
+		_tell("he may whistle for the mare", Mare.may(p))
+		mare.call_to()
+		var came := await _until(func() -> bool: return not mare._coming, 14.0)
+		_tell("she comes to him: %.1f m away" % mare.global_position.distance_to(p.global_position), came and mare.global_position.distance_to(p.global_position) < 3.6)
+		if args.has("shots"):
+			for q: Array in [["mare_side", 3.6, 1.45, 1.1], ["mare_face", 3.2, 0.35, 1.7]]:
+				var c := mare.global_position + Vector3.UP * 1.25
+				lens.fov = 40
+				lens.look_at_from_position(c + Vector3(sin(mare.rotation.y + q[2]), 0.05, cos(mare.rotation.y + q[2])) * q[1] + Vector3.UP * (q[3] - 1.1), c)
+				lens.make_current()
+				await _wait(0.2)
+				await _shot(q[0])
+			p.cam.make_current()
+		mare.mount()
+		await _wait(0.6)
+		_tell("he sits on her", p.state == "ride" and p.person.position.y > 0.8)
+		var i := 22
+		var fast := 0.0
+		var sunk := 0.0
+		var from := p.global_position
+		var secs := 0.0
+		p.bot = {"sprint": true, "move": Vector2(0, -1)}
+		while secs < 22.0 and i < way.size() - 1:
+			var d := Vector2(way[i][0] - p.global_position.x, way[i][1] - p.global_position.z)
+			if d.length() < 9.0:
+				i += 1
+				continue
+			p.yaw = lerp_angle(p.yaw, atan2(d.x, d.y) + PI, 0.12)
+			await get_tree().physics_frame
+			secs += get_physics_process_delta_time()
+			fast = maxf(fast, mare._speed)
+			sunk = maxf(sunk, absf(p.global_position.y - main.valley.terrain.height(p.global_position.x, p.global_position.z)))
+			if args.has("shots") and absf(secs - 6.0) < 0.01:
+				await _shot("ride_back")
+			if args.has("shots") and absf(secs - 9.0) < 0.01:
+				var c := p.global_position + Vector3.UP * 1.5
+				lens.fov = 45
+				lens.look_at_from_position(c + mare.global_basis.x * 5.2 + mare.global_basis.z * 2.5, c)
+				lens.make_current()
+				await _shot("ride_side")
+				p.cam.make_current()
+		_tell("a gallop along the road: %.0f m in %.0f s, up to %.1f m/s, never more than %.2f m from the ground" % [from.distance_to(p.global_position), secs, fast, sunk], from.distance_to(p.global_position) > 180.0 and fast > 12.5 and sunk < 0.7)
+		p.bot = {"move": Vector2.ZERO}
+		await _until(func() -> bool: return mare._speed < 0.1, 5.0)
+		p.press_key("dodge")
+		await _wait(0.5)
+		_tell("and he gets off beside her", p.state != "ride" and p.mount == null and p.person.position.y == 0.0 and mare.visible and mare.global_position.distance_to(p.global_position) > 0.6)
 
 
 ## Hunting and fishing, from the shop to the fire: --mission=6 --chase [--shots=dir/]

@@ -8,6 +8,7 @@ const HUNTS := [["hunt_1", -128.0, 512.0], ["hunt_2", 158.0, -98.0], ["hunt_3", 
 var story: Director
 var player: Player
 var valley: Valley
+var folk := Folk.new()
 var _live := {}
 var _t := 0.0
 var _patrol := 60.0
@@ -24,6 +25,9 @@ var _veins := {}
 
 
 func _ready() -> void:
+	folk.story = story
+	folk.wilds = self
+	add_child(folk)
 	for i in Lore.NAMES.size():
 		if not i in Game.state.names:
 			_token(i)
@@ -101,7 +105,7 @@ func _seams() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1648
 	var road := []
-	for p: Array in valley.land.paths:
+	for p: Array in valley.land.paths.slice(0, 12): # the roads of the valley itself
 		for q: Array in p:
 			road.append(Vector2(q[0], q[1]))
 	var n := 100
@@ -449,7 +453,11 @@ func _marks(p: Vector3) -> void:
 		for i in HUNTS.size():
 			if not i in Game.state.hunts:
 				m.append(["hunt", Vector3(HUNTS[i][1], p.y, HUNTS[i][2]), 1e9])
+	m.append_array(folk.marks())
 	story.hud.marks = m
+	if maxf(absf(p.x), absf(p.z)) > 600.0 and not Game.flag("whistled"):
+		Game.set_flag("whistled")
+		story.hud.tip("interact", "Hold to whistle for Korbinian's mare", 9.0)
 
 
 const TROUBLE := [["man_1", ["runner", "runner"]], ["woman_1", ["runner", "reaver"]], ["man_2", ["reaver", "runner", "runner"]]]
