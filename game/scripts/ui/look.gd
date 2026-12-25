@@ -66,6 +66,7 @@ static func hair() -> int:
 static func panel(margin := 28) -> PanelContainer:
 	var p := PanelContainer.new()
 	p.add_theme_stylebox_override("panel", box(Color(0.03, 0.032, 0.038, 0.88), margin))
+	p.material = Mats.shader("panel")
 	p.draw.connect(corners.bind(p))
 	return p
 
@@ -318,14 +319,35 @@ static func draw_key(c: CanvasItem, k: String, at: Vector2, h: float, a := 1.0, 
 ## The icons are white and take the colour they are given. tools/make_icons.py draws them.
 static func icon(id: String) -> Texture2D:
 	# Held here: a picture that only a drawing uses would be let go before it is shown
+	if _icons.is_empty():
+		for f in ResourceLoader.list_directory("res://assets/icons"):
+			var n := f.get_basename()
+			if f.ends_with(".png") and Press.made(n) != "":
+				var img: Image = load("res://assets/icons/" + f).get_image()
+				img.decompress()
+				_icons[n] = ImageTexture.create_from_image(img)
+		Press.run.call_deferred(_icons)
+	if _icons.has(id):
+		return _icons[id]
 	var k := "icon_" + id
 	if not _f.has(k):
 		_f[k] = load("res://assets/icons/%s.png" % id)
 	return _f[k]
 
 
+## Bone, brass and grey only say how bright an icon with a colour of its own is; a real colour, like red for danger, still tints it.
+static func lit(id: String, color: Color) -> Color:
+	if Press.made(id) == "" or color.s > 0.66:
+		return color
+	var v := minf(color.v * 1.12, 1.0)
+	return Color(v, v, v, color.a)
+
+
+static var _icons := {}
+
+
 static func sign(c: CanvasItem, id: String, at: Vector2, r: float, color: Color) -> void:
-	c.draw_texture_rect(icon(id), Rect2(at - Vector2(r, r), Vector2(r, r) * 2.0), false, color)
+	c.draw_texture_rect(icon(id), Rect2(at - Vector2(r, r), Vector2(r, r) * 2.0), false, lit(id, color))
 
 
 static func pic(id: String, size: float, color := BONE) -> TextureRect:
@@ -336,7 +358,7 @@ static func pic(id: String, size: float, color := BONE) -> TextureRect:
 	t.custom_minimum_size = Vector2(size, size)
 	t.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	t.self_modulate = color
+	t.self_modulate = lit(id, color)
 	return t
 
 
@@ -360,9 +382,9 @@ static func mark(b: Button, id: String, size := 30, color := BRASS) -> Button:
 	b.icon = icon(id)
 	b.add_theme_constant_override("icon_max_width", size)
 	b.add_theme_constant_override("h_separation", 16)
-	b.add_theme_color_override("icon_normal_color", color)
+	b.add_theme_color_override("icon_normal_color", lit(id, color))
 	for st: String in ["hover", "focus", "pressed", "hover_pressed"]:
-		b.add_theme_color_override("icon_%s_color" % st, BONE)
+		b.add_theme_color_override("icon_%s_color" % st, lit(id, BONE))
 	b.add_theme_color_override("icon_disabled_color", Color(FAINT, 0.6))
 	return b
 

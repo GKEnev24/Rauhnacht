@@ -67,13 +67,12 @@ func _ready() -> void:
 	add_child(_skin)
 	if kind == "hare":
 		if not _coats.has(kind):
-			_coats[kind] = Mats.shader("beast", {"coat": Color(0.46, 0.45, 0.45), "sheen": Color.BLACK, "fur": 1.0})
-		_skin.material_override = _coats[kind]
-		return
+			var white := Mats.shader("beast_hare", {"coat": Color(0.46, 0.45, 0.45), "sheen": Color.BLACK, "fur": 1.0})
+			_coats[kind] = [white, white, _skin.mesh]
 	if not _coats.has(kind):
 		var look: Dictionary = data.get("look", {})
-		var coat := Mats.shader("fur", look)
-		var horn := Mats.shader("fur", look.merged({"horn": 1.0}, true))
+		var coat := Mats.shader({"hind": "fur_hind", "stag": "fur_stag", "fox": "fur_fox"}[kind], look)
+		var horn := Mats.shader("fur_antler", look.merged({"horn": 1.0}, true))
 		var bare := ArrayMesh.new()
 		bare.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, _skin.mesh.surface_get_arrays(0))
 		_coats[kind] = [coat, horn, bare]
@@ -251,7 +250,7 @@ func _step(dt: float) -> void:
 ## A hare goes in bounds, and lies in its form when it does not.
 func _hop(dt: float) -> void:
 	if _speed < 0.5:
-		_skin.set_instance_shader_parameter("moving", 0.0)
+		_say("moving", 0.0)
 		global_position = valley.terrain.ground(global_position)
 		return
 	var hop := _beat / TAU
@@ -262,8 +261,8 @@ func _hop(dt: float) -> void:
 	global_position = here + Vector3.UP * (sin(k * PI) * 0.24 + 0.02)
 	var ahead := (valley.terrain.ground(to + _dir * 0.4) - here).normalized()
 	global_basis = Basis.looking_at((ahead + Vector3.UP * cos(k * PI) * 0.28).normalized(), Vector3.UP)
-	_skin.set_instance_shader_parameter("moving", 1.0)
-	_skin.set_instance_shader_parameter("beat", _beat)
+	_say("moving", 1.0)
+	_say("beat", _beat)
 	if int(hop) != int(_beat / TAU):
 		Fx.kick(get_parent(), here, _dir)
 

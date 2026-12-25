@@ -25,7 +25,7 @@ func _ready() -> void:
 	for i in 3:
 		var m := MeshInstance3D.new()
 		m.mesh = Beast.shapes()[["mare", "mare_hair", "mare_tack"][i]]
-		m.material_override = Mats.shader("mare", {"part": i})
+		m.material_override = Mats.shader(["mare_hide", "mare_hair", "mare_tack"][i], {"part": i})
 		m.extra_cull_margin = 1.0
 		m.layers = 2
 		m.rotation.y = PI # she looks along the way he does

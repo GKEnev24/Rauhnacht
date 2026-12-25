@@ -1,7 +1,7 @@
 """The wild things of the valley: crows, sitting and on the wing, and the snow hare.
 
 blender -b -P tools/blender/animals.py -- [folder]     writes game/assets/animals/animals.glb
-Vertex colours tell beast.gdshader what moves: red how far out on a wing or up an ear, green the fore legs, blue the hind legs; alpha is shade.
+Vertex colours tell beast.gdshaderinc what moves: red how far out on a wing or up an ear, green the fore legs, blue the hind legs; alpha is shade.
 """
 import math
 import sys
@@ -178,16 +178,6 @@ for s in (-1, 1):
         b.loft([(s * .024, 0, .005, .003, .003), (s * .024 + math.sin(a) * .034, math.cos(a) * .034, .002, .0015, .0015)], 5)
 b.done()
 
-# ---- Snow hare, stretched for the run
-b = Beast("hare")
-b.loft([(0, -.235, .175, .012, .012), (0, -.20, .185, .055, .060), (0, -.11, .190, .074, .083), (0, .0, .182, .062, .068), (0, .09, .180, .052, .058), (0, .145, .205, .036, .042), (0, .185, .238, .036, .038), (0, .225, .236, .030, .032), (0, .262, .222, .016, .017), (0, .275, .218, .004, .005)], 18)
-b.loft([(0, -.215, .205, .010, .010), (0, -.250, .225, .026, .026), (0, -.275, .240, .008, .008)], 10)
-for s in (-1, 1):
-    b.loft([(s * .015, .175, .262, .010, .006), (s * .024, .140, .315, .017, .006), (s * .030, .100, .362, .014, .005), (s * .032, .078, .385, .003, .002)], 10, lambda t: (t, 0, 0))
-    b.loft([(s * .040, -.150, .185, .036, .060), (s * .052, -.120, .125, .026, .036), (s * .054, -.170, .070, .014, .015), (s * .052, -.130, .018, .012, .010), (s * .052, -.055, .010, .012, .008)], 10, lambda t: (0, 0, min(t * 1.6, 1)))
-    b.loft([(s * .028, .100, .165, .022, .030), (s * .032, .105, .105, .012, .014), (s * .032, .098, .045, .009, .009), (s * .032, .125, .010, .010, .007)], 10, lambda t: (0, min(t * 1.5, 1), 0))
-b.done()
-
 # ---- The horse of the Wild Hunt: gaunt, sixteen hands, mane and tail in rags. red: how loosely it hangs; green, blue: fore and hind legs
 b = Beast("horse")
 S = dict(seg=20, side_on=True)
@@ -242,6 +232,26 @@ def ears(o, all_, sharp=.62):
     with bpy.context.temp_override(object=o, active_object=o, selected_editable_objects=[o, h], selected_objects=[o, h]):
         bpy.ops.object.join()
 
+
+# ---- Snow hare: long in the leg, heavy behind, light before
+def hare():
+    b = Beast("hare")
+    S = dict(seg=18, side_on=True)
+    b.loft([(0, -.245, .190, .010, .012), (0, -.225, .195, .046, .052), (0, -.165, .200, .072, .082), (0, -.085, .200, .074, .080), (0, .0, .186, .062, .070), (0, .075, .180, .054, .066), (0, .125, .192, .042, .056), (0, .150, .205, .015, .020)], **S)
+    b.loft([(0, .085, .200, .036, .046), (0, .130, .228, .032, .040), (0, .165, .252, .026, .030), (0, .180, .262, .010, .012)], **S)
+    b.loft([(0, .145, .262, .012, .014), (0, .165, .266, .032, .034), (0, .195, .262, .037, .039), (0, .225, .250, .031, .033), (0, .252, .238, .022, .024), (0, .272, .230, .016, .017), (0, .282, .226, .004, .005)], **S)
+    b.loft([(0, -.225, .215, .010, .010), (0, -.255, .228, .025, .025), (0, -.280, .240, .010, .010)], 12)
+    for s in (-1, 1):
+        # Cheek and brow
+        b.loft([(s * .014, .185, .246, .010, .010), (s * .024, .212, .238, .014, .015), (s * .016, .238, .230, .008, .008)], 10)
+        b.loft([(s * .022, .190, .276, .005, .005), (s * .030, .205, .272, .009, .008), (s * .024, .222, .262, .005, .005)], 10)
+        b.loft([(s * .034, -.110, .205, .030, .070), (s * .056, -.135, .165, .036, .072), (s * .062, -.130, .118, .026, .046), (s * .060, -.165, .080, .015, .020), (s * .058, -.190, .052, .011, .013), (s * .058, -.170, .022, .012, .012), (s * .060, -.115, .012, .014, .010), (s * .062, -.055, .010, .014, .009), (s * .062, -.030, .009, .006, .005)], 14, lambda t: (0, 0, min(t * 1.6, 1)))
+        b.loft([(s * .026, .085, .180, .022, .044), (s * .034, .095, .135, .017, .026), (s * .034, .092, .095, .011, .014), (s * .033, .098, .050, .009, .010), (s * .033, .104, .022, .009, .009), (s * .034, .122, .010, .011, .008), (s * .034, .140, .008, .005, .005)], 12, lambda t: (0, min(t * 1.5, 1), 0))
+    b.skin(.0036, 9000, 4)
+    ears(bpy.data.objects["hare"], [((s * .014, .172, .282), (s * .034, .120, .392), (s * .55, 1, .10), .019, .60) for s in (-1, 1)], .62)
+
+
+hare()
 
 # ---- The smith's mare: warm-blooded, well fed, saddled. The same bones as the horse above, so she moves the same way
 b = Beast("mare")

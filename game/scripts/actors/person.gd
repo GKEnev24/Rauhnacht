@@ -209,7 +209,7 @@ func material(src: Material) -> Material:
 				"age": AGE.get(who, 0.6), "freckles": 0.6 if who in ["ottilie", "child_2", "man_1", "marta"] else 0.3, "stubble": 0.85 if who in ["matthias", "matthias_horned", "reiss", "soldier", "jost", "man_1"] else 0.0,
 				"grime": 0.55 if who in ROUGH else 0.12, "cold": 0.0 if who in ["krampus", "perchta", "perchta_crone", "brine", "saint"] else 1.0})
 		elif n.begins_with("eye"):
-			made = Mats.shader("eye", {"albedo_tex": b.albedo_texture})
+			made = Mats.shader("eye_glow" if n == "eye_glow" else "eye_man", {"albedo_tex": b.albedo_texture})
 			if n == "eye_glow":
 				made.set_shader_parameter("glow", (Vector3(1.0, 0.26, 0.04) if who == "krampus" else (Vector3(1.0, 0.22, 0.12) if who == "perchta_crone" else Vector3(0.45, 0.78, 1.0))) * 3.0)
 		elif n.begins_with("cloth"):
@@ -217,10 +217,10 @@ func material(src: Material) -> Material:
 			made = Mats.shader("wear_" + _woven(n), {"albedo_tex": b.albedo_texture, "normal_tex": b.normal_texture if b.normal_enabled else Mats.tex("cloth", "n"), "weave_c": Mats.tex("leather" if hide else "cloth"), "weave_n": Mats.tex("leather" if hide else "cloth", "n"), "leather": 1.0 if hide else 0.0, "over": 1.0 if "apron" in n else 0.0, "sway": _loose(n),
 				"cut": 0.4 if b.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED else 0.0})
 		elif "brow" in n or "lash" in n:
-			made = Mats.shader("brow", {"albedo_tex": b.albedo_texture, "strength": 0.95 if "brow" in n else 0.6})
+			made = Mats.shader("brow_hair" if "brow" in n else "brow_lash", {"albedo_tex": b.albedo_texture, "strength": 0.95 if "brow" in n else 0.6})
 		else:
 			var pelt := n.begins_with("fur")
-			made = Mats.shader("fibre", {"albedo_tex": b.albedo_texture, "fur": 1.0 if pelt else 0.0, "gain": 2.0 if pelt else 1.3, "cut": 0.36 if pelt else 0.30, "frost": 0.30 if pelt else 0.10})
+			made = Mats.shader(n if n in PELTS else ("hair_beard" if "beard" in n else "hair_locks"), {"albedo_tex": b.albedo_texture, "fur": 1.0 if pelt else 0.0, "gain": 2.0 if pelt else 1.3, "cut": 0.36 if pelt else 0.30, "frost": 0.30 if pelt else 0.10})
 			if not pelt:
 				made.next_pass = made.duplicate()
 				made.next_pass.shader = load("res://shaders/fringe.gdshader")
@@ -229,11 +229,11 @@ func material(src: Material) -> Material:
 		return made
 	var m: Material
 	if n.begins_with("mask"):
-		m = Mats.shader("mask", {"albedo_tex": b.albedo_texture, "normal_tex": b.normal_texture if b.normal_enabled else null, "metal": b.metallic, "rough": b.roughness})
+		m = Mats.shader("mask_metal" if "metal" in n else "mask_wood", {"albedo_tex": b.albedo_texture, "normal_tex": b.normal_texture if b.normal_enabled else null, "metal": b.metallic, "rough": b.roughness})
 	elif n == "teeth":
 		m = Mats.shader("teeth", {"albedo_tex": b.albedo_texture})
 	elif n == "ember":
-		m = Mats.shader("ember_eye")
+		m = Mats.shader("ember_mask")
 	else:
 		m = src.duplicate()
 	m.resource_name = n
@@ -340,7 +340,7 @@ func _made_of(src: BaseMaterial3D) -> Material:
 	if not _mats.has(n):
 		var c := src.albedo_color
 		if n.begins_with("plate"):
-			_mats[n] = Mats.shader("plate", {"tint": c, "brass": 1.0 if n == "plate_brass" else 0.0})
+			_mats[n] = Mats.shader("plate_gilt" if n == "plate_brass" else "plate_steel", {"tint": c, "brass": 1.0 if n == "plate_brass" else 0.0})
 		else:
 			var dot := Image.create(1, 1, false, Image.FORMAT_RGB8)
 			dot.set_pixel(0, 0, c)
@@ -435,6 +435,7 @@ func _process(dt: float) -> void:
 
 
 ## How freely a garment swings: a boot not at all, a sleeve a little, a skirt fully.
+const PELTS := ["fur_fringe", "fur_mantle", "fur_coat", "fur_hood"]
 ## Which cloth it is. The first word that fits counts, so the narrower ones come first.
 const WOVEN := [["sweater", "knit"], ["tunic", "tunic"], ["skirt", "skirt"], ["shawl", "shawl"], ["monk", "robe"], ["apron", "apron"], ["band", "band"], ["hide", "pelt"], ["wrap", "wrap"],
 	["scarf", "scarf"], ["buff", "buff"], ["strap", "strap"], ["riding", "riding"], ["boot", "boot"], ["glove", "glove"], ["pants", "breeches"], ["trousers", "breeches"], ["dress", "dress"],

@@ -111,7 +111,7 @@ static func strange(color: Color) -> bool:
 static func _look(big: bool, color: Color, still: bool) -> ShaderMaterial:
 	var key := "%s%s%s" % [big, still, color if strange(color) else ""]
 	if not _looks.has(key):
-		_looks[key] = Mats.shader("flame", {"film": load("res://assets/fx/fire.png"), "pyre": 1.0 if big else 0.0, "cold": 1.0 if strange(color) else 0.0, "tint": color, "still": 1.0 if still else 0.0})
+		_looks[key] = Mats.shader("flame_strange" if strange(color) else ("flame_pyre" if big else "flame_torch"), {"film": load("res://assets/fx/fire.png"), "pyre": 1.0 if big else 0.0, "cold": 1.0 if strange(color) else 0.0, "tint": color, "still": 1.0 if still else 0.0})
 	return _looks[key]
 
 

@@ -15,7 +15,7 @@ var _coat := {}
 
 func _ready() -> void:
 	_shapes = Beast.shapes()
-	_coat = {"crow": Mats.shader("beast")}
+	_coat = {"crow": Mats.shader("beast_crow")}
 	for b: Array in valley.land.buildings:
 		if b[0] in HOUSES:
 			_chimney(b)

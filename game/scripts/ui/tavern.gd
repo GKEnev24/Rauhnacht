@@ -746,7 +746,7 @@ class Mill extends Tavern:
 		c.height = 0.011
 		c.rings = 0
 		m.mesh = c
-		m.material_override = Mats.shader("bone", {} if s == 1 else {"horn": 1.0, "tint": Color(0.10, 0.07, 0.05)})
+		m.material_override = Mats.shader("man_white" if s == 1 else "man_black", {} if s == 1 else {"horn": 1.0, "tint": Color(0.10, 0.07, 0.05)})
 		m.position = Vector3((-0.30 if s == 1 else 0.30), 0.0055, -0.17 + 0.042 * i)
 		world.add_child(m)
 		return m

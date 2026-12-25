@@ -125,7 +125,7 @@ static func snow(parent: Node3D, at: Vector3, n := 24, force := 1.0) -> void:
 		m.scale_max = 1.6
 		m.color_ramp = Mats.ramp([Color(0.42, 0.46, 0.54, 0.8), Color(0.42, 0.46, 0.54, 0.7), Color(0.42, 0.46, 0.54, 0.0)])
 		q.size = Vector2(0.035, 0.035)
-		q.material = Mats.shader("clod"))
+		q.material = Mats.shader("clod_snow"))
 	_burst(root, at, "haze%.1f" % force, maxi(int(n * 0.35), 4), 1.3, func(m: ParticleProcessMaterial, q: QuadMesh) -> void:
 		m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
 		m.emission_sphere_radius = 0.4 * force
@@ -190,7 +190,7 @@ static func shed(parent: Node3D, at: Vector3) -> void:
 		m.scale_max = 1.5
 		m.color_ramp = Mats.ramp([Color(0.55, 0.60, 0.70, 0.9), Color(0.55, 0.60, 0.70, 0.7), Color(0.55, 0.60, 0.70, 0.0)])
 		q.size = Vector2(0.05, 0.05)
-		q.material = Mats.shader("clod"))
+		q.material = Mats.shader("clod_bough"))
 	_burst(parent, at, "shed_dust", 22, 4.2, func(m: ParticleProcessMaterial, q: QuadMesh) -> void:
 		m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
 		m.emission_box_extents = Vector3(0.9, 1.5, 0.9)
@@ -217,7 +217,7 @@ static func kick(parent: Node3D, at: Vector3, dir: Vector3) -> void:
 		m.scale_max = 1.3
 		m.color_ramp = Mats.ramp([Color(0.45, 0.49, 0.57, 0.8), Color(0.45, 0.49, 0.57, 0.0)])
 		q.size = Vector2(0.022, 0.022)
-		q.material = Mats.shader("clod"))
+		q.material = Mats.shader("clod_powder"))
 
 
 static func glow(parent: Node3D, at: Vector3, color: Color, energy: float, life: float, reach := 8.0) -> void:
@@ -239,7 +239,7 @@ static func ring(parent: Node3D, at: Vector3, radius: float, color: Color, life 
 	var q := PlaneMesh.new()
 	q.size = Vector2(2, 2)
 	m.mesh = q
-	var s := Mats.shader("ring")
+	var s := Mats.shader("ring_frost" if color.b > color.r else ("ring_holy" if color.g > color.r * 0.55 else "ring_shock"))
 	s.set_shader_parameter("color", Vector3(color.r, color.g, color.b))
 	m.material_override = s
 	m.scale = Vector3.ONE * radius
@@ -388,7 +388,7 @@ static func _grit(root: Node, at: Vector3, radius: float) -> void:
 		m.scale_max = 1.6
 		m.color_ramp = Mats.ramp([Color(0.40, 0.42, 0.46, 0.9), Color(0.30, 0.30, 0.32, 0.8), Color(0.3, 0.3, 0.32, 0.0)])
 		q.size = Vector2(0.030, 0.030)
-		q.material = Mats.shader("clod"))
+		q.material = Mats.shader("clod_grit"))
 
 
 ## The arc a blade leaves in the air, rebuilt from its last few positions.

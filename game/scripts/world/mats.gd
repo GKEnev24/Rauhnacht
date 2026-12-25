@@ -50,6 +50,7 @@ static func surface(name: String, snow := 0.0) -> Material:
 	if name.begins_with("scree_"):
 		if not _cache.has(name):
 			_cache[name] = surface("cave_" + name.trim_prefix("scree_"), 0.0).duplicate()
+			_cache[name].shader = load("res://shaders/%s.gdshader" % name)
 			_cache[name].set_shader_parameter("bare", 1.0)
 			_cache[name].set_shader_parameter("ore", 0.0)
 			_cache[name].set_shader_parameter("scale", 0.5)
@@ -64,23 +65,21 @@ static func surface(name: String, snow := 0.0) -> Material:
 		"glass":
 			m = shader("glass")
 		"void":
-			m = StandardMaterial3D.new()
-			m.albedo_color = Color(0.012, 0.014, 0.02)
-			m.roughness = 1.0
+			m = shader("dark")
 		"coals", "coals_cold":
-			m = shader("coals", {"crack_tex": tex("rock_vein", "r"), "glow": Color(1.0, 0.22, 0.03) if name == "coals" else Color(0.06, 0.30, 1.0)})
+			m = shader("coals_red" if name == "coals" else "coals_blue", {"crack_tex": tex("rock_vein", "r"), "glow": Color(1.0, 0.22, 0.03) if name == "coals" else Color(0.06, 0.30, 1.0)})
 		"steel", "edge", "black_steel":
 			var f: Array = SURFACES[name]
-			m = shader("blade", {"albedo_tex": tex(f[0]), "orm_tex": tex(f[0], "r"), "tint": Vector3(f[2].r, f[2].g, f[2].b), "uv_scale": 1.0 / f[1], "dark": 1.0 if name == "black_steel" else 0.0})
+			m = shader({"steel": "metal_steel", "edge": "metal_edge", "black_steel": "metal_black"}[name], {"albedo_tex": tex(f[0]), "orm_tex": tex(f[0], "r"), "tint": Vector3(f[2].r, f[2].g, f[2].b), "uv_scale": 1.0 / f[1], "dark": 1.0 if name == "black_steel" else 0.0})
 		"bone", "old_bone", "horn":
 			var f: Color = SURFACES[name][2]
-			m = shader("bone", {"tint": Vector3(f.r, f.g, f.b), "horn": 1.0 if name == "horn" else 0.0})
+			m = shader({"bone": "bone_fresh", "old_bone": "bone_old", "horn": "bone_horn"}[name], {"tint": Vector3(f.r, f.g, f.b), "horn": 1.0 if name == "horn" else 0.0})
 		"snow":
 			m = shader("snowpack", {"albedo_tex": tex("snow"), "normal_tex": tex("snow", "n")})
 		"years":
 			m = shader("years")
 		"rune", "rune_edge", "holy":
-			m = shader("rune", {"glow": {"rune": Color(0.35, 0.75, 1.0), "rune_edge": Color(0.25, 0.55, 1.0), "holy": Color(1.0, 0.85, 0.5)}[name],
+			m = shader({"rune": "rune_sign", "rune_edge": "rune_blade", "holy": "rune_holy"}[name], {"glow": {"rune": Color(0.35, 0.75, 1.0), "rune_edge": Color(0.25, 0.55, 1.0), "holy": Color(1.0, 0.85, 0.5)}[name],
 				"power": {"rune": 4.0, "rune_edge": 2.4, "holy": 9.0}[name], "steel": 1.0 if name == "rune_edge" else 0.0})
 		"ice_clear":
 			m = shader("icicle")
@@ -89,13 +88,13 @@ static func surface(name: String, snow := 0.0) -> Material:
 		"shard_ice":
 			m = shader("shard", {"albedo_tex": tex("ice"), "normal_tex": tex("rock", "n")})
 		"cave_mine":
-			m = shader("rock", {"albedo_tex": tex("cliff"), "normal_tex": tex("cliff", "n"), "orm_tex": tex("cliff", "r"), "floor_tex": tex("gravel"), "tint": Color(0.56, 0.82, 1.25), "floor_tint": Color(0.60, 0.60, 0.64), "rough": 1.0, "scale": 0.24, "ore": 1.0})
+			m = shader(name, {"albedo_tex": tex("cliff"), "normal_tex": tex("cliff", "n"), "orm_tex": tex("cliff", "r"), "floor_tex": tex("gravel"), "tint": Color(0.56, 0.82, 1.25), "floor_tint": Color(0.60, 0.60, 0.64), "rough": 1.0, "scale": 0.24, "ore": 1.0})
 		"cave_burrow":
-			m = shader("rock", {"albedo_tex": tex("cliff"), "normal_tex": tex("cliff", "n"), "orm_tex": tex("cliff", "r"), "floor_tex": tex("dirt"), "tint": Color(0.56, 0.68, 0.86), "floor_tint": Color(0.40, 0.42, 0.46), "rough": 1.0, "scale": 0.24})
+			m = shader(name, {"albedo_tex": tex("cliff"), "normal_tex": tex("cliff", "n"), "orm_tex": tex("cliff", "r"), "floor_tex": tex("dirt"), "tint": Color(0.56, 0.68, 0.86), "floor_tint": Color(0.40, 0.42, 0.46), "rough": 1.0, "scale": 0.24})
 		"cave_salt":
-			m = shader("rock", {"albedo_tex": tex("marble"), "normal_tex": tex("cliff", "n"), "orm_tex": tex("cliff", "r"), "floor_tex": tex("marble"), "tint": Color(0.70, 0.56, 0.50), "floor_tint": Color(0.60, 0.52, 0.48), "rough": 0.62, "scale": 0.20})
+			m = shader(name, {"albedo_tex": tex("marble"), "normal_tex": tex("cliff", "n"), "orm_tex": tex("cliff", "r"), "floor_tex": tex("marble"), "tint": Color(0.70, 0.56, 0.50), "floor_tint": Color(0.60, 0.52, 0.48), "rough": 0.62, "scale": 0.20})
 		"cave_lair":
-			m = shader("rock", {"albedo_tex": tex("ice"), "normal_tex": tex("rock", "n"), "orm_tex": tex("ice", "r"), "floor_tex": tex("snow"), "tint": Color(0.72, 0.86, 1.0), "floor_tint": Color(0.40, 0.47, 0.56), "rough": 0.75, "scale": 0.13, "glow": Color(0.03, 0.12, 0.22), "deep": 1.0})
+			m = shader(name, {"albedo_tex": tex("ice"), "normal_tex": tex("rock", "n"), "orm_tex": tex("ice", "r"), "floor_tex": tex("snow"), "tint": Color(0.72, 0.86, 1.0), "floor_tint": Color(0.40, 0.47, 0.56), "rough": 0.75, "scale": 0.13, "glow": Color(0.03, 0.12, 0.22), "deep": 1.0})
 		_:
 			var s: Array = SURFACES.get(name, SURFACES["rock"])
 			m = shader("surf_" + (name if SURFACES.has(name) else "rock"), {"albedo_tex": tex(s[0]), "normal_tex": tex(s[0], "n"), "orm_tex": tex(s[0], "r"), "snow_n": tex("snow", "n"), "tint": s[2], "uv_scale": 1.0 / s[1], "metal": s[3] if s.size() > 3 else 0.0, "snow": snow if name != "snow" else 0.0, "worn": 1.0 if name in ["flag", "paving", "slab"] else 0.0, "rough": {"ashlar": 11.0, "masonry": 12.0, "slab": 5.5}.get(name, 1.0), "blocks": {"masonry": Vector2(0.95, 0.42), "slab": Vector2(1.15, 0.80)}.get(name, Vector2.ZERO), "wall": {"stone": 1.0, "plaster": 0.6, "slate": 0.5, "masonry": 0.7, "vault": 0.6}.get(name, 0.0)})

@@ -31,9 +31,9 @@ func plant(at: Dictionary) -> void:
 	var leaf := {"albedo_tex": load("res://assets/trees/bough_c.png"), "normal_tex": load("res://assets/trees/bough_n.jpg")}
 	var stems := {}
 	for part: String in ["", "_mid"]:
-		stems[part] = {"bough": Mats.shader("tree", leaf), "bark": Mats.surface("bark", 0.55).duplicate(), "birch": Mats.surface("birch", 0.55).duplicate()}
+		stems[part] = {"bough": Mats.shader("fir_bough", leaf), "bark": Mats.surface("bark", 0.55).duplicate(), "birch": Mats.surface("birch", 0.55).duplicate()}
 		_bands.append(stems[part].values())
-	var card := Mats.shader("tree", {"albedo_tex": load("res://assets/trees/far_c.png"), "normal_tex": load("res://assets/trees/far_n.jpg"), "sway": 0.0, "cut": 0.40, "snow": 0.9, "boost": 0.12, "picture": 1.0})
+	var card := Mats.shader("fir_far", {"albedo_tex": load("res://assets/trees/far_c.png"), "normal_tex": load("res://assets/trees/far_n.jpg"), "sway": 0.0, "cut": 0.40, "snow": 0.9, "boost": 0.12, "picture": 1.0})
 	_bands.append([card])
 	var shade := Mats.shader("tree_shadow", {"albedo_tex": leaf.albedo_tex})
 	var shade_card := Mats.shader("tree_shadow", {"albedo_tex": load("res://assets/trees/far_c.png")})

@@ -28,7 +28,6 @@ void vertex() {
 	}
 }
 
-float hash(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
 
 void fragment() {
 	// A strip of hair has no back: both sides are lit as the rounded head they lie on
@@ -51,6 +50,7 @@ void fragment() {
 	c = min(mix(vec3(dot(c, vec3(0.33))), c, mix(0.70, 1.0, fur)), vec3(0.62));
 	c /= 1.0 + max(c - vec3(0.18), vec3(0.0)) * mix(1.5, 0.0, fur);
 	c /= 1.0 + fur * max(dot(c, vec3(0.333)) - 0.14, 0.0) * 3.0;
+	own(c, UV);
 	float up = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y;
 	float ice = frost * (0.35 + 1.6 * settled) * smoothstep(0.25, 0.95, up + (strand - 0.5) * 0.7) * smoothstep(0.3, 0.9, depth);
 	c = mix(c, mix(vec3(0.62, 0.68, 0.76), vec3(0.40, 0.44, 0.50), fur), ice);

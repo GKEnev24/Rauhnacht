@@ -198,12 +198,8 @@ func unveil() -> void:
 
 ## Night behind a column of words on the left.
 func _shade_left() -> void:
-	var g := TextureRect.new()
-	var gt := GradientTexture2D.new()
-	gt.gradient = Gradient.new()
-	gt.gradient.colors = PackedColorArray([Color(0, 0, 0, 0.88), Color(0, 0, 0, 0.0)])
-	gt.fill_to = Vector2(0.72, 0)
-	g.texture = gt
+	var g := ColorRect.new()
+	g.material = Mats.shader("column")
 	g.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(Look.fill(g))
 

@@ -982,7 +982,7 @@ class Hands extends Node:
 			var family := n.get_slice("_", 0)
 			var of := n.trim_prefix(family + "_")
 			var used: bool = "\"%s\"" % n in code or "/%s.gdshader" % n in code or (family == "surf" and Mats.SURFACES.has(of)) or (family == "scan" and of in Mats.SCANS.values()) \
-				or (family == "wear" and Person.WOVEN.any(func(w: Array) -> bool: return w[1] == of))
+				or (family == "scree" and "\"cave_%s\"" % of in code) or (family == "icon" and Press.MADE.has(of)) or (family == "wear" and Person.WOVEN.any(func(w: Array) -> bool: return w[1] == of))
 			if kept == null or not used:
 				idle.append(n)
 		_tell("%d shaders, none of them idle %s" % [all, idle], idle.is_empty())

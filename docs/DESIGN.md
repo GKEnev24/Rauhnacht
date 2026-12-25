@@ -122,7 +122,7 @@ A normal action-adventure, not a punishing one: easy to pick up, spectacular to 
 - **Boss fights** happen on wide, flat, open ground, and a boss cannot be pinned to a wall.
 - **People stay.** When a fight starts, villagers run for shelter and the smith and the guard fight.
 - **The axe** is the only weapon. Five tiers, each changing its look and its moves.
-- **Skill trees:** three. *Fighter*: Blade, Winter, Blood, with six skills on each limb and three beside it, four of them new techniques or new uses of old ones (the Mill, the Answer, the Ram, the Second Tree, Cold Iron). *Wanderer*: Scavenger (more silver, flasks from the fallen, chests and seams on the compass, cheaper forging), Wayfarer (faster roads, more experience, shorter storms, travel to every bell) and Merchant (better prices, fuller purses, meals that last, a hard head, armor that fits). *Idler*: Gambler (another throw, the odds in plain numbers, higher stakes, a loaded die). Fishing and hunting get their limbs when they exist. `Rules.SKILLS` holds them all, `Rules.needs()` what each grows from.
+- **Skill trees:** three. *Fighter*: Blade, Winter, Blood, with six skills on each limb and three beside it, four of them new techniques or new uses of old ones (the Mill, the Answer, the Ram, the Second Tree, Cold Iron). *Wanderer*: Scavenger (more silver, flasks from the fallen, chests and seams on the compass, cheaper forging), Wayfarer (faster roads, more experience, shorter storms, travel to every bell) and Merchant (better prices, fuller purses, meals that last, a hard head, armor that fits). *Idler*: Gambler (another throw, the odds in plain numbers, higher stakes, a loaded die). Fisher (more and rarer fish) and Hunter (better shots, more meat and hides). `Rules.SKILLS` holds them all, `Rules.needs()` what each grows from.
 - Enemies: Runner, Reaver, Shieldbearer, Bellringer (raises the others), Brute, Marksman, Gravekeeper, and the Beaked One, which is blind: it hears a walk at 8 m and a run at 15, forgets whoever keeps still, and goes to any other noise.
 
 ## Screens
@@ -135,16 +135,20 @@ Scanned materials and props, human characters with skin shading, fur and carved 
 
 ### Shaders
 
-All 54 are in `game/shaders`. A few are light versions of another one, made so that less has to be drawn (`tree_shadow`, `surface_near`, `fringe`).
+All 203 are in `game/shaders`. Things of the same kind share one `.gdshaderinc`, which holds the light, the snow and the movement; each shader adds what only its own stuff has. Far away that part is skipped. `--hands` loads every one of them and fails if one does not compile or nothing uses it.
 
 | What | Shaders |
 |---|---|
-| Land and sky | `terrain`, `land` (the shape of the country, shared), `drift` (snow blown over the ground), `ice`, `rock`, `peaks`, `sky`, `mist`, `cover`, `tree`, `tree_shadow`, `snowpack`, `icicle` |
-| Weather and air | `flake`, `haze`, `breath`, `avalanche`, `shimmer`, `pillar` |
-| Fire | `flame`, `ember`, `smoke`, `coals`, `candle`, `wax`, `lamp_glass`, `window`, `glass` |
-| Built things | `surface`, `surface_near`, `blade`, `bone`, `rune` |
-| People and beasts | `skin`, `eye`, `teeth`, `brow`, `fibre`, `fringe`, `garment`, `mask`, `ember_eye`, `horse`, `beast` |
-| Fighting | `blood`, `spark`, `clod`, `trail`, `ring`, `shard`, `years` |
-| Screen | `film` (lens, frost, moonbeams), `wound`, `backdrop`, `map` |
+| Building materials (31) | `surf_*`: field stone, plaster, boards, beams, shingles, slate, iron, rust, brass, cobbles, marble, masonry, vaults, bark, rope, linen, wool, hides and others |
+| Scanned props (26) | `scan_*`: oak, carved walnut, casks, pails, wicker, goblets, stoneware, tiles, boulders, moss, a bronze gun, a strongbox and others |
+| Clothes (24) | `wear_*`: knitting, tunic, loden, shawl, habit, apron, hides, scarf, boots, gloves, tweed, veil, brocade, buff leather and others |
+| Caves (8) | `cave_*` for the rock of each and `scree_*` for what has broken out of it |
+| Icons (20) | `icon_*`: steel, gold, leather, bread, fish, glass, wax and others. `Press` draws every icon once in its material when the first menu opens; after that they are plain pictures |
+| Weapons and bone | `metal_*`, `plate_*`, `bone_*`, `man_*` (the pieces of the mill), `rune_*`, `shard`, `die`, `coin`, `carved` |
+| People | `skin`, `eye_man`, `eye_glow`, `teeth`, `brow_*`, `hair_*`, `fur_fringe`, `fur_mantle`, `fur_coat`, `fur_hood`, `fringe`, `mask_*`, `ember_mask` |
+| Beasts | `fur_hind`, `fur_stag`, `fur_fox`, `fur_antler`, `beast_*`, `mare_*`, `horse` |
+| Land and sky | `terrain`, `drift`, `ice`, `hole`, `peaks`, `sky`, `mist`, `cover`, `fir_*`, `tree_shadow`, `snowpack`, `icicle`, `dark` |
+| Weather, fire and fighting | `flake`, `haze`, `breath`, `avalanche`, `shimmer`, `pillar`, `flame_*`, `ember`, `smoke`, `coals_*`, `candle`, `wax`, `lamp_glass`, `window`, `glass`, `blood`, `spark`, `clod_*`, `trail`, `ring_*`, `years` |
+| Screen | `film` (lens, frost, moonbeams), `wound`, `backdrop`, `column`, `panel`, `map` |
 
 `Fx.warm` runs every effect of a fight once while the screen is still black, so that none is built at the first blow.
