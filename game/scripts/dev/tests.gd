@@ -484,7 +484,7 @@ class Screens extends Node:
 		await look("map_near")
 		for i in 30:
 			c.zoom(0.8, p)
-		_tell("and shows the whole valley from afar", c._paper.size.y <= c.size.y + 1.0 and c._paper.position.y >= -1.0)
+		_tell("and shows the country from border to border", c._paper.size.x <= c.size.x + 1.0 and absf(c._paper.position.x) <= 1.0)
 		await look("map_far")
 		c.look_at_place(Vector2(9999, 9999))
 		c.zoom(3.0, c.size / 2)
@@ -1339,6 +1339,107 @@ class Trade extends Duel:
 				await _wait(0.8)
 				await RenderingServer.frame_post_draw
 				get_viewport().get_texture().get_image().save_jpg("%speddler_%d.jpg" % [args.shots, i], 0.9)
+		Game.leave()
+
+
+## The large land: there, in one piece, and quick enough. --mission=6 --abroad [--shots=dir/]
+class Abroad extends Duel:
+	func _shot(name_: String) -> void:
+		if args.has("shots"):
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_jpg(args.shots + name_ + ".jpg", 0.9)
+
+	func _ready() -> void:
+		process_mode = Node.PROCESS_MODE_ALWAYS
+		await _wait(3.0)
+		p = main.player
+		p.control = true
+		p.immortal = true
+		var land: Valley = main.valley
+		var t: Terrain = land.terrain
+		var seam := 0.0
+		for i in 2000:
+			var a := randf_range(-767, 767)
+			var side := randi() % 4
+			var q := Vector2(a, 768) if side == 0 else (Vector2(a, -768) if side == 1 else (Vector2(768, a) if side == 2 else Vector2(-768, a)))
+			seam = maxf(seam, absf(t.height(q.x * 1.00001, q.y * 1.00001) - t.height(q.x * 0.99999, q.y * 0.99999)))
+		_tell("no step where the valley ends: %.3f m" % seam, seam < 0.12)
+		var steep := 0.0
+		var rough := 0
+		for l: Array in land.wide.plan.roads:
+			for i in range(1, l.size()):
+				var a := Vector2(l[i - 1][0], l[i - 1][1])
+				var b := Vector2(l[i][0], l[i][1])
+				var s := absf(t.height(a.x, a.y) - t.height(b.x, b.y)) / maxf(a.distance_to(b), 1.0)
+				steep = maxf(steep, s)
+				rough += int(s > 0.32)
+		_tell("every road can be walked: %d steep pieces, steepest %.2f" % [rough, steep], rough < 12)
+		var t0 := Time.get_ticks_usec()
+		t.patch(Vector2i(2048, 4096), 65)
+		print("ABROAD one square of ground %.1f ms" % ((Time.get_ticks_usec() - t0) / 1000.0))
+		t0 = Time.get_ticks_usec()
+		land.wide._grow(Vector2i(8, 15))
+		print("ABROAD one square of forest %.1f ms" % ((Time.get_ticks_usec() - t0) / 1000.0))
+		main.wilds.set_process(false)
+		var list: Array = land.wide.plan.places
+		var pick := range(list.size()) if not args.has("few") else [0, 1, 7, 10]
+		if args.has("place"):
+			pick = Array(args.place.split(",")).map(func(n: String) -> int: return int(n))
+		for i: int in pick:
+			var at: Array = list[i]
+			p.global_position = t.ground(Vector3(at[7][0] + 4.0, 0, at[7][1])) + Vector3.UP * 0.3
+			p.yaw = atan2(-(at[1] - p.global_position.x), -(at[3] - p.global_position.z))
+			p.pitch = -0.05
+			p.enter("move")
+			await _wait(0.4)
+			var fell := absf(p.global_position.y - t.ground(p.global_position).y)
+			await _wait(2.6)
+			var worst := 0.0
+			var sum := 0.0
+			for f in 60:
+				await get_tree().process_frame
+				var d := get_process_delta_time()
+				sum += d
+				worst = maxf(worst, d)
+			_tell("%s: stands on the ground (%.2f m), %d squares of forest, %.0f frames a second, longest %.0f ms" % [at[0], fell, land.wide._wood.size(), 60.0 / sum, worst * 1000.0], fell < 0.5 and p.is_on_floor() and land.wide._homes.has(i))
+			await _shot("p%02d" % i)
+		# Along the road, as fast as a horse
+		var way: Array = land.wide.plan.roads[4]
+		var gone := 0.0
+		var late := 0
+		var frames := 0
+		var slow := 0
+		var worst := 0.0
+		for i in range(1, way.size()):
+			var a := t.ground(Vector3(way[i - 1][0], 0, way[i - 1][1]))
+			var b := t.ground(Vector3(way[i][0], 0, way[i][1]))
+			var l := a.distance_to(b)
+			var u := 0.0
+			while u < 1.0:
+				var d := get_physics_process_delta_time()
+				u += 15.0 * d / l
+				p.global_position = a.lerp(b, minf(u, 1.0)) + Vector3.UP * 0.2
+				p.yaw = lerp_angle(p.yaw, atan2(-(b.x - a.x), -(b.z - a.z)), 0.05)
+				await get_tree().process_frame
+				frames += 1
+				var took := get_process_delta_time()
+				slow += int(took > 0.034)
+				worst = maxf(worst, took)
+				late += int(not land.wide._ground.has(Wide.square(p.global_position, Wide.GROUND)) and not Wide._inner(Wide.square(p.global_position, Wide.GROUND), Wide.GROUND))
+			gone += l
+			if gone > 420.0:
+				break
+		_tell("%.0f m at a gallop: the ground is always there, %d of %d frames slow, longest %.0f ms" % [gone, slow, frames, worst * 1000.0], late == 0)
+		await _shot("road")
+		p.global_position = t.ground(Vector3(-1450, 0, 6200)) + Vector3.UP * 0.3
+		await _wait(2.0)
+		_tell("the ice of the far lake carries him", t.on_ice(p.global_position) and p.is_on_floor() and p.surface() == "step_ice")
+		p.pitch = 0.0
+		await _shot("lake")
+		p.global_position = t.ground(Vector3(0, 0, 290)) + Vector3.UP * 0.3
+		await _wait(1.5)
+		_tell("and home again everything outside is gone from memory: %d squares of ground" % land.wide._ground.size(), land.wide._ground.size() < 60)
+		print("ABROAD memory: %.0f MB graphics, %.0f MB main" % [Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1e6, OS.get_static_memory_usage() / 1e6])
 		Game.leave()
 
 

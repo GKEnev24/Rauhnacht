@@ -16,15 +16,11 @@ var _meshes := {}
 var _cells := {}
 var _wait: Array[Vector2i] = []
 var _at := Vector2i(99999, 0)
-var _mask: Image
 var _blocks := {}
 
 
 func _init(t: Terrain, buildings: Array) -> void:
 	terrain = t
-	_mask = (load("res://assets/land/mask.png") as Texture2D).get_image()
-	if _mask.is_compressed():
-		_mask.decompress()
 	var scene: Node = load("res://assets/cover/cover.glb").instantiate()
 	for kind: String in KINDS:
 		var k: Array = KINDS[kind]
@@ -102,11 +98,10 @@ func _grow(c: Vector2i) -> void:
 	for i in tries:
 		var hub: Array = hubs[rng.randi() % 5]
 		var q: Vector2 = Vector2(c) * CELL + (Vector2(rng.randf(), rng.randf()) * CELL if rng.randf() < 0.25 else hub[0] + Vector2.from_angle(rng.randf() * TAU) * hub[1] * sqrt(rng.randf()))
-		var u := Vector2i(clampi(int(q.x + Terrain.HALF), 0, _mask.get_width() - 1), clampi(int(q.y + Terrain.HALF), 0, _mask.get_height() - 1))
-		var m := _mask.get_pixelv(u)
+		var m := terrain.ways(q.x, q.y)
 		var y := terrain.height(q.x, q.y)
 		var slope := Vector2(terrain.height(q.x + 0.7, q.y) - terrain.height(q.x - 0.7, q.y), terrain.height(q.x, q.y + 0.7) - terrain.height(q.x, q.y - 0.7)).length() / 1.4
-		if y < 0.25 or slope > 0.75 or m.r > 0.55:
+		if y < 0.25 or m.b > 0.6 or slope > 0.75 or m.r > 0.55:
 			continue
 		var kind := "grass_01"
 		var roll := rng.randf()

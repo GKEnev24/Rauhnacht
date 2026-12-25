@@ -56,7 +56,6 @@ var _streaks := GPUParticles3D.new()
 var _time := 0.0
 var _peaks := MeshInstance3D.new()
 var _lens := ColorRect.new()
-const PEAKS := 1024
 
 
 func _ready() -> void:
@@ -144,8 +143,6 @@ func _ready() -> void:
 
 ## The mountains round the valley, a ring whose steps widen with distance.
 func _raise_peaks() -> void:
-	var h := FileAccess.get_file_as_bytes("res://assets/land/peaks.bin")
-	var img := Image.create_from_data(PEAKS, PEAKS, false, Image.FORMAT_RF, h)
 	const A := 900
 	const R := 96
 	var v := PackedVector3Array()
@@ -167,7 +164,7 @@ func _raise_peaks() -> void:
 	_peaks.mesh = m
 	_peaks.custom_aabb = AABB(Vector3(-8000, -100, -8000), Vector3(16000, 2200, 16000))
 	_peaks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_peaks.material_override = Mats.shader("peaks", {"height_tex": ImageTexture.create_from_image(img), "rock_c": Mats.tex("cliff")})
+	_peaks.material_override = Mats.shader("peaks", Terrain.land.merged({"rock_c": Mats.tex("cliff")}))
 	add_child(_peaks)
 
 
@@ -308,6 +305,7 @@ func _process(delta: float) -> void:
 	var cam := get_viewport().get_camera_3d()
 	if cam == null:
 		return
+	_peaks.position = Vector3(snappedf(cam.global_position.x, 64.0), 0, snappedf(cam.global_position.z, 64.0))
 	# Beams are only looked for while the moon is in the picture or just beside it
 	var up_there := cam.global_position + _dir.normalized() * 1000.0
 	var beams := 0.0

@@ -82,9 +82,11 @@ Matthias Rauch came home from the war with an axe, a limp and gaps in his memory
 
 ## Open world
 
-One continuous valley, about 1.5 km across, open after mission 1.
+One continuous country of 10 by 30 km, open after mission 1. Kaltental, the valley of the story, is 1.5 km across and lies a little south of the middle; four passes lead out of it.
 
-- **Bell shrines (8):** rest, refill, save, fast travel.
+- **The country** (`scripts/world/wide.gd`): 17 places (a town, villages, an abbey, a mine, two forts, ruins), 86 km of road, five lakes. Ground, forest, stones and houses exist only near the player and are made on other threads; behind them they are freed. Each place has a bell for fast travel. `land.gdshaderinc` and `Terrain` compute the same height, one on the graphics card and one for walking.
+
+- **Bell shrines (8, and one in each of the 17 places):** rest, refill, save, fast travel.
 - **Percht camps (8):** clear for ore and experience.
 - **Coins and shops:** the fallen, camps, chests and hunts give coins, and the peddler buys silver ore. Korbinian sells weapons and armor, Ottilie food and drink, Hanne draughts, and Ignaz the peddler odds and ends. A weapon has its own damage, balance, speed and reach beside the axe, and what the smith makes of the axe counts for all of them. Armor shows on Matthias (`tools/blender/armor.py` cuts it from his own tunic). Food, drink and a fresh edge last ten minutes, one of each at a time; the third strong drink makes the road sway, and nobody serves a child. Everything is in `Rules.GOODS` and `Rules.SHOPS`. Without buying anything the fights are what they were.
 - **Games for coins** (`scripts/ui/tavern.gd`): Six Bones is Farkle to 3000 with the usual values; the House of Fortune is the old Glückshaus, a board of rooms and two dice; Nine Men's Morris is played against someone who looks two moves ahead. Ottilie keeps the dice, the peddler plays Six Bones, Korbinian the mill. Nobody loses more than their purse before the next chapter, so the tables are no mint. A sitting that is left loses its stake. The dice, the coins and the carved boards are shaders.
@@ -135,7 +137,7 @@ All 54 are in `game/shaders`. A few are light versions of another one, made so t
 
 | What | Shaders |
 |---|---|
-| Land and sky | `terrain`, `drift` (snow blown over the ground), `ice`, `rock`, `peaks`, `sky`, `mist`, `cover`, `tree`, `tree_shadow`, `snowpack`, `icicle` |
+| Land and sky | `terrain`, `land` (the shape of the country, shared), `drift` (snow blown over the ground), `ice`, `rock`, `peaks`, `sky`, `mist`, `cover`, `tree`, `tree_shadow`, `snowpack`, `icicle` |
 | Weather and air | `flake`, `haze`, `breath`, `avalanche`, `shimmer`, `pillar` |
 | Fire | `flame`, `ember`, `smoke`, `coals`, `candle`, `wax`, `lamp_glass`, `window`, `glass` |
 | Built things | `surface`, `surface_near`, `blade`, `bone`, `rune` |

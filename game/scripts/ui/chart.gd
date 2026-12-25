@@ -5,7 +5,8 @@ extends Control
 ## A bell on the map was clicked.
 signal picked(shrine: int)
 
-const LAND := 1536.0
+const LAND := Vector2(10240, 30720)
+const VALLEY := 1536.0
 const INK := Color(0.15, 0.09, 0.05)
 const PAPER := Color("e6d6b0")
 const BELL := Color("e8b45e")
@@ -18,6 +19,8 @@ var goal := Vector3.INF
 ## The bell the pointer rests on, here or in the list beside the map
 var chosen := -1
 var _paper := TextureRect.new()
+## The valley itself is drawn finer than the country round it, and lies on top.
+var _heart := TextureRect.new()
 var _signs := Control.new()
 ## The spot in the middle of the view, and how many units of the screen a metre takes
 var _middle := Vector2.ZERO
@@ -28,13 +31,15 @@ var _dragged := 0.0
 
 func _ready() -> void:
 	clip_contents = true
-	_paper.texture = load("res://assets/land/map.jpg")
-	_paper.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_paper.stretch_mode = TextureRect.STRETCH_SCALE
-	_paper.material = Mats.shader("map")
-	_paper.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for q: Array in [[_paper, "wide_map", {"span": LAND / VALLEY}], [_heart, "map", {"laid": 1.0}]]:
+		q[0].texture = load("res://assets/land/%s.jpg" % q[1])
+		q[0].expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		q[0].stretch_mode = TextureRect.STRETCH_SCALE
+		q[0].material = Mats.shader("map", q[2])
+		q[0].mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_signs.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_paper)
+	add_child(_heart)
 	add_child(Look.fill(_signs))
 	_signs.draw.connect(_draw_signs)
 	if player and player.global_position.y > -50.0:
@@ -54,18 +59,20 @@ func zoom(by: float, at: Vector2) -> void:
 	if size.x < 1.0 or size.y < 1.0:
 		return
 	if _scale == 0.0:
-		_scale = maxf(size.x, size.y) / LAND
+		_scale = maxf(size.x, size.y) / VALLEY
 	var under := _middle + (at - size / 2.0) / _scale
-	_scale = clampf(_scale * by, minf(size.x, size.y) / LAND, 2.4)
+	_scale = clampf(_scale * by, size.x / LAND.x, 2.4)
 	look_at_place(under - (at - size / 2.0) / _scale)
 
 
 func look_at_place(to: Vector2) -> void:
 	# The paper never leaves the view; when it is smaller than the view it lies in the middle
-	var free := (Vector2(LAND, LAND) - size / _scale).max(Vector2.ZERO) / 2.0
+	var free := (LAND - size / _scale).max(Vector2.ZERO) / 2.0
 	_middle = to.clamp(-free, free)
-	_paper.size = Vector2(LAND, LAND) * _scale
-	_paper.position = spot(-LAND / 2.0, -LAND / 2.0)
+	_paper.size = LAND * _scale
+	_paper.position = spot(-LAND.x / 2.0, -LAND.y / 2.0)
+	_heart.size = Vector2(VALLEY, VALLEY) * _scale
+	_heart.position = spot(-VALLEY / 2.0, -VALLEY / 2.0)
 	_signs.queue_redraw()
 
 
@@ -150,7 +157,7 @@ func _draw_signs() -> void:
 	# Seals first, then each name where it covers none of them
 	var taken: Array[Rect2] = [Rect2(c - Vector2(46, 74), Vector2(92, 120))]
 	var names: Array = []
-	for i in valley.land.camps.size():
+	for i in valley.land.camps.size() if _scale > 0.3 else 0:
 		var q: Array = valley.land.camps[i]
 		var p := spot(q[1], q[3])
 		seal(_signs, p, 14.0, "camp", CLEARED if i in Game.state.camps else CAMP)
@@ -165,6 +172,14 @@ func _draw_signs() -> void:
 		if chosen == i:
 			_signs.draw_arc(p, 23, 0, TAU, 40, Look.BLOOD, 3.0, true)
 		names.push_front([q[0], p, 23, chosen == i])
+	for i in valley.land.shrines.size():
+		var q: Array = valley.land.shrines[i]
+		if not i in Game.state.shrines and maxf(absf(q[1]), absf(q[3])) > VALLEY / 2.0:
+			var p := spot(q[1], q[3])
+			_signs.draw_circle(p, 5.0, INK)
+			names.append([q[0], p, 20, false])
+	if _scale < 0.3 and not 1 in Game.state.shrines:
+		names.append(["Kaltental", spot(0, 300), 22, false])
 	if goal != Vector3.INF and goal.y > -50.0:
 		var p := spot(goal.x, goal.z)
 		seal(_signs, p, 19.0, "story", Look.BLOOD)

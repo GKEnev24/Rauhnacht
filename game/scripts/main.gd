@@ -62,6 +62,7 @@ func _ready() -> void:
 		return
 	player = Player.new()
 	player.terrain = valley.terrain
+	valley.wide.player = player
 	player.add_to_group("player")
 	add_child(player)
 	var paths := Paths.new()
@@ -131,6 +132,11 @@ func _ready() -> void:
 		add_child(n)
 	if args.has("trade"):
 		var n := Tests.Trade.new()
+		n.main = self
+		n.args = args
+		add_child(n)
+	if args.has("abroad"):
+		var n := Tests.Abroad.new()
 		n.main = self
 		n.args = args
 		add_child(n)

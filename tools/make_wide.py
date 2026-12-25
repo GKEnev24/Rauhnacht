@@ -1,7 +1,7 @@
 """The country round Kaltental: 10 by 30 kilometres of ranges, long valleys, frozen lakes, forest, roads and places.
 
 Run after make_land.py and before make_roads.py. Reads and writes game/assets/land/: wide_h.bin (1281 x 3841 half floats, one for
-every 8 m), wide_m.png (red: metres from the middle of the road with a sign for left and right, green: forest, blue: water below 128
+every 8 m), wide_m.bin (a PNG; red: metres from the middle of the road with a sign for left and right, green: forest, blue: water below 128
 and crags above, alpha: metres from the road without a sign), detail.bin (the small shapes, 512 x 512 m, repeating), wide.json and
 wide_map.jpg. Where the new roads leave the valley it cuts them into height.bin and clears trees.bin, rocks.bin and land.json there.
 Everything beyond 768 m from the middle belongs to this file; the valley itself stays as it was made.
@@ -190,7 +190,9 @@ for a, b in ROADS:
         q = np.stack([np.interp(np.arange(0, t[-1] + .01, 4.), t, p[:, k]) for k in (0, 1)], -1)
         r = np.stack([gaussian_filter1d(q[:, k], 9, mode="nearest") for k in (0, 1)], -1)
         fade = np.minimum(np.arange(len(q)), np.arange(len(q))[::-1])[:, None] / 16.
-        ways.append(q + (r - q) * np.clip(fade, 0, 1))
+        q = q + (r - q) * np.clip(fade, 0, 1)
+        t = np.r_[0, np.cumsum(np.hypot(*np.diff(q, axis=0).T))]
+        ways.append(np.stack([np.interp(np.linspace(0, t[-1], max(int(round(t[-1] / 4)), 2) + 1), t, q[:, k]) for k in (0, 1)], -1))
 print("roads", len(ways), "km", round(sum(len(w) for w in ways) * 4 / 1000, 1))
 
 
@@ -210,9 +212,9 @@ for turn in range(2):
         s = gaussian_filter1d(y, 22, mode="nearest")
         u = np.arange(len(y))
         s = s + (y[0] - s[0]) * np.exp(-u / 9.) + (y[-1] - s[-1]) * np.exp(-u[::-1] / 9.)
-        for _ in range(400): # no cart climbs steeper than one in six
+        for _ in range(4000): # no cart climbs steeper than one in six
             bad = np.diff(s)
-            over = np.clip(np.abs(bad) - .66, 0, None) * np.sign(bad) * .5
+            over = np.clip(np.abs(bad) - .72, 0, None) * np.sign(bad) * .5
             if np.abs(over).max() < .01:
                 break
             s[:-1] += over
@@ -266,8 +268,8 @@ wood = wood * step(10, 20, d) * step(1.04, 1.12, shore)
 crag = np.clip(step(.42, 1.0, slope) + step(620, 900, h) * .5, 0, 1) * step(12, 60, d) * (1 - held)
 water = np.clip((1.16 - shore) / .32, 0, 1)
 mask = np.dstack([np.clip(128 + d * sign * 2, 0, 255), wood * 255, np.where(water > 0, 128 - water * 128, 128 + crag * 127), np.clip(d * 4, 0, 255)])
-Image.fromarray(mask.round().astype("u1"), "RGBA").save(OUT / "wide_m.png")
-np.clip(h, .5, None).astype("<f2").tofile(OUT / "wide_h.bin") if h.max() < 60000 else None
+Image.fromarray(mask.round().astype("u1"), "RGBA").save(OUT / "wide_m.bin", "PNG")
+np.clip(h, .5, None).astype("<f2").tofile(OUT / "wide_h.bin")
 
 # ---- The small shapes: hummocks, banks and stones under the snow, the same every 512 m
 S = 512
@@ -297,7 +299,128 @@ for l in ways:
         land["paths"].append([[round(float(x), 1), round(float(z), 1)] for x, z in np.vstack([q[::2], q[-1:]])])
 json.dump(land, open(OUT / "land.json", "w"))
 valley.astype("<f4").tofile(OUT / "height.bin")
-json.dump({"places": [[n, x, float(y), z, r, k] for n, x, z, y, r, k in PLACES], "lakes": LAKES, "roads": [[[round(float(x), 1), round(float(z), 1)] for x, z in np.vstack([l[::4], l[-1:]])] for l in ways]}, open(OUT / "wide.json", "w"))
+
+
+# ---- What people have built
+def lay(name, x, z, r, kind, seed):
+    """Houses along the roads with their doors to them, what belongs to such a place in the middle, and the bell at the way in.
+    Rows are [name, x, z, turn], and [name, x, z, turn, size, child] for scanned things."""
+    q = np.random.default_rng(seed)
+    out, taken = [], []
+    here = P[np.hypot(P[:, 0] - x, P[:, 1] - z) < r + 30]
+    road_ = cKDTree(here)
+    face = lambda a, b, c, d: round(math.atan2(c - a, d - b), 3)
+
+    def put(n, a, b, turn, wide=8., gap=4., *more):
+        if road_.query([a, b])[0] < gap or any(math.hypot(a - t[0], b - t[1]) < wide + t[2] for t in taken):
+            return False
+        taken.append((a, b, wide))
+        out.append([n, round(a, 2), round(b, 2), round(turn, 3), *more])
+        return True
+
+    def at_road(n, wide, gap, lo=0., hi=1.):
+        """The free place beside a road that lies nearest to the middle."""
+        for k in np.argsort(np.hypot(here[:, 0] - x, here[:, 1] - z) + q.uniform(0, 14, len(here))):
+            a, b = here[k]
+            if not lo * r <= math.hypot(a - x, b - z) <= hi * r:
+                continue
+            t = here[min(k + 1, len(here) - 1)] - here[max(k - 1, 0)]
+            if np.hypot(*t) > 20 or np.hypot(*t) < .1:
+                continue
+            t = t / np.hypot(*t)
+            for side in q.permutation([-1, 1]):
+                c, d = a - t[1] * side * gap, b + t[0] * side * gap
+                if math.hypot(c - x, d - z) < r + 4 and put(n, c, d, face(c, d, a, b) + q.normal(0, .05), wide, gap - 3):
+                    return True
+        return False
+
+    # The bell first: somebody who comes looks for it
+    at_road("bell", 5, 7.5, .5, 1.)
+    bell = [out[-1][1], out[-1][2]]
+    out.clear()
+    many = {"town": 40, "village": 19, "hamlet": 9, "mine": 9, "farm": 3, "burnt": 5, "abbey": 4, "fort": 0, "ruin": 0}[kind]
+    if kind in ("town", "village"):
+        at_road("inn", 11, 14, 0, .6)
+        at_road("church", 15, 21, 0, .9)
+        at_road("smithy", 9, 12, 0, .8)
+    if kind == "town":
+        at_road("manor", 11, 15, 0, .7)
+    if kind == "farm":
+        at_road("farm", 11, 16)
+    if kind == "abbey":
+        a, b = x + 26, z - 30
+        for turn in range(12):
+            c, d = x + math.cos(turn * .52) * 40, z + math.sin(turn * .52) * 40
+            if put("abbey", c, d, face(c, d, x, z), 24, 14):
+                break
+    if kind == "mine":
+        at_road("smithy", 9, 12)
+        for k in range(3):
+            out.append(["mine_frame", round(x - 40, 2), round(z - 34 - k, 2), 0])
+        taken.append((x - 40, z - 35, 6))
+    if kind == "burnt":
+        for k in range(13):
+            at_road("ruin", 7.5, 11.5)
+    if kind in ("fort", "ruin"):
+        c = here[np.argmin(np.hypot(here[:, 0] - x, here[:, 1] - z))]
+        n = 10 if kind == "fort" else 7
+        for k in range(n):
+            a = k / 10 * math.tau + .16
+            e, f = x + math.cos(a) * 40, z + math.sin(a) * 40
+            if road_.query([e, f])[0] > 13:
+                out.append(["modular_fort_01", round(e, 2), round(f, 2), round(math.pi / 2 - a, 3), 1.5, 6])
+                taken.append((e, f, 11))
+        # A palisade from tower to tower, open where the road goes through
+        towers = [(o[1], o[2]) for o in out]
+        for i, (a, b) in enumerate(towers if kind == "fort" else []):
+            c, d = towers[(i + 1) % len(towers)]
+            long = math.hypot(c - a, d - b)
+            n = int((long - 9) / 3.5)
+            for k in range(n if long < 60 else 0):
+                u = .5 + (k + .5 - n / 2) * 3.5 / long
+                e, f = a + (c - a) * u, b + (d - b) * u
+                if road_.query([e, f])[0] > 5:
+                    out.append(["palisade", round(e, 2), round(f, 2), round(math.atan2(d - b, c - a) * -1, 3)])
+        for k in range(7):
+            a = q.uniform(0, math.tau)
+            put("tent" if kind == "fort" else "ruin", x + math.cos(a) * 24, z + math.sin(a) * 24, face(x + math.cos(a) * 24, z + math.sin(a) * 24, x, z), 5.5, 6)
+    for k in range(many):
+        n = str(q.choice(["house_a", "house_b", "house_c", "house_d"]))
+        if not at_road(n, 8.2, 12.5 + q.uniform(-1, 1.5)):
+            # No room beside the road: a second row behind the first
+            for turn in range(60):
+                a, e = q.uniform(0, math.tau), r * math.sqrt(q.uniform(.05, .95))
+                c, d = x + math.cos(a) * e, z + math.sin(a) * e
+                near = here[road_.query([c, d])[1]]
+                if put(n, c, d, face(c, d, *near), 9.5, 11):
+                    break
+    for k in range(400):
+        a, e = q.uniform(0, math.tau), q.uniform(3, 15)
+        if put("fire", x + math.cos(a) * e, z + math.sin(a) * e, 0, 2.5, 4.5):
+            break
+    for k in range(5, len(here) - 1, 8 if kind in ("town", "village") else 15):
+        a, b = here[k]
+        t = here[k + 1] - here[k - 1]
+        if .1 < np.hypot(*t) < 20 and math.hypot(a - x, b - z) < r + 12:
+            t = t / np.hypot(*t) * (3.6 if (k // 8) % 2 else -3.6)
+            put("torch", a - t[1], b + t[0], 0, .8, 3.0)
+    small = [("woodpile", 1.8, None), ("wooden_barrels_01", 1.3, 1.), ("wine_barrel_01", .8, 1.), ("wooden_crate_02", .9, 1.), ("wooden_crate_01", .9, 1.), ("wooden_bucket_01", .5, 1.), ("fence", 2.4, None), ("stone_wall", 2.4, None), ("grave", 1.2, None)]
+    homes = [o for o in out if o[0].startswith("house") or o[0] in ("inn", "smithy", "farm")]
+    for h_ in homes:
+        for k in range(3):
+            n, w_, s_ = small[int(q.integers(0, 8))]
+            a = h_[3] + q.choice([-1, 1]) * q.uniform(1.1, 2.0)
+            e = q.uniform(7.2, 9.6)
+            c, d = h_[1] + math.sin(a) * e, h_[2] + math.cos(a) * e
+            if road_.query([c, d])[0] > 3.6 and all(math.hypot(c - t[0], d - t[1]) > w_ + (t[2] * .72 if t[2] > 4 else t[2]) for t in taken):
+                taken.append((c, d, w_))
+                out.append([n, round(c, 2), round(d, 2), round(float(q.uniform(0, 6.28)) if s_ else round(h_[3] + math.pi / 2 * int(q.integers(0, 2)), 3), 3)] + ([1., -1] if s_ else []))
+    return out, bell
+
+
+built = [lay(n, x, z, r, k, 300 + i) for i, (n, x, z, y, r, k) in enumerate(PLACES)]
+print("things built", [len(b[0]) for b in built])
+json.dump({"places": [[n, x, float(y), z, r, k, *built[i]] for i, (n, x, z, y, r, k) in enumerate(PLACES)], "lakes": LAKES, "roads": [[[round(float(x), 1), round(float(z), 1)] for x, z in np.vstack([l[::4], l[-1:]])] for l in ways]}, open(OUT / "wide.json", "w"))
 
 # ---- A drawn map of all of it
 light = np.clip(.62 - (sx * .62 + sz * .5) * .62, .08, 1.05)[..., None]

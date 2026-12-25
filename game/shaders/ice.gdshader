@@ -4,8 +4,7 @@ shader_type spatial;
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D snow_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D height_tex : filter_linear, repeat_disable;
-uniform float size = 1537.0;
+#include "land.gdshaderinc"
 uniform vec4 cracks[12]; // x, z, radius, age
 varying vec3 wpos;
 void vertex() { wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
@@ -20,7 +19,7 @@ void fragment() {
 	// Snow lies in long tongues drawn out by the wind, and banks up along the shore
 	vec2 wind = mat2(vec2(0.86, -0.51), vec2(0.51, 0.86)) * w;
 	float drift = fbm(vec2(wind.x * 0.018, wind.y * 0.075)) * 0.62 + fbm(vec2(wind.x * 0.10, wind.y * 0.42)) * 0.28 + fbm(w * 1.1) * 0.12;
-	float bed = textureLod(height_tex, (w + size * 0.5) / size, 0.0).r;
+	float bed = height(w) - wpos.y;
 	float shore = smoothstep(-2.6, -0.1, bed + (fbm(w * 0.09) - 0.5) * 2.4);
 	// Near by the crust breaks off in small flakes with a lip that catches the light; far off only the soft tongue is left
 	float close = 1.0 - smoothstep(12.0, 60.0, length(VERTEX));

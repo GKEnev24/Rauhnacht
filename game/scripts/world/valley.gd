@@ -12,23 +12,34 @@ const TRUNK := {"fir_a": 0.32, "fir_b": 0.36, "fir_c": 0.22, "oak": 0.34, "beech
 var terrain := Terrain.new()
 var land: Dictionary
 var ice: MeshInstance3D
+var forest := Forest.new()
+var wide: Wide
+var _stones := []
 
 
 func _ready() -> void:
 	land = JSON.parse_string(FileAccess.get_file_as_string("res://assets/land/land.json"))
 	add_child(terrain)
-	_lake()
+	wide = Wide.new(self)
+	for l: Array in wide.plan.lakes:
+		terrain.lakes.append(l)
+	# The places outside have their bells, too
+	for p: Array in wide.plan.places:
+		land.shrines.append([p[0], p[7][0], terrain.height(p[7][0], p[7][1]), p[7][1]])
+		land.buildings.append(["shrine", p[7][0], terrain.height(p[7][0], p[7][1]), p[7][1], 0.0])
+	ice = freeze(Vector3(330, 0.02, 20), Vector2(440, 440))
 	_forest()
 	_rocks()
 	add_child(Cover.new(terrain, land.buildings))
 	for b: Array in land.buildings:
-		_building(b)
+		build(b)
 	for p: Array in land.props:
 		_prop(p)
 	for c: Array in land.camps:
 		Fire.make(self, Vector3(c[1], c[2], c[3]), 1.3, 5.5, 20.0, true, true)
 		place("stone_fire_pit", Vector3(c[1], c[2] - 0.05, c[3]))
 	Fire.make(self, terrain.ground(Vector3(0, 0, 306)) + Vector3.UP * 0.2, 1.1, 6.0, 24.0, true, true)
+	add_child(wide)
 	for i in land.lamps.size():
 		_torch(Vector3(land.lamps[i][0], land.lamps[i][1], land.lamps[i][2]))
 
@@ -158,29 +169,31 @@ static func torch(parent: Node, at: Vector3, high: float, size := 0.3, energy :=
 	Fire.make(head, Vector3.UP * 0.07, size, energy, reach, shadow, true, color)
 
 
-func _lake() -> void:
-	ice = MeshInstance3D.new()
+## Water that has frozen over, level at that height.
+func freeze(at: Vector3, size: Vector2) -> MeshInstance3D:
+	var m := MeshInstance3D.new()
 	var p := PlaneMesh.new()
-	p.size = Vector2(440, 440)
+	p.size = size
 	p.subdivide_depth = 8
 	p.subdivide_width = 8
-	ice.mesh = p
-	ice.position = Vector3(330, 0.02, 20)
-	ice.material_override = Mats.shader("ice", {"albedo_tex": Mats.tex("ice"), "normal_tex": Mats.tex("ice", "n"), "snow_n": Mats.tex("snow", "n"), "height_tex": terrain.material.get_shader_parameter("height_tex")})
-	add_child(ice)
+	m.mesh = p
+	m.position = at
+	m.material_override = Mats.shader("ice", Terrain.land.merged({"albedo_tex": Mats.tex("ice"), "normal_tex": Mats.tex("ice", "n"), "snow_n": Mats.tex("snow", "n")}))
+	add_child(m)
 	var b := StaticBody3D.new()
 	b.collision_mask = 0
 	var c := CollisionShape3D.new()
 	var s := BoxShape3D.new()
-	s.size = Vector3(440, 1, 440)
+	s.size = Vector3(size.x, 1, size.y)
 	c.shape = s
 	c.position.y = -0.52
 	b.add_child(c)
 	b.set_meta("ice", true)
-	ice.add_child(b)
+	m.add_child(b)
+	return m
 
 
-func _multimesh(mesh: Mesh, xf: Array, mats: Array, near: float, far: float, shadow := GeometryInstance3D.SHADOW_CASTING_SETTING_ON) -> void:
+func _multimesh(mesh: Mesh, xf: Array, mats: Array, near: float, far: float, parent: Node3D = self) -> void:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.mesh = mesh
@@ -196,10 +209,9 @@ func _multimesh(mesh: Mesh, xf: Array, mats: Array, near: float, far: float, sha
 	m.position = c
 	m.visibility_range_begin = near
 	m.visibility_range_end = far
-	m.cast_shadow = shadow
 	if mats.size() == 1:
 		m.material_override = mats[0]
-	add_child(m)
+	parent.add_child(m)
 
 
 func _forest() -> void:
@@ -228,31 +240,35 @@ func _forest() -> void:
 		stand.get_or_add(k, []).append(t)
 		if TRUNK.has(k):
 			bodies.get_or_add(c, []).append([at, TRUNK[k] * d[i + 4]])
-	var forest := Forest.new()
 	add_child(forest)
 	forest.plant(stand)
-	_trunks = bodies
+	trunks = bodies
 	for c: Vector2i in bodies:
-		var body := StaticBody3D.new()
-		body.collision_mask = 0
-		for b: Array in bodies[c]:
-			var s := CylinderShape3D.new()
-			s.radius = b[1]
-			s.height = 5.0
-			var o := body.create_shape_owner(body)
-			body.shape_owner_add_shape(o, s)
-			body.shape_owner_set_transform(o, Transform3D(Basis.IDENTITY, b[0] + Vector3.UP * 2.0))
-		add_child(body)
+		add_child(stems(bodies[c]))
+
+
+## A body of trunks: [place, radius] each.
+static func stems(all: Array) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	body.collision_mask = 0
+	for b: Array in all:
+		var s := CylinderShape3D.new()
+		s.radius = b[1]
+		s.height = 5.0
+		var o := body.create_shape_owner(body)
+		body.shape_owner_add_shape(o, s)
+		body.shape_owner_set_transform(o, Transform3D(Basis.IDENTITY, b[0] + Vector3.UP * 2.0))
+	return body
 
 
 ## Trunks by square of CHUNK metres: [place, radius].
-var _trunks := {}
+var trunks := {}
 
 
 ## The tree that stands closest to a point, or INF.
 func tree_near(p: Vector3, within: float) -> Vector3:
 	var best := Vector3.INF
-	for b: Array in _trunks.get(Vector2i(floori(p.x / CHUNK), floori(p.z / CHUNK)), []):
+	for b: Array in trunks.get(Vector2i(floori(p.x / CHUNK), floori(p.z / CHUNK)), []):
 		var l := Vector2(b[0].x - p.x, b[0].z - p.z).length()
 		if l < within:
 			within = l
@@ -289,25 +305,30 @@ func _rocks() -> void:
 		# Small squares: how finely a stone is drawn goes by how near its square is
 		var side := 32.0 if k < 4 else 64.0
 		groups.get_or_add([Vector2i(floori(d[i] / side), floori(d[i + 2] / side)), k], []).append(t)
-	var src := []
 	for r: Array in ROCKS:
 		var node := Mats.prop(r[0], r[2], r[1])
 		var m := _first_mesh(node)
-		var hull: Shape3D = m.mesh.create_convex_shape(true, true) if src.size() < 4 else m.mesh.create_trimesh_shape()
+		var hull: Shape3D = m.mesh.create_convex_shape(true, true) if _stones.size() < 4 else m.mesh.create_trimesh_shape()
 		if r[0].begins_with("namaqualand"): # red desert rock, greyed for the Alps
 			(m.get_surface_override_material(0) as ShaderMaterial).set_shader_parameter("tint", Color(0.62, 0.76, 0.96))
-		src.append([m.mesh, m.get_surface_override_material(0), m.transform.basis, hull])
+		_stones.append([m.mesh, m.get_surface_override_material(0), m.transform.basis, hull])
 		node.free()
 	for key: Array in groups:
-		var s: Array = src[key[1]]
+		lay({key[1]: groups[key]}, self)
+
+
+## Sets stones down: kind to transforms.
+func lay(all: Dictionary, parent: Node3D) -> void:
+	for kind: int in all:
+		var s: Array = _stones[kind]
 		var box: AABB = s[0].get_aabb()
-		var xf: Array = groups[key].map(func(t: Transform3D) -> Transform3D:
+		var xf: Array = all[kind].map(func(t: Transform3D) -> Transform3D:
 			var u := t * Transform3D(s[2], Vector3.ZERO)
 			return u.translated(Vector3.DOWN * _gap(u, box)))
-		_multimesh(s[0], xf, [s[1]], 0.0, 160.0 if key[1] < 4 else 700.0)
+		_multimesh(s[0], xf, [s[1]], 0.0, 160.0 if kind < 4 else 700.0, parent)
 		var body := StaticBody3D.new()
 		body.collision_mask = 0
-		add_child(body)
+		parent.add_child(body)
 		for t: Transform3D in xf:
 			var c := CollisionShape3D.new()
 			c.shape = s[3]
@@ -325,11 +346,11 @@ func _gap(t: Transform3D, box: AABB) -> float:
 	return clampf(0.03 - low, 0.0, box.size.y * t.basis.get_scale().y * 0.45)
 
 
-func _building(b: Array) -> void:
+func build(b: Array, parent: Node3D = self) -> void:
 	var m := Mats.building(b[0])
 	m.position = Vector3(b[1], b[2], b[3])
 	m.rotation.y = b[4]
-	add_child(m)
+	parent.add_child(m)
 	m.position.y -= _gap(m.transform, m.mesh.get_aabb())
 	Mats.solid(m)
 	# Nobody sees through a house: what stands behind the walls need not be drawn
@@ -353,7 +374,7 @@ func _building(b: Array) -> void:
 			l.distance_fade_enabled = true
 			l.distance_fade_begin = 90.0
 			l.distance_fade_length = 30.0
-			add_child(l)
+			parent.add_child(l)
 
 
 func _prop(p: Array) -> void:

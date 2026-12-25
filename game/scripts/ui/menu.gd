@@ -1118,13 +1118,15 @@ func _nearest_camp() -> int:
 ## A piece torn from the map, with one place in its middle, and the player if they are near.
 func _glimpse(at: Vector3, id: String, wax: Color) -> Control:
 	var size := Vector2(584, 210)
-	var wide := 640.0
+	var abroad := maxf(absf(at.x), absf(at.z)) > 768.0
+	var half := Chart.LAND / 2.0 if abroad else Vector2(768, 768)
+	var wide := 2600.0 if abroad else 640.0
 	var part := Vector2(wide, wide * size.y / size.x)
-	var corner := (Vector2(at.x, at.z) - part / 2.0).clamp(Vector2(-768, -768), Vector2(768, 768) - part)
+	var corner := (Vector2(at.x, at.z) - part / 2.0).clamp(-half, half - part)
 	var cut := AtlasTexture.new()
-	cut.atlas = load("res://assets/land/map.jpg")
-	var px := cut.atlas.get_width() / 1536.0
-	cut.region = Rect2((corner + Vector2(768, 768)) * px, part * px)
+	cut.atlas = load("res://assets/land/%s.jpg" % ("wide_map" if abroad else "map"))
+	var px := cut.atlas.get_width() / (half.x * 2.0)
+	cut.region = Rect2((corner + half) * px, part * px)
 	var pic := TextureRect.new()
 	pic.texture = cut
 	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE

@@ -72,9 +72,9 @@ The generated files are committed, so this is only needed after changing a scrip
     python tools/fetch_assets.py            Poly Haven and ambientCG sources
     python tools/make_materials.py
     python tools/make_land.py               the valley, roads, camps and map
-    python tools/make_roads.py            the lie of the roads, for the ruts in them; after make_land.py
+    python tools/make_wide.py               the 10 by 30 km round the valley; cuts the passes into what make_land.py has just written, so run it once after each make_land.py
+    python tools/make_roads.py              the lie of the roads, for the ruts in them; after make_wide.py
     python tools/make_face.py               pores, creases, freckles and stubble for every face
-    python tools/make_peaks.py              the far mountains around it
     python tools/make_audio.py              music and sound effects
     python tools/make_voices.py ...         every spoken line; see the top of the file
     blender -b -P tools/blender/build_anims.py
@@ -102,6 +102,7 @@ A line of dialogue is found by a hash of the speaker and the words. After changi
     godot --path game -- --sandbox --bot --only --fast --mission=5   one mission, scenes shortened
     godot --path game -- --sandbox --bot --talk --mission=5          talks to whoever the story waits for, checks that the marker moves on
     godot --path game -- --sandbox --flow                            new game, death, retry, title, continue
+    godot --path game -- --sandbox --mission=6 --abroad --shots=a/   all 17 places, a gallop, a far lake; --few or --place=6,10 for some
     godot --path game -- --sandbox --mission=6 --wild                shrines, camps, hunts, names, silver
     godot --path game -- --sandbox --mission=6 --ui=shots/a          every screen, with a check for overlapping text
 

@@ -169,7 +169,7 @@ func _physics_process(dt: float) -> void:
 	# Nobody falls out of the world
 	if player.is_on_floor():
 		_safe = p
-	elif p.y < _safe.y - 22.0:
+	elif p.y < _safe.y - 22.0 and (p.y < -50.0 or p.y < valley.terrain.height(p.x, p.z) - 1.0):
 		player.global_position = _safe + Vector3.UP * 0.4
 		player.velocity = Vector3.ZERO
 	for a: Array in _ambush.duplicate():

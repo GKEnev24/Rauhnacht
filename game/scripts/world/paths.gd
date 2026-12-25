@@ -218,7 +218,9 @@ static func seen(p: Vector3, far := 85.0) -> bool:
 static func hidden(near: Vector3, least: float, most: float) -> Vector3:
 	if it == null or it._map == null:
 		return Vector3.INF
-	var home := _cell(it.player.global_position)
+	var home := it._near(_cell(it.player.global_position))
+	if not it._map.is_in_boundsv(home):
+		return Vector3.INF
 	for i in 48:
 		var a := randf() * TAU
 		var p := near + Vector3(sin(a), 0, cos(a)) * randf_range(least, most)
@@ -228,6 +230,6 @@ static func hidden(near: Vector3, least: float, most: float) -> Vector3:
 		var at := it._place(c)
 		if at.distance_to(it.player.global_position) < minf(least, 9.0) or seen(at):
 			continue
-		if not it._map.get_id_path(c, it._near(home)).is_empty():
+		if not it._map.get_id_path(c, home).is_empty():
 			return at
 	return Vector3.INF

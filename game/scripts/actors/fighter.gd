@@ -320,6 +320,7 @@ func footsteps(dt: float, speed: float, terrain: Terrain) -> void:
 func surface() -> String:
 	if global_position.y < -50.0:
 		return "step_stone"
-	if global_position.y < 0.35 and Vector2(global_position.x - 330, global_position.z - 20).length() < 190:
+	var land: Terrain = get("terrain")
+	if land and land.on_ice(global_position):
 		return "step_ice"
 	return "step_snow"

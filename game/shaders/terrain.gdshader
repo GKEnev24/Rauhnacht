@@ -1,8 +1,7 @@
 shader_type spatial;
 // The valley: a camera-following grid lifted by the height map, dressed in snow, rock, mud and forest floor.
 #include "common.gdshaderinc"
-uniform sampler2D height_tex : filter_linear, repeat_disable;
-uniform sampler2D mask_tex : filter_linear_mipmap, repeat_disable;
+#include "land.gdshaderinc"
 uniform sampler2D trail_tex : filter_linear, repeat_enable;
 uniform sampler2D snow_c : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D snow_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -15,8 +14,6 @@ uniform sampler2D mud_r : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D needles_c : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D needles_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D needles_r : filter_linear_mipmap_anisotropic, repeat_enable;
-// Metres from the middle of the nearest road: with a sign for left and right of it, and without
-uniform sampler2D road_tex : filter_linear, repeat_disable;
 uniform sampler2D patchy_c : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D patchy_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D patchy_r : filter_linear_mipmap_anisotropic, repeat_enable;
@@ -24,13 +21,11 @@ uniform sampler2D cobble_c : source_color, filter_linear_mipmap_anisotropic, rep
 uniform sampler2D cobble_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D cobble_r : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float cell = 0.5;
-uniform float size = 1537.0;
 uniform vec3 eye;
 uniform float scorch = 0.0;
 global uniform float wind_strength;
 varying vec3 wpos;
 
-float height(vec2 w) { return textureLod(height_tex, (w + size * 0.5) / size, 0.0).r; }
 // How deep the snow lies above the hard ground: thin on trodden ways, drifted in the open, gone where feet have been.
 float cover(vec2 w, vec3 m) {
 	float open = 1.0 - smoothstep(0.12, 0.5, m.r);
@@ -39,7 +34,7 @@ float cover(vec2 w, vec3 m) {
 }
 // Where in the road: metres from its middle. The carts do not drive with a ruler.
 float lane(vec2 w) {
-	vec2 d = textureLod(road_tex, (w + size * 0.5) / size, 0.0).rg;
+	vec2 d = road_at(w);
 	// Halfway between two roads left turns into right, and reading between the two would find a road there
 	return (d.g - abs(d.r) > 0.6 ? d.g : d.r) + (vnoise(w * 0.13) - 0.5) * 0.55;
 }
@@ -68,9 +63,8 @@ void vertex() {
 	p -= fract(p * 0.5) * 2.0 * k;
 	vec2 w = p * cell + NODE_POSITION_WORLD.xz;
 	float h = height(w);
-	if (max(abs(w.x), abs(w.y)) > size * 0.5 - 1.0) h -= 400.0; // the map ends here: the far mountains take over
 	float near = smoothstep(30.0, 22.0, distance(w, CAMERA_POSITION_WORLD.xz));
-	vec3 m = textureLod(mask_tex, (w + size * 0.5) / size, 0.0).rgb;
+	vec3 m = ways(w);
 	h += (cover(w, m) + (near > 0.0 ? relief(w) * near : 0.0)) * (1.0 - min(trodden(w) * 1.15, 1.0) * near);
 	VERTEX = vec3(p.x * cell, h, p.y * cell);
 	wpos = vec3(w.x, h, w.y);
@@ -78,6 +72,7 @@ void vertex() {
 
 // The masks have one sample a metre: read between them on a curve, so no squares show
 vec3 mask(vec2 w) {
+	if (beyond(w) > 0.0) return ways(w);
 	vec2 q = w + size * 0.5 - 0.5, i = floor(q), f = q - i;
 	return textureLod(mask_tex, (i + f * f * (3.0 - 2.0 * f) + 0.5) / size, 0.0).rgb;
 }

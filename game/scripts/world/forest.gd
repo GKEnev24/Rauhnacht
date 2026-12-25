@@ -19,6 +19,8 @@ var _spare: Array[MultiMeshInstance3D] = []
 var _seen := Transform3D(Basis(), Vector3.INF)
 var _shaded := Vector3.INF
 var _reach: Array = REACH[2]
+var _cards := {}
+var _tiles := {}
 
 
 ## at: kind to transforms.
@@ -44,23 +46,52 @@ func plant(at: Dictionary) -> void:
 		_add(k, _dress(mesh[k], stem.call("")))
 		_add(k + "_mid", _dress(mesh[k + "_mid"], stem.call("_mid")))
 		_shades[k] = [_dress(mesh[k + "_mid"], func(n: String) -> Material: return shade if n == "bough" else Mats.surface("bark", 0.0)), _dress(mesh[k + "_far"], func(_n: String) -> Material: return shade_card)]
-		var far := _dress(mesh[k + "_far"], func(_n: String) -> Material: return card)
+		_cards[k] = _dress(mesh[k + "_far"], func(_n: String) -> Material: return card)
 		var squares := {}
 		for t: Transform3D in at.get(k, []):
 			var c := Vector2i(floori(t.origin.x / CELL), floori(t.origin.z / CELL))
 			_cells.get_or_add(c, {}).get_or_add(k, PackedFloat32Array()).append_array(_row(t))
 			squares.get_or_add(Vector2i(floori(t.origin.x / 256.0), floori(t.origin.z / 256.0)), PackedFloat32Array()).append_array(_row(t))
 		for c: Vector2i in squares:
-			var i := _instance(far)
-			i.multimesh.instance_count = squares[c].size() / 12
-			i.multimesh.buffer = squares[c]
+			_stand(k, squares[c])
 	for c: Vector2i in _cells:
-		var low := 0.0
-		for k: String in _cells[c]:
-			low = _cells[c][k][7]
-		_cells[c]["mid"] = Vector3((c.x + 0.5) * CELL, low + 10.0, (c.y + 0.5) * CELL)
+		_middle(c)
 	Game.settings_changed.connect(_measure)
 	_measure()
+
+
+func _stand(kind: String, rows: PackedFloat32Array) -> MultiMeshInstance3D:
+	var i := _instance(_cards[kind])
+	i.multimesh.instance_count = rows.size() / 12
+	i.multimesh.buffer = rows
+	return i
+
+
+func _middle(c: Vector2i) -> void:
+	var low := 0.0
+	for k: String in _cells[c]:
+		low = _cells[c][k][7]
+	_cells[c]["mid"] = Vector3((c.x + 0.5) * CELL, low + 10.0, (c.y + 0.5) * CELL)
+
+
+## A piece of forest outside the valley comes, and goes again.
+func raise(tile: Vector2i, rows: Dictionary, far: Dictionary) -> void:
+	for c: Vector2i in rows:
+		_cells[c] = rows[c]
+		_middle(c)
+	_tiles[tile] = [rows.keys(), far.keys().map(func(k: String) -> Node: return _stand(k, far[k]))]
+	_seen.origin = Vector3.INF
+	_shaded = Vector3.INF
+
+
+func fell(tile: Vector2i) -> void:
+	for c: Vector2i in _tiles[tile][0]:
+		_cells.erase(c)
+	for n: Node in _tiles[tile][1]:
+		n.queue_free()
+	_tiles.erase(tile)
+	_seen.origin = Vector3.INF
+	_shaded = Vector3.INF
 
 
 static func _row(t: Transform3D) -> PackedFloat32Array:
@@ -88,7 +119,7 @@ func _instance(mesh: Mesh) -> MultiMeshInstance3D:
 
 func _add(name_: String, mesh: Mesh) -> void:
 	var i := _instance(mesh)
-	i.custom_aabb = AABB(Vector3(-800, -50, -800), Vector3(1600, 500, 1600))
+	i.custom_aabb = AABB(Vector3(-5200, -50, -15400), Vector3(10400, 1800, 30800))
 	_sets[name_] = i
 
 
