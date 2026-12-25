@@ -673,6 +673,24 @@ def m_snort():
     fx("snort", band(noise(.62, 9), 180, 2400) * (flutter * .8 + .2) * np.sin(np.pi * np.clip(t / .62, 0, 1)) ** .6, .12, .6, .6, 4500)
 
 
+def m_snarl():
+    """A wolf that shows its teeth."""
+    fx("snarl", mix(1.5, (0, growl(1.25, 84, 91, 38, (640, 1500)), 1), (.02, growl(1.1, 126, 92, 44, (900, 2300)), .45), (0, band(noise(1.2, 93), 900, 4200) * env(int(1.2 * SR), .2, .7), .10)), .14, .9, .8, 5200)
+
+
+def m_slide():
+    """A heavy disc of wood and iron on its way across the ice."""
+    t = T(3.2)
+    grain = .7 + .3 * band(noise(3.2, 95), None, 24) * 6
+    hum = np.sin(TAU * np.cumsum(118 - 22 * t) / SR) * .35 + np.sin(TAU * np.cumsum(247 - 40 * t) / SR) * .12
+    fx("slide", (band(noise(3.2, 94), 260, 1900) * grain + hum) * env(len(t), .05, 2.4), .10, .8, .55, 4200)
+
+
+def m_clack():
+    """Two of them meet."""
+    fx("clack", mix(.7, (0, stick(230, .16, 6), 1), (.002, stick(410, .10, 7), .6), (0, np.sin(TAU * 1240 * T(.2)) * np.exp(-T(.2) * 30), .16)), .16, .9, .85, 6000)
+
+
 JOBS = {**{k[2:]: v for k, v in list(globals().items()) if k.startswith("m_")}, "effects": effects, "snip": lambda: fx("snip", mix(1.1, (0, snip(), 1), (.33, snip(.13, 3), .7)), .22, .9, .8, 6500)}
 
 

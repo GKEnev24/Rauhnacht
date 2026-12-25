@@ -1677,6 +1677,370 @@ class Folks extends Abroad:
 		_tell("and he gets off beside her", p.state != "ride" and p.mount == null and p.person.position.y == 0.0 and mare.visible and mare.global_position.distance_to(p.global_position) > 0.6)
 
 
+## Everything between the villages, one after the other: --mission=6 --ways [--part=camp,wagon,trail,wolf,lake,rink,butts,ride,road] [--shots=dir/]
+class Outing extends Chase:
+	var ways: Waysides
+
+	func _to(x: float, z: float, look: Vector2) -> void:
+		p.global_position = main.valley.terrain.ground(Vector3(x, 0, z)) + Vector3.UP * 0.2
+		p.velocity = Vector3.ZERO
+		p.enter("move")
+		p.yaw = atan2(-(look.x - x), -(look.y - z))
+		p.facing = p.yaw + PI
+		p.pitch = -0.1
+
+	## Uses what is offered here, if it is called that.
+	func _use(words: String) -> bool:
+		if not await _until(func() -> bool: return String(main.story._spot.get("words", "")).begins_with(words), 3.0):
+			print("DUEL offered instead: ", main.story._spot.get("words", "nothing"))
+			return false
+		main.story.use_spot()
+		await _wait(0.2)
+		return true
+
+	func _part(name_: String) -> bool:
+		return not args.has("part") or name_ in args.part.split(",")
+
+	func _ready() -> void:
+		process_mode = Node.PROCESS_MODE_ALWAYS
+		await _wait(3.0)
+		p = main.player
+		p.control = true
+		p.immortal = true
+		main.add_child(lens)
+		ways = main.wilds.ways
+		ways._next = 1e9
+		p.quarry._next = 1e9
+		p.quarry._wolves = 1e9
+		Game.state.coins = 500
+		Game.state.gear.append("hook")
+		main.story.air.set_mood("day", 0.1)
+		for name_: String in ["camp", "wagon", "trail", "wolf", "lake", "rink", "butts", "ride", "road"]:
+			if _part(name_):
+				await call("_do_" + name_)
+				ways._next = 1e9
+		Game.leave()
+
+	func _do_camp() -> void:
+		for i: int in ([0, 1, 5, 9, 11] if args.has("shots") else [1]):
+			var c: Array = Waysides.CAMPS[i]
+			# Nobody appears where he is looking, so he comes with his back to it
+			_to(c[1] + 22.0, c[2] + 22.0, Vector2(c[1] + 44.0, c[2] + 44.0))
+			var live := "far%d" % i
+			p.hushed = false
+			_tell("%s is manned: %s" % [c[0], ", ".join(c[3])], await _until(func() -> bool: return main.wilds._live.has(live), 9.0) and main.wilds._live[live].size() == c[3].size())
+			for f: Foe in main.wilds._live.get(live, []):
+				f.set_physics_process(false)
+			await _wait(1.5)
+			var mid := main.valley.terrain.ground(Vector3(c[1], 0, c[2]))
+			await _view(mid + Vector3(13, 5.5, 13), mid + Vector3.UP * 1.2, "camp%d" % i, 55.0)
+			if i == 1:
+				_tell("it is on the map", Waysides.signs().any(func(s: Array) -> bool: return s[4] == c[0] and not s[3]))
+				var points: int = Game.state.points
+				for f: Foe in main.wilds._live.get(live, []).duplicate():
+					f.set_physics_process(true)
+					f.take(p, 9999.0, 10.0, {})
+				_tell("cleared, and its chief was worth a point", await _until(func() -> bool: return Waysides.found("camp1"), 4.0) and Game.state.points == points + 1)
+				await _wait(0.5)
+				var a: float = c[4] - 0.5
+				_to(mid.x + sin(a) * 4.3, mid.z + cos(a) * 4.3, Vector2(mid.x + sin(a) * 6.0, mid.z + cos(a) * 6.0))
+				var had: int = Game.state.ore
+				_tell("its chest can be opened, once", await _use("Open the chest") and Game.state.ore > had and Waysides.found("chest1"))
+				await _wait(2.5)
+				_tell("and not again", main.story._spot.is_empty())
+
+	func _do_wagon() -> void:
+		for i: int in ([0, 4, 8] if args.has("shots") else [0]):
+			var w: Array = Waysides.WAGONS[i]
+			var side := Vector2(cos(w[2]), -sin(w[2]))
+			var at := Vector2(w[0], w[1])
+			_to(at.x + side.x * 4.0, at.y + side.y * 4.0, at)
+			await _wait(1.6)
+			var mid := main.valley.terrain.ground(Vector3(at.x, 0, at.y))
+			p.global_position -= Vector3(side.x, 0, side.y) * 9.0
+			await _view(mid + Vector3(side.x * 6.0 + 2.0, 2.4, side.y * 6.0 + 2.0), mid + Vector3.UP * 0.8, "wagon%d" % i, 50.0)
+			p.global_position += Vector3(side.x, 0, side.y) * 9.0
+			_tell("the baggage and a letter", await _use("Look through") and Waysides.found("wagon%d" % i))
+		var s: Array = Waysides.SEAMS[5]
+		_to(s[0] + 1.4, s[1], Vector2(s[0], s[1]))
+		var had: int = Game.state.ore
+		_tell("silver in the rock, once", await _use("Break out") and Game.state.ore == had + 2 and 1005 in Game.state.chests)
+		await _wait(2.0)
+
+	func _do_trail() -> void:
+		for i in Waysides.TRAILS.size():
+			if not args.has("shots") and i != 1:
+				continue
+			var q: Array = Waysides.TRAILS[i]
+			var good := true
+			for s in 3:
+				var a: Array = q[1][s]
+				var b: Array = q[1][s + 1]
+				_to(a[0], a[1], Vector2(b[0], b[1]))
+				p.pitch = -0.35
+				await _wait(1.6)
+				if s == 0:
+					await _view(p.global_position + p.forward() * -1.0 + Vector3.UP * 2.2, p.global_position + p.forward() * 5.0, "trail%d" % i, 60.0)
+				good = await _use("Look at the tracks") and good
+				await _wait(0.8)
+			_tell("%s: three signs read, %d prints lie in the snow" % [q[0], ways._prints.size()], good and ways._read[i] == 4 and ways._prints.size() > 20)
+			var d: Array = q[1][3]
+			var e: Array = q[1][4]
+			_to(d[0], d[1], Vector2(d[0] * 2.0 - e[0], d[1] * 2.0 - e[1]))
+			var there := func() -> bool: return p.quarry.beasts.any(func(o: Beast) -> bool: return o.kind == q[0])
+			_tell("and it stands at the end of them", await _until(there, 5.0))
+			for o: Beast in p.quarry.beasts.duplicate():
+				if o.kind == q[0]:
+					o.wound(9999.0)
+					await _wait(1.0)
+					p.global_position = o.global_position + Vector3(0.9, 0.3, -0.9)
+					await _wait(0.5)
+					p.quarry._skin(o)
+			_tell("its name is struck off", await _until(func() -> bool: return Waysides.found("trail%d" % i), 3.0))
+			for o: Beast in p.quarry.beasts.duplicate():
+				p.quarry._gone(o)
+			await _wait(1.5)
+
+	func _do_wolf() -> void:
+		_to(-113, 2030, Vector2(-113, 2100))
+		await _wait(2.5)
+		p.immortal = false
+		p.hp = p.max_hp
+		var pack: Array = p.quarry.settle(["wolf", "wolf", "wolf"], p.global_position + p.forward() * 22.0)
+		_tell("a pack of three", pack.size() == 3)
+		var sprang := 0
+		var at_once := 0
+		var last := {}
+		var taken := false
+		for i in 60 * 16:
+			await get_tree().physics_frame
+			var now := pack.filter(func(o: Variant) -> bool: return is_instance_valid(o) and o.state == "spring").size()
+			at_once = maxi(at_once, now)
+			for o: Beast in pack:
+				if o.state == "spring" and last.get(o, "") != "spring":
+					sprang += 1
+				last[o] = o.state
+			if at_once and not taken and args.has("shots"):
+				taken = true
+				await _view(p.global_position + p.forward() * -3.5 + Vector3(1.5, 2.2, 0), pack[0].global_position.lerp(p.global_position, 0.5) + Vector3.UP * 0.5, "wolf_spring", 65.0)
+			if i == 300:
+				await _view(p.global_position + p.forward() * 11.0 + Vector3.UP * 2.0, p.global_position + Vector3.UP * 0.8, "wolf_ring", 60.0)
+			if p.hp < p.max_hp * 0.35:
+				p.hp = p.max_hp
+		_tell("they come in one at a time: %d springs in 16 s, never more than %d together" % [sprang, at_once], sprang >= 2 and at_once == 1)
+		_tell("and they do bite: %d of %d health left" % [p.hp, p.max_hp], p.hp < p.max_hp)
+		_tell("he counts as fighting", p.fighting())
+		pack[0].wound(999.0)
+		pack[1].wound(999.0)
+		await _wait(0.6)
+		_tell("with two of them dead the third one runs", pack[2].state == "flee")
+		p.immortal = true
+		p.hp = p.max_hp
+		for o: Beast in p.quarry.beasts.duplicate():
+			p.quarry._gone(o)
+
+	func _do_lake() -> void:
+		var h: Array = Waysides.HOLES[8]
+		var ice := main.valley.terrain
+		_tell("every hole is in the ice", Waysides.HOLES.all(func(q: Array) -> bool: return ice.on_ice(ice.ground(Vector3(q[0], 0, q[1])) + Vector3.UP * 0.05)))
+		_to(h[0] + 0.6, h[1] + 1.2, Vector2(h[0], h[1]))
+		await _wait(2.0)
+		_tell("a hole on the Karfels tarn", await _use("Fish through"))
+		var a: Array = main.find_children("*", "Angling", true, false)
+		_tell("in its own water: %s" % (str(a[0].water) if a else "none"), a.size() == 1 and a[0].water == 3)
+		await _shot("lake_hole")
+		if a:
+			a[0].done.emit("")
+		await _wait(1.0)
+		p.bot = {}
+		var seen := {}
+		for w in 6:
+			for i in 1500:
+				var f := Angling.draw_fish(-1.0, w)
+				seen.get_or_add(f, {})[w] = true
+				if w > 0 and not Angling.WATERS[w].has(f):
+					seen["wrong"] = f
+		_tell("every kind can be caught somewhere, and none where it does not live: %d kinds" % seen.size(), seen.size() == Angling.FISH.size() and not seen.has("wrong"))
+		var heavy := 0.0
+		var sum := 0.0
+		for i in 3000:
+			var kg := Angling.weigh("pike")
+			heavy = maxf(heavy, kg)
+			sum += kg / 3000.0
+		_tell("pike weigh %.1f kg on the average, at most %.1f" % [sum, heavy], sum < 7.0 and heavy > 14.0 and heavy <= 17.0)
+		Game.state.records = {}
+		main.wilds._weigh("huchen", 3)
+		_tell("the first one goes into the book", Waysides.best("fish_huchen") >= 6.0)
+
+	func _do_rink() -> void:
+		var won := 0
+		for i: int in ([2] if args.has("shots") else [1]):
+			var r: Array = Waysides.RINKS[i]
+			var dir := Vector2(sin(r[2]), cos(r[2]))
+			_to(r[0] - dir.x * 1.0, r[1] - dir.y * 1.0, Vector2(r[0], r[1]) + dir * 10.0)
+			await _wait(2.2)
+			await _view(main.valley.terrain.ground(Vector3(r[0], 0, r[1])) + Vector3(-dir.x * 5.0 + 2.0, 2.6, -dir.y * 5.0 + 2.0), main.valley.terrain.ground(Vector3(r[0] + dir.x * 8.0, 0, r[1] + dir.y * 8.0)), "rink%d" % i, 55.0)
+			var coins: int = Game.state.coins
+			_tell("ice-stock is offered", await _use("Play at ice-stock"))
+			if ways.contest == null:
+				continue
+			var c: Contest.Stock = ways.contest
+			p.bot = {"on": true, "light": false}
+			Engine.time_scale = 3.0
+			var tm := 0.0
+			var shots := 0
+			var score := []
+			while is_instance_valid(c) and not c._left and tm < 260.0:
+				await get_tree().physics_frame
+				tm += get_physics_process_delta_time()
+				if not is_instance_valid(c):
+					break
+				score = c.score.duplicate()
+				if c.state == "aim" and c._t > 0.5:
+					# As somebody who has a good eye: straight at the block, a little short
+					var to: Vector2 = c.things[0].p - Vector2(0, 0.95)
+					c.aim = atan2(to.x, to.y)
+					p.bot["light"] = true
+				elif c.state == "charge":
+					var to: Vector2 = c.things[0].p - Vector2(0, 0.95)
+					var want := inverse_lerp(Contest.Stock.SLOW, Contest.Stock.FAST, Contest.Stock.pace(to.length() - 0.2))
+					if c.power >= want and c._rise > 0.0:
+						p.bot["light"] = false
+						if shots == 0:
+							await _shot("rink%d_aim" % i)
+						shots += 1
+				elif c.state == "run" and c._t > 2.0 and c._t < 2.05 and shots == 2:
+					await _shot("rink%d_run" % i)
+				elif c.state == "count" and c._t > 2.0 and c._t < 2.05:
+					await _shot("rink%d_count" % i)
+			p.bot = {}
+			Engine.time_scale = 1.0
+			await _wait(1.0)
+			won += int(Waysides.found("rink%d" % i))
+			_tell("a game of two rounds in %.0f s, %s, coins %d to %d" % [tm, str(score), coins, Game.state.coins], shots == 6 and ways.contest == null and p.control and p.state == "move")
+		print("DUEL rinks won: ", won)
+		var q := [{"who": 0, "p": Vector2(0, 22), "out": false}, {"who": 1, "p": Vector2(0, 21.5), "out": false}, {"who": 1, "p": Vector2(0.8, 22), "out": false}, {"who": 2, "p": Vector2(0, 23), "out": false}, {"who": 1, "p": Vector2(0, 22.1), "out": true}]
+		_tell("points: three, and two for the second", Contest.Stock.points(q) == [5, 0])
+
+	func _do_butts() -> void:
+		for i: int in ([0, 1, 2] if args.has("shots") else [0]):
+			var b: Array = Waysides.BUTTS[i]
+			var dir := Vector2(sin(b[2]), cos(b[2]))
+			_to(b[0] - dir.x * 0.5, b[1] - dir.y * 0.5, Vector2(b[0], b[1]) + dir * 40.0)
+			p.pitch = 0.0
+			await _wait(2.5)
+			await _shot("butts%d" % i)
+			var bolts := Game.count("bolt")
+			_tell("a match is offered", await _use("Shoot at the butts"))
+			if ways.contest == null:
+				continue
+			var c: Contest.Match = ways.contest
+			var q := Contest.Match.stand(i, 2)
+			var at: Vector3 = ways.at(q.x, q.y) + Vector3.UP * (Contest.Match.HIGH + 0.74)
+			for s in 5:
+				p.bot = {"aim": true, "on": true}
+				await _wait(0.9)
+				await _face(at)
+				await _until(func() -> bool: return p.spanning() <= 0.0, 4.0)
+				await _face(at)
+				if s == 0:
+					await _shot("butts%d_aim" % i)
+				p._shoot()
+				await _wait(1.3)
+				if s == 0:
+					await _shot("butts%d_hit" % i)
+			p.bot = {}
+			var sum := c.sum
+			await _wait(3.4)
+			_tell("five bolts at the far board: %d rings" % sum, sum > 60 and ways.contest == null)
+			_tell("his own bolts are his own, the lent crossbow is given back", Game.count("bolt") == bolts and not Game.owns("crossbow"))
+			if args.has("shots"):
+				for f in 3:
+					var g := Contest.Match.stand(i, f)
+					var o: Vector3 = ways.at(g.x, g.y) + Vector3.UP * 1.3
+					await _view(o - Vector3(dir.x, -0.1, dir.y) * 2.4, o, "butts%d_board%d" % [i, f], 45.0)
+
+	func _do_ride() -> void:
+		for i: int in ([0, 2] if args.has("shots") else [0]):
+			var o := Waysides._post(i)
+			_to(o.x, o.z, Vector2(o.x + 5.0, o.z))
+			await _wait(2.5)
+			await _view(p.global_position + Vector3(4.5, 1.9, 3.5), p.global_position + Vector3.UP * 1.2, "ride%d" % i, 55.0)
+			var ok := await _use("Ride:")
+			_tell("%s is offered" % Waysides.RIDES[i][0], ok)
+			if not ok or ways.contest == null:
+				continue
+			var c: Contest.Ride = ways.contest
+			var tm := 0.0
+			p.bot = {"on": true, "sprint": true, "move": Vector2(0, -1)}
+			Engine.time_scale = 2.0
+			var way: Array = Waysides.road(Waysides.RIDES[i][1])
+			var k: int = Waysides.RIDES[i][2]
+			while is_instance_valid(c) and not c._left and tm < 170.0:
+				await get_tree().physics_frame
+				tm += get_physics_process_delta_time()
+				var d := Vector2(way[k][0] - p.global_position.x, way[k][1] - p.global_position.z)
+				if d.length() < 9.0 and k < way.size() - 1:
+					k += 1
+				p.yaw = lerp_angle(p.yaw, atan2(d.x, d.y) + PI, 0.12)
+				if not is_instance_valid(c):
+					break
+				if absf(tm - 16.0) < 0.018:
+					await _shot("ride%d_on" % i)
+				if i > 0 and tm > 17.0:
+					break
+			p.bot = {}
+			Engine.time_scale = 1.0
+			if i == 0:
+				_tell("to the last torches in %s, allowed for gold %s, for bronze %s" % [Contest.time(c.clock) if is_instance_valid(c) else Contest.time(Waysides.best("ride0")), Contest.time(Contest.Ride.allowed(1343.0, 0)), Contest.time(Contest.Ride.allowed(1343.0, 2))], Waysides.best("ride0") > 0.0)
+			else:
+				c.finish()
+			await _wait(0.6)
+			_tell("and over", ways.contest == null)
+			if p.state == "ride":
+				p.press_key("dodge")
+				await _wait(0.8)
+			if p.state == "ride":
+				p._free()
+				await _wait(0.8)
+
+	func _do_road() -> void:
+		var way: Array = Waysides.road(4)
+		_to(way[60][0], way[60][1], Vector2(way[64][0], way[64][1]))
+		await _wait(2.5)
+		var spoke := 0
+		for k: int in [0, 1, 2]:
+			ways._next = 0.0
+			ways._met = {}
+			for q in Waysides.WANDERERS.size():
+				if q != k:
+					ways._met["w%d" % q] = true
+			_to(way[60][0], way[60][1], Vector2(way[64][0], way[64][1]))
+			p.yaw += PI
+			p.flasks = 2
+			var came := await _until(func() -> bool: return ways._who != null, 9.0)
+			p.yaw += PI
+			if not came:
+				_tell("somebody is on the road", false)
+				continue
+			Game.state.goods["bread"] = 1
+			Game.state.goods["ale"] = 1
+			p.flasks = 2
+			var met := await _until(func() -> bool: return ways._who.watch == p, 30.0 if k == 0 else 1.0)
+			if not met:
+				p.global_position = ways._who.global_position + ways._who.global_basis.z * 4.0 + Vector3.UP * 0.2
+				met = await _until(func() -> bool: return is_instance_valid(ways._who) and ways._who.watch == p, 3.0)
+			p.global_position = ways._who.global_position + ways._who.global_basis.z * 1.7 + Vector3.UP * 0.2
+			await _wait(0.8)
+			await _view(ways._who.global_position + ways._who.global_basis.z * 3.0 + ways._who.global_basis.x * 1.6 + Vector3.UP * 1.6, ways._who.global_position + Vector3.UP * 1.1, "road%d" % k, 45.0)
+			var known: int = Game.state.known.size()
+			var good := await _use("Give")
+			spoke += int(good and Game.state.known.size() == known + 2)
+			ways._gone()
+			await _wait(0.5)
+		_tell("%d of 3 on the road were helped and told of a place" % spoke, spoke == 3)
+
+
 ## Hunting and fishing, from the shop to the fire: --mission=6 --chase [--shots=dir/]
 class Chase extends Duel:
 	var lens := Camera3D.new()
@@ -1740,7 +2104,7 @@ class Chase extends Duel:
 		var b := _herd(["hind", "hind", "stag"], 20.0)
 		await _wait(3.0)
 		_tell("a man who stands still at 20 m frightens nobody", b.state == "graze" and b.fear < 0.1)
-		for k: String in ["hind", "stag", "fox", "hare"]:
+		for k: String in (Array(args.looks.split(",")) if args.get("looks", "") is String and args.looks.length() > 1 else ["wolf", "grimm", "embers", "hubertus", "widow"]) if args.has("looks") else ["hind", "stag", "fox", "hare"]:
 			b = _herd([k], 9.0)
 			b.set_physics_process(false)
 			b._speed = 0.0
@@ -1752,10 +2116,16 @@ class Chase extends Duel:
 			var s: float = b.data.tall
 			await _view(at + Vector3(-1.2, 1.05, -2.3) * maxf(s, 0.3), at + Vector3.UP * s * 0.95, k + "_stand", 50.0)
 			await _view(at + Vector3(-1.75, 1.6, -0.75) * maxf(s, 0.2), at + Vector3(-0.75, 1.55, 0) * s, k + "_face", 34.0)
+			if k in ["wolf", "grimm", "fox", "embers"]:
+				# The head: from the side, from half in front, from in front
+				var o: Vector3 = b._skin.global_transform * Vector3(0, b.data.look.eye.y - 0.015, -b.data.look.eye.z - 0.03)
+				var g: float = b.data.get("grow", 1.0)
+				for q: Array in [["side", Vector3(1, 0.05, 0)], ["half", Vector3(0.75, 0.15, -0.8)], ["front", Vector3(0.05, 0.05, -1)]]:
+					await _view(o + b._skin.global_basis.orthonormalized() * (q[1] as Vector3).normalized() * 0.75 * g, o, "%s_%s" % [k, q[0]], 24.0)
 			b._graze = 1.0
 			b._step(0.001)
 			await _view(at + Vector3(-0.6, 0.9, -2.6) * maxf(s, 0.3), at + Vector3.UP * s * 0.7, k + "_graze", 50.0)
-			if k in ["hind", "stag", "fox"]:
+			if k != "hare":
 				b._graze = 0.0
 				b._pace = 2.0
 				b._speed = 0.0
@@ -1770,9 +2140,16 @@ class Chase extends Duel:
 			return
 		# The marksman's musket lies along his line of sight, too
 		var foe := _foe("marksman", 0, 6, true)
-		await _until(func() -> bool: return foe.person.current in ["shoot_idle", "shoot"], 8.0)
-		await _wait(0.4)
-		_tell("a musket points at somebody, not at the sky", foe.weapon.global_basis.y.normalized().dot(foe.forward()) > 0.9)
+		foe._retire = 0.0
+		# Only while he aims: walking, he carries it across his body
+		var level := []
+		for q in 200:
+			if level.size() == 8:
+				break
+			await _wait(0.05)
+			if foe.person.current in ["shoot_idle", "shoot"]:
+				level.append(foe.weapon.global_basis.y.normalized().dot(foe.forward()))
+		_tell("a musket points at somebody, not at the sky", level.size() == 8 and level.min() > 0.9)
 		await _view(foe.global_position + Vector3(1.8, 1.5, -1.6), foe.global_position + Vector3.UP * 1.3, "marksman", 50.0)
 		foe.queue_free()
 		await _until(func() -> bool: return p.state == "move", 3.0)
@@ -1863,7 +2240,7 @@ class Chase extends Duel:
 						broke += int(strain >= 1.0)
 			landed.append(n)
 		_tell("who lets go in time lands %s of 20 of each fish" % [landed], landed.all(func(n: int) -> bool: return n >= 18))
-		_tell("who only pulls breaks the line %d times of 120" % broke, broke > 70)
+		_tell("who only pulls breaks the line %d times of %d" % [broke, 20 * Angling.FISH.size()], broke > 10 * Angling.FISH.size())
 		var kinds := {}
 		for i in 400:
 			var f := Angling.draw_fish()
@@ -1882,7 +2259,7 @@ class Chase extends Duel:
 				n += Game.count(f)
 			return n
 		p.bot = {"light": false}
-		w._fish(1)
+		w._fish(w._holes_at[1])
 		var end := Time.get_ticks_msec() + 70000
 		Engine.time_scale = 3.0
 		var seen := false

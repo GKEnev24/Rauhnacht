@@ -1101,6 +1101,8 @@ func _quests(body: HBoxContainer) -> void:
 			_page(s, "bell", "Side quest", "Bell shrines", "Rest at each of the small bells, eight in the valley and one in every place beyond it. They fill your flasks, and you can travel between them on the map.")
 			for i in land.shrines.size():
 				s.add_child(_tally(land.shrines[i][0], i in Game.state.shrines)), "bell"])
+	if m >= 1:
+		_beyond(rows)
 	if m > 0:
 		rows.append(["Behind you"])
 		for q: Dictionary in Folk.finished():
@@ -1110,6 +1112,51 @@ func _quests(body: HBoxContainer) -> void:
 			rows.append(["m%d" % i, Saga.MISSIONS[i][0], Saga.MISSIONS[i][1], Look.DIM, func(s: Control) -> void:
 				_page(s, "done", "Finished", Saga.MISSIONS[i][0], Lore.QUESTS[i][1]), "done"])
 	_book(body, "quests", rows)
+
+
+## What there is to find and to do outside the valley.
+func _beyond(rows: Array) -> void:
+	var W := Waysides
+	rows.append(["Beyond the valley"])
+	rows.append(["far", "Camps of the masked", "%d of %d" % [W.count("camp"), W.CAMPS.size()], Look.BONE, func(s: Control) -> void:
+		_page(s, "camp", "Side quest", "Camps of the masked", "They have pitched their tents along the roads outside the valley, too. Four of the camps have a chief, and each chief is worth a skill point.")
+		for i in W.CAMPS.size():
+			if "camp%d" % i in Game.state.known:
+				s.add_child(_tally(W.CAMPS[i][0], W.found("camp%d" % i)))
+		_unseen(s, W.CAMPS.size() - Game.state.known.filter(func(k: String) -> bool: return k.begins_with("camp")).size()), "camp"])
+	rows.append(["wagons", "Lost wagons", "%d of %d" % [W.count("wagon"), W.WAGONS.size()], Look.BONE, func(s: Control) -> void:
+		_page(s, "letter", "Side quest", "Lost wagons", "Ten wagons never arrived. The baggage is still there, and so are the letters. A small lamp burns beside each of them, and nobody knows who fills it.")
+		s.add_child(_measure(W.count("wagon") / float(W.WAGONS.size()))), "letter"])
+	rows.append(["trails", "Four old names", "%d of %d" % [W.count("trail"), W.TRAILS.size()], Look.BONE, func(s: Control) -> void:
+		_page(s, "paw", "Hunting", "Four old names", "Hunters talk about four animals, and no two of them tell it the same way. Find the first tracks beside a road and follow the prints in the snow. Go softly for the last hundred steps, and bring a crossbow.")
+		for i in W.TRAILS.size():
+			s.add_child(_tally(Beast.KINDS[W.TRAILS[i][0]].name, W.found("trail%d" % i))), "paw"])
+	var caught := Angling.FISH.keys().filter(func(f: String) -> bool: return W.best("fish_" + f) > 0.0)
+	rows.append(["scales", "The angler's book", "%d of %d" % [caught.size(), Angling.FISH.size()], Look.BONE, func(s: Control) -> void:
+		_page(s, "fisher", "Fishing", "The angler's book", "Six lakes, eleven kinds of fish, and no lake holds them all. The heaviest of each kind is written down here.")
+		for f: String in Angling.FISH:
+			s.add_child(_tally("%s, %.2f kg" % [Rules.GOODS[f].name, W.best("fish_" + f)] if f in caught else "%s: %s" % [Rules.GOODS[f].name, _waters(f)], f in caught)), "fisher"])
+	rows.append(["contests", "Matches and rides", "%d of %d" % [W.count("rink") + W.count("butts") + W.count("ride"), W.RINKS.size() + W.BUTTS.size() + W.RIDES.size()], Look.BONE, func(s: Control) -> void:
+		_page(s, "horseshoe", "For coins", "Matches and rides", "Ice-stock on three lakes, the butts at Unterau, Obergmünd and Wolfsgrund, and four roads where the mare may run as she likes. Whoever wins everywhere at one of them gets a skill point.")
+		for q: Array in [["rink", W.RINKS, "Ice-stock"], ["butts", W.BUTTS, "Shooting"]]:
+			s.add_child(_tally("%s: won at %d of %d. Best: %d" % [q[2], W.count(q[0]), q[1].size(), int(W.best(q[0]))], W.count(q[0]) == q[1].size()))
+		for i in W.RIDES.size():
+			var t := W.best("ride%d" % i)
+			s.add_child(_tally(W.RIDES[i][0] + (", " + Contest.time(t) if t > 0.0 else ""), W.found("ride%d" % i))), "horseshoe"])
+
+
+func _unseen(s: Control, n: int) -> void:
+	if n > 0:
+		s.add_child(Look.para("%d more that you have not come across." % n, 24, Look.DIM, "italic"))
+
+
+## In which lakes a fish lives, in words.
+func _waters(f: String) -> String:
+	var out := []
+	for i in Waysides.LAKES.size():
+		if (Angling.FISH[f].how if i == 0 else float(Angling.WATERS[i].get(f, 0.0))) > 0.0:
+			out.append(String(Waysides.LAKES[i]).trim_prefix("The "))
+	return ", ".join(out)
 
 
 ## The camp not yet cleared that lies nearest, or -1.
@@ -1221,6 +1268,12 @@ func _inventory(body: HBoxContainer) -> void:
 			if Game.flag("cross%d" % i):
 				var c: Array = Lore.CROSSES[i]
 				rows.append(["cross%d" % i, c[0], "", Look.BONE, func(s: Control) -> void: _page(s, "cross", "Wayside cross", c[0], c[1]), "cross"])
+	if Waysides.count("wagon") > 0:
+		rows.append(["Letters"])
+		for i in Waysides.WAGONS.size():
+			if Waysides.found("wagon%d" % i):
+				var w: Array = Waysides.WAGONS[i]
+				rows.append(["wagon%d" % i, w[3], "", Look.BONE, func(s: Control) -> void: _page(s, "letter", "Letter", w[3], w[4]), "letter"])
 	_book(body, "inventory", rows, true)
 
 

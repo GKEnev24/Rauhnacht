@@ -7,6 +7,8 @@ var player: Player
 var valley: Valley
 var beasts: Array[Beast] = []
 var _next := 12.0
+## Until wolves may be about again.
+var _wolves := 150.0
 
 
 func _physics_process(dt: float) -> void:
@@ -17,6 +19,7 @@ func _physics_process(dt: float) -> void:
 	if player.global_position.y < -100.0 or story.hud.in_cinema():
 		return
 	_next -= dt
+	_wolves -= dt
 	if _next <= 0.0:
 		_next = randf_range(35.0, 70.0) if story.alive_foes().is_empty() and _come() else 7.0
 
@@ -39,17 +42,31 @@ func _come() -> bool:
 		kinds = ["hind", "hind", "hind"].slice(randi() % 2)
 		if randf() < 0.4:
 			kinds.append("stag")
+	if _wolves < 0.0 and _wild_night():
+		kinds = ["wolf", "wolf", "wolf"].slice(0 if Game.settings.difficulty > 0 else 1)
+		_wolves = randf_range(260.0, 480.0)
 	var small: bool = kinds[0] == "hare"
 	var at := Paths.hidden(player.global_position, 13.0 if small else 30.0, 26.0 if small else 58.0)
 	return at != Vector3.INF and at.y > 0.2 and Vector2(at.x, at.z - 306.0).length() > 85.0 and not settle(kinds, at).is_empty()
+
+
+## Beyond the valley, between dusk and morning, in the woods and away from people.
+func _wild_night() -> bool:
+	var p := player.global_position
+	return maxf(absf(p.x), absf(p.z)) > 1000.0 and Atmosphere.at_hour(maxf(Game.state.hour, 0.0)) in ["night", "dusk", "morning"] and valley.terrain.wild(p.x, p.z).g > 0.2 and story.main.wilds.ways.contest == null \
+			and not valley.wide.plan.places.any(func(q: Array) -> bool: return Vector2(q[1] - p.x, q[3] - p.z).length() < q[4] + 130.0)
 
 
 func settle(kinds: Array, at: Vector3) -> Array:
 	var herd := []
 	var turn := randf() * TAU
 	for i in kinds.size():
-		var p := at + Vector3(sin(i * 2.4), 0, cos(i * 2.4)) * (0.0 if i == 0 else 2.6 + i)
-		if i > 0 and not Paths.open(p):
+		var p := at
+		for n in 9:
+			p = at + Vector3(sin(i * 2.4 + n * 0.7), 0, cos(i * 2.4 + n * 0.7)) * (0.0 if i == 0 else 2.6 + i)
+			if i == 0 or _room(p):
+				break
+		if i > 0 and not _room(p):
 			continue
 		var b := Beast.make(kinds[i])
 		b.player = player
@@ -62,6 +79,17 @@ func settle(kinds: Array, at: Vector3) -> Array:
 		herd.append(b)
 		beasts.append(b)
 	return herd
+
+
+## Nothing stands here. Paths knows only the ground close round the player, and herds come from farther off.
+func _room(p: Vector3) -> bool:
+	var q := PhysicsShapeQueryParameters3D.new()
+	var ball := SphereShape3D.new()
+	ball.radius = 0.6
+	q.shape = ball
+	q.transform.origin = valley.terrain.ground(p) + Vector3.UP * 1.0
+	q.collision_mask = 1
+	return get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty()
 
 
 ## Something flies from a to b: is an animal in the way? It is hurt, and handed back.
@@ -105,4 +133,6 @@ func _skin(b: Beast) -> void:
 	if b.bolts > 0:
 		Game.add_goods("bolt", b.bolts)
 	Game.add_xp(b.data.xp)
+	if b.data.has("legend"):
+		story.main.wilds.ways.felled(b.kind)
 	_gone(b)

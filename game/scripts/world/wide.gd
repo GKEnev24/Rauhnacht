@@ -22,11 +22,19 @@ var _asked := {}
 var _done := []
 var _lock := Mutex.new()
 var _grove := FastNoiseLite.new()
+## Where Waysides puts something down, by square of forest.
+var _bare := {}
 
 
 func _init(v: Valley) -> void:
 	valley = v
 	plan = JSON.parse_string(FileAccess.get_file_as_string("res://assets/land/wide.json"))
+	for q: Array in Waysides.clearings():
+		for x: float in [-1.0, 1.0]:
+			for z: float in [-1.0, 1.0]:
+				var list: Array = _bare.get_or_add(square(Vector3(q[0] + x * q[2], 0, q[1] + z * q[2]), WOOD), [])
+				if not q in list:
+					list.append(q)
 	_grove.seed = 11
 	_grove.frequency = 0.0055
 
@@ -186,6 +194,7 @@ func _grow(c: Vector2i) -> Dictionary:
 	var trunks := {}
 	var stones := {}
 	const G := 4.8
+	var bare: Array = _bare.get(c, [])
 	var n := int(WOOD / G)
 	for a in n:
 		for b in n:
@@ -196,7 +205,7 @@ func _grow(c: Vector2i) -> Dictionary:
 			var size := rng.randf_range(0.75, 1.25)
 			var turn := rng.randf() * TAU
 			var k := land.wild(x, z)
-			if luck > k.g * 0.64:
+			if luck > k.g * 0.64 or bare.any(func(q: Array) -> bool: return Vector2(x - q[0], z - q[1]).length() < q[2]):
 				continue
 			var kind := "fir_d" if young < 0.20 else ("fir_c" if young < 0.48 else ("fir_a" if young < 0.78 else "fir_b"))
 			var y := land.height(x, z)
@@ -223,7 +232,7 @@ func _grow(c: Vector2i) -> Dictionary:
 				if luck > part[1]:
 					continue
 				var k := land.wild(x, z)
-				if k.b < 0.49 or k.a * 63.75 < (8.0 if kind < 4 else 16.0) or near_place(x, z):
+				if k.b < 0.49 or k.a * 63.75 < (8.0 if kind < 4 else 16.0) or near_place(x, z) or bare.any(func(q: Array) -> bool: return Vector2(x - q[0], z - q[1]).length() < q[2] + 2.0):
 					continue
 				var s := Vector2(land.height(x + 2.0, z) - land.height(x - 2.0, z), land.height(x, z + 2.0) - land.height(x, z - 2.0)) / 4.0
 				if kind < 4 and s.length() < 0.8 or kind >= 4 and s.length() > 0.62 and s.length() < 0.95:
@@ -236,7 +245,7 @@ func _grow(c: Vector2i) -> Dictionary:
 		var turn := rng.randf() * TAU
 		var piece := Valley.litter(rng.randf())
 		var k := land.wild(x, z)
-		if rng.randf() > k.g * 0.7 or k.a * 63.75 < 6.0 or k.b < 0.49 or near_place(x, z) or not valley.lies(x, z, piece):
+		if rng.randf() > k.g * 0.7 or k.a * 63.75 < 6.0 or k.b < 0.49 or near_place(x, z) or bare.any(func(q: Array) -> bool: return Vector2(x - q[0], z - q[1]).length() < q[2] + 1.0) or not valley.lies(x, z, piece):
 			continue
 		(stones.get_or_add(piece, []) as Array).append(Transform3D(Basis(Vector3.UP, turn).scaled(Vector3.ONE * rng.randf_range(0.85, 1.25)), Vector3(x, land.height(x, z), z)))
 	var join := func(all: Array) -> PackedFloat32Array:

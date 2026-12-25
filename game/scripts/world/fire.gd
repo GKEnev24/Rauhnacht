@@ -14,6 +14,8 @@ static func make(parent: Node, at: Vector3, size := 0.4, energy_ := 3.0, reach :
 	var f := Fire.new()
 	f.energy = energy_ * (1.15 if size > 1.2 else (2.0 if size > 0.55 else (0.62 if size < 0.1 else 1.05)))
 	parent.add_child(f)
+	if size > 0.55:
+		f.add_to_group("fires")
 	f.position = at
 	if _quad == null:
 		_quad = QuadMesh.new()

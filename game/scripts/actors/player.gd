@@ -581,6 +581,10 @@ func _shoot() -> void:
 	_bolt(from, (to - from).normalized() * 48.0)
 
 
+## A bolt sticks in something that does not bleed.
+signal stuck(at: Vector3, what: Object)
+
+
 ## One bolt, from the bow to whatever it meets.
 func _bolt(at: Vector3, v: Vector3) -> void:
 	var b := Mats.weapon("bolt")
@@ -609,6 +613,7 @@ func _bolt(at: Vector3, v: Vector3) -> void:
 		var wall := space.intersect_ray(PhysicsRayQueryParameters3D.create(at, next, 1))
 		if not wall.is_empty():
 			b.global_position = wall.position - v.normalized() * 0.22
+			stuck.emit(wall.position, wall.collider)
 			Sound.play_at("hit_stone", b, -12.0, 1.6)
 			get_tree().create_timer(25.0, false).timeout.connect(b.queue_free)
 			return
@@ -692,6 +697,8 @@ func _fighting() -> bool:
 
 
 func fighting() -> bool:
+	if quarry and quarry.beasts.any(func(b: Beast) -> bool: return b.hunts()):
+		return true
 	return _fighting()
 
 
@@ -1133,8 +1140,10 @@ func take(from: Fighter, dmg: float, m: Dictionary) -> String:
 			else:
 				gain_wrath(2.0)
 		return "dodged"
-	if state == "parry" and _parry_t > 0.0 and not m.get("hard", false) and from:
-		var d := from.global_position - global_position
+	# An animal is no fighter, but it comes from somewhere, too
+	var where: Vector3 = from.global_position if from else m.get("at", Vector3.INF)
+	if state == "parry" and _parry_t > 0.0 and not m.get("hard", false) and where != Vector3.INF:
+		var d := where - global_position
 		if absf(angle_difference(facing, atan2(d.x, d.z))) < 1.75:
 			facing = atan2(d.x, d.z)
 			_riposte = 1.3
@@ -1150,13 +1159,13 @@ func take(from: Fighter, dmg: float, m: Dictionary) -> String:
 				(from as Foe).parried(self)
 			return "parried"
 	dmg *= Rules.hurt() * (1.0 - Game.boon("guard") + Game.boon("open"))
-	if state == "guard" and from and not m.get("hard", false) and m.get("special", "") != "shot":
-		var d := from.global_position - global_position
+	if state == "guard" and where != Vector3.INF and not m.get("hard", false) and m.get("special", "") != "shot":
+		var d := where - global_position
 		if absf(angle_difference(facing, atan2(d.x, d.z))) < 1.4:
 			_quiet = 0.0
 			_rest = 0.0
 			stamina -= dmg * (0.75 if Game.has("r8") else 1.5) * (1.0 - Game.boon("brace"))
-			struck = from.global_position
+			struck = where
 			Sound.play_at("block", self, 1.0, randf_range(0.85, 1.0))
 			Fx.sparks(self, center() + forward() * 0.6)
 			push = -forward() * 4.0
@@ -1174,10 +1183,10 @@ func take(from: Fighter, dmg: float, m: Dictionary) -> String:
 		dmg = maxf(hp - 1.0, 0.0)
 		_iframes = 1.5
 		Sound.play("last_breath", 0.0)
-	struck = from.global_position if from else Vector3.INF
+	struck = where
 	hurt(dmg)
 	_quiet = 0.0
-	var away := (global_position - from.global_position).normalized() if from else -forward()
+	var away := (global_position - where).normalized() if where != Vector3.INF else -forward()
 	Fx.blood(self, center(), away, 0.8)
 	Sound.play_at("hit_flesh", self, -2.0, randf_range(0.9, 1.05))
 	shake(0.3 + dmg * 0.012)

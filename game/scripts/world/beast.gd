@@ -8,9 +8,21 @@ const KINDS := {
 	"stag": {"mesh": "stag", "hp": 52.0, "speed": 10.5, "walk": 0.8, "ears": 38.0, "stride": 3.8, "tall": 1.07, "long": 0.62, "wide": 0.31, "words": "Skin the stag", "xp": 45, "gives": {"hide": 1, "venison": 3, "antlers": 1},
 		"look": {"back": Color(0.27, 0.19, 0.13), "belly": Color(0.33, 0.27, 0.21), "size": 1.12, "hair": 0.027, "neck": Vector4(1.23, 0.47, 0.38, 0), "legs": Vector4(1.03, 0.36, 0.56, 0), "eye": Vector3(0.065, 1.761, 0.879)}},
 	"fox": {"mesh": "fox", "hp": 14.0, "speed": 8.0, "walk": 1.1, "ears": 30.0, "stride": 1.5, "tall": 0.33, "long": 0.26, "wide": 0.15, "words": "Skin the fox", "xp": 25, "gives": {"fox": 1},
-		"look": {"back": Color(0.46, 0.19, 0.065), "belly": Color(0.50, 0.40, 0.30), "patch": Color(0.72, 0.68, 0.62), "socks": Color(0.05, 0.04, 0.035), "size": 0.36, "hair": 0.026, "fox": 1.0, "neck": Vector4(0.38, 0.14, 0.17, 0), "legs": Vector4(0.33, 0.165, 0.245, 0), "eye": Vector3(0.036, 0.489, 0.352)}},
+		"look": {"back": Color(0.46, 0.19, 0.065), "belly": Color(0.50, 0.40, 0.30), "patch": Color(0.72, 0.68, 0.62), "socks": Color(0.05, 0.04, 0.035), "size": 0.36, "hair": 0.026, "fox": 1.0, "neck": Vector4(0.38, 0.14, 0.17, 0), "legs": Vector4(0.33, 0.165, 0.245, 0), "eye": Vector3(0.0395, 0.493, 0.336), "skull": 0.88}},
 	"hare": {"mesh": "hare", "hp": 6.0, "speed": 8.8, "walk": 0.0, "ears": 14.0, "stride": 3.0, "tall": 0.18, "long": 0.14, "wide": 0.13, "words": "Take the hare", "xp": 10, "gives": {"hare": 1}},
+	"wolf": {"mesh": "wolf", "hp": 46.0, "speed": 8.6, "walk": 1.2, "ears": 60.0, "stride": 2.9, "tall": 0.60, "long": 0.42, "wide": 0.22, "grow": 1.65, "words": "Skin the wolf", "xp": 30, "gives": {"wolf": 1},
+		"look": {"back": Color(0.250, 0.232, 0.212), "belly": Color(0.47, 0.44, 0.40), "patch": Color(0.60, 0.575, 0.54), "socks": Color(0.36, 0.325, 0.28), "size": 0.435, "hair": 0.021, "strand": 0.62, "fox": 1.0, "neck": Vector4(0.455, 0.14, 0.17, 0), "legs": Vector4(0.40, 0.160, 0.250, 0), "eye": Vector3(0.046, 0.528, 0.370), "wolfish": 1.0}},
+	# Four that hunters talk about. Each has been seen, and each leaves tracks that somebody patient can follow
+	"hubertus": {"mesh": "stag", "legend": true, "hp": 84.0, "speed": 11.0, "walk": 0.8, "ears": 40.0, "stride": 3.8, "tall": 1.17, "long": 0.68, "wide": 0.34, "grow": 1.10, "name": "The Stag of Saint Hubert", "words": "Kneel by the white stag", "xp": 220, "gives": {"hide": 2, "venison": 4, "crown": 1},
+		"look": {"back": Color(0.62, 0.59, 0.54), "belly": Color(0.70, 0.67, 0.62), "patch": Color(0.78, 0.76, 0.72), "socks": Color(0.42, 0.38, 0.33), "size": 1.12, "hair": 0.031, "neck": Vector4(1.23, 0.47, 0.38, 0), "legs": Vector4(1.03, 0.36, 0.56, 0), "eye": Vector3(0.065, 1.761, 0.879)}},
+	"embers": {"mesh": "fox", "legend": true, "hp": 20.0, "speed": 9.0, "walk": 1.1, "ears": 32.0, "stride": 1.7, "tall": 0.36, "long": 0.29, "wide": 0.16, "grow": 1.12, "name": "The Charcoal Fox", "words": "Skin the black fox", "xp": 160, "gives": {"blackfox": 1},
+		"look": {"back": Color(0.042, 0.040, 0.044), "belly": Color(0.060, 0.056, 0.058), "patch": Color(0.21, 0.205, 0.21), "socks": Color(0.02, 0.018, 0.018), "size": 0.36, "hair": 0.029, "fox": 1.0, "neck": Vector4(0.38, 0.14, 0.17, 0), "legs": Vector4(0.33, 0.165, 0.245, 0), "eye": Vector3(0.0395, 0.493, 0.336), "skull": 0.88}},
+	"widow": {"mesh": "hind", "legend": true, "hp": 60.0, "speed": 11.5, "walk": 0.7, "ears": 42.0, "stride": 3.5, "tall": 1.0, "long": 0.58, "wide": 0.29, "grow": 1.06, "name": "The Grey Widow", "words": "Skin the old hind", "xp": 160, "gives": {"hide": 3, "venison": 3},
+		"look": {"back": Color(0.215, 0.205, 0.200), "belly": Color(0.34, 0.33, 0.32), "patch": Color(0.55, 0.53, 0.50), "hair": 0.028}},
+	"grimm": {"mesh": "wolf", "legend": true, "hp": 130.0, "speed": 9.2, "walk": 1.2, "ears": 60.0, "stride": 3.2, "tall": 0.72, "long": 0.50, "wide": 0.27, "grow": 2.0, "name": "Old Grimm", "words": "Skin Old Grimm", "xp": 260, "gives": {"wolf": 2, "fang": 1},
+		"look": {"back": Color(0.105, 0.098, 0.096), "belly": Color(0.27, 0.255, 0.24), "patch": Color(0.42, 0.40, 0.38), "socks": Color(0.16, 0.145, 0.13), "size": 0.435, "hair": 0.024, "strand": 0.52, "fox": 1.0, "neck": Vector4(0.455, 0.14, 0.17, 0), "legs": Vector4(0.40, 0.160, 0.250, 0), "eye": Vector3(0.046, 0.528, 0.370), "wolfish": 1.0}},
 }
+const COATS := {"hind": "fur_hind", "stag": "fur_stag", "fox": "fur_fox", "wolf": "fur_wolf"}
 const LAYERS := 14
 static var _shapes := {}
 static var _coats := {}
@@ -50,7 +62,7 @@ static func shapes() -> Dictionary:
 
 
 static func make(kind_: String) -> Beast:
-	var b := Beast.new()
+	var b: Beast = Wolf.new() if KINDS[kind_].mesh == "wolf" else Beast.new()
 	b.kind = kind_
 	b.data = KINDS[kind_]
 	b.hp = b.data.hp
@@ -71,7 +83,7 @@ func _ready() -> void:
 			_coats[kind] = [white, white, _skin.mesh]
 	if not _coats.has(kind):
 		var look: Dictionary = data.get("look", {})
-		var coat := Mats.shader({"hind": "fur_hind", "stag": "fur_stag", "fox": "fur_fox"}[kind], look)
+		var coat := Mats.shader(COATS[data.mesh], look)
 		var horn := Mats.shader("fur_antler", look.merged({"horn": 1.0}, true))
 		var bare := ArrayMesh.new()
 		bare.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, _skin.mesh.surface_get_arrays(0))
@@ -93,6 +105,8 @@ func _ready() -> void:
 	_fur.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_fur)
 	_fur.set_instance_shader_parameter("first", 1.0)
+	for m: Node3D in [_skin, _fur]:
+		m.scale = Vector3.ONE * data.get("grow", 1.0)
 	_say("snow", 0.35)
 
 
@@ -245,6 +259,11 @@ func _step(dt: float) -> void:
 		if _fur.multimesh.visible_instance_count != n:
 			_fur.multimesh.visible_instance_count = n
 			_fur.set_instance_shader_parameter("layers", float(n))
+
+
+## Bites, stalks and circles: what a wolf does about a man.
+func hunts() -> bool:
+	return false
 
 
 ## A hare goes in bounds, and lies in its form when it does not.

@@ -5,14 +5,21 @@ extends Control
 
 signal done(fish: String)
 
-## how: how likely at an ordinary hole, pull: how hard it fights, deep: from how far down it comes, metres.
+## how: how likely at a hole in the valley, pull: how hard it fights, deep: from how far down it comes, metres, kg: from the smallest to the largest.
 const FISH := {
-	"char": {"how": 34.0, "pull": 0.36, "deep": 7.0}, "trout": {"how": 26.0, "pull": 0.52, "deep": 6.0}, "whitefish": {"how": 24.0, "pull": 0.30, "deep": 9.0},
-	"burbot": {"how": 12.0, "pull": 0.42, "deep": 12.0}, "pike": {"how": 7.0, "pull": 0.80, "deep": 8.0}, "waller": {"how": 1.2, "pull": 0.98, "deep": 15.0},
+	"char": {"how": 34.0, "kg": [0.2, 2.6], "pull": 0.36, "deep": 7.0}, "trout": {"how": 26.0, "kg": [0.3, 6.5], "pull": 0.52, "deep": 6.0}, "whitefish": {"how": 24.0, "kg": [0.2, 1.8], "pull": 0.30, "deep": 9.0},
+	"burbot": {"how": 12.0, "kg": [0.4, 4.2], "pull": 0.42, "deep": 12.0}, "pike": {"how": 7.0, "kg": [1.5, 17.0], "pull": 0.80, "deep": 8.0}, "waller": {"how": 1.2, "kg": [38.0, 96.0], "pull": 0.98, "deep": 15.0},
+	"perch": {"how": 0.0, "kg": [0.1, 2.1], "pull": 0.34, "deep": 6.0}, "grayling": {"how": 0.0, "kg": [0.2, 1.9], "pull": 0.46, "deep": 5.0}, "zander": {"how": 0.0, "kg": [0.8, 9.0], "pull": 0.66, "deep": 10.0},
+	"eel": {"how": 0.0, "kg": [0.3, 3.4], "pull": 0.58, "deep": 11.0}, "huchen": {"how": 0.0, "kg": [6.0, 34.0], "pull": 0.92, "deep": 12.0},
 }
+## What swims in each water; the first is the lake of Kaltental, where FISH says it.
+const WATERS := [{}, {"perch": 34.0, "whitefish": 26.0, "eel": 18.0, "pike": 14.0, "burbot": 8.0}, {"zander": 26.0, "perch": 30.0, "whitefish": 20.0, "pike": 10.0, "eel": 14.0},
+	{"char": 30.0, "grayling": 34.0, "trout": 26.0, "huchen": 3.0, "burbot": 7.0}, {"char": 52.0, "burbot": 26.0, "trout": 18.0, "huchen": 4.0}, {"grayling": 24.0, "perch": 26.0, "zander": 14.0, "pike": 12.0, "eel": 20.0, "waller": 1.6}]
+const GREAT := ["pike", "waller", "zander", "huchen"]
 
 var player: Player
 var hole := Vector3.ZERO
+var water := 0
 var state := "wait"
 var fish := ""
 var given_up := false
@@ -32,11 +39,11 @@ var _shown := 0.0
 
 
 ## What takes the hook. Those who know the deep hole wake the old ones.
-static func draw_fish(luck := -1.0) -> String:
+static func draw_fish(luck := -1.0, water_ := 0) -> String:
 	var sum := 0.0
 	var how := {}
 	for f: String in FISH:
-		how[f] = FISH[f].how * (6.0 if f in ["pike", "waller"] and Game.has("f6") else 1.0)
+		how[f] = (FISH[f].how if water_ == 0 else float(WATERS[water_].get(f, 0.0))) * ((6.0 if FISH[f].how < 8.0 and water_ == 0 else 2.5) if f in GREAT and Game.has("f6") else 1.0)
 		sum += how[f]
 	var k := (randf() if luck < 0.0 else luck) * sum
 	for f: String in FISH:
@@ -44,6 +51,12 @@ static func draw_fish(luck := -1.0) -> String:
 		if k < 0.0:
 			return f
 	return "char"
+
+
+## How heavy this one is: small ones are many, large ones few.
+static func weigh(f: String) -> float:
+	var kg: Array = FISH[f].kg
+	return snappedf(kg[0] * pow(kg[1] / kg[0], pow(randf(), 1.7)), 0.01)
 
 
 ## One moment of the fight: [depth, strain] after it.
@@ -103,7 +116,7 @@ func _process(dt: float) -> void:
 			elif _t > _bite:
 				state = "bite"
 				_t = 0.0
-				fish = draw_fish()
+				fish = draw_fish(-1.0, water)
 				Sound.play_at("drip", _float, -2.0, 0.6)
 				_say_words("Now!")
 		"bite":

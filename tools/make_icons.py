@@ -2202,6 +2202,141 @@ def m6(i):  # Made to Measure
         i.line((57, y), (61, y), w=1.6, cut=True)
 
 
+@icon
+def wolf(i):  # its face, broad and straight at you
+    i.poly((9, 4), (22, 15), (42, 15), (55, 4), (57, 27), (62, 40), (50, 44), (40, 58), (32, 62), (24, 58), (14, 44), (2, 40), (7, 27))
+    i.poly((13, 11), (21, 18), (12, 25), cut=True)
+    i.poly((51, 11), (43, 18), (52, 25), cut=True)
+    for q in (-1, 1):
+        x = lambda v: 32 + q * v
+        i.poly((x(4), 34), (x(17), 27), (x(14), 34), (x(6), 37), cut=True)
+        i.line((x(18), 39), (x(9), 47), w=1.8, cut=True, taper=.8)
+        i.line((x(21), 34), (x(13), 41), w=1.6, cut=True, taper=.7)
+    i.line((32, 19), (32, 30), w=1.8, cut=True, taper=.8)
+    i.poly((26, 50), (38, 50), (32, 56), cut=True)
+
+
+@icon
+def blackfox(i):  # curled up with the brush over its nose
+    i.poly(*loop((32, 8), (50, 14), (60, 30), (56, 48), (40, 58), (20, 56), (6, 42), (8, 24), (18, 12)))
+    i.line(*curve((14, 38), (20, 47), (32, 50), (46, 46), (53, 34)), w=2.4, cut=True, taper=1.2)
+    i.line(*curve((14, 38), (20, 32), (31, 31), (38, 35)), w=2.4, cut=True, taper=1.2)
+    i.poly((20, 32), (17, 20), (27, 28), cut=True)
+    i.poly((29, 29), (33, 18), (37, 30), cut=True)
+    i.line((24, 38), (31, 38), w=1.8, cut=True)
+    i.poly(*curve((9, 41), (13, 50), (22, 55)), *curve((22, 55), (19, 48), (16, 42)), cut=True)
+
+
+@icon
+def crown(i):  # antlers with the light between them
+    for q in (-1, 1):
+        x = lambda v: 32 + q * v
+        i.line(*curve((x(3), 60), (x(9), 50), (x(25), 40), (x(27), 14)), w=5, taper=2)
+        i.line(*curve((x(9), 51), (x(10), 44), (x(15), 37)), w=3.4, taper=1.5)
+        i.line(*curve((x(20), 44), (x(15), 34), (x(18), 24)), w=3.4, taper=1.5)
+        i.line(*curve((x(27), 28), (x(21), 20), (x(21), 11)), w=3, taper=1.4)
+    i.line((32, 6), (32, 36), w=4)
+    i.line((23.5, 16), (40.5, 16), w=4)
+
+
+@icon
+def fang(i):  # on a cord
+    i.poly(*curve((23, 24), (32, 21), (42, 24)), *curve((42, 24), (42, 42), (28, 62)), *curve((28, 62), (30, 42), (23, 24)))
+    i.line(*curve((36, 29), (36, 40), (32, 51)), w=1.7, cut=True, taper=.8)
+    i.line((24, 29), (41, 29), w=1.8, cut=True)
+    i.line(*curve((26, 22), (14, 14), (10, 2)), w=2.4)
+    i.line(*curve((39, 22), (50, 14), (54, 2)), w=2.4)
+
+
+@icon
+def perch(i):  # high in the back, barred, with a fin full of needles
+    fish_(i, y=36, high=13, long=26)
+    i.poly((20, 27), (23, 11), (28, 18), (31, 10), (35, 18), (39, 13), (42, 28))
+    for x in (24, 31, 38, 45):
+        i.line((x, 27), (x + 1, 38), w=2.4, cut=True, taper=.9)
+    i.poly((30, 47), (38, 55), (39, 45))
+
+
+@icon
+def grayling(i):  # the one with the sail
+    fish_(i, y=40, high=9, long=27)
+    i.poly((20, 33), *curve((20, 33), (22, 16), (32, 8), (48, 10)), *curve((48, 10), (46, 22), (48, 35)))
+    for a, b in (((26, 30), (29, 15)), ((33, 30), (36, 13)), ((40, 31), (43, 14))):
+        i.line(a, b, w=1.6, cut=True)
+    i.poly((50, 36), (54, 30), (54, 37))
+
+
+@icon
+def zander(i):  # long, two fins, and an eye like a coin
+    fish_(i, y=35, high=9, long=29, tail=12, mouth=.24)
+    i.poly((22, 28), (25, 14), (30, 20), (33, 15), (36, 29))
+    i.poly((40, 29), (43, 17), (51, 31))
+    i.disc(12, 34, 3.4, cut=True)
+    i.disc(12, 34, 1.5)
+    i.poly((40, 42), (45, 51), (48, 40))
+
+
+@icon
+def eel(i):
+    i.line(*curve((7, 17), (20, 12), (33, 18), (32, 30), (18, 35), (15, 47), (30, 54), (46, 49), (59, 53)), w=8.5, taper=2.2)
+    i.disc(8.5, 17, 5)
+    i.disc(8, 15.6, 1.5, cut=True)
+    i.line((3, 19), (9, 19.6), w=1.4, cut=True)
+    i.line(*curve((22, 12.5), (33, 18), (32, 30), (18, 35), (15, 47), (30, 54), (46, 49)), w=1.4, cut=True)
+
+
+@icon
+def huchen(i):  # as long as the hook that it hangs on
+    fish_(i, y=33, turn=-34, high=9.5, long=31, tail=12, mouth=.3)
+    i.turned(-34, 32, 33)
+    i.poly((28, 25), (37, 16), (40, 26))
+    i.poly((48, 27), (53, 23), (53, 30))
+    i.poly((34, 41), (42, 49), (43, 40))
+    for x, y in ((20, 29), (26, 28), (33, 29), (40, 30), (29, 32), (46, 32)):
+        i.disc(x, y, 1.2, cut=True)
+    i.straight()
+
+
+@icon
+def horseshoe(i):
+    i.line(*curve((17, 58), (9, 38), (14, 16), (32, 7), (50, 16), (55, 38), (47, 58)), w=10.5)
+    for x, y in ((13, 42), (13.5, 29), (20, 17), (44, 17), (50.5, 29), (51, 42)):
+        i.disc(x, y, 1.9, cut=True)
+    i.line((11, 59), (23, 59), w=4)
+    i.line((41, 59), (53, 59), w=4)
+
+
+@icon
+def stock(i):  # an ice-stock on its way
+    i.poly((11, 47), (57, 47), (54, 55), (14, 55))
+    i.poly(*curve((13, 45), (24, 41), (31, 39)), *curve((37, 39), (44, 41), (55, 45)))
+    i.line(*curve((34, 42), (35, 28), (40, 12)), w=5, taper=4)
+    i.disc(41, 9, 4.2)
+    for x, y, l in ((1, 58, 22), (28, 60, 26)):
+        i.line((x, y), (x + l, y), w=1.8, taper=.8)
+
+
+@icon
+def letter(i):  # folded, and still sealed
+    i.poly((4, 14), (60, 11), (61, 50), (5, 54))
+    i.line((5, 15), (32, 36), (60, 12), w=2.2, cut=True)
+    i.line((6, 53), (25, 32), w=1.8, cut=True)
+    i.line((60, 49), (39, 31), w=1.8, cut=True)
+    i.disc(32, 36, 8.5, cut=True)
+    i.disc(32, 36, 6.6)
+    i.disc(32, 36, 2.4, cut=True)
+
+
+@icon
+def paw(i):
+    i.poly(*loop((32, 32), (44, 39), (50, 52), (42, 60), (32, 56), (22, 60), (14, 52), (20, 39)))
+    for x, y, a in ((10, 30, -24), (23, 15, -8), (41, 15, 8), (54, 30, 24)):
+        i.turned(a, x, y)
+        i.disc(x, y, 5.6, 8.2)
+        i.poly((x - 1.6, y - 9), (x + 1.6, y - 9), (x, y - 15))
+    i.straight()
+
+
 def finish(im, seed):
     """The knife rounds every corner a little and never runs quite straight."""
     rng = np.random.default_rng(seed)

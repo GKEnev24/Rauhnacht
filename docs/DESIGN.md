@@ -92,6 +92,12 @@ One continuous country of 10 by 30 km, open after mission 1. Kaltental, the vall
 - **Games for coins** (`scripts/ui/tavern.gd`): Six Bones is Farkle to 3000 with the usual values; the House of Fortune is the old Glückshaus, a board of rooms and two dice; Nine Men's Morris is played against someone who looks two moves ahead. Ottilie keeps the dice, the peddler plays Six Bones, Korbinian the mill. Nobody loses more than their purse before the next chapter, so the tables are no mint. A sitting that is left loses its stake. The dice, the coins and the carved boards are shaders.
 - **Hunting** (`scripts/world/quarry.gd`, `beast.gd`): red deer, foxes and snow hares live in the valley. They hear whoever runs and run themselves, and one takes the herd with it. The crossbow is aimed with F and spanned again after each bolt; a thrown axe works as well. What is skinned gives hide, meat, antlers and, most of the time, the bolt. A bolt into an animal that has noticed nothing does twice the damage.
 - **Fishing** (`scripts/ui/angling.gd`): six holes in the lake ice and six kinds of fish. Pull while it is tired, let go while it runs, or the line breaks. A hole gives six fish until the next rest. Fish and meat are sold to Ottilie, skins to the peddler, or roasted at any fire where a bell has been rung, for a meal that strengthens.
+- **Beside the roads** (`scripts/world/waysides.gd`): twelve Percht camps, four of them with a named chief; ten wagons that never arrived, each with a letter that can be read again in the menu; forty silver seams in the rock. All of it is placed by hand and exists only near the player. What has been found is counted under *Beyond the valley*.
+- **Wolves** (`scripts/world/wolf.gd`): by dusk and night, in packs of up to three, in the big country only. They circle and come in one at a time, and what is left of a pack runs when most of it is dead.
+- **Trails (4):** prints in the snow, read turn by turn with a line at each, lead to an animal with a name. Its trophy sells for a good price.
+- **Waters:** twenty more holes on five lakes, each lake with its own fish. Every catch is weighed and the heaviest of each kind is remembered.
+- **Contests** (`scripts/ui/contest.gd`): ice-stock on three rinks, crossbow matches at three targets, and four rides along torches against the clock, with bronze, silver and gold. No patrol walks into a contest.
+- **Travellers:** now and then somebody comes the other way. Some ask for bread, a flask or something strong, and tell in return what lies near the road.
 - **Hunts (4):** named elites from Ottilie's board; each gives a skill point and silver.
 - **People beyond the valley** (`scripts/world/folk.gd`): 15 with a name, a face and a voice, and their neighbours round the fire. 14 of them have a task, of one to three steps: a fight, something to look at, goods to bring, a word to carry. Each has a small turn at the end, and the longest carries a letter from the south gate to the last farm in the north. Five of them keep a shop.
 - **The mare** (`scripts/world/mare.gd`): holding the use key anywhere outdoors whistles for her. She trots at 6 m/s and gallops at 13; a blow or an attack brings him down from the saddle.
@@ -135,7 +141,7 @@ Scanned materials and props, human characters with skin shading, fur and carved 
 
 ### Shaders
 
-All 205 are in `game/shaders`. Things of the same kind share one `.gdshaderinc`, which holds the light, the snow and the movement; each shader adds what only its own stuff has. Far away that part is skipped. `--hands` loads every one of them and fails if one does not compile or nothing uses it.
+All 207 are in `game/shaders`. Things of the same kind share one `.gdshaderinc`, which holds the light, the snow and the movement; each shader adds what only its own stuff has. Far away that part is skipped. `--hands` loads every one of them and fails if one does not compile or nothing uses it.
 
 | What | Shaders |
 |---|---|
@@ -144,9 +150,9 @@ All 205 are in `game/shaders`. Things of the same kind share one `.gdshaderinc`,
 | Clothes (24) | `wear_*`: knitting, tunic, loden, shawl, habit, apron, hides, scarf, boots, gloves, tweed, veil, brocade, buff leather and others |
 | Caves (8) | `cave_*` for the rock of each and `scree_*` for what has broken out of it |
 | Icons (20) | `icon_*`: steel, gold, leather, bread, fish, glass, wax and others. `Press` draws every icon once in its material when the first menu opens; after that they are plain pictures |
-| Weapons and bone | `metal_*`, `plate_*`, `bone_*`, `man_*` (the pieces of the mill), `rune_*`, `shard`, `die`, `coin`, `carved` |
+| Weapons and bone | `metal_*`, `plate_*`, `bone_*`, `man_*` (the pieces of the mill), `rune_*`, `shard`, `die`, `coin`, `carved`, `butt` (the target) |
 | People | `skin`, `eye_man`, `eye_glow`, `teeth`, `brow_*`, `hair_*`, `fur_fringe`, `fur_mantle`, `fur_coat`, `fur_hood`, `fringe`, `mask_*`, `ember_mask` |
-| Beasts | `fur_hind`, `fur_stag`, `fur_fox`, `fur_antler`, `beast_*`, `mare_*`, `horse` |
+| Beasts | `fur_hind`, `fur_stag`, `fur_fox`, `fur_wolf`, `fur_antler`, `beast_*`, `mare_*`, `horse` |
 | Land and sky | `terrain`, `drift`, `ice`, `hole`, `peaks`, `sky`, `mist`, `cover`, `fir_*`, `tree_shadow`, `snowpack`, `icicle`, `dark` |
 | Weather, fire and fighting | `flake`, `haze`, `breath`, `avalanche`, `shimmer`, `pillar`, `flame_*`, `ember`, `smoke`, `coals_*`, `candle`, `wax`, `lamp_glass`, `window`, `glass`, `blood`, `spark`, `clod_*`, `trail`, `ring_*`, `years` |
 | Screen | `film` (lens, frost, moonbeams), `wound`, `backdrop`, `column`, `panel`, `map` |

@@ -8,6 +8,7 @@ signal picked(shrine: int)
 const LAND := Vector2(10240, 30720)
 const VALLEY := 1536.0
 const TASK := Color("8a6a2c")
+const GAME := Color("5d6f7a")
 const INK := Color(0.15, 0.09, 0.05)
 const PAPER := Color("e6d6b0")
 const BELL := Color("e8b45e")
@@ -183,6 +184,12 @@ func _draw_signs() -> void:
 			names.append([q[0], p, 20, false])
 	if _scale < 0.3 and not 1 in Game.state.shrines:
 		names.append(["Kaltental", spot(0, 300), 22, false])
+	for q: Array in Waysides.signs():
+		var p := spot(q[0], q[1])
+		seal(_signs, p, 12.0, q[2], CLEARED if q[3] else (CAMP if q[2] == "camp" else GAME))
+		taken.append(Rect2(p, Vector2.ZERO).grow(14))
+		if _scale > 0.3:
+			names.append([q[4], p, 20, false])
 	for q: Vector3 in tasks:
 		var p := spot(q.x, q.z)
 		seal(_signs, p, 15.0, "quests", TASK)

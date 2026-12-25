@@ -157,6 +157,11 @@ func _ready() -> void:
 		n.main = self
 		n.args = args
 		add_child(n)
+	if args.has("ways"):
+		var n := Tests.Outing.new()
+		n.main = self
+		n.args = args
+		add_child(n)
 	if args.has("table"):
 		var n := Tests.Table.new()
 		n.main = self

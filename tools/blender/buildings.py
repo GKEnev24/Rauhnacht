@@ -466,6 +466,7 @@ for q in (-1, 1):
         for j in range(6):
             f = [g[i][j], g[i][j + 1], g[i + 1][j + 1], g[i + 1][j]]
             k.poly(f, "hide", True)
+            k.poly([(x, y, z - .015) for x, y, z in reversed(f)], "hide", True)  # and from within
 k.done()
 
 k = Kit("effigy")
@@ -1480,6 +1481,82 @@ for i in range(5): # what the walls were hung with
         over.beam((q * (W - .62), y - 1.15, 8.65), (q * (W - .62), y + 1.15, 8.65), .07, "iron")
 k.done()
 over.done()
+
+# ---- A freight wagon that got no farther: one wheel off, down on that corner, the canvas in rags. Its axles are at y -1.05 and 1.05
+k = Kit("wagon")
+wr = np.random.default_rng(41)
+
+
+def wheel(k, at, r, spokes=10, rot=None):
+    """Felloes, an iron tyre, spokes and a nave; it turns about x unless rot lays it down."""
+    m = Matrix.Translation(at) @ (rot or Matrix.Identity(4))
+    n = 30
+    ring = lambda a, rr, x: m @ Vector((x, math.cos(a) * rr, math.sin(a) * rr))
+    for lo, hi, w, stuff in ((r - .085, r - .012, .036, "plank_old"), (r - .012, r, .040, "iron")):
+        for i in range(n):
+            a, b = i / n * math.tau, (i + 1) / n * math.tau
+            for q in ([ring(a, hi, -w), ring(b, hi, -w), ring(b, hi, w), ring(a, hi, w)], [ring(a, lo, w), ring(b, lo, w), ring(b, lo, -w), ring(a, lo, -w)],
+                      [ring(a, lo, -w), ring(b, lo, -w), ring(b, hi, -w), ring(a, hi, -w)], [ring(a, hi, w), ring(b, hi, w), ring(b, lo, w), ring(a, lo, w)]):
+                k.poly(q, stuff)
+    for i in range(spokes):
+        a = i / spokes * math.tau + .1
+        k.beam(ring(a, .06, 0), ring(a, r - .07, 0), .042, "plank_old", .030)
+    hub = bmesh.new()
+    bmesh.ops.create_cone(hub, cap_ends=True, segments=14, radius1=.095, radius2=.075, depth=.26)
+    k.take(hub, m @ Matrix.Rotation(math.pi / 2, 4, "Y"), "beam", True)
+    for x in (-.085, .085):
+        band = bmesh.new()
+        bmesh.ops.create_cone(band, cap_ends=True, segments=14, radius1=.097, radius2=.097, depth=.03)
+        k.take(band, m @ Matrix.Translation((x, 0, 0)) @ Matrix.Rotation(math.pi / 2, 4, "Y"), "iron", True)
+
+
+Z = .84
+for x in (-.36, .36):
+    k.beam((x, -1.55, Z - .07), (x, 1.55, Z - .07), .10, "beam", .12)
+for y, r in ((-1.05, .58), (1.05, .48)):
+    k.beam((-.80, y, r), (.80, y, r), .085, "beam")
+    k.box((0, y, (r + Z - .1) / 2 + .02), (.86, .16, max(Z - .1 - r, .06)), "beam")
+    for q in (-1, 1):
+        if not (y > 0 and q > 0):
+            wheel(k, (q * .72, y, r), r)
+for i in range(7):
+    k.box((-.45 + i * .15, 0, Z), (.142, 3.1, .034), "plank_old", jitter=.003)
+for q in (-1, 1):
+    for i in range(3):
+        k.box((q * (.55 + .045 * i), wr.uniform(-.03, .03), Z + .12 + i * .185), (.030, 3.1, .165), "plank_old", tilt=(0, q * .22), jitter=.004)
+    for y in (-1.45, -.5, .5, 1.45):
+        k.beam((q * .555, y, Z - .08), (q * .70, y, Z + .62), .05)
+for y, tall in ((-1.53, 3), (1.53, 2)):
+    for i in range(tall):
+        k.box((0, y, Z + .12 + i * .185), (1.06 + .08 * i, .030, .165), "plank_old", jitter=.004)
+# Hoops, and what is left of the canvas
+Y = np.linspace(-1.40, 1.40, 5)
+arch = lambda t, y, r=.0: (math.cos(t) * (.70 + r), y, Z + .60 + math.sin(t) * (.98 + r))
+for y in Y:
+    for j in range(12):
+        k.beam(arch(j / 12 * math.pi, y), arch((j + 1) / 12 * math.pi, y), .030, "plank_old", .016)
+n, m = 36, 32
+sag = lambda j: .055 * abs(math.sin(j / n * 4 * math.pi))
+P = [[Vector(arch(i / m * math.pi, -1.46 + 2.92 * j / n, .022 - sag(j) + .012 * math.sin(i * 1.3 + j * .9))) for i in range(m + 1)] for j in range(n + 1)]
+for j in range(n):
+    for i in range(m):
+        # torn from the front corner over the fallen wheel, and in holes elsewhere
+        gone = noise.noise(Vector((i * .16, j * .15, 3.7))) + max(0, (j - 21) / 15) * max(0, 1 - i / 20) * 1.5
+        if gone > .42:
+            continue
+        f = [P[j][i], P[j][i + 1], P[j + 1][i + 1], P[j + 1][i]]
+        k.poly(f, "linen", True)
+        k.poly([v * .992 + Vector((0, 0, .004)) for v in reversed(f)], "linen", True)
+# The pole, dropped where the horses were cut loose
+k.beam((0, 1.10, .46), (.22, 3.55, .30), .085)
+k.beam((-.42, 1.75, .44), (.50, 1.68, .44), .06)
+turn = Matrix.Translation((0, -1.05, 0)) @ Matrix.Rotation(-.105, 4, "X") @ Matrix.Rotation(.135, 4, "Y") @ Matrix.Translation((0, 1.05, 0))
+for v in k.bm.verts:
+    v.co = turn @ v.co
+low = min(v.co.z for v in k.bm.verts)
+wheel(k, (1.25, 1.75, .13), .48, rot=Matrix.Rotation(1.42, 4, "Y") @ Matrix.Rotation(.3, 4, "X"))
+print("WAGON lowest", round(low, 2))
+k.done()
 
 for o in bpy.context.scene.objects:
     o.select_set(True)

@@ -9,6 +9,7 @@ var story: Director
 var player: Player
 var valley: Valley
 var folk := Folk.new()
+var ways := Waysides.new()
 var _live := {}
 var _t := 0.0
 var _patrol := 60.0
@@ -28,6 +29,11 @@ func _ready() -> void:
 	folk.story = story
 	folk.wilds = self
 	add_child(folk)
+	ways.story = story
+	ways.player = player
+	ways.valley = valley
+	ways.wilds = self
+	add_child(ways)
 	for i in Lore.NAMES.size():
 		if not i in Game.state.names:
 			_token(i)
@@ -119,42 +125,47 @@ func _seams() -> void:
 		if id in Game.state.chests:
 			continue
 		_veins[id] = at
-		var holder := Node3D.new()
-		add_child(holder)
-		holder.global_position = at
-		var rock := Mats.prop("boulder_01", 0.7)
-		rock.scale = Vector3.ONE * 0.55
-		holder.add_child(rock)
-		for i in 7:
-			var m := MeshInstance3D.new()
-			var c := CylinderMesh.new()
-			c.top_radius = 0.0
-			c.bottom_radius = 0.07
-			c.height = rng.randf_range(0.25, 0.55)
-			c.radial_segments = 5
-			m.mesh = c
-			m.material_override = Mats.surface("edge")
-			holder.add_child(m)
-			var b := rng.randf() * TAU
-			m.position = Vector3(cos(b) * 0.45, rng.randf_range(0.35, 0.75), sin(b) * 0.45)
-			m.rotation = Vector3(sin(b) * 0.9, 0, -cos(b) * 0.9)
-		var l := OmniLight3D.new()
-		l.light_color = Look.FROST
-		l.light_energy = 0.7
-		l.omni_range = 3.5
-		l.position.y = 1.0
-		l.distance_fade_enabled = true
-		l.distance_fade_begin = 50.0
-		holder.add_child(l)
-		story.spot(at, "Break out the silver", func() -> void:
-			Game.state.chests.append(id)
-			_veins.erase(id)
-			player.enter("cast")
-			player.person.play("chop", 0.1, 1.3)
-			Sound.play_at("hit_stone", player, 0.0)
-			Fx.sparks(player, at + Vector3.UP * 0.6)
-			Game.add_ore(3 if Game.has("s2") else 2)
-			holder.queue_free(), 2.4, func() -> bool: return not id in Game.state.chests and not player.unarmed)
+		seam(at, id, self, rng)
+
+
+## A rock with silver in it. Returns the spot where it can be broken out.
+func seam(at: Vector3, id: int, root: Node3D, rng: RandomNumberGenerator) -> Dictionary:
+	var holder := Node3D.new()
+	root.add_child(holder)
+	holder.global_position = at
+	var rock := Mats.prop("boulder_01", 0.7)
+	rock.scale = Vector3.ONE * 0.55
+	holder.add_child(rock)
+	for i in 7:
+		var m := MeshInstance3D.new()
+		var c := CylinderMesh.new()
+		c.top_radius = 0.0
+		c.bottom_radius = 0.07
+		c.height = rng.randf_range(0.25, 0.55)
+		c.radial_segments = 5
+		m.mesh = c
+		m.material_override = Mats.surface("edge")
+		holder.add_child(m)
+		var b := rng.randf() * TAU
+		m.position = Vector3(cos(b) * 0.45, rng.randf_range(0.35, 0.75), sin(b) * 0.45)
+		m.rotation = Vector3(sin(b) * 0.9, 0, -cos(b) * 0.9)
+	var l := OmniLight3D.new()
+	l.light_color = Look.FROST
+	l.light_energy = 0.7
+	l.omni_range = 3.5
+	l.position.y = 1.0
+	l.distance_fade_enabled = true
+	l.distance_fade_begin = 50.0
+	holder.add_child(l)
+	return story.spot(at, "Break out the silver", func() -> void:
+		Game.state.chests.append(id)
+		_veins.erase(id)
+		player.enter("cast")
+		player.person.play("chop", 0.1, 1.3)
+		Sound.play_at("hit_stone", player, 0.0)
+		Fx.sparks(player, at + Vector3.UP * 0.6)
+		Game.add_ore(3 if Game.has("s2") else 2)
+		holder.queue_free(), 2.4, func() -> bool: return not id in Game.state.chests and not player.unarmed)
 
 
 # ---- Fishing ----
@@ -177,26 +188,30 @@ func _holes() -> void:
 		var at := mid + d * (r - 11.0)
 		at.y = 0.03
 		_holes_at.append(at)
-		var m := MeshInstance3D.new()
-		var p := PlaneMesh.new()
-		p.size = Vector2(1.24, 1.24)
-		m.mesh = p
-		m.material_override = Mats.shader("hole")
-		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		m.visibility_range_end = 90.0
-		add_child(m)
-		m.global_position = at + Vector3.UP * 0.012
-		var pail := Mats.prop("wooden_bucket_01", 0.3)
-		add_child(pail)
-		pail.global_position = at - d.rotated(Vector3.UP, 1.0) * 1.15
-		story.spot(at, "Fish through the ice", func() -> void: _fish(i), 2.0, func() -> bool: return not _angling and Game.state.mission >= 1 and not player.unarmed)
+		hole(at, d, self, 0)
 
 
-func _fish(i: int) -> void:
+## An open hole with a pail beside it, on the lake of that number. Returns the spot where one can fish.
+func hole(at: Vector3, shore: Vector3, root: Node3D, water: int) -> Dictionary:
+	var m := MeshInstance3D.new()
+	var p := PlaneMesh.new()
+	p.size = Vector2(1.24, 1.24)
+	m.mesh = p
+	m.material_override = Mats.shader("hole")
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	m.visibility_range_end = 90.0
+	root.add_child(m)
+	m.global_position = at + Vector3.UP * 0.012
+	var pail := Mats.prop("wooden_bucket_01", 0.3)
+	root.add_child(pail)
+	pail.global_position = at - shore.rotated(Vector3.UP, 1.0) * 1.15
+	return story.spot(at, "Fish through the ice", func() -> void: _fish(at, water), 2.0, func() -> bool: return not _angling and Game.state.mission >= 1 and not player.unarmed)
+
+
+func _fish(at: Vector3, water := 0) -> void:
 	if not Game.owns("hook"):
 		story.hud.gain("You need a hook and line. The peddler in the square sells them.", Look.DIM, "hook")
 		return
-	var at := _holes_at[i]
 	_angling = true
 	player.control = false
 	player.enter("cast")
@@ -209,12 +224,13 @@ func _fish(i: int) -> void:
 	add_child(layer)
 	var on := true
 	while on:
-		if _caught.get(i, 0) >= ENOUGH:
+		if _caught.get(at, 0) >= ENOUGH:
 			story.hud.gain("Nothing stirs down there any more. Try another hole, or rest first.", Look.DIM, "hook")
 			break
 		var a := Angling.new()
 		a.player = player
 		a.hole = at
+		a.water = water
 		layer.add_child(Look.fill(a))
 		var got: Array = [""]
 		a.done.connect(func(f: String) -> void: got[0] = f)
@@ -232,9 +248,10 @@ func _fish(i: int) -> void:
 		a.queue_free()
 		if got[0] != "":
 			var n := 2 if Game.has("f3") and randf() < 0.5 else 1
-			_caught[i] = _caught.get(i, 0) + 1
+			_caught[at] = _caught.get(at, 0) + 1
+			_weigh(got[0], water)
 			Game.add_goods(got[0], n)
-			Game.add_xp({"pike": 20, "waller": 120}.get(got[0], 8))
+			Game.add_xp({"pike": 20, "zander": 18, "huchen": 90, "waller": 120}.get(got[0], 8))
 			if got[0] == "waller":
 				story.hud.banner("The Old Waller", "Nobody will believe this", 5.0, Look.FROST, "waller", Rules.GOODS["waller"].text)
 	layer.queue_free()
@@ -243,6 +260,18 @@ func _fish(i: int) -> void:
 	if player.state == "cast":
 		player.enter("move")
 	save()
+
+
+## Every fish goes on the hook of the scales. The heaviest of its kind is remembered, and somebody who knows them all is a master.
+func _weigh(f: String, water: int) -> void:
+	var kg := Angling.weigh(f)
+	var new := Waysides.best("fish_" + f) == 0.0
+	var top := Waysides.record("fish_" + f, kg)
+	Waysides.know("water%d" % water)
+	story.hud.gain(("%s, %.2f kg. Your first" if new else ("%s, %.2f kg. Your heaviest" if top else "%s, %.2f kg")) % [Rules.GOODS[f].name, kg], Look.BRASS if top else Look.DIM, f)
+	if new and Angling.FISH.keys().all(func(k: String) -> bool: return Waysides.best("fish_" + k) > 0.0):
+		Game.state.points += 1
+		story.hud.gain("Every fish of the country caught. A skill point", Look.BRASS, "points")
 
 
 ## A fire to roast something over: every bell that has been rung has one.
@@ -454,6 +483,7 @@ func _marks(p: Vector3) -> void:
 			if not i in Game.state.hunts:
 				m.append(["hunt", Vector3(HUNTS[i][1], p.y, HUNTS[i][2]), 1e9])
 	m.append_array(folk.marks())
+	m.append_array(ways.marks())
 	story.hud.marks = m
 	if maxf(absf(p.x), absf(p.z)) > 600.0 and not Game.flag("whistled"):
 		Game.set_flag("whistled")
@@ -517,9 +547,9 @@ func _trouble(step: float, p: Vector3) -> void:
 
 func _roam(step: float, p: Vector3) -> void:
 	var town := Vector2(p.x, p.z - 300).length() < 110
-	if Game.state.mission >= 2 and not story.busy and (_live.has("trouble") or not town and not player.fighting()):
+	if Game.state.mission >= 2 and not story.busy and (_live.has("trouble") or not town and ways.contest == null and not player.fighting()):
 		_trouble(step, p)
-	if Game.state.mission >= 2 and not town and not story.busy and not player.fighting():
+	if Game.state.mission >= 2 and not town and not story.busy and ways.contest == null and not player.fighting():
 		_patrol -= step
 		if _patrol <= 0.0:
 			_patrol = randf_range(80.0, 150.0)
