@@ -337,6 +337,6 @@ func _process(delta: float) -> void:
 	_streaks.emitting = _now.gust > 0.55
 	_streaks.amount_ratio = clampf((_now.gust - 0.5) * 2.0, 0.02, 1.0) * low
 	var swell := 0.8 + 0.2 * sin(_time * 0.4) * sin(_time * 0.23 + 1.0)
-	Sound.layer("loop_wind", (0.10 + _now.gust * 0.35) * swell if not current in INSIDE else 0.0)
-	Sound.layer("loop_blizzard", maxf(_now.gust - 0.3, 0.0) * 0.8 * swell)
+	Sound.layer("loop_wind", (0.03 + _now.gust * 0.13) * swell if not current in INSIDE else 0.0)
+	Sound.layer("loop_blizzard", maxf(_now.gust - 0.4, 0.0) * 0.36 * swell)
 	Sound.layer("loop_cave", 0.35 if current in INSIDE else 0.0)

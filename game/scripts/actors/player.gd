@@ -17,9 +17,9 @@ const RUN := 6.9
 ## On an open road with nothing to fear he settles into a longer stride.
 const STRIDE := 8.6
 ## Metres a second gained or lost in a second: a heavy man in a fur coat takes a step or two to get going, and one to stop.
-const START := 15.0
-const SPURT := 7.0
-const STOP := 19.0
+const START := 26.0
+const SPURT := 13.0
+const STOP := 38.0
 
 var stamina := 100.0
 var wrath := 0.0
@@ -34,6 +34,7 @@ var control := true
 var unarmed := false
 ## The axe hangs on his back. A blow or a parry brings it into the hand again.
 var stowed := false
+var _reaching := false
 var _slung: Node3D
 ## Somebody waits for a word from him: the button of the heavy blow and the keys of the powers belong to the answer.
 var answering := false
@@ -166,21 +167,28 @@ func pace() -> float:
 	return _pace.length()
 
 
-## Hangs the axe on his back, or takes it down again.
+## Hangs the axe on his back, or takes it down again: the hand goes over the shoulder, and he may walk on meanwhile.
 func stow(on: bool) -> void:
-	if on == stowed or unarmed or small or _thrown or state != "move":
+	if on == stowed or _reaching or unarmed or small or _thrown or state != "move":
 		return
+	_reaching = true
+	person.over_shoulder()
+	await get_tree().create_timer(Person.Shoulder.THERE, false).timeout
+	_reaching = false
+	# A blow or a fall in the meantime has settled the matter
+	if not is_inside_tree() or not alive() or state != "move" or unarmed or on == stowed:
+		return
+	var was := weapon.global_transform if weapon else Transform3D.IDENTITY
 	stowed = on
-	# The hand goes over the shoulder first
-	person.play("throw", 0.12, 1.5)
-	enter("cast")
-	Sound.play_at("block", self, -16.0, 0.8)
-	await get_tree().create_timer(0.26, false).timeout
-	if is_inside_tree() and alive():
-		refresh()
-		await get_tree().create_timer(0.12, false).timeout
-		if is_inside_tree() and state == "cast":
-			enter("move")
+	refresh()
+	Sound.play_at("clack", self, -14.0, 0.7)
+	if on and is_instance_valid(_slung):
+		# It slides out of the hand into its loop
+		var axe := _slung.get_child(0) as Node3D
+		var home_ := axe.transform
+		var from := _slung.global_transform.affine_inverse() * was
+		var slide := axe.create_tween()
+		slide.tween_method(func(k: float) -> void: axe.transform = from.interpolate_with(home_, k), 0.0, 1.0, 0.2)
 
 
 func _sling() -> void:
@@ -201,9 +209,9 @@ func _sling() -> void:
 	_slung = person.attach(Fighter.blade(in_hand()), "spine_03", rest_.affine_inverse() * on_back.scaled_local(Vector3.ONE * k))
 
 
-const SLUNG_TILT := -0.62
-const SLUNG_TURN := PI / 2
-const SLUNG_AT := Vector3(-0.02, 0.0, -0.19)
+const SLUNG_TILT := 0.62
+const SLUNG_TURN := -PI / 2
+const SLUNG_AT := Vector3(0.02, 0.0, -0.19)
 
 
 ## What the night leaves on him: snow that gathers and is shaken off, blood that dries. And where he looks.
@@ -553,6 +561,9 @@ func _physics_process(dt: float) -> void:
 	_show_bow()
 	_span = maxf(_span - dt, 0.0)
 	settle(dt, want)
+	_hips = lerp_angle(_hips, _sidle, 1.0 - exp(-14.0 * dt))
+	_sidle = 0.0
+	person.rotation.y = facing + _hips
 	if state == "ride":
 		person.grounded = false
 		person.position.y = lerpf(person.position.y, Mare.SEAT + mount.bob(), 1.0 - exp(-14.0 * dt))
@@ -762,24 +773,35 @@ func fighting() -> bool:
 func _walk(w: Vector3, speed: float, dt: float) -> Vector3:
 	var want := w.normalized() * speed if w.length() > 0.05 else Vector3.ZERO
 	var rate := STOP
-	if want.length() > 0.1 and want.dot(_pace) > -0.5:
+	var free := lock == null or _sprint
+	if free and w.length() > 0.1:
+		var way := atan2(w.x, w.z)
+		# To turn back he stops first. Otherwise he goes where his body points: nobody glides sideways into a turn
+		if absf(angle_difference(facing, way)) > 2.0 and _pace.length() > 1.5:
+			want = Vector3.ZERO
+		else:
+			# The faster he goes, the wider he turns
+			facing = rotate_toward(facing, way, lerpf(15.0, 8.0, clampf(_pace.length() / RUN, 0.0, 1.0)) * dt)
+			_pace = forward() * _pace.length()
+			want = forward() * speed * maxf(cos(angle_difference(facing, way)), 0.2)
+	if want.length() >= _pace.length():
 		rate = SPURT if _pace.length() > JOG - 0.3 and speed > JOG else START
 	_pace = _pace.move_toward(want, rate * dt)
 	# Walls and slopes take speed away; the legs must not run on against them
 	var real := Vector3(velocity.x, 0, velocity.z).length() if is_on_wall() else _pace.length()
 	var v := minf(_pace.length(), real + 0.6)
 	if v < 0.25:
-		person.loop("stance" if (lock or _fighting()) and not unarmed else "idle", 0.25)
+		person.loop("stance" if (lock or _fighting()) and not unarmed else "idle", 0.15)
 		return _pace
 	if lock and not _sprint:
 		turn_to(lock.global_position, 9.0, dt)
 		var local := Basis(Vector3.UP, facing).inverse() * _pace
-		var side := ("f" if local.z > 0 else "b") if absf(local.z) > absf(local.x) else ("l" if local.x > 0 else "r")
+		# There are four gaits and any number of directions: the hips turn by the rest, so that the feet go where he goes
+		var course := atan2(local.x, local.z)
+		var side := "f" if absf(course) < 0.9 else ("b" if absf(course) > PI - 0.9 else ("l" if course > 0.0 else "r"))
+		_sidle = angle_difference({"f": 0.0, "b": PI, "l": PI / 2, "r": -PI / 2}[side], course)
 		person.go(("walk_" if v < 2.6 else "jog_") + side, v, 0.22)
 		return _pace
-	if w.length() > 0.1:
-		# The faster he goes, the wider he turns
-		facing = rotate_toward(facing, atan2(w.x, w.z), lerpf(11.0, 6.0, clampf(v / RUN, 0.0, 1.0)) * dt)
 	person.go("walk_f" if v < 2.6 else ("jog_f" if v < 5.6 else "sprint"), v, 0.22)
 	return _pace
 
@@ -801,6 +823,9 @@ func _bend(dt: float) -> void:
 
 
 var _asked := 0.0
+## By how much the hips are turned away from where he looks, and by how much they should be.
+var _hips := 0.0
+var _sidle := 0.0
 
 
 func _spend(n: float) -> bool:

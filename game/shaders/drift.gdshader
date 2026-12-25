@@ -1,6 +1,6 @@
 shader_type spatial;
 render_mode blend_mix, depth_draw_never, cull_disabled, shadows_disabled, vertex_lighting, specular_disabled;
-// Loose snow the wind drives along the ground: thin snaking streams a hand above it, none when the air is still.
+// Loose snow the wind drives along the ground: a few faint streams a hand above it, and only in a storm.
 #include "common.gdshaderinc"
 #include "land.gdshaderinc"
 global uniform float wind_strength;
@@ -15,11 +15,11 @@ void vertex() {
 
 void fragment() {
 	float dist = length(VERTEX);
-	float blow = smoothstep(0.22, 1.15, wind_strength) * smoothstep(1.5, 5.0, dist) * smoothstep(37.0, 20.0, dist);
+	float blow = smoothstep(0.80, 1.60, wind_strength) * smoothstep(1.5, 5.0, dist) * smoothstep(37.0, 20.0, dist);
 	if (blow < 0.01) discard;
 	// Along the wind and across it; the streams wander sideways as they go
 	vec2 q = vec2(dot(wpos.xz, vec2(0.970, 0.243)), dot(wpos.xz, vec2(-0.243, 0.970)));
-	float t = TIME;
+	float t = TIME * 0.45;
 	q.y += (vnoise(vec2(q.x * 0.11 - t * 0.35, q.y * 0.05)) - 0.5) * 5.0 + (vnoise(vec2(q.x * 0.5 - t * 1.6, q.y * 0.3)) - 0.5) * 0.7;
 	float stream = vnoise(vec2(q.x * 0.10 - t * 0.75, q.y * 0.85)) * 0.6 + vnoise(vec2(q.x * 0.24 - t * 1.9, q.y * 2.3 + 7.0)) * 0.4;
 	float grain = vnoise(vec2(q.x * 1.3 - t * 8.5, q.y * 9.0));
@@ -28,5 +28,5 @@ void fragment() {
 	a *= 1.0 - 0.75 * ways(wpos.xz).g;
 	ALBEDO = vec3(0.72, 0.76, 0.82);
 	ROUGHNESS = 1.0;
-	ALPHA = clamp(a * blow * 0.62, 0.0, 0.7);
+	ALPHA = a * blow * 0.38;
 }

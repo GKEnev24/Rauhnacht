@@ -28,9 +28,13 @@ func people() -> void:
 		if p.size() > 5:
 			spot(a, p[5], func() -> void: _talk_to(p[0]), 2.3, func() -> bool: return is_instance_valid(a) and a.visible and not busy)
 		a.rounds = _errands(p[0])
+		if p[4] == "sit" and _stool == null:
+			_stool = Town.seat(main, g(p[1], p[2]), p[3])
 
 
 var _counter: Node3D
+## Old Anton's, by the fire in the square. Walburga sits on it once.
+var _stool: Node3D
 
 
 ## The peddler has put his table up in the square, with what he sells on it.

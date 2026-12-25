@@ -420,6 +420,7 @@ func _settle(root: Node3D, spots: Array, i: int) -> void:
 			spots.append(story.spot(a, words, _host.bind(i, a, row), 2.6, func() -> bool: return is_instance_valid(a) and _on_road()))
 		"fire":
 			var a := Actor.make(story.main, key, at(s[8][0] + cos(look) * 2.1 - sin(look) * 1.2, s[8][1] - sin(look) * 2.1 - cos(look) * 1.2), look - 1.0, "sit", ["man_2", "farmer_b", "man_1", "wife_b"][i % 4])
+			Town.seat(root, a.global_position, look - 1.0)
 			spots.append(story.spot(a, "Speak with them", _host.bind(i, a, HOSTS[(i * 3 + 2) % HOSTS.size()]), 2.2, func() -> bool: return is_instance_valid(a) and _on_road()))
 			spots.append(story.spot(use, words, func() -> void:
 				player.enter("cast")

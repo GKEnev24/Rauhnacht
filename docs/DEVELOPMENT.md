@@ -111,6 +111,8 @@ A line of dialogue is found by a hash of the speaker and the words. After changi
     godot --path game -- --sandbox --mission=6 --town --part=day     a city by day: walkers, stalls, greetings, answers, the stowed axe; --part=night: the way home, beds, a night's sleep; --part=bed; --part=home for Kaltental; --part=fort --place=6 for the tents; --place=8 for the other city
     godot --path game -- --sandbox --mission=6 --ways                camps, wagons, trails, wolves, waters, contests, rides, travellers; --part=wolf,ride for some
     godot --path game -- --sandbox --mission=6 --pen                  those who fight from afar stay inside the ground of a fight
+    godot --path game -- --sandbox --mission=6 --steps                how far the planted feet slide in every gait, and how soon he stands
+    godot --path game -- --sandbox --mission=6 --town --part=sit      whoever sits, from the side; needs --shots=a/
     godot --path game -- --sandbox --mission=6 --chase --looks=wolf  one kind of animal, whole and its head from three sides; needs --shots=a/
     godot --path game -- --sandbox --mission=6 --wild                shrines, camps, hunts, names, silver
     godot --path game -- --sandbox --mission=6 --ui=shots/a          every screen, with a check for overlapping text

@@ -198,6 +198,9 @@ func _muster(i: int) -> void:
 		r.off = rng.randf_range(-0.2, 0.2)
 		_goods(b, STALLS[k][2])
 		lodge.call(r)
+	for w: Array in _fires + all.map(func(r: Dictionary) -> Array: return r.post):
+		if not w.is_empty() and w[2] == "sit":
+			_wares.append(seat(self, w[0], w[1]))
 	var tents: int = q[6].filter(func(b: Array) -> bool: return b[0] == "tent").size()
 	_pitch()
 	while all.size() < (MANY[q[5]] if q[5] != "fort" else tents * 2):
@@ -295,6 +298,27 @@ func _find_haunts(q: Array) -> void:
 	for k in range(4, _streets.get_point_count(), 9):
 		var p := _streets.get_point_position(k)
 		_haunts.append([_g(p.x + 1.7, p.y + 0.9), k * 1.7, "idle"])
+
+
+## Something to sit on for whoever sits here: the pose alone would be sitting on the air.
+static func seat(parent: Node, at: Vector3, face: float, k := 1.0) -> Node3D:
+	var n := Mats.prop("wooden_stool_01", 0.15)
+	parent.add_child(n)
+	n.global_position = at + SEAT.rotated(Vector3.UP, face) * k
+	n.rotation.y = face + 0.3
+	n.scale = Vector3.ONE * 1.12 * k
+	for m: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
+		m.visibility_range_end = 120.0
+	return n
+
+
+## For somebody who is there already, of whatever size.
+static func seat_for(a: Actor) -> void:
+	seat(a.get_parent(), a.global_position, a.facing, a.person.skeleton.motion_scale * a.person.scale.y)
+
+
+## Where the seat is, seen from the feet of somebody in the pose "sit".
+const SEAT := Vector3(0, 0, -0.30)
 
 
 ## What lies on the counter of a stall.

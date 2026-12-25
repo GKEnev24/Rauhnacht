@@ -54,6 +54,7 @@ var settled := 0.0
 var gore := 0.0
 var _glance := Glance.new()
 var _sip := Sip.new()
+var _shoulder := Shoulder.new()
 var _soles := Soles.new()
 var _breath: GPUParticles3D
 ## A camera stands before the face: breath must not hide it.
@@ -123,7 +124,7 @@ func travel(anim: String, at: float) -> float:
 
 ## Walks, jogs or runs at a real speed: the legs keep time with the ground, and one gait passes into the next on the same foot.
 func go(anim: String, speed: float, blend := 0.2) -> void:
-	var rate: float = clampf(speed / (STRIDE.get(anim, 1.0) * skeleton.motion_scale * scale.y), 0.55, 1.9)
+	var rate: float = clampf(speed / (STRIDE.get(anim, 1.0) * skeleton.motion_scale * scale.y), 0.45, 2.5)
 	if STRIDE.has(anim) and STRIDE.has(current) and anim != current and player.is_playing() and player.current_animation == current:
 		var k: float = player.current_animation_position / player.current_animation_length - LANDS.get(current, 1.0) + LANDS.get(anim, 1.0)
 		play(anim, blend, rate)
@@ -135,6 +136,11 @@ func go(anim: String, speed: float, blend := 0.2) -> void:
 ## Drinks from the flask while the legs go on with what they do.
 func drink() -> void:
 	_sip.drink()
+
+
+## The right hand goes up over its shoulder and comes back, whatever the legs are doing. It is there after Shoulder.THERE seconds.
+func over_shoulder() -> void:
+	_shoulder.go()
 
 
 func _build() -> void:
@@ -167,6 +173,7 @@ func _build() -> void:
 	settled = _rng.randf_range(0.3, 0.9)
 	skeleton.add_child(_glance)
 	skeleton.add_child(_sip)
+	skeleton.add_child(_shoulder)
 	skeleton.add_child(_soles)
 	_soles.root = self
 
@@ -622,6 +629,35 @@ class Sip extends SkeletonModifier3D:
 		Person.bend(sk, sk.find_bone("upperarm_l"), sk.find_bone("lowerarm_l"), hand, to, Vector3(0.75, -0.6, 0.1))
 		var palm := sk.get_bone_global_pose(hand).origin
 		flask.transform = Transform3D(Basis(Quaternion(Vector3.UP, tip)), middle + (palm - middle - Vector3(0.07, -0.09, 0.0)))
+
+
+## The right hand to the back of the right shoulder: where the axe hangs.
+class Shoulder extends SkeletonModifier3D:
+	const THERE := 0.42
+	const LONG := 0.95
+	var _t := LONG
+
+	func go() -> void:
+		_t = 0.0
+
+	func _process_modification_with_delta(dt: float) -> void:
+		if _t >= LONG:
+			return
+		_t += dt
+		var k := smoothstep(0.0, THERE, _t) * (1.0 - smoothstep(THERE + 0.08, LONG, _t))
+		var sk := get_skeleton()
+		var arm := sk.find_bone("upperarm_r")
+		var hand := sk.find_bone("hand_r")
+		var from := sk.get_bone_global_pose(hand).origin
+		var joint := sk.get_bone_global_pose(arm).origin
+		# Up in front of the shoulder first, then over it
+		var by := joint + Vector3(-0.36, 0.10, 0.24)
+		var to := joint + Vector3(0.03, 0.17, -0.13)
+		var at := from.lerp(by, k).lerp(by.lerp(to, k), k)
+		Person.bend(sk, arm, sk.find_bone("lowerarm_r"), hand, at, Vector3(-0.45, -0.7, -0.35).lerp(Vector3(-0.45, 0.35, 0.8), k))
+		var neck := sk.find_bone("neck_01")
+		var pose := sk.get_bone_global_pose(neck)
+		sk.set_bone_global_pose(neck, Transform3D(Basis(Vector3.UP, -0.22 * k) * Basis(Vector3.RIGHT, 0.12 * k) * pose.basis, pose.origin))
 
 
 ## Bends a leg or an arm so that its end comes to a point; returns where the end really got to.

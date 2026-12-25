@@ -144,7 +144,7 @@ static func dress(b: Button, size: int, center := false, kind := "caps") -> Butt
 		b.add_theme_stylebox_override(st, on)
 	b.focus_entered.connect(func() -> void: Sound.play("ui_move", -14.0))
 	b.mouse_entered.connect(func() -> void:
-		if not b.disabled:
+		if not b.disabled and not b.has_meta("stays"):
 			b.grab_focus())
 	b.pressed.connect(func() -> void: Sound.play("ui_select", -8.0))
 	return b

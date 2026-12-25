@@ -230,21 +230,9 @@ void fragment() {
 		ao *= 1.0 - t * 0.35 * soft;
 	}
 	alb = mix(alb, vec3(0.02), scorch * smoothstep(0.35, 0.6, n1 * 0.6 + n2 * 0.5));
-	// Loose snow smokes over the ground in long snakes, thickest in the gusts
-	if (dist < 90.0 && wind_strength > 0.26) {
-		vec2 q = vec2(dot(w, vec2(0.926, 0.377)), dot(w, vec2(-0.377, 0.926)));
-		float blow = TIME * (2.2 + 4.5 * wind_strength);
-		q.y += (vnoise(vec2(q.x * 0.16 - blow * 0.10, q.y * 0.21)) - 0.5) * 3.0;
-		float snake = vnoise(vec2(q.x * 0.34 - blow, q.y * 0.95)) * 0.50 + vnoise(vec2(q.x * 0.9 - blow * 2.1, q.y * 2.6)) * 0.28 + vnoise(vec2(q.x * 3.1 - blow * 5.0, q.y * 7.0)) * 0.22;
-		float gust = smoothstep(0.38, 0.72, vnoise(vec2(q.x * 0.035 - blow * 0.06, q.y * 0.05)));
-		float veil = smoothstep(0.42, 0.88, snake) * gust * smoothstep(0.25, 1.0, wind_strength) * smoothstep(90.0, 40.0, dist) * smoothstep(1.5, 5.0, dist);
-		alb = mix(alb, vec3(0.80, 0.83, 0.88), veil * 0.55);
-		n = normalize(mix(n, gn, veil * 0.7));
-		rough_ = mix(rough_, 0.95, veil);
-	}
 	// Shadows of clouds travel over the open valley
 	float shade = smoothstep(0.40, 0.64, vnoise(w * 0.0085 - TIME * vec2(0.020, 0.008)) * 0.65 + vnoise(w * 0.021 - TIME * vec2(0.034, 0.013)) * 0.35);
-	alb *= mix(0.74, 1.04, shade);
+	alb *= mix(0.88, 1.02, shade);
 	ALBEDO = alb;
 	ROUGHNESS = rough_;
 	SPECULAR = 0.4;

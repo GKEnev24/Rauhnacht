@@ -847,6 +847,62 @@ class Pen extends Node:
 		Game.leave()
 
 
+## Do his soles stay where they are set down? Slide of the planted foot in every gait, and how soon he stands.
+class Steps extends Node:
+	var main: Main
+	var args: Dictionary
+
+	func _ready() -> void:
+		await get_tree().create_timer(3.0).timeout
+		var p := main.player
+		main.story.busy = true
+		p.immortal = true
+		p.control = true
+		var there := main.story.g(-414, 130)
+		var mark := Node3D.new()
+		main.add_child(mark)
+		# name, keys, keys after a second, looks at a mark, slide allowed
+		for q: Array in [["walk", Vector2(0, -0.4), Vector2(0, -0.4), 0.45], ["jog", Vector2(0, -1), Vector2(0, -1), 0.8], ["turn", Vector2(0, -1), Vector2(1, 0), 1.0], ["back", Vector2(0, -1), Vector2(0, 1), 1.85], ["aslant", Vector2(1, -1), Vector2(1, -1), 1.0], ["halt", Vector2(0, -1), Vector2.ZERO, 0.8]]:
+			p.global_position = there + Vector3.UP * 0.2
+			p.yaw = 0.0
+			p.facing = PI
+			p.bot = {"on": true}
+			await get_tree().create_timer(0.6).timeout
+			var foe: Foe = null
+			if q[0] == "aslant":
+				foe = Foe.spawn(main, "brute", there + Vector3(0, 0.1, -14), 0.0)
+				foe.set_physics_process(false)
+				p.lock = foe
+			p.bot = {"on": true, "move": q[1]}
+			await get_tree().create_timer(1.0).timeout
+			p.bot = {"on": true, "move": q[2]}
+			var seen := []
+			var from := p.global_position
+			var stood := -1.0
+			var far := 0.0
+			for i in 60:
+				await get_tree().physics_frame
+				if stood < 0.0 and p.velocity.length() < 1.2:
+					stood = i / 60.0
+					far = from.distance_to(p.global_position)
+				seen.append([p.person.bone_position("foot_l"), p.person.bone_position("foot_r"), p.global_position.y])
+			var slide := []
+			for f in 2:
+				var low := INF
+				for s: Array in seen:
+					low = minf(low, s[f].y - s[2])
+				for i in range(1, seen.size()):
+					if seen[i][f].y - seen[i][2] < low + 0.02 and seen[i - 1][f].y - seen[i - 1][2] < low + 0.02:
+						slide.append(Vector2(seen[i][f].x - seen[i - 1][f].x, seen[i][f].z - seen[i - 1][f].z).length() * 60.0)
+			var mean: float = slide.reduce(func(a: float, b: float) -> float: return a + b, 0.0) / maxf(slide.size(), 1.0)
+			print("STEPS %s: %s, planted feet slide %.2f m/s (%d)%s" % ["ok" if mean < q[3] and (q[0] != "halt" or far < 0.5) else "FAIL", q[0], mean, slide.size(), ", stands after %.2f s and %.2f m" % [stood, far] if q[0] == "halt" else ""])
+			if foe:
+				p.lock = null
+				foe.queue_free()
+		p.bot = {}
+		Game.leave()
+
+
 ## --wedge=x,y,z: can he get away from there? Walks off in eight directions and tells how far he came each time.
 class Wedge extends Node:
 	var main: Main
@@ -1237,6 +1293,73 @@ class Wild extends Node:
 
 ## Coins and shops, armor and weapons, food and drink: --mission=6 --trade [--shots=dir/]
 class Trade extends Duel:
+	func _button(words: String) -> Button:
+		for b: Button in main.menu.find_children("*", "Button", true, false):
+			if b.is_visible_in_tree() and b.text.contains(words):
+				return b
+		return null
+
+	## With the pointer, as a player does: over the rows to the button, not straight to it.
+	func _point(b: Button, click := true) -> void:
+		var to := b.get_global_transform_with_canvas() * (b.size / 2.0)
+		var k := get_viewport().get_screen_transform()
+		var from := _pointer
+		for i in range(1, 13):
+			var e := InputEventMouseMotion.new()
+			e.position = k * from.lerp(to, i / 12.0)
+			e.global_position = e.position
+			Input.parse_input_event(e)
+			await get_tree().process_frame
+		_pointer = to
+		if not click:
+			return
+		for down: bool in [true, false]:
+			var e := InputEventMouseButton.new()
+			e.button_index = MOUSE_BUTTON_LEFT
+			e.pressed = down
+			e.position = k * to
+			e.global_position = e.position
+			Input.parse_input_event(e)
+			await get_tree().process_frame
+			await get_tree().process_frame
+		await _wait(0.25)
+
+	var _pointer := Vector2(400, 300)
+
+	## As somebody comes from the valley: a few coins, a bag of silver.
+	func _click_and_buy(m: Menu) -> void:
+		var kept: Dictionary = Game.state.duplicate(true)
+		Game.state.gear = ["axe"]
+		Game.state.goods = {}
+		Game.state.coins = 17
+		Game.state.ore = 23
+		m.shop("st_arms")
+		await _wait(0.5)
+		await _point(_button("Leather bracers") if _button("Leather bracers") else _button(Rules.GOODS.bracers.name))
+		var sell := _button("silver ore for")
+		_tell("too dear: the page offers silver for what is missing", sell != null)
+		if sell:
+			await _point(sell)
+		_tell("silver sold with the pointer: %d coins, %d ore" % [Game.state.coins, Game.state.ore], Game.state.coins >= Rules.asks("bracers") and Game.state.ore < 23)
+		var buy := _button("Buy for")
+		if buy:
+			await _point(buy)
+		_tell("bracers bought with the pointer", Game.owns("bracers"))
+		m.shop("ottilie")
+		await _wait(0.5)
+		Game.state.coins = 10
+		m.shop("ottilie")
+		await _wait(0.5)
+		var row := _button(Rules.GOODS.gingerbread.name)
+		await _point(row)
+		_tell("a click on a row only opens it", Game.count("gingerbread") == 0)
+		await _wait(0.3)
+		await _point(_button(Rules.GOODS.gingerbread.name))
+		_tell("a second click buys it: %d" % Game.count("gingerbread"), Game.count("gingerbread") == 1 and Game.state.coins == 5)
+		Game.state = kept
+		m.shop("ottilie")
+		await _wait(0.3)
+
 	func _ready() -> void:
 		process_mode = Node.PROCESS_MODE_ALWAYS
 		await _wait(3.0)
@@ -1381,6 +1504,7 @@ class Trade extends Duel:
 					e.pressed = true
 					Input.parse_input_event(e)
 					await _wait(0.5)
+		await _click_and_buy(m)
 		m.shop("korbinian")
 		await _wait(0.3)
 		m._buy("buff")
@@ -1593,6 +1717,11 @@ class Towns extends Folks:
 				var f := Vector3(sin(r.a.facing), 0, cos(r.a.facing))
 				await _view("shop_" + r.key, r.a.global_position + f * 4.2 + f.cross(Vector3.UP) * 1.3 + Vector3.UP * 1.75, r.a.global_position + Vector3.UP * 1.15, 50)
 		await _view("above", mid + Vector3(60, 55, 80), mid, 60)
+		if args.get("part", "") == "sit":
+			await _sit_about()
+			Game.leave()
+			return
+		await _sitters()
 		if args.get("part", "") == "fort":
 			await _tents(row)
 			Game.leave()
@@ -1657,6 +1786,12 @@ class Towns extends Folks:
 		_tell("and is in his hand for the first blow", p.weapon != null and not p.stowed and not is_instance_valid(p._slung))
 		await _wait(1.2)
 		p.stow(true)
+		if args.has("shots"):
+			Engine.time_scale = 0.05
+			for q in 6:
+				await _wait(2.4)
+				await _view("stow_%d" % q, p.global_position + (p.forward() * (1.9 if q < 3 else -1.9)) + p.forward().cross(Vector3.UP) * 1.5 + Vector3.UP * 1.7, p.global_position + Vector3.UP * 1.3, 45)
+			Engine.time_scale = 1.0
 		await _wait(0.8)
 		_tell("stowed by key", p.stowed and p.state == "move")
 		if args.get("part", "") != "day":
@@ -1696,6 +1831,54 @@ class Towns extends Folks:
 		_tell("slept until %.1f" % Town.hour(), absf(Town.hour() - 7.0) < 0.3 and Game.state.hour > before)
 		await _wait(3.0)
 		await _shot("morning")
+
+	## The others who sit: in Kaltental, at a travellers' fire, and the children in the lair.
+	func _sit_about() -> void:
+		var s := main.story
+		var man: Actor = s.cast.man_2
+		var shot := func(a: Actor, name_: String) -> void:
+			var f := Vector3(sin(a.facing), 0, cos(a.facing))
+			await _view(name_, a.global_position + f.cross(Vector3.UP) * 2.0 + f * 0.5 + Vector3.UP * 0.9, a.global_position + Vector3.UP * 0.55, 45)
+		_to(man.global_position + Vector3(0, 0, 4))
+		await _wait(1.0)
+		await shot.call(man, "sit_anton")
+		var row: Array = Waysides.steads().filter(func(q: Array) -> bool: return q[5] == "fire")[0]
+		_to(main.valley.terrain.ground(Vector3(row[8][0] + 4.0, 0, row[8][1] + 4.0)))
+		await _until(func() -> bool: return get_tree().get_nodes_in_group("actors").any(func(a: Node3D) -> bool: return a is Actor and a.rest == "sit" and a.global_position.distance_to(p.global_position) < 14.0), 20.0)
+		await _wait(1.0)
+		for a: Node3D in get_tree().get_nodes_in_group("actors"):
+			if a is Actor and a.rest == "sit" and a.global_position.distance_to(p.global_position) < 14.0:
+				await shot.call(a, "sit_road")
+		await s.into("lair", 0, -100, PI)
+		var kid := s.actor("child_3", s.in_room("lair", 1.9, -103.0), -2.4, "sit")
+		Town.seat_for(kid)
+		await _wait(1.0)
+		await shot.call(kid, "sit_leni")
+		s.dismiss("child_3", true)
+
+	## Whoever sits has something under them.
+	func _sitters() -> void:
+		var town: Town = main.wilds.town
+		var n := 0
+		var air := []
+		for w: Array in town._fires + town.all.map(func(r: Dictionary) -> Array: return r.post):
+			if w.is_empty() or w[2] != "sit":
+				continue
+			n += 1
+			if not town._wares.any(func(s: Node3D) -> bool: return s.global_position.distance_to(w[0]) < 0.5):
+				air.append(w[0])
+		_tell("%d places to sit, each with a seat" % n, air.is_empty())
+		var a := Actor.make(main.story.main, "sitter", town._fires.filter(func(w: Array) -> bool: return w[2] == "sit")[0][0], 0.0, "sit", "farmer_a") if town._fires.any(func(w: Array) -> bool: return w[2] == "sit") else null
+		if a:
+			var w: Array = town._fires.filter(func(q: Array) -> bool: return q[2] == "sit")[0]
+			a.put(w[0], w[1], "sit")
+			await _wait(1.0)
+			var f := Vector3(sin(w[1]), 0, cos(w[1]))
+			var s := Vector3(f.z, 0, -f.x)
+			print("  hips %s from the feet, in the sitter's own directions" % [Basis(Vector3.UP, w[1]).inverse() * (a.person.bone_position("pelvis") - a.global_position)])
+			await _view("sit_side", w[0] + s * 2.2 + Vector3.UP * 0.9, w[0] + Vector3.UP * 0.6, 45)
+			await _view("sit_front", w[0] + f * 1.9 + s * 1.2 + Vector3.UP * 1.3, w[0] + Vector3.UP * 0.6, 45)
+			a.queue_free()
 
 	## A fort: at night the soldiers lie in their open tents.
 	func _tents(row: Array) -> void:

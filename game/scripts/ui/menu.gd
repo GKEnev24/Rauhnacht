@@ -1003,6 +1003,19 @@ func _book(body: HBoxContainer, page: String, rows: Array, tiles := false) -> vo
 				side.remove_child(c)
 				c.queue_free()
 			(q[4] as Callable).call(side))
+		# The pointer passes over other rows on its way to the page: only a click or the keys turn it.
+		# What is open already is done by a second click: bought, sold, eaten
+		b.set_meta("stays", true)
+		var since := [0]
+		b.focus_entered.connect(func() -> void: since[0] = Time.get_ticks_msec())
+		var again := [false]
+		b.button_down.connect(func() -> void: again[0] = Time.get_ticks_msec() - since[0] > 60)
+		b.pressed.connect(func() -> void:
+			if again[0]:
+				for c in side.find_children("*", "Button", true, false):
+					if not (c as Button).disabled:
+						(c as Button).pressed.emit()
+						return)
 		if first == null or _entry.get(page, "") == q[0]:
 			first = b
 	if first:
@@ -1380,19 +1393,17 @@ func shop(who: String) -> void:
 				Sound.play("level", -4.0)
 				shop(who), 28)
 			b.disabled = Game.state.ore < need, "flask"])
-	if s.get("buys", false):
-		rows.append(["You sell"])
-		rows.append(["sell", "Silver ore", "%d coins each" % Rules.pays(), Look.BONE if Game.state.ore > 0 else Look.FAINT, func(side: Control) -> void:
-			_page(side, "ore", "You have %d" % Game.state.ore, "Sell silver ore", "He weighs it twice and pays %d coins for each piece. Korbinian needs it for the axe, and Hanne for another flask." % Rules.pays())
-			for n: int in [1, 5]:
-				var b := _add(side, "coins", "Sell %s for %d coins" % ["one" if n == 1 else "five", n * Rules.pays()], func() -> void:
-					Game.sell_ore(n)
-					Sound.play("coins", -4.0)
-					shop(who), 28)
-				b.disabled = Game.state.ore < n, "ore"])
+	# Silver is money everywhere
+	rows.append(["You sell"])
+	rows.append(["sell", "Silver ore", "%d coins each" % Rules.pays(), Look.BONE if Game.state.ore > 0 else Look.FAINT, func(side: Control) -> void:
+		_page(side, "ore", "You have %d" % Game.state.ore, "Sell silver ore", "It is weighed twice, and each piece brings %d coins. Korbinian needs it for the axe, and Hanne for another flask." % Rules.pays())
+		for n: int in [1, 5]:
+			var b := _add(side, "coins", "Sell %s for %d coins" % ["one" if n == 1 else "five", n * Rules.pays()], func() -> void:
+				Game.sell_ore(n)
+				Sound.play("coins", -4.0)
+				shop(who), 28)
+			b.disabled = Game.state.ore < n, "ore"])
 	var wanted := Rules.GOODS.keys().filter(func(id: String) -> bool: return Game.count(id) > 0 and Rules.GOODS[id].kind in s.get("takes", []))
-	if not wanted.is_empty() and not s.get("buys", false):
-		rows.append(["You sell"])
 	for id: String in wanted:
 		rows.append(["sell_" + id, "%s (%d)" % [Rules.GOODS[id].name, Game.count(id)], "%d coins each" % Rules.fetches(id), Look.BONE, func(side: Control) -> void:
 			_page(side, id, "You have %d" % Game.count(id), Rules.GOODS[id].name, Rules.GOODS[id].text)
@@ -1483,6 +1494,16 @@ func _good_page(side: Control, id: String, buying: bool) -> void:
 		var full: bool = g.has("fill") and player != null and player.flasks >= player.full_flasks()
 		var b := _add(side, "coins", "Your flasks are full" if full else ("Buy for %d coins" % Rules.asks(id) if Game.state.coins >= Rules.asks(id) else "Costs %d coins. You have %d" % [Rules.asks(id), Game.state.coins]), func() -> void: _buy(id), 28)
 		b.disabled = full or Game.state.coins < Rules.asks(id)
+		# What is missing can be had for silver, here and now
+		var short := ceili(float(Rules.asks(id) - Game.state.coins) / Rules.pays())
+		if short > 0:
+			if Game.state.ore >= short:
+				_add(side, "ore", "Sell %d silver ore for %d coins" % [short, short * Rules.pays()], func() -> void:
+					Game.sell_ore(short)
+					Sound.play("coins", -4.0)
+					_again(), 28)
+			else:
+				side.add_child(_noted("coins", "Traders pay for silver ore, hides, meat and fish. The dead carry coins, and so do those who need help.", Look.DIM))
 	if gear and Game.owns(id):
 		var on: bool = Game.state[g.kind] == id
 		if g.kind == "weapon":
