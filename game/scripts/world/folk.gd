@@ -436,7 +436,8 @@ static func whom(q: Dictionary) -> String:
 ## Whoever it is in flesh and blood, while they are about: a mark on them walks along with them.
 func body(who: String) -> Actor:
 	var a: Variant = _here.get(who, story.cast.get(who) if PEOPLE.has(who) and ours(who) else null)
-	return a if is_instance_valid(a) and a.visible else null
+	# In some chapters one of them is an enemy: nobody to speak with then
+	return a if is_instance_valid(a) and a is Actor and a.visible else null
 
 
 ## Whoever has something to ask of him, in the places he has seen: [who, where].
