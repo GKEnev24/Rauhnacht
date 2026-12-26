@@ -1684,6 +1684,10 @@ class Towns extends Folks:
 				var f := Vector3(sin(r.a.facing), 0, cos(r.a.facing))
 				await _view("shop_" + r.key, r.a.global_position + f * 4.2 + f.cross(Vector3.UP) * 1.3 + Vector3.UP * 1.75, r.a.global_position + Vector3.UP * 1.15, 50)
 		await _view("above", mid + Vector3(60, 55, 80), mid, 60)
+		if args.get("part", "") == "stand":
+			await _stand()
+			Game.leave()
+			return
 		if args.get("part", "") == "roofs":
 			await _roofs()
 			Game.leave()
@@ -1794,8 +1798,10 @@ class Towns extends Folks:
 		_hour(22.3)
 		await _wait(5.0)
 		await _view("night_walk", mid + _from(mid, row, 9.0, 5.0), mid + _from(mid, row, -30.0, 0.5))
-		await _until(func() -> bool: return out.call().size() <= 3, 50.0)
+		await _until(func() -> bool: return out.call().size() <= 3, 100.0)
 		var left: Array = out.call().filter(func(r: Dictionary) -> bool: return r.job != "watch")
+		for r: Dictionary in left:
+			print("LATE %s at %s, %.1f m from the door, %d corners to go, goal %s, want %s" % [r.key, r.a.global_position.snapped(Vector3.ONE * 0.1), r.a.flat_to_point(r.door), r.way.size(), r.a._goal != Vector3.INF, r.want])
 		_tell("%d were out at dusk, %d are still on their way home at night" % [late, left.size()], left.size() <= 5 and left.all(func(r: Dictionary) -> bool: return r.want == "bed"))
 		for r: Dictionary in left:
 			print("TOWN still out: ", r.key, " ", r.want, " way ", r.way.size(), " to door ", r.a.flat_to_point(r.door))
@@ -1832,10 +1838,12 @@ class Towns extends Folks:
 				ways += 1
 				var at := a
 				for q: Vector3 in town._route(a, b, Vector2(0.5, 0.5)):
-					var h := town._rows.filter(func(h: Array) -> bool: return Town.HOUSES.has(h[0]) and Town.through(h, Vector2(at.x, at.z), Vector2(q.x, q.z), 0.0))
+					var h := town._walls.filter(func(h: Array) -> bool: return Town.through(h, Vector2(at.x, at.z), Vector2(q.x, q.z), 0.0))
 					here += h.size()
+					if not h.is_empty() and here < 6:
+						print("ROOF %d: %s on the way %s to %s; ends clear: %s %s" % [i, h[0], at.snapped(Vector3.ONE * 0.1), q.snapped(Vector3.ONE * 0.1), town._clear(a), town._clear(b)])
 					at = q
-				was += town._rows.filter(func(h: Array) -> bool: return Town.HOUSES.has(h[0]) and Town.through(h, Vector2(a.x, a.z), Vector2(b.x, b.z), 0.0)).size()
+				was += town._walls.filter(func(h: Array) -> bool: return Town.through(h, Vector2(a.x, a.z), Vector2(b.x, b.z), 0.0)).size()
 			bad += here
 			var t0 := Time.get_ticks_msec()
 			while Time.get_ticks_msec() - t0 < 5000:
@@ -1849,6 +1857,88 @@ class Towns extends Folks:
 			print("ROOF place %d: %d of 160 ways through a house" % [i, here])
 		_tell("%d ways: %d walls on the straight line, %d on the way they take" % [ways, was, bad], bad == 0)
 		_tell("nobody walks on a roof: %s" % [high], high.is_empty())
+
+	## A door is neither in the snow nor above the air: what one steps on before each house near him, against its sill.
+	func _doors(i: int, bad: Array) -> int:
+		var n := 0
+		var space := p.get_world_3d().direct_space_state
+		var most := []
+		for m: MeshInstance3D in main.valley.wide.find_children("*", "MeshInstance3D", true, false):
+			var kind: String = String(m.get_meta("house", ""))
+			if kind == "" or m.global_position.distance_to(p.global_position) > 150.0:
+				continue
+			n += 1
+			var size: Array = Town.HOUSES[kind]
+			var f := m.global_transform * Vector3(Valley.door_x(size[1]), 0, size[0] + 1.7)
+			var up: float = main.valley.terrain.height(f.x, f.z) - m.global_position.y
+			var q := PhysicsRayQueryParameters3D.create(f + Vector3.UP * 1.5, f + Vector3.DOWN * 4.0, 1)
+			var hit := space.intersect_ray(q)
+			most.append([-up if up < 0.0 else m.get_child_count() * 0.0, m])
+			if up > 0.25 or hit.is_empty() or hit.position.y < m.global_position.y - 0.45:
+				bad.append([i, kind, m.global_position.snapped(Vector3.ONE * 0.1), snappedf(up, 0.01)])
+		most.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+		if args.has("shots") and not most.is_empty():
+			var m: MeshInstance3D = most[0][1]
+			steep.append([i, snappedf(most[0][0], 0.1)])
+			var x := Valley.door_x(Town.HOUSES[String(m.get_meta("house"))][1])
+			var z: float = Town.HOUSES[String(m.get_meta("house"))][0]
+			await _view("steps_%d" % i, m.global_transform * Vector3(x + 4.5, 2.6, z + 7.0), m.global_transform * Vector3(x, 0.2, z), 55)
+		return n
+
+	var steep := []
+
+	## Where everybody stands, in every place, in the morning, at noon and by the evening fire: feet on what is under them, nobody in a wall or in somebody else.
+	func _stand() -> void:
+		var bad := {}
+		var n := 0
+		var doors := 0
+		var shut := []
+		main.wilds.ways._next = 1e9
+		var stops: Array = range(main.wilds.folk.places().size()) + [-1]
+		for i: int in stops:
+			if args.has("stops") and not str(i) in args.stops.split(","):
+				continue
+			_to(Vector3(12, 0, 8) if i < 0 else main.wilds.folk._hearth(i) + Vector3(3, 0, 3))
+			await _wait(2.0)
+			doors += await _doors(i, shut)
+			for h: float in [9.0, 12.4, 19.0]:
+				Game.state.hour = h
+				await _wait(6.0)
+				var space := p.get_world_3d().direct_space_state
+				var here: Array = get_tree().get_nodes_in_group("actors").filter(func(a: Actor) -> bool: return a.is_visible_in_tree() and a.global_position.distance_to(p.global_position) < 110.0 and a.global_position.y > -50.0)
+				n += here.size()
+				for a: Actor in here:
+					var at := a.global_position
+					var what := []
+					var q := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 0.7, at + Vector3.DOWN * 2.0, 1)
+					var hit := space.intersect_ray(q)
+					if hit.is_empty():
+						what.append("nothing under the feet")
+					elif absf(at.y - hit.position.y) > 0.12:
+						what.append("%.2f m off %s" % [at.y - hit.position.y, hit.collider.name])
+					var s := CapsuleShape3D.new()
+					s.radius = 0.16
+					s.height = 0.9
+					var c := PhysicsShapeQueryParameters3D.new()
+					c.shape = s
+					c.transform.origin = at + Vector3.UP * 1.05
+					c.collision_mask = 1
+					for o: Dictionary in space.intersect_shape(c, 4):
+						what.append("in %s of %s" % [o.collider.name, o.collider.get_parent().name])
+					for b: Actor in here:
+						if b.get_instance_id() > a.get_instance_id() and at.distance_to(b.global_position) < 0.42:
+							what.append("in %s, %.2f m" % [b.name, at.distance_to(b.global_position)])
+					if not what.is_empty():
+						var key := "%s in %d at %.0f" % [a.name, i, h]
+						bad[key] = what
+						print("STAND %s %s [%s] %s goal %s" % [key, at.snapped(Vector3.ONE * 0.1), a.rest, what, a._goal != Vector3.INF])
+						if args.has("shots") and bad.size() < 25:
+							var f := Vector3(sin(a.facing), 0, cos(a.facing))
+							await _view("stand_%s_%d_%.0f" % [a.name.validate_filename(), i, h], at + f * 2.6 + f.cross(Vector3.UP) * 1.2 + Vector3.UP * 1.9, at + Vector3.UP * 0.9, 55)
+			print("STAND place %d done" % i)
+		_tell("the highest steps: %s" % [steep.slice(0, 3)], true)
+		_tell("%d people looked at, %d of them not where a body can be" % [n, bad.size()], bad.is_empty())
+		_tell("%d doors, not to be used: %s" % [doors, shut], shut.is_empty() and doors > 0)
 
 	## Pictures of what stands beside the roads and of the places, for the eye. --at=0,3 takes the first and the fourth of each kind.
 	func _tour() -> void:

@@ -47,7 +47,7 @@ const TRAILS := [
 const RINKS := [[280.0, 129.0, -2.0], [-3150.0, 2100.0, 0.0], [1700.0, -6500.0, 3.14]]
 const BUTTS := [[-365.9, 2502.7, 2.8], [634.8, -2710.4, 0.2], [-3442.0, -174.7, 1.2]]
 ## Rings for bare hands behind the inns: x, z, the side on which one climbs in. Who waits there is in Bout.MEN.
-const BOUTS := [[3285.4, 318.3, 2.484], [-271.6, 2520.6, -2.224], [676.3, -2694.8, 0.391], [925.7, 5159.9, -0.263]]
+const BOUTS := [[3285.4, 318.3, 2.484], [-271.6, 2520.6, -2.224], [670.7, -2676.2, 1.51], [925.7, 5159.9, -0.263]]
 ## Rides: name, road, the post where they begin.
 const RIDES := [["The Saint Leonard's Ride", 3, 12], ["The Salt Post", 5, 8], ["The Frozen Mile", 15, 30], ["The Watchman's Round", 12, 20]]
 ## Others on the road: who, what they say, what they want, what they say to that.

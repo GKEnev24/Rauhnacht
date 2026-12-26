@@ -296,14 +296,18 @@ static func goods(who: String) -> Array:
 	return [s[0]] + s[3].map(func(q: Array) -> String: return q[0])
 
 
+func table(who: String) -> Vector3:
+	var c := _hearth(PEOPLE[who][0])
+	var out := (home(who) - c) * Vector3(1, 0, 1)
+	var side := out.normalized().cross(Vector3.UP)
+	return wilds.valley.terrain.ground(c + out + side * 1.55 + out.normalized() * 0.3)
+
+
 ## The table or shelf beside someone, with what they use or sell on it.
 func _set_up(who: String) -> void:
 	var s: Array = STANDS[WORK[who]]
+	var at := table(who)
 	var c := _hearth(PEOPLE[who][0])
-	var out := home(who) - c
-	out.y = 0.0
-	var side := out.normalized().cross(Vector3.UP)
-	var at := wilds.valley.terrain.ground(c + out + side * 1.55 + out.normalized() * 0.3)
 	var turn := atan2(c.x - at.x, c.z - at.z)
 	var root := Node3D.new()
 	add_child(root)

@@ -237,6 +237,21 @@ static func mask(who: String) -> Node3D:
 	return n
 
 
+## A block whose texture is measured in metres, as on everything out of Blender, and not once round the whole of it.
+static func block(size: Vector3) -> ArrayMesh:
+	var h := size / 2.0
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for q: Array in [[Vector3.RIGHT, Vector3.UP, Vector3.BACK], [Vector3.LEFT, Vector3.UP, Vector3.FORWARD], [Vector3.FORWARD, Vector3.UP, Vector3.RIGHT], [Vector3.BACK, Vector3.UP, Vector3.LEFT], [Vector3.RIGHT, Vector3.FORWARD, Vector3.UP], [Vector3.RIGHT, Vector3.BACK, Vector3.DOWN]]:
+		for c: Vector2 in [Vector2(-1, -1), Vector2(-1, 1), Vector2(1, 1), Vector2(-1, -1), Vector2(1, 1), Vector2(1, -1)]:
+			var p: Vector3 = (q[0] * c.x + q[1] * c.y + q[2]) * h
+			st.set_normal(q[2])
+			st.set_uv(Vector2(p.dot(q[0]), -p.dot(q[1])))
+			st.add_vertex(p)
+	st.generate_tangents()
+	return st.commit()
+
+
 static func solid(m: MeshInstance3D, layer := 1) -> StaticBody3D:
 	var b := StaticBody3D.new()
 	var s := CollisionShape3D.new()

@@ -387,13 +387,71 @@ func _gap(t: Transform3D, box: AABB) -> float:
 	return clampf(0.03 - low, 0.0, box.size.y * t.basis.get_scale().y * 0.45)
 
 
-func build(b: Array, parent: Node3D = self) -> void:
+## Where the door of a house is, along its front; as in tools/blender/buildings.py.
+static func door_x(wide: float) -> float:
+	var n := maxi(1, int(wide / 2.7))
+	return (n / 2 + 0.5) * wide / n - wide / 2.0
+
+
+## The two steps before a door belong to the house. Where the ground falls away before it there is masonry under them, and as many more as it takes.
+func _stoop(m: MeshInstance3D, size: Array) -> void:
+	var x := door_x(size[1])
+	var low := func(z: float) -> float:
+		var y := INF
+		for s: float in [-1.0, 0.0, 1.0]:
+			var p := m.transform * Vector3(x + s, 0.0, z)
+			y = minf(y, terrain.height(p.x, p.z) - m.position.y)
+		return y
+	var front: float = size[0] + 1.65
+	if low.call(front) > -0.04:
+		return
+	var steps := [[1.0, front, 0.02]]
+	var top := 0.02
+	while low.call(front) < top - 0.24 and steps.size() < 9:
+		top -= 0.2
+		steps.append([front - 0.05, front + 0.36, top])
+		front += 0.36
+	for q: Array in steps:
+		var s := MeshInstance3D.new()
+		var deep: float = q[1] - (size[0] if q == steps[0] else q[0])
+		s.mesh = Mats.block(Vector3(2.02, 1.3, deep))
+		s.material_override = Mats.surface("stone", 0.6)
+		s.position = Vector3(x, q[2] - 0.65, q[1] - deep / 2.0)
+		s.visibility_range_end = 260.0
+		m.add_child(s)
+		Mats.solid(s)
+
+
+## With base, a house stands so high that its door is not in the snow, and masonry fills what is open under it further down the slope.
+func build(b: Array, parent: Node3D = self, base := false) -> void:
 	var m := Mats.building(b[0])
 	m.position = Vector3(b[1], b[2], b[3])
 	m.rotation.y = b[4]
 	parent.add_child(m)
-	m.position.y -= _gap(m.transform, m.mesh.get_aabb())
+	if base:
+		m.set_meta("house", b[0])
+		var size: Array = Town.HOUSES[b[0]]
+		for s: float in [-1.0, 0.0, 1.0]:
+			var p := m.transform * Vector3(door_x(size[1]) + s, 0.0, size[0] + 1.7)
+			m.position.y = maxf(m.position.y, terrain.height(p.x, p.z) - 0.05)
+		var low := 0.0
+		for x: float in [-1.0, -0.5, 0.0, 0.5, 1.0]:
+			for z: float in [-1.0, 0.0, 1.0]:
+				var p := m.transform * Vector3(x * size[1] / 2.0, 0.0, z * size[0])
+				low = maxf(low, m.position.y - terrain.height(p.x, p.z))
+		if low > 1.6:
+			var s := MeshInstance3D.new()
+			# A hand's breadth further out than the house, and up to where its own footing ends
+			s.mesh = Mats.block(Vector3(size[1] + 0.56, low - 0.6, size[0] * 2.0 + 0.56))
+			s.material_override = Mats.surface("stone", 0.4)
+			s.position.y = -1.1 - (low - 0.6) / 2.0
+			m.add_child(s)
+			Mats.solid(s)
+	else:
+		m.position.y -= _gap(m.transform, m.mesh.get_aabb())
 	Mats.solid(m)
+	if Town.HOUSES.has(b[0]) and b[0] != "tent":
+		_stoop(m, Town.HOUSES[b[0]])
 	# Nobody sees through a house: what stands behind the walls need not be drawn
 	if b[0] in ["house_a", "house_b", "house_c", "house_d", "inn", "manor"]:
 		var walls := BoxOccluder3D.new()

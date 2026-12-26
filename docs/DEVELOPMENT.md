@@ -116,6 +116,7 @@ A line of dialogue is found by a hash of the speaker and the words. After changi
     godot --path game -- --sandbox --mission=6 --nights              the twelve nights in their order, and whether every page of the quest book fits the screen
     godot --path game -- --sandbox --mission=6 --bout                the four rings, a fight won and a fight lost; --at=2 for one ring only
     godot --path game -- --sandbox --mission=6 --town --part=roofs   nobody's way leads through a house and nobody walks on one; --stops=1,8 for some places only
+    godot --path game -- --sandbox --mission=6 --town --part=stand   everybody in every place at three hours of the day: feet on the ground, nobody in a wall or in somebody else, and every door above the snow
     godot --path game -- --sandbox --mission=6 --dog                 the dog: found, fed, at heel, leading, warning, out of a fight, at home
     godot --path game -- --sandbox --mission=6 --town --part=tour --shots=a/  roadside places and villages, one picture after the other; --at= --kind= --far= --stops=
     godot --path game -- --sandbox --mission=6 --ways                camps, wagons, trails, wolves, waters, contests, rides, travellers; --part=wolf,ride for some

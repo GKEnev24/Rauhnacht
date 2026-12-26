@@ -285,4 +285,4 @@ func _put(b: Array, root: Node3D) -> void:
 		Fire.make(root, at + Vector3.UP * 0.2, 1.1, 6.0, 24.0, true, true)
 		valley.place("stone_fire_pit", at, 0.0, 1.0, -1, 0.3, true, root)
 	else:
-		valley.build([b[0], at.x, at.y, at.z, b[3]], root)
+		valley.build([b[0], at.x, at.y, at.z, b[3]], root, Town.HOUSES.has(b[0]) and b[0] != "tent")

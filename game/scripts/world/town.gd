@@ -61,6 +61,11 @@ var _haunts: Array = []
 ## Kaltental's own people who have a good word for him; the story moves them, not this.
 var _kin: Array = []
 var _fires: Array = []
+## What nobody can walk through or stand in: the houses, the ring of ropes, the notice board, the tables of those who work by the fire.
+var _walls: Array = []
+const THINGS := {"ring": [Bout.R + 0.8, 2.0 * Bout.R + 1.6], "board": [0.2, 2.0], "table": [0.55, 1.8], "steps": [0.7, 2.0],
+	"church": [11.7, 10.2], "smithy": [3.7, 8.9], "fence": [0.1, 4.2], "stone_wall": [0.3, 4.1], "woodpile": [0.5, 2.7], "well": [1.2, 2.8], "stall_0": [1.1, 3.2], "stall_1": [1.1, 3.2], "stall_2": [1.1, 3.2],
+	"wine_barrel_01": [0.38, 0.76], "wooden_barrels_01": [0.4, 0.8], "wooden_crate_01": [0.42, 0.84], "wooden_crate_02": [0.58, 1.16]}
 var _t := 0.0
 ## Seconds since he came to this place: at first everyone is simply where they belong.
 var _new := 0.0
@@ -156,10 +161,27 @@ func _muster(i: int) -> void:
 	_rows = q[6]
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 700 + i
+	_walls = _rows.filter(func(h: Array) -> bool: return HOUSES.has(h[0]) or THINGS.has(h[0]))
+	for h: Array in _rows:
+		if HOUSES.has(h[0]) and h[0] != "tent":
+			var at := Vector3(Valley.door_x(HOUSES[h[0]][1]), 0, HOUSES[h[0]][0] + 0.95).rotated(Vector3.UP, h[3])
+			_walls.append(["steps", h[1] + at.x, h[2] + at.z, h[3]])
+	for b: Array in Waysides.BOUTS:
+		if Vector2(b[0] - q[1], b[1] - q[3]).length() < q[4]:
+			_walls.append(["ring", b[0], b[1], 0.0])
+	var stand := folk._hearth(i)
+	var things := {}
+	if i in Jobs.PLACES:
+		things["board"] = [Jobs.where(folk, i)]
+	things["table"] = Folk.WORK.keys().filter(func(who: String) -> bool: return Folk.PEOPLE[who][0] == i).map(folk.table)
+	for kind: String in things:
+		for at: Vector3 in things[kind]:
+			_walls.append([kind, at.x, at.z, atan2(stand.x - at.x, stand.z - at.z)])
 	_lay_streets(q[8])
 	var homes := []
 	for k in q[6].size():
-		if HOUSES.has(q[6][k][0]):
+		# Not behind a door that opens on the back of a stall
+		if HOUSES.has(q[6][k][0]) and (q[6][k][0] == "tent" or _clear(door_of(q[6][k]))):
 			homes.append(k)
 	var mid := Vector2(q[1], q[3])
 	homes.sort_custom(func(a: int, b: int) -> bool: return Vector2(q[6][a][1], q[6][a][2]).distance_to(mid) < Vector2(q[6][b][1], q[6][b][2]).distance_to(mid))
@@ -262,14 +284,17 @@ func _g(x: float, z: float) -> Vector3:
 
 func _by_fire(row: Array) -> Array:
 	var p := folk._round_fire(row[0], row[1], row[2])
+	for k in 12:
+		if not Folk.PEOPLE.values().has(row) and not _clear(p):
+			p = folk._round_fire(row[0], row[1], row[2] + 0.3 * (k + 1))
 	var c := folk._hearth(row[0])
 	return [p, atan2(c.x - p.x, c.z - p.z), row[3]]
 
 
 ## In front of the door of a house, looking away from it.
 static func door_of(b: Array) -> Vector3:
-	var out: float = HOUSES[b[0]][0] + 1.75
-	return Paths.it.player.terrain.ground(Vector3(b[1] + sin(b[3]) * out, 0, b[2] + cos(b[3]) * out))
+	var to := Vector3(Valley.door_x(HOUSES[b[0]][1]) if b[0] != "tent" else 0.0, 0, HOUSES[b[0]][0] + (2.15 if b[0] != "tent" else 1.75)).rotated(Vector3.UP, b[3])
+	return Paths.it.player.terrain.ground(Vector3(b[1] + to.x, 0, b[2] + to.z))
 
 
 func _lay_streets(lines: Array) -> void:
@@ -317,12 +342,24 @@ func _find_haunts(q: Array) -> void:
 					add.call(c + f * 1.25, b[3] + PI, "kneel_work")
 			"house_a", "house_b", "house_c", "house_d":
 				if _haunts.size() < 60:
-					add.call(c + f * (HOUSES[b[0]][0] + 1.5) + s * 1.9, b[3], ["arms_folded", "idle", "talk"][_haunts.size() % 3])
+					add.call(c + f * (HOUSES[b[0]][0] + 1.3) + s * 2.75, b[3], ["arms_folded", "idle", "talk"][_haunts.size() % 3])
 	for k in range(4, _streets.get_point_count(), 9):
 		var p := _streets.get_point_position(k)
 		_haunts.append([_g(p.x + 1.7, p.y + 0.9), k * 1.7, "idle"])
-	# Nobody has an errand inside the ring
-	_haunts = _haunts.filter(func(w: Array) -> bool: return Waysides.BOUTS.all(func(b: Array) -> bool: return Vector2(w[0].x - b[0], w[0].z - b[1]).length() > Bout.R + 2.6))
+	# In a small place the fire is where one goes by day as well
+	if _haunts.size() < 14:
+		_haunts.append_array(_fires)
+	# Nobody has an errand inside the ring or a table, or on somebody else's doorstep
+	var free := func(w: Array) -> bool:
+		return _clear(w[0]) and _rows.all(func(h: Array) -> bool: return not HOUSES.has(h[0]) or door_of(h).distance_to(w[0]) > 1.2)
+	_haunts = _haunts.filter(free)
+	_fires = _fires.filter(free)
+
+
+## Room for a body.
+func _clear(p: Vector3) -> bool:
+	var at := Vector2(p.x, p.z)
+	return _walls.all(func(h: Array) -> bool: return not through(h, at, at + Vector2(0.01, 0.0), 0.5))
 
 
 ## Something to sit on for whoever sits here: the pose alone would be sitting on the air.
@@ -449,23 +486,41 @@ func plan(r: Dictionary) -> Array:
 	# In the night of the late fair nobody goes home before midnight
 	if h >= 18.0 and Nights.kept() % Nights.ALL.size() == 7:
 		h = maxf(h - 3.0, 18.0)
+	r.stands = Vector3.INF
 	if h < 6.3 or h >= 21.0:
 		return ["bed"]
 	if r.has("sings") and h >= 17.4 and h < 20.6:
+		r.stands = r.sings[0]
 		return ["sing"] + r.sings
 	if r.job == "home":
 		return ["in"]
 	if not r.post.is_empty() and (h < 18.0 or Folk.PEOPLE.has(r.key) or r.shop != ""):
+		r.stands = r.post[0]
 		return ["post"] + r.post
 	if h >= 17.8 and not _fires.is_empty() or h >= 12.0 and h < 12.8 and r.n % 2 == 0 and not _fires.is_empty():
-		var k: int = r.n % _fires.size() if h < 19.4 else (r.n / 7) % _fires.size()
-		return ["fire%d" % k] + _fires[k]
+		return _take(r, "fire", int(h >= 19.4), _fires, r.n if h < 19.4 else r.n / 7)
 	if _haunts.is_empty():
 		return ["in"]
 	# From one errand to the next, all day long
 	var leg := int(h * 1.35 + r.n * 0.01)
-	var k := hash(Vector2i(r.n, leg)) % _haunts.size()
-	return ["at%d" % k] + _haunts[k]
+	return _take(r, "at", leg, _haunts, hash(Vector2i(r.n, leg)))
+
+
+## One errand, one place: the one that was meant or the next that is free, for nobody stands where somebody stands already.
+func _take(r: Dictionary, kind: String, leg: int, list: Array, k: int) -> Array:
+	var errand := [kind, leg]
+	if r.get("errand") != errand:
+		r.errand = errand
+		r.place = -1
+		for go in list.size():
+			var at: Vector3 = list[(k + go) % list.size()][0]
+			if all.all(func(o: Dictionary) -> bool: return is_same(o, r) or at.distance_to(o.get("stands", Vector3.INF)) > 0.95):
+				r.place = (k + go) % list.size()
+				break
+	if r.place < 0:
+		return ["in"]
+	r.stands = list[r.place][0]
+	return ["%s%d" % [kind, r.place]] + list[r.place]
 
 
 func asleep(r: Dictionary) -> bool:
@@ -507,6 +562,8 @@ func _live(p: Vector3) -> void:
 				if w[0] == "bed":
 					continue
 				_get_up(r)
+			if r.way.is_empty() and r.a.rest != "sit":
+				r.a._drop(1.0)
 			if r.want != w[0]:
 				r.want = w[0]
 				r.way = _route(r.a.global_position, r.door if housed else w[1], r.lane)
@@ -606,6 +663,9 @@ func _appear(r: Dictionary, w: Array) -> void:
 				walks = true
 				break
 	_embody(r, at, w[2], "idle" if walks else w[3])
+	# Out of a door one comes on top of the steps, however many there are
+	if at == r.door:
+		r.a._drop(1.0, 2.4)
 	r.want = w[0]
 	r.way = _route(at, w[1], r.lane) if walks else []
 	r.end = [w[2], w[3]]
@@ -646,8 +706,9 @@ func _route(from: Vector3, to: Vector3, lane: Vector2) -> Array:
 		var a := Vector2(from.x, from.z)
 		var b := Vector2(to.x, to.z)
 		for q: Vector2 in _streets.get_point_path(_streets.get_closest_point(a), _streets.get_closest_point(b)):
-			if q.distance_to(a) > 2.5 and q.distance_to(b) > 2.5:
-				out.append(_g(q.x + lane.x, q.y + lane.y))
+			var o := _g(q.x + lane.x, q.y + lane.y)
+			if q.distance_to(a) > 2.5 and q.distance_to(b) > 2.5 and _clear(o):
+				out.append(o)
 	out.append(to)
 	# From the street to a door or a woodpile the straight way may lie through somebody's parlour
 	var way := []
@@ -662,19 +723,27 @@ func _route(from: Vector3, to: Vector3, lane: Vector2) -> Array:
 
 ## The corners by which one gets from here to there round the houses that stand between.
 func _round(a: Vector2, b: Vector2, deep := 0) -> Array:
-	if deep > 3:
+	if deep > 4:
 		return []
-	for h: Array in _rows:
-		if not HOUSES.has(h[0]) or not through(h, a, b):
+	var mid := (a + b) / 2.0
+	var far := a.distance_to(b) / 2.0 + 22.0
+	var walls := _walls.filter(func(h: Array) -> bool: return absf(h[1] - mid.x) < far and absf(h[2] - mid.y) < far)
+	for h: Array in walls:
+		if not through(h, a, b):
 			continue
 		var best := []
 		var long := INF
-		var c := _corners(h, 0.9)
-		for i in 4:
-			for way: Array in [[c[i]], [c[i], c[(i + 1) % 4]], [c[i], c[(i + 3) % 4]]]:
+		# With some room to the wall, or close by it where something else stands near
+		for off: float in [0.9, 0.42]:
+			if not best.is_empty():
+				break
+			var c := _corners(h, off)
+			var open := c.map(func(q: Vector2) -> bool: return walls.all(func(o: Array) -> bool: return not through(o, q, q + Vector2(0.01, 0.0))))
+			for i in 12:
+				var way := [c[i % 4]] if i < 4 else [c[i % 4], c[(i + (1 if i < 8 else 3)) % 4]]
 				var at := a
 				var l := 0.0
-				var free := true
+				var free: bool = open[i % 4] and (i < 4 or open[(i + (1 if i < 8 else 3)) % 4])
 				for q: Vector2 in way + [b]:
 					free = free and not through(h, at, q)
 					l += at.distance_to(q)
@@ -696,8 +765,9 @@ func _round(a: Vector2, b: Vector2, deep := 0) -> Array:
 static func _corners(h: Array, out: float) -> Array:
 	var f := Vector2(sin(h[3]), cos(h[3]))
 	var s := Vector2(f.y, -f.x)
-	var d: float = HOUSES[h[0]][0] + out
-	var w: float = HOUSES[h[0]][1] / 2.0 + out
+	var size: Array = HOUSES[h[0]] if HOUSES.has(h[0]) else THINGS[h[0]]
+	var d: float = size[0] + out
+	var w: float = size[1] / 2.0 + out
 	var c := Vector2(h[1], h[2])
 	return [c + f * d + s * w, c + f * d - s * w, c - f * d - s * w, c - f * d + s * w]
 
@@ -707,7 +777,8 @@ static func through(h: Array, a: Vector2, b: Vector2, out := 0.3) -> bool:
 	var f := Vector2(sin(h[3]), cos(h[3]))
 	var s := Vector2(f.y, -f.x)
 	var c := Vector2(h[1], h[2])
-	var half := Vector2(HOUSES[h[0]][1] / 2.0 + out, HOUSES[h[0]][0] + out)
+	var size: Array = HOUSES[h[0]] if HOUSES.has(h[0]) else THINGS[h[0]]
+	var half := Vector2(size[1] / 2.0 + out, size[0] + out)
 	var p := Vector2((a - c).dot(s), (a - c).dot(f))
 	var q := Vector2((b - c).dot(s), (b - c).dot(f))
 	# Cut the way down to what lies between each pair of walls; what is left is inside
