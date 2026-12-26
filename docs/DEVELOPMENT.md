@@ -118,7 +118,7 @@ A line of dialogue is found by a hash of the speaker and the words. After changi
     godot --path game -- --sandbox --mission=6 --sledge              every sledge run ridden once; --at=1 for one, --shots=a/ for pictures at normal speed
     godot --path game -- --sandbox --mission=6 --weather             each kind of weather by day and by night
     godot --path game -- --sandbox --mission=6 --deeds               the house with every trophy in it
-    godot --path game -- --sandbox --mission=6 --yule                the fir cut, dragged home, set up and hung with all eight things
+    godot --path game -- --sandbox --mission=6 --yule                the fir cut blow by blow, dragged home with the walking keys, set up and hung with all eight things
     godot --path game -- --sandbox --mission=8 --wanted              the six who are wanted: beaten, heard, handed over or let go; --at=5 for one
     godot --path game -- --sandbox --mission=6 --town --part=roofs   nobody's way leads through a house and nobody walks on one; --stops=1,8 for some places only
     godot --path game -- --sandbox --mission=6 --town --part=stand   everybody in every place at three hours of the day: feet on the ground, nobody in a wall or in somebody else, and every door above the snow

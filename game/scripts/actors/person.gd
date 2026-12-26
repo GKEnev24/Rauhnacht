@@ -4,7 +4,7 @@ extends Node3D
 
 const PEOPLE := "res://assets/people/%s.gltf"
 const LOOPS: Array[String] = ["fists", "fists_f", "fists_b", "fists_l", "fists_r", "cover", "stance", "walk_f", "walk_l", "walk_r", "walk_b", "jog_f", "jog_l", "jog_r", "jog_b", "sprint", "charge", "slide", "shield", "prowl", "shamble", "lurk", "guard", "guard_walk", "charge_hold", "boss_idle", "idle", "talk", "arms_folded",
-	"lantern", "sit", "sit_talk", "sledge", "kneel_work", "carry", "pray", "push", "walk_old", "shoot_idle", "ready", "lean", "crouch", "fall", "climb", "chop", "broken_say"]
+	"lantern", "sit", "sit_talk", "sledge", "kneel_work", "carry", "pray", "push", "walk_old", "shoot_idle", "ready", "lean", "crouch", "fall", "climb", "chop", "fell", "broken_say"]
 ## Poses in which the soles belong on the ground and the head is free.
 const UPRIGHT: Array[String] = ["stance", "idle", "talk", "arms_folded", "lantern", "lean", "guard", "guard_walk", "boss_idle", "prowl", "shamble", "carry", "shield", "shoot_idle", "ready", "charge_hold", "parry", "light_1", "light_2", "light_3", "light_4", "heavy", "cast", "drink", "nod", "no", "open", "interact", "call"]
 ## Whether breath freezes where the camera is; the sky decides.
@@ -54,6 +54,7 @@ var settled := 0.0
 var gore := 0.0
 var _glance := Glance.new()
 var _sip := Sip.new()
+var _haul := Haul.new()
 var _shoulder := Shoulder.new()
 var _soles := Soles.new()
 var _breath: GPUParticles3D
@@ -139,6 +140,16 @@ func drink() -> void:
 
 
 ## The right hand goes up over its shoulder and comes back, whatever the legs are doing. It is there after Shoulder.THERE seconds.
+func haul(on: bool) -> void:
+	_haul.on = on
+	_haul.at = skeleton.get_bone_global_pose(skeleton.find_bone("hand_l")).origin
+
+
+## Inside the fist, a little below the wrist.
+func hauling_hand() -> Vector3:
+	return skeleton.global_transform * (_haul.at + Vector3(0.0, -0.05, -0.06))
+
+
 func over_shoulder() -> void:
 	_shoulder.go()
 
@@ -174,6 +185,7 @@ func _build() -> void:
 	skeleton.add_child(_glance)
 	skeleton.add_child(_sip)
 	skeleton.add_child(_shoulder)
+	skeleton.add_child(_haul)
 	skeleton.add_child(_soles)
 	_soles.root = self
 
@@ -658,6 +670,24 @@ class Shoulder extends SkeletonModifier3D:
 		var neck := sk.find_bone("neck_01")
 		var pose := sk.get_bone_global_pose(neck)
 		sk.set_bone_global_pose(neck, Transform3D(Basis(Vector3.UP, -0.22 * k) * Basis(Vector3.RIGHT, 0.12 * k) * pose.basis, pose.origin))
+
+
+## Pulls something along behind: the left arm is stretched back to the rope, whatever the legs do.
+class Haul extends SkeletonModifier3D:
+	var on := false
+	var at := Vector3(0.3, 0.9, -0.3)
+	var _k := 0.0
+
+	func _process_modification_with_delta(dt: float) -> void:
+		_k = move_toward(_k, 1.0 if on else 0.0, dt * 3.0)
+		if _k <= 0.0:
+			return
+		var sk := get_skeleton()
+		var arm := sk.find_bone("upperarm_l")
+		var hand := sk.find_bone("hand_l")
+		var joint := sk.get_bone_global_pose(arm).origin
+		var from := sk.get_bone_global_pose(hand).origin
+		at = Person.bend(sk, arm, sk.find_bone("lowerarm_l"), hand, from.lerp(joint + Vector3(0.10, -0.42, -0.30), smoothstep(0.0, 1.0, _k)), Vector3(0.6, -0.2, -0.7))
 
 
 ## Bends a leg or an arm so that its end comes to a point; returns where the end really got to.

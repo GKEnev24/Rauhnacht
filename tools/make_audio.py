@@ -735,6 +735,19 @@ def m_clack():
     fx("clack", mix(.7, (0, stick(230, .16, 6), 1), (.002, stick(410, .10, 7), .6), (0, np.sin(TAU * 1240 * T(.2)) * np.exp(-T(.2) * 30), .16)), .16, .9, .85, 6000)
 
 
+def m_chop():
+    """An axe into a green trunk: the thud of the wood, the bite, and splinters."""
+    t = T(.45)
+    body = np.sin(TAU * np.cumsum(150 * np.exp(-t * 7) + 88) / SR) * np.exp(-t * 17)
+    fx("chop", mix(.7, (0, body, 1), (0, stick(330, .09, 41), .9), (.001, stick(760, .05, 42), .35), (.012, crunch(.16, 43, 900, 5200, 26, 0), .30)), .14, .9, .85, 5200)
+
+
+def m_timber():
+    """The last fibres tear, it comes down through the air, and lies in the snow."""
+    creak = growl(.8, 62, 44, 13, (420, 1000)) * np.linspace(.3, 1, int(.8 * SR))
+    fx("timber", mix(2.6, (0, creak, .55), (.12, crunch(.7, 45, 800, 4200, 34, 0), .35), (.45, whoosh(.75, 300, 2600, 46), .5), (1.08, drum(58, .6, .2), 1), (1.08, crunch(.7, 47, 500, 3600, 120, 70), .8), (1.30, crunch(.5, 48, 900, 5000, 30, 0), .3)), .15, 1.0, .85, 4800)
+
+
 JOBS = {**{k[2:]: v for k, v in list(globals().items()) if k.startswith("m_")}, "effects": effects, "door": lambda: fx("door", mix(1.5, (0, stick(240, .1), .8), (.08, growl(.55, 95, 31, 10, (500, 1100)), .16), (.74, drum(92, .3, .5), 1), (.80, stick(430, .1), .5)), .2, .9, .7), "snip": lambda: fx("snip", mix(1.1, (0, snip(), 1), (.33, snip(.13, 3), .7)), .22, .9, .8, 6500)}
 
 

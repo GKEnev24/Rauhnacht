@@ -31,6 +31,7 @@ static func _burst(parent: Node, at: Vector3, key: String, n: int, life: float, 
 static func warm(parent: Node3D) -> void:
 	var at := Vector3(0, -400, 0)
 	blood(parent, at, Vector3.FORWARD)
+	chips(parent, at, Vector3.UP)
 	sparks(parent, at)
 	snow(parent, at)
 	kick(parent, at, Vector3.FORWARD)
@@ -179,21 +180,22 @@ static func breath() -> GPUParticles3D:
 
 
 ## Snow slipping off a bough: it falls as a curtain, clods first, dust after.
-static func shed(parent: Node3D, at: Vector3) -> void:
-	_burst(parent, at, "shed", 150, 2.6, func(m: ParticleProcessMaterial, q: QuadMesh) -> void:
+static func shed(parent: Node3D, at: Vector3, fine := 1.0) -> void:
+	_burst(parent, at, "shed%.1f" % fine, 150, 2.6, func(m: ParticleProcessMaterial, q: QuadMesh) -> void:
 		m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
-		m.emission_box_extents = Vector3(1.1, 0.5, 1.1)
+		m.emission_box_extents = Vector3(1.1, 0.5, 1.1) * fine
 		m.gravity = Vector3(0.25, -4.6, 0.1)
 		m.damping_min = 0.5
 		m.damping_max = 1.6
 		m.scale_min = 0.3
 		m.scale_max = 1.5
-		m.color_ramp = Mats.ramp([Color(0.55, 0.60, 0.70, 0.9), Color(0.55, 0.60, 0.70, 0.7), Color(0.55, 0.60, 0.70, 0.0)])
-		q.size = Vector2(0.05, 0.05)
+		var c := Color(0.55, 0.60, 0.70) * (0.35 + 0.65 * fine)
+		m.color_ramp = Mats.ramp([Color(c, 0.9), Color(c, 0.7), Color(c, 0.0)])
+		q.size = Vector2(0.05, 0.05) * fine
 		q.material = Mats.shader("clod_bough"))
-	_burst(parent, at, "shed_dust", 22, 4.2, func(m: ParticleProcessMaterial, q: QuadMesh) -> void:
+	_burst(parent, at, "shed_dust%.1f" % fine, 22, 4.2, func(m: ParticleProcessMaterial, q: QuadMesh) -> void:
 		m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
-		m.emission_box_extents = Vector3(0.9, 1.5, 0.9)
+		m.emission_box_extents = Vector3(0.9, 1.5, 0.9) * fine
 		m.gravity = Vector3(0.22, -1.7, 0.08)
 		m.damping_min = 0.2
 		m.damping_max = 0.6
@@ -201,7 +203,7 @@ static func shed(parent: Node3D, at: Vector3) -> void:
 		m.scale_min = 0.6
 		m.scale_max = 1.3
 		m.color_ramp = Mats.ramp([Color(0.42, 0.47, 0.56, 0.0), Color(0.34, 0.38, 0.46, 0.10), Color(0.34, 0.38, 0.46, 0.06), Color(0.42, 0.47, 0.56, 0.0)])
-		q.size = Vector2(1.5, 1.5)
+		q.size = Vector2(1.5, 1.5) * fine
 		q.material = Mats.haze())
 
 
@@ -372,6 +374,46 @@ static func warn(parent: Node3D, at: Vector3, radius: float, life: float, color 
 
 
 ## Snow and pebbles jumping on shaking ground.
+## Wood that has not seen the light before.
+static func fresh() -> StandardMaterial3D:
+	if not _mat.has("fresh"):
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color(0.86, 0.70, 0.46)
+		m.roughness = 0.85
+		_mat["fresh"] = m
+	return _mat["fresh"]
+
+
+## Splinters out of fresh wood, tumbling away from the cut.
+static func chips(parent: Node3D, at: Vector3, dir: Vector3) -> void:
+	if not _mat.has("chips"):
+		var m := ParticleProcessMaterial.new()
+		m.spread = 38.0
+		m.initial_velocity_min = 1.4
+		m.initial_velocity_max = 4.6
+		m.gravity = Vector3(0, -9.8, 0)
+		m.particle_flag_rotate_y = true
+		m.angle_max = 360.0
+		m.angular_velocity_min = -900.0
+		m.angular_velocity_max = 900.0
+		m.scale_min = 0.35
+		m.scale_max = 1.5
+		_mat["chips"] = [m, Mats.block(Vector3(0.040, 0.006, 0.017))]
+	var p := GPUParticles3D.new()
+	p.amount = 34
+	p.lifetime = 1.1
+	p.one_shot = true
+	p.explosiveness = 0.97
+	p.process_material = _mat["chips"][0].duplicate()
+	p.process_material.direction = dir.normalized()
+	p.draw_pass_1 = _mat["chips"][1]
+	p.material_override = fresh()
+	p.finished.connect(p.queue_free)
+	parent.get_tree().current_scene.add_child(p)
+	p.global_position = at
+	p.emitting = true
+
+
 static func _grit(root: Node, at: Vector3, radius: float) -> void:
 	_burst(root, at + Vector3.UP * 0.05, "grit%.1f" % radius, 22, 0.55, func(m: ParticleProcessMaterial, q: QuadMesh) -> void:
 		m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_RING

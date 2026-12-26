@@ -213,6 +213,8 @@ def author(made, heads, TR, TA, parents):
             "shoot_idle": C["Pistol_Idle_Loop"], "shoot": C["Pistol_Shoot"], "reload": C["Pistol_Reload"], "throw": slam, "shield": C["Idle_Shield_Loop"], "shield_break": C["Idle_Shield_Break"], "shield_dash": C["Shield_Dash_RM"].in_place(),
             "crouch": C["Crouch_Idle_Loop"], "fall": C["Jump_Loop"], "land": C["Jump_Land"], "jump": C["Jump_Start"], "slide": C["Slide_Loop"], "climb": C["ClimbUp_1m_RM"].in_place(), "hook": C["Melee_Hook"].then(C["Melee_Hook_Rec"], .04)}
     out["ready"] = ready
+    # Felling: low on both feet, the back goes down with the blow, so that the axe comes in low across the trunk
+    out["fell"] = C["TreeChopping_Loop"].legs(C["Crouch_Idle_Loop"]).turn("spine_01", X, [(0, 8), (.17, 24), (.33, 24), (.62, 8), (1, 8)]).turn("upperarm_l", X, [(0, 0), (.17, 12), (.33, 12), (.62, 0), (1, 0)]).turn("upperarm_r", X, [(0, 0), (.17, 12), (.33, 12), (.62, 0), (1, 0)])
     # On a horn sledge: leaning back a little, legs long and heels against the bar, both hands on the horns in front of him
     ride = C["Sitting_Idle_Loop"].turn("spine_01", X, -10).turn("neck_01", X, 8)
     for q, s in (("l", 1), ("r", -1)):

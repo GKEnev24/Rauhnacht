@@ -2520,23 +2520,67 @@ class Tannenbaum extends Towns:
 		p.visible = false
 		await _view("yule_wood", g + Vector3(-3.4, 1.7, 2.6), g + Vector3.UP * 1.0, 60)
 		p.visible = true
+		if args.has("swing"):
+			p.enter("cast")
+			p.person.play("fell", 0.05, 1.0)
+			for i in 64:
+				await get_tree().physics_frame
+				p.t = 0.0
+				var tip: Vector3 = p.weapon.global_transform * Vector3(0, p.weapon.get_meta("top", 0.45), 0.0) - p.global_position
+				print("SWING %.2f ahead %.2f side %.2f high %.2f" % [p.person.player.current_animation_position, tip.dot(p.forward()), tip.dot(p.forward().cross(Vector3.UP)), tip.y])
+			get_tree().quit()
+			return
 		story.use_spot()
 		var y: Yule = main.valley._rooms_near.get_children().filter(func(n: Node) -> bool: return n is Yule)[0]
-		_tell("felled", await _until(func() -> bool: return y._drags, 6.0))
+		var side_on := g + (p.global_position - g).normalized().cross(Vector3.UP) * 2.7 - (g - p.global_position).normalized() * 0.5
+		if args.has("shots"):
+			main.hud.offset = Vector2(9999, 0)
+			lens.fov = 52
+			lens.look_at_from_position(side_on + Vector3.UP * 1.2, g - (g - p.global_position).normalized() * 0.4 + Vector3.UP * 0.75)
+			lens.make_current()
+			for k in 9:
+				if k < 5:
+					var marks := y.get_child_count()
+					await _until(func() -> bool: return y.get_child_count() > marks, 3.0)
+					await _wait(0.10)
+				else:
+					await _wait(0.42)
+				await _shot("yule_chop_%d" % k)
+				if k == 2:
+					lens.fov = 20
+				elif k == 3:
+					lens.fov = 52
+			main.hud.offset = Vector2.ZERO
+			p.cam.make_current()
+		_tell("felled", await _until(func() -> bool: return y._drags, 9.0) and p.control)
+		var here := p.global_position
+		p.global_position = here + (here - g).normalized() * 18.0
+		await _wait(0.3)
+		_tell("too far off, he lets go and it stays lying", not y._drags and y._lies and not p.hauls)
+		p.global_position = here
+		await _wait(0.5)
+		story.use_spot()
+		await _wait(0.3)
+		_tell("takes up the rope again", y._drags and p.hauls)
 		var door := Valley.HOME + Vector3(0, 0.1, -5.0)
-		for goal: Vector3 in [door, Valley.HOME + Vector3(0, 0.1, -1.2), Valley.HOME + Vector3(2.3, 0.1, 1.2)]:
+		for goal: Vector3 in [door, Valley.HOME + Vector3(0, 0.1, -1.2), Valley.HOME + Vector3(0.7, 0.1, 1.3), Valley.HOME + Vector3(3.0, 0.1, 1.55)]:
 			var from := p.global_position
-			var far := from.distance_to(goal)
-			var n := int(far / 0.12)
-			for i in n:
-				var q := from.lerp(goal, (i + 1.0) / n)
-				p.global_position = Vector3(q.x, (main.valley.terrain.height(q.x, q.z) if q.z < 595.5 else Valley.HOME.y) + 0.05, q.z)
-				p.velocity = Vector3.ZERO
-				p.facing = atan2(goal.x - from.x, goal.z - from.z)
+			var seen := {}
+			var shown := false
+			var till := Time.get_ticks_msec() + 45000
+			Input.action_press("forward")
+			while Vector2(goal.x - p.global_position.x, goal.z - p.global_position.z).length() > 0.7 and Time.get_ticks_msec() < till:
+				p.yaw = atan2(-(goal.x - p.global_position.x), -(goal.z - p.global_position.z))
 				await get_tree().physics_frame
-				if goal == door and i == n / 2:
+				seen[p.person.current] = seen.get(p.person.current, 0) + 1
+				if goal == door and not shown and p.global_position.distance_to(from) > 12.0:
+					shown = true
 					var side := p.forward().cross(Vector3.UP)
-					await _view("yule_drag", p.global_position - p.forward() * 1.0 + side * -2.6 + Vector3.UP * 1.3, p.global_position - p.forward() * 1.0 + Vector3.UP * 0.7, 55)
+					for k in 4:
+						var at := p.global_position - p.forward() * 1.0
+						await _view("yule_drag_%d" % k, at + side * (3.0 if k % 2 == 0 else -3.0) + Vector3.UP * 1.3, at + Vector3.UP * 0.7, 55)
+			Input.action_release("forward")
+			_tell("walked %.0f m on his own feet: %s" % [p.global_position.distance_to(from), seen], seen.get("walk_f", 0) > 0.8 * seen.values().reduce(func(x: int, z: int) -> int: return x + z))
 		_tell("home, and still in his hand", y._drags)
 		_tell("there is a corner for it", await _until(func() -> bool: return story._spot.get("words", "") == "Set the tree up", 5.0))
 		story.use_spot()

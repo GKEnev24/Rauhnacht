@@ -48,6 +48,11 @@ var immortal := false
 var run_only := false
 ## Walking among the Perchten: no running, no fighting.
 var hushed := false
+## Pulls a load behind him: at a walk, bent forward, one arm back.
+var hauls := false:
+	set(on):
+		hauls = on
+		person.haul(on)
 ## A child, for as long as the story is hers.
 var small := false
 var _combo := 0
@@ -740,7 +745,7 @@ func _run(dt: float) -> void:
 
 
 func _move(w: Vector3, dt: float) -> Vector3:
-	_sprint = not hushed and (held("sprint") or _latched) and w.length() > 0.5 and state == "move"
+	_sprint = not hushed and not hauls and (held("sprint") or _latched) and w.length() > 0.5 and state == "move"
 	var speed := lerpf(RUN, STRIDE, smoothstep(1.5, 4.0, _stride)) if _sprint else JOG
 	if _sprint and _peace > 0.0 and Game.has("y1"):
 		speed *= 1.12
@@ -753,6 +758,8 @@ func _move(w: Vector3, dt: float) -> Vector3:
 		speed = 3.4
 	if small:
 		speed *= 0.72
+	if hauls:
+		speed = minf(speed, WALK)
 	return _walk(w, w.length() * speed * (0.88 if lock and not _sprint else 1.0), dt)
 
 
@@ -816,6 +823,8 @@ func _bend(dt: float) -> void:
 		var asked := _pace.dot(forward())
 		want.x = clampf((asked - _asked) / maxf(dt, 0.001) * 0.010, -0.13, 0.11) + clampf(v.length() - JOG, 0.0, 2.5) * 0.025
 		want.y = clampf(-turn * v.length() * 0.006, -0.16, 0.16)
+		if hauls:
+			want.x += 0.13 * clampf(v.length(), 0.0, 1.0)
 		_asked = asked
 	_lean = _lean.lerp(want, 1.0 - exp(-7.0 * dt))
 	person.rotation.x = _lean.x

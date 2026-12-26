@@ -29,7 +29,14 @@ var _t := 0.0
 var _spots := []
 var _fir: Node3D
 var _rope: MeshInstance3D
-var _drags := false
+## He has the rope in his hand; the tree lies where he let go of it.
+var _drags := false:
+	set(on):
+		_drags = on
+		if story and story.player:
+			story.player.hauls = on
+var _lies := false
+var _works := false
 static var _mesh: Mesh
 
 
@@ -72,6 +79,9 @@ static func fir(snow: float) -> Node3D:
 func _process(dt: float) -> void:
 	if _drags:
 		_drag()
+	elif _lies and story.player.global_position.distance_to(_fir.global_position) > 80.0:
+		# Left behind, and back where it grew
+		_was = "?"
 	_t -= dt
 	if _t > 0.0:
 		return
@@ -86,6 +96,8 @@ func _process(dt: float) -> void:
 
 
 func _exit_tree() -> void:
+	if _drags:
+		_drags = false
 	_clear()
 
 
@@ -103,6 +115,7 @@ func _free_hands() -> bool:
 func _build() -> void:
 	_clear()
 	_drags = false
+	_lies = false
 	for c in get_children():
 		c.queue_free()
 	_fir = null
@@ -115,9 +128,15 @@ func _build() -> void:
 		_rope = Contest._part(self, Contest._drum(0.009, 1.0, -1.0, 8), "rope", Vector3.ZERO)
 		_rope.visible = false
 		_fir.global_position = story.valley.terrain.ground(Vector3(FIR.x, 0, FIR.y))
-		_spots.append(story.spot(_fir.global_position, "Cut the young fir", _cut, 2.2, func() -> bool: return not _drags and _fir != null and _free_hands()))
+		_spots.append(story.spot(_fir.global_position, "Cut the young fir", _cut, 2.2, func() -> bool: return not _drags and not _lies and not _works and _fir != null and _free_hands()))
+		_spots.append(story.spot(_fir, "Take up the rope", func() -> void:
+			_lies = false
+			_drags = true, 2.6, func() -> bool: return _lies and _free_hands()))
 		_spots.append(story.spot(corner + Vector3(-0.8, 0, -0.8), "Set the tree up", _set_up, 2.0, func() -> bool: return _drags and not story.busy))
 		return
+	var wood := story.valley.terrain.ground(Vector3(FIR.x, 0, FIR.y))
+	_stump(wood)
+	_litter(self, wood, 40, 0)
 	var tree := fir(0.0)
 	add_child(tree)
 	tree.global_position = corner + Vector3.UP * LIFT
@@ -140,29 +159,120 @@ func _build() -> void:
 
 # ---- From the wood to the house ----
 
+## Where the axe meets the trunk in "fell": metres ahead of him, to his side and above the snow, and when.
+const REACH := Vector3(0.14, 0.51, 0.93)
+const LANDS := 0.17
+const STROKES := 5
+
+
 func _cut() -> void:
 	var p := story.player
 	var f := _fir
-	p.facing = atan2(f.global_position.x - p.global_position.x, f.global_position.z - p.global_position.z)
-	_drags = false
-	for i in 2:
-		p.enter("cast")
-		p.person.play("chop", 0.1, 1.3)
-		await get_tree().create_timer(0.35, false).timeout
-		Sound.play_at("clack", p, 2.0, 0.6)
-		Fx.sparks(p, f.global_position + Vector3.UP * 0.25)
-		await get_tree().create_timer(0.55, false).timeout
-		if not is_instance_valid(f):
-			return
-	# It goes over away from him
-	var away := (f.global_position - p.global_position) * Vector3(1, 0, 1)
-	var axis := Vector3.UP.cross(away.normalized())
+	var foot := f.global_position
+	var way := ((foot - p.global_position) * Vector3(1, 0, 1)).normalized()
+	var from := p.global_position
+	var stand := story.valley.terrain.ground(foot - way * REACH.z - way.cross(Vector3.UP) * REACH.x)
+	_works = true
+	p.control = false
+	p.facing = atan2(way.x, way.z)
+	p.enter("cast")
+	p.person.loop("fell", 0.3)
+	# He begins by drawing back
+	p.person.player.seek(0.40)
+	var bough := (f.get_child(0) as MeshInstance3D).get_surface_override_material(1) as ShaderMaterial
+	for i in STROKES:
+		var was := 1.0
+		var till := Time.get_ticks_msec() + 2500
+		while Time.get_ticks_msec() < till:
+			await get_tree().physics_frame
+			if not is_instance_valid(f) or p.state != "cast" or p.fighting():
+				# Somebody has other plans for him
+				_works = false
+				p.control = true
+				return
+			p.t = 0.0
+			from = from.lerp(stand, 0.2)
+			p.global_position = Vector3(from.x, p.global_position.y, from.z)
+			var now: float = p.person.player.current_animation_position
+			if was < LANDS and now >= LANDS and now < 0.5:
+				break
+			was = now
+		_bite(f, way, i, bough)
+	_works = false
+	await get_tree().create_timer(0.35, false).timeout
+	p.control = true
+	p.enter("move")
+	if not is_instance_valid(f):
+		return
+	# It goes over away from him, slowly at first
+	Sound.play_at("timber", p, 2.0)
+	_stump(foot)
+	var axis := Vector3.UP.cross(way)
 	var tw := create_tween()
-	tw.tween_method(func(a: float) -> void: f.basis = Basis(axis, a), 0.0, 1.35, 0.9).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+	tw.tween_method(func(a: float) -> void:
+		f.global_transform = Transform3D(Basis(axis, a), foot + Vector3.UP * 0.30 * minf(a * 3.0, 1.0)), 0.0, 1.42, 1.08).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_CUBIC)
 	await tw.finished
-	Sound.play_at("clack", p, -4.0, 0.4)
+	for k in 3:
+		Fx.snow(p, story.valley.terrain.ground(foot + way * (0.6 + k * 0.6)) + Vector3.UP * 0.1, 22, 0.8)
+	Fx.shed(self, foot + way * 1.2 + Vector3.UP * 0.6, 0.5)
+	p.shake(0.22)
+	var back := create_tween()
+	back.tween_method(func(a: float) -> void: f.basis = Basis(axis, 1.42 - sin(a * PI) * 0.07 * (1.0 - a)), 0.0, 1.0, 0.35)
+	await back.finished
 	_drags = true
 	story.hud.gain("Drag the fir home and set it up by the stove", Look.BONE, "fir")
+
+
+## One blow: splinters, a deeper notch, and the snow comes down out of the boughs.
+func _bite(f: Node3D, way: Vector3, i: int, bough: ShaderMaterial) -> void:
+	var p := story.player
+	var at := f.global_position + Vector3.UP * REACH.y
+	Sound.play_at("chop", p, 3.0, randf_range(0.92, 1.08))
+	Fx.chips(p, at - way * 0.05, Vector3.UP * 0.8 - way * 0.7 + way.cross(Vector3.UP) * randf_range(-0.5, 0.5))
+	if i < 4:
+		Fx.shed(self, at + Vector3.UP * (0.9 - i * 0.12), 0.5)
+	bough.set_shader_parameter("snow", lerpf(0.8, 0.12, (i + 1.0) / STROKES))
+	p.shake(0.10)
+	var notch := f.get_node_or_null("notch") as MeshInstance3D
+	if notch == null:
+		notch = Contest._part(f, Mats.block(Vector3.ONE), "cutwood", Vector3.ZERO)
+		notch.name = "notch"
+		notch.material_override = Fx.fresh()
+	notch.position = Vector3(0, REACH.y, 0) - way * 0.032
+	notch.basis = Basis(Vector3.UP, atan2(way.x, way.z)).scaled_local(Vector3(0.085, 0.022 + 0.011 * i, 0.045 + 0.004 * i))
+	_litter(self, story.valley.terrain.ground(f.global_position - way * 0.3), 9, i)
+	var axis := Vector3.UP.cross(way)
+	var tw := create_tween()
+	tw.tween_method(func(t: float) -> void:
+		if is_instance_valid(f):
+			f.basis = Basis(axis, sin(t * 34.0) * 0.035 * exp(-t * 5.0)), 0.0, 0.7, 0.7)
+
+
+## What the axe left on the snow.
+func _litter(root: Node3D, at: Vector3, n: int, sort: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 40 + sort
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = Mats.block(Vector3(0.042, 0.006, 0.018))
+	mm.instance_count = n
+	var m := MultiMeshInstance3D.new()
+	for k in n:
+		var a := rng.randf() * TAU
+		var o := story.valley.terrain.ground(at + Vector3(sin(a), 0, cos(a)) * rng.randf_range(0.08, 0.75))
+		mm.set_instance_transform(k, Transform3D(Basis.from_euler(Vector3(rng.randf_range(-0.3, 0.3), rng.randf() * TAU, rng.randf_range(-0.3, 0.3))).scaled(Vector3.ONE * rng.randf_range(0.6, 1.5)), o + Vector3.UP * 0.008))
+	m.multimesh = mm
+	m.material_override = Fx.fresh()
+	m.visibility_range_end = 40.0
+	root.add_child(m)
+
+
+func _stump(at: Vector3) -> void:
+	var root := Node3D.new()
+	add_child(root)
+	root.global_position = at
+	Contest._part(root, Contest._drum(0.062, 0.62, 0.050, 14), "bark", Vector3(0, 0.09, 0))
+	Contest._part(root, Contest._drum(0.047, 0.012, 0.044, 14), "cutwood", Vector3(0, 0.402, 0), Vector3(0.10, 0, 0.06)).material_override = Fx.fresh()
 
 
 ## He has it by the trunk; the top follows over the snow.
@@ -170,13 +280,13 @@ func _drag() -> void:
 	var p := story.player
 	if _fir == null or p == null:
 		return
-	if p.global_position.distance_to(_fir.global_position) > 14.0:
-		# Left behind, and back where it grew
-		_was = "?"
+	# With both hands full of something else he lets go of it
+	if p.fighting() or p.state == "ride" or p.global_position.distance_to(_fir.global_position) > 14.0:
 		_drags = false
+		_lies = true
+		_rope.visible = false
 		return
-	var s := p.person.skeleton
-	var hand := s.global_transform * s.get_bone_global_pose(s.find_bone("hand_l")).origin - p.forward() * 0.04 - Vector3.UP * 0.05
+	var hand := p.person.hauling_hand()
 	var top := _fir.global_position + _fir.basis.y * 2.0
 	var far := 2.0 + ROPE
 	top = hand + (top - hand).normalized() * far
