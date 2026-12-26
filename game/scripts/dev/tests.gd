@@ -192,8 +192,8 @@ class Runner extends Node:
 			p.yaw = lerp_angle(p.yaw, atan2(-off.x, -off.z), 0.2)
 			p.bot = {"on": true, "move": Vector2(0, -1) if off.length() > 0.8 and not main.story.still else Vector2.ZERO}
 			return
-		# The long roads outside the valley are not walked in a test
-		if goal.y > -50.0 and p.global_position.distance_to(goal) > 420.0 and maxf(maxf(absf(goal.x), absf(goal.z)), maxf(absf(p.global_position.x), absf(p.global_position.z))) > Terrain.HALF:
+		# The long roads outside the valley are not walked in a test; under a roof the goal may still be the last one outside
+		if main.story.inside == "" and goal.y > -50.0 and p.global_position.distance_to(goal) > 420.0 and maxf(maxf(absf(goal.x), absf(goal.z)), maxf(absf(p.global_position.x), absf(p.global_position.z))) > Terrain.HALF:
 			var off := Vector3(-0.8, 0, 0.6) * 46.0
 			p.global_position = main.story.g(goal.x + off.x, goal.z + off.z) + Vector3.UP * 0.5
 			p.velocity = Vector3.ZERO
@@ -780,7 +780,8 @@ class Rescue extends Node:
 		for n in 3:
 			w._cry = 0.5
 			p.global_position = main.story.g(-150, 226) + Vector3.UP * 0.3
-			for i in 40:
+			# A place out of sight is drawn by lot, as on the road, and not every draw has one
+			for i in 120:
 				p.velocity = Vector3(-6, 0, -2.4)
 				w._trouble(0.5, p.global_position)
 				if w._live.has("trouble"):
