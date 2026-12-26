@@ -12,6 +12,8 @@ const KINDS := {
 	"hare": {"mesh": "hare", "hp": 6.0, "speed": 8.8, "walk": 0.0, "ears": 14.0, "stride": 3.0, "tall": 0.18, "long": 0.14, "wide": 0.13, "words": "Take the hare", "xp": 10, "gives": {"hare": 1}},
 	"wolf": {"mesh": "wolf", "hp": 46.0, "speed": 8.6, "walk": 1.2, "ears": 60.0, "stride": 2.9, "tall": 0.60, "long": 0.42, "wide": 0.22, "grow": 1.65, "words": "Skin the wolf", "xp": 30, "gives": {"wolf": 1},
 		"look": {"back": Color(0.250, 0.232, 0.212), "belly": Color(0.47, 0.44, 0.40), "patch": Color(0.60, 0.575, 0.54), "socks": Color(0.36, 0.325, 0.28), "size": 0.435, "hair": 0.021, "strand": 0.62, "fox": 1.0, "neck": Vector4(0.455, 0.14, 0.17, 0), "legs": Vector4(0.40, 0.160, 0.250, 0), "eye": Vector3(0.046, 0.528, 0.370), "wolfish": 1.0}},
+	"dog": {"mesh": "wolf", "hp": 100.0, "speed": 9.0, "walk": 1.2, "ears": 0.0, "stride": 2.5, "tall": 0.52, "long": 0.36, "wide": 0.19, "grow": 1.42, "words": "", "xp": 0, "gives": {},
+		"look": {"back": Color(0.27, 0.175, 0.105), "belly": Color(0.33, 0.245, 0.165), "patch": Color(0.30, 0.215, 0.14), "socks": Color(0.26, 0.175, 0.11), "size": 0.435, "hair": 0.021, "strand": 0.64, "fox": 1.0, "neck": Vector4(0.455, 0.14, 0.17, 0), "legs": Vector4(0.40, 0.160, 0.250, 0), "eye": Vector3(0.046, 0.528, 0.370), "wolfish": 1.0}},
 	# Four that hunters talk about. Each has been seen, and each leaves tracks that somebody patient can follow
 	"hubertus": {"mesh": "stag", "legend": true, "hp": 84.0, "speed": 11.0, "walk": 0.8, "ears": 40.0, "stride": 3.8, "tall": 1.17, "long": 0.68, "wide": 0.34, "grow": 1.10, "name": "The Stag of Saint Hubert", "words": "Kneel by the white stag", "xp": 220, "gives": {"hide": 2, "venison": 4, "crown": 1},
 		"look": {"back": Color(0.62, 0.59, 0.54), "belly": Color(0.70, 0.67, 0.62), "patch": Color(0.78, 0.76, 0.72), "socks": Color(0.42, 0.38, 0.33), "size": 1.12, "hair": 0.031, "neck": Vector4(1.23, 0.47, 0.38, 0), "legs": Vector4(1.03, 0.36, 0.56, 0), "eye": Vector3(0.065, 1.761, 0.879)}},
@@ -83,7 +85,7 @@ func _ready() -> void:
 			_coats[kind] = [white, white, _skin.mesh]
 	if not _coats.has(kind):
 		var look: Dictionary = data.get("look", {})
-		var coat := Mats.shader(COATS[data.mesh], look)
+		var coat := Mats.shader("fur_dog" if kind == "dog" else COATS[data.mesh], look)
 		var horn := Mats.shader("fur_antler", look.merged({"horn": 1.0}, true))
 		var bare := ArrayMesh.new()
 		bare.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, _skin.mesh.surface_get_arrays(0))

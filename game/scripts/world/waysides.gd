@@ -225,6 +225,10 @@ func _physics_process(dt: float) -> void:
 			_marks.append(["hole", Vector3(h[0], p.y, h[1]), 420.0])
 	for i in TRAILS.size():
 		_trail(i, p, sight)
+	Sheets.step(self, p)
+	if not Dog.ours():
+		var g := Dog.grave()
+		_mark(Dog.KEY, "trail", g.x, g.z, 240.0 * sight, p)
 	for i in RINKS.size():
 		_thing("rink%d" % i, RINKS[i][0], RINKS[i][1], 150.0, p, _rink.bind(i))
 		_mark("rink%d" % i, "rink", RINKS[i][0], RINKS[i][1], 260.0, p)
@@ -340,7 +344,7 @@ func _pitch(root: Node3D, spots: Array, i: int) -> void:
 		_open(chest, 4, 25), 2.2, func() -> bool: return not found(key) and _on_road()))
 
 
-func _open(chest: Node3D, ore: int, coins: int) -> void:
+func _open(chest: Node3D, ore: int, coins: int, sheet := true) -> void:
 	var k := 2 if Game.has("s5") else 1
 	player.enter("cast")
 	player.person.play("kneel_work", 0.2, 1.5)
@@ -349,6 +353,8 @@ func _open(chest: Node3D, ore: int, coins: int) -> void:
 	Game.add_ore(ore * k)
 	Game.add_coins(coins * k)
 	Game.add_xp(30)
+	if sheet:
+		Sheets.search(self)
 	wilds.save()
 
 

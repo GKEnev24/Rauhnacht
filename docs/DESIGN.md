@@ -88,7 +88,7 @@ One continuous country of 10 by 30 km, open after mission 1. Kaltental, the vall
 
 - **The story uses all of it.** Six chapters are played out in the country: *Silver* at Eisenau, *The Man Who Carved Faces* past Grenzfeld, *The Procession* on the road to the Alder water, *Your Own Grave* on the Crow Field near Lindtal, *The Other Servant* in the salt mine at Salzbrück, *The Wild Hunt* on the high moor by Windisch.
 - **Cities** (`scripts/world/town.gd`): Salzbrück with 188 houses and Obergmünd with 121, each round a square with a well, a fire and seven stalls, inside a wall. Bread, arms, furs, herbs and ale (with a table for dice) are sold in both.
-- **Everyone has a day and a bed.** Whoever lives in a place has a name, a house, a bed in it and something to do: a stall, a post, errands from door to door, the evening at the fire. After nine they walk home, and the door shuts behind them; the stalls stand empty until morning. Any house can be entered, and shows who is at home at that hour, asleep or up. Two watchmen in each city do it the other way round. Kaltental goes to bed at ten, unless the story needs somebody, and its houses open like all others. The soldiers of the two forts sleep on straw in their open tents.
+- **Everyone has a day and a bed.** Whoever lives in a place has a name, a house, a bed in it and something to do: a stall, a post, errands from door to door, the evening at the fire. After nine they walk home, and the door shuts behind them; the stalls stand empty until morning. Any house can be entered, and shows who is at home at that hour, asleep or up. Two watchmen in each city do it the other way round. Matthias can lie down by his own stove, too. Kaltental goes to bed at ten, unless the story needs somebody, and its houses open like all others. The soldiers of the two forts sleep on straw in their open tents.
 - **Words in the street.** Whoever he passes closely says good day, good evening, or asks him to put the axe away. Whoever has a task comes over and says so. He answers by holding the right mouse button and pressing 1, 2 or 3: a greeting, a question for news (which marks a place on the map), trade, yes or no. Walking on is an answer too.
 - **Beside the roads:** farms, watchtowers, chapels, shrines, ruins, gallows and diggings, one every few hundred metres. Some are held by the masked, some by people who trade a word or a meal.
 - **Bell shrines (8, and one in each of the 17 places):** rest, refill, save, fast travel.
@@ -106,6 +106,10 @@ One continuous country of 10 by 30 km, open after mission 1. Kaltental, the vall
 - **Hunts (4):** named elites from Ottilie's board; each gives a skill point and silver.
 - **People beyond the valley** (`scripts/world/folk.gd`): 19 with a name, a face and a voice. 18 of them have a task, of one to three steps: a fight, something to look at, goods to bring, a word to carry. Each has a small turn at the end, and the longest carries a letter from the south gate to the last farm in the north. Five of them keep a shop.
 - **The mare** (`scripts/world/mare.gd`): holding the use key anywhere outdoors whistles for her. She trots at 6 m/s and gallops at 13; a blow or an attack brings him down from the saddle.
+- **The dog** (`scripts/world/dog.gd`): sits by a child's grave in the plague field on the road to Wolfsgrund. Whoever shares his meat with him has company from then on. He walks at heel, runs ahead to whatever lies unfound within 75 m and waits there, and growls when somebody lies in wait. In a fight he keeps his distance, does nothing and cannot be hurt: company, not an advantage. He can be sent home, where he sits by the door.
+- **The regiment's pay** (`scripts/world/sheets.gd`): eight pen drawings of places in the country, found one after the other in chests and wagons, each with a note by the clerk who buried money there. Neither map nor compass shows the places. The drawings are made from the game itself (`tools/make_sheets.py`), so that what is drawn is what stands there.
+- **Notice boards** (`scripts/world/jobs.gd`): in eleven places a board stands near the fire with work for coins: raids, parcels against the clock, and wants. One piece at a time, new notices every day; 5, 15 and 30 pieces done give a skill point each.
+- **Singers:** in the same eleven places four people meet by the fire between half past five and half past eight and sing *Es ist ein Ros entsprungen* (1599) in four voices. Whoever listens to a verse is remembered; all eleven give a skill point.
 - **Neighbours on the road (3):** cornered by Perchten, and grateful.
 - **Lost names (12):** a child's token and one line about them. They change the last scene.
 - **Ore seams and chests:** material for the axe.
@@ -139,6 +143,8 @@ A normal action-adventure, not a punishing one: easy to pick up, spectacular to 
 
 ## Screens
 
+P stops the world and lets the camera fly for a picture (`scripts/ui/photo.gd`): zoom, blur and tilt, no words in it, saved under Pictures/Rauhnacht.
+
 A pause menu, and one book with four pages: map, skills, quests, inventory. Travel is on the map, forging in the inventory. The map is ink on old paper; it can be dragged and brought nearer, and a click on a bell finds it in the list. The two choices of the story are cards with a sign on each. The skills are a real tree with three limbs, and every skill, item, quest, setting and place has its own icon. Every setting says what it does while it is chosen. Behind an open menu the game goes dark and out of focus. On a quiet walk health and powers fade away; a fight, a wound or a chase brings them back. A red mark shows the side a blow came from.
 
 ## Look
@@ -158,7 +164,7 @@ All 207 are in `game/shaders`. Things of the same kind share one `.gdshaderinc`,
 | Icons (20) | `icon_*`: steel, gold, leather, bread, fish, glass, wax and others. `Press` draws every icon once in its material when the first menu opens; after that they are plain pictures |
 | Weapons and bone | `metal_*`, `plate_*`, `bone_*`, `man_*` (the pieces of the mill), `rune_*`, `shard`, `die`, `coin`, `carved`, `butt` (the target) |
 | People | `skin`, `eye_man`, `eye_glow`, `teeth`, `brow_*`, `hair_*`, `fur_fringe`, `fur_mantle`, `fur_coat`, `fur_hood`, `fringe`, `mask_*`, `ember_mask` |
-| Beasts | `fur_hind`, `fur_stag`, `fur_fox`, `fur_wolf`, `fur_antler`, `beast_*`, `mare_*`, `horse` |
+| Beasts | `fur_hind`, `fur_stag`, `fur_fox`, `fur_wolf`, `fur_dog`, `fur_antler`, `beast_*`, `mare_*`, `horse` |
 | Land and sky | `terrain`, `drift`, `ice`, `hole`, `peaks`, `sky`, `mist`, `cover`, `fir_*`, `tree_shadow`, `snowpack`, `icicle`, `dark` |
 | Weather, fire and fighting | `flake`, `haze`, `breath`, `avalanche`, `shimmer`, `pillar`, `flame_*`, `ember`, `smoke`, `coals_*`, `candle`, `wax`, `lamp_glass`, `window`, `glass`, `blood`, `spark`, `clod_*`, `trail`, `ring_*`, `years` |
 | Screen | `film` (lens, frost, moonbeams), `wound`, `backdrop`, `column`, `panel`, `map` |

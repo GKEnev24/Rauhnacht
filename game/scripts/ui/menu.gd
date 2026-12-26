@@ -1189,6 +1189,26 @@ func _beyond(rows: Array) -> void:
 		for i: int in Jobs.PLACES:
 			s.add_child(_tally(valley.wide.plan.places[i][0], W.found("carol%d" % i)))
 		s.add_child(Look.para("Whoever has heard them all has learned something that is on neither tree: a skill point.", 24, Look.DIM, "italic")), "music"])
+	var drawn: Array = range(Sheets.ALL.size()).filter(Sheets.have)
+	if not drawn.is_empty():
+		rows.append(["sheets", "The regiment's pay", "%d of %d" % [Sheets.done(), Sheets.ALL.size()], Look.BONE, func(s: Control) -> void:
+			_page(s, "sheet", "Side quest", "The regiment's pay", "A clerk has buried the pay of a whole regiment in eight places, and drawn each of them for his brother. The sheets lie at the bottom of chests and wagons along the roads. Neither map nor compass knows the places: hold the drawing against the country.")
+			for i in Sheets.ALL.size():
+				s.add_child(_tally(Sheets.ALL[i][3] if Sheets.have(i) else "A sheet that you have not found", Sheets.dug(i))), "sheet"])
+		for i: int in drawn:
+			if not Sheets.dug(i):
+				rows.append(["sheet%d" % i, "Sheet %d: %s" % [i + 1, Sheets.ALL[i][3]], "Not dug up", Look.BONE, func(s: Control) -> void:
+					_drawing(s, i), "sheet"])
+	rows.append(["dog", "The dog by the grave", "At home" if Dog.ours() and Dog.at_home() else ("With you" if Dog.ours() else "Not found"), Look.BONE, func(s: Control) -> void:
+		if not Dog.ours():
+			_page(s, "paw", "Beyond the valley", "The dog by the grave", "West of the valley, on the road to Wolfsgrund, a dog has been sitting in a plague field since the autumn. He lets nobody near the smallest cross. They say he takes meat, if one goes slowly.")
+			s.add_child(_glimpse(Dog.grave(), "paw", Color("8a6a2c")))
+			return
+		_page(s, "paw", "Your company", "Packan", "He walks at heel, leads you to what lies unfound beside the way, and growls when somebody waits ahead. When it comes to a fight he keeps out of it.")
+		if story:
+			_add(s, "back" if not Dog.at_home() else "paw", "Send him home" if not Dog.at_home() else "Call him", func() -> void:
+				story.main.dog.send(not Dog.at_home())
+				journal(TABS.find("Quests")), 28), "paw"])
 	rows.append(["wagons", "Lost wagons", "%d of %d" % [W.count("wagon"), W.WAGONS.size()], Look.BONE, func(s: Control) -> void:
 		_page(s, "letter", "Side quest", "Lost wagons", "Ten wagons never arrived. The baggage is still there, and so are the letters. A small lamp burns beside each of them, and nobody knows who fills it.")
 		s.add_child(_measure(W.count("wagon") / float(W.WAGONS.size()))), "letter"])
@@ -1208,6 +1228,20 @@ func _beyond(rows: Array) -> void:
 		for i in W.RIDES.size():
 			var t := W.best("ride%d" % i)
 			s.add_child(_tally(W.RIDES[i][0] + (", " + Contest.time(t) if t > 0.0 else ""), W.found("ride%d" % i))), "horseshoe"])
+
+
+## One of the clerk's drawings, as large as the page allows, and what he wrote under it.
+func _drawing(s: Control, i: int) -> void:
+	var pic := TextureRect.new()
+	pic.texture = load("res://assets/land/sheet_%d.jpg" % i)
+	pic.expand_mode = TextureRect.EXPAND_FIT_WIDTH_PROPORTIONAL
+	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	pic.custom_minimum_size = Vector2(584, 380)
+	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	s.add_child(pic)
+	s.add_child(Look.gap(8))
+	s.add_child(Look.label(Sheets.ALL[i][3], 30, Look.BRASS, "caps"))
+	s.add_child(Look.para(Sheets.ALL[i][4], 25, Look.BONE, "italic"))
 
 
 func _unseen(s: Control, n: int) -> void:

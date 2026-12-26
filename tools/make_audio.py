@@ -699,6 +699,29 @@ def m_snarl():
     fx("snarl", mix(1.5, (0, growl(1.25, 84, 91, 38, (640, 1500)), 1), (.02, growl(1.1, 126, 92, 44, (900, 2300)), .45), (0, band(noise(1.2, 93), 900, 4200) * env(int(1.2 * SR), .2, .7), .10)), .14, .9, .8, 5200)
 
 
+def woof(f, s, seed):
+    """One bark: the voice breaks upwards and falls again, half of it breath."""
+    t = T(s)
+    x = t / s
+    r = np.random.default_rng(seed)
+    g = f * (.72 + .55 * np.sin(np.pi * np.clip(x * 1.25, 0, 1)) ** .7 - .25 * x) * (1 + .02 * np.sin(TAU * 41 * t))
+    y = np.tanh(osc(g, "saw", 6500) * 2.6 + .35 * osc(g * .5, "saw", 5000) + .55 * r.standard_normal(len(t)))
+    y = band(y, 330, 760) + .75 * band(y, 900, 1750) + .28 * band(y, 2300, 3900) + .35 * band(y, None, 260)
+    return y * np.minimum(t / .008, 1) * np.exp(-np.clip(x - .42, 0, 1) * 6.5) * np.clip((1 - x) / .12, 0, 1)
+
+
+def m_bark():
+    """A big dog, twice, across a field."""
+    fx("bark", mix(1.1, (0, woof(330, .20, 3), 1), (.34, woof(352, .23, 8), .92)), .13, 1.0, .75, 3600)
+
+
+def m_whine():
+    """The same dog, when he is glad."""
+    t = T(.7)
+    g = 620 + 240 * np.sin(np.pi * np.clip(t / .55, 0, 1)) + 30 * np.sin(TAU * 7 * t)
+    fx("whine", (band(osc(g, "soft", 5000), 400, 3000) + .05 * band(noise(.7, 4), 700, 3000)) * env(len(t), .07, .3), .12, .7, .5, 4200)
+
+
 def m_slide():
     """A heavy disc of wood and iron on its way across the ice."""
     t = T(3.2)

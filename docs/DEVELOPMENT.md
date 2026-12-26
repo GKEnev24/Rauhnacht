@@ -109,6 +109,10 @@ A line of dialogue is found by a hash of the speaker and the words. After changi
     godot --path game -- --sandbox --mission=6 --abroad --shots=a/   all 17 places, a gallop, a far lake; --few or --place=6,10 for some
     godot --path game -- --sandbox --mission=6 --folk --shots=a/     the people beyond the valley, every task to its reward, and a ride; --task=mill for one
     godot --path game -- --sandbox --mission=6 --town --part=day     a city by day: walkers, stalls, greetings, answers, the stowed axe; --part=night: the way home, beds, a night's sleep; --part=bed; --part=home for Kaltental; --part=fort --place=6 for the tents; --place=8 for the other city
+    godot --path game -- --sandbox --mission=6 --notices             notice boards, a kept picture, the singers, the bed by the stove; --all for every board
+    godot --path game -- --sandbox --mission=6 --sheets              the clerk's drawings: found, dug up, in the book; --draw takes the pictures they are made from
+    godot --path game -- --sandbox --mission=6 --dog                 the dog: found, fed, at heel, leading, warning, out of a fight, at home
+    godot --path game -- --sandbox --mission=6 --town --part=tour --shots=a/  roadside places and villages, one picture after the other; --at= --kind= --far= --stops=
     godot --path game -- --sandbox --mission=6 --ways                camps, wagons, trails, wolves, waters, contests, rides, travellers; --part=wolf,ride for some
     godot --path game -- --sandbox --mission=6 --pen                  those who fight from afar stay inside the ground of a fight
     godot --path game -- --sandbox --mission=6 --steps                how far the planted feet slide in every gait, and how soon he stands

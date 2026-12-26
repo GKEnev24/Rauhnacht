@@ -22,6 +22,8 @@ instance uniform float beat = 0.0;
 instance uniform float pace = 0.0;   // 0 stands, 1 walks, 2 runs
 instance uniform float graze = 0.0;  // 0 head up, 1 down in the snow
 instance uniform float snow = 0.0;   // what has settled on the back
+instance uniform float sit = 0.0;    // 1: a dog that has sat down
+instance uniform float wag = 0.0;
 varying vec3 at;
 varying float shell;
 varying float near_face;
@@ -60,19 +62,27 @@ void vertex() {
 	float side = v.x > 0.0 ? 0.0 : PI;
 	// Walking the legs go in turn; running they gather in pairs, first the hind, then the fore
 	float fa = beat + mix(side, 0.45 * side / PI, run), ha = beat + mix(side + PI * 0.5, 2.5 + 0.35 * side / PI, run);
+	if (sit > 0.0) v.zy = turn(1.35 * sit * smoothstep(0.27, 0.36, v.z) * step(COLOR.b, 0.05)) * (v.zy - vec2(0.29, 0.36)) + vec2(0.29, 0.36); // the tail lies behind him
 	leg(v, COLOR.g, -legs.y, sin(fa) * mix(0.34, 0.85, run) * walk, -max(cos(fa), 0.0) * mix(0.7, 1.7, run) * walk, 0.50 * legs.x / 0.92);
-	leg(v, COLOR.b, legs.z + 0.10 * size, sin(ha) * mix(0.32, 0.90, run) * walk, max(cos(ha), 0.0) * mix(0.5, 1.2, run) * walk, 0.52 * legs.x / 0.92);
+	leg(v, COLOR.b, legs.z + 0.10 * size, sin(ha) * mix(0.32, 0.90, run) * walk - 0.45 * sit, max(cos(ha), 0.0) * mix(0.5, 1.2, run) * walk - 0.32 * sit, 0.52 * legs.x / 0.92);
 	// The trunk rocks in the gallop
 	v.y += (sin(beat + 1.2) * 0.055 * run + sin(beat * 2.0) * 0.012 * walk) * size;
 	v.yz = turn(sin(beat + 0.3) * 0.075 * run) * (v.yz - vec2(size, 0.0)) + vec2(size, 0.0);
 	// The neck bends down along its length
 	float n = smoothstep(0.0, 1.0, (-VERTEX.z - neck.y + (VERTEX.y - neck.x) * 0.55) / neck.z) * (1.0 - smoothstep(0.02, 0.10, shin));
-	float down = graze * 1.5 + (sin(beat) * 0.10 * run + sin(beat * 2.0) * 0.045 * walk);
+	float down = graze * 1.5 + 0.42 * sit + (sin(beat) * 0.10 * run + sin(beat * 2.0) * 0.045 * walk);
 	vec2 p = v.zy - vec2(-neck.y, neck.x);
 	v.zy = turn(down * n) * p + vec2(-neck.y, neck.x);
 	v.x += sin(TIME * 2.3 + size) * 0.012 * COLOR.r * size;
+	v.x += sin(TIME * 13.0) * 0.55 * wag * max(VERTEX.z - 0.29, 0.0);
 	VERTEX = v;
 	NORMAL.zy = turn(down * n) * NORMAL.zy;
+	if (sit > 0.0) {
+		float trunk = sit * (1.0 - smoothstep(0.0, 0.7, COLOR.g));
+		VERTEX.zy = turn(-0.68 * trunk) * (VERTEX.zy - vec2(-legs.y, legs.x)) + vec2(-legs.y, legs.x);
+		VERTEX.y = max(VERTEX.y, 0.004);
+		NORMAL.zy = turn(-0.68 * trunk) * NORMAL.zy;
+	}
 }
 
 void fragment() {
@@ -123,7 +133,7 @@ void fragment() {
 	// Deep between the hairs it is dark
 	float depth = mix(0.36, 1.0, smoothstep(0.0, 0.75, shell / tall));
 	float bare = max(max(nose, ball), horn);
-	c *= mix(depth, 1.0, max(bare, smoothstep(0.6, 0.9, shin) * 0.5)) * mix(0.62, 1.0, paint.a);
+	c *= mix(depth, 1.0, max(bare, smoothstep(0.6, 0.9, shin) * 0.8)) * mix(0.62, 1.0, paint.a);
 	if (horn > 0.5) {
 		float rough = fbm(vec2(at.x * 60.0 + at.z * 45.0, at.y * 14.0));
 		c = mix(vec3(0.085, 0.055, 0.032), vec3(0.42, 0.34, 0.24), smoothstep(0.35, 0.8, rough) * 0.45 + smoothstep(2.35, 2.62, at.y) * 0.6);

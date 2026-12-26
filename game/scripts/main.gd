@@ -14,6 +14,7 @@ var menu := Menu.new()
 var player: Player
 var story: Story
 var mare: Mare
+var dog: Dog
 var wilds: Wilds
 var _spin := 0.0
 var _cam: Camera3D
@@ -106,6 +107,8 @@ func _ready() -> void:
 	mare.visible = false
 	add_child(mare)
 	story.spot(mare, "Ride the mare", mare.mount, 2.4, func() -> bool: return mare.visible and not mare.ridden and not mare._coming and Mare.may(player))
+	dog = Dog.create(story, player, valley, wilds.ways)
+	add_child(dog)
 	player.rest()
 	Fx.warm.call_deferred(player)
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -124,6 +127,16 @@ func _ready() -> void:
 		add_child(w)
 	if args.has("rescue"):
 		var r := Tests.Rescue.new()
+		r.main = self
+		r.args = args
+		add_child(r)
+	if args.has("sheets"):
+		var r := Tests.Drawn.new()
+		r.main = self
+		r.args = args
+		add_child(r)
+	if args.has("dog"):
+		var r := Tests.Hound.new()
 		r.main = self
 		r.args = args
 		add_child(r)

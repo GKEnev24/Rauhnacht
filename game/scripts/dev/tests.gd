@@ -2208,6 +2208,198 @@ class Folks extends Abroad:
 
 
 ## Everything between the villages, one after the other: --mission=6 --ways [--part=camp,wagon,trail,wolf,lake,rink,butts,ride,road] [--shots=dir/]
+## The clerk's sheets: --mission=6 --sheets [--draw] [--shots=dir/]. They turn up in chests, and between the stones lies what they promise.
+## --draw takes the pictures that tools/make_sheets.py turns into drawings.
+class Drawn extends Towns:
+	func _ready() -> void:
+		add_child(lens)
+		await _wait(2.0)
+		p = main.player
+		p.control = true
+		p.immortal = true
+		main.wilds._patrol = 1e9
+		main.wilds._cry = 1e9
+		p.quarry._next = 1e9
+		Game.state.hour = 11.0
+		main.story.air.set_mood("day", 0.1)
+		var ways: Waysides = main.wilds.ways
+		ways._next = 1e9
+		var ground := main.valley.terrain
+		if args.has("draw"):
+			var marks := {}
+			for i in Sheets.ALL.size():
+				Game.state.finds.append("sheet%d" % i)
+				var v := Sheets.view(i)
+				var from: Vector3 = ground.ground(v[0]) + Vector3.UP * v[0].y
+				var to: Vector3 = ground.ground(v[1]) + Vector3.UP * v[1].y
+				_to(ground.ground(v[0]) - (to - from).normalized() * 3.0)
+				p.visible = false
+				await _wait(4.0)
+				var q := Sheets.where(i)
+				lens.fov = 52
+				await _view("raw_%d" % i, from, to, 52)
+				lens.fov = 52
+				lens.look_at_from_position(from, to)
+				lens.make_current()
+				await _wait(0.1)
+				marks[i] = [lens.unproject_position(ground.ground(Vector3(q.x, 0, q.y))).x / get_viewport().get_visible_rect().size.x, lens.unproject_position(ground.ground(Vector3(q.x, 0, q.y))).y / get_viewport().get_visible_rect().size.y]
+				p.visible = true
+			var f := FileAccess.open(String(args.shots) + "marks.json", FileAccess.WRITE)
+			f.store_string(JSON.stringify(marks))
+			f.close()
+			Game.leave()
+			return
+		var room := []
+		for i in Sheets.ALL.size():
+			var q := Sheets.where(i)
+			var s: Array = Waysides.steads()[Sheets.ALL[i][0]]
+			for t: Array in s[6]:
+				if Vector2(t[1] - q.x, t[2] - q.y).length() < 1.5:
+					room.append("%d: %s" % [i, t[0]])
+		_tell("every place to dig is free: %s" % [room], room.is_empty())
+		for k in Sheets.AFTER[-1]:
+			Sheets.search(ways)
+		await _until(func() -> bool: return not main.story._barking, 15.0)
+		_tell("%d chests hold all sheets" % Sheets.AFTER[-1], range(Sheets.ALL.size()).all(Sheets.have))
+		for i in Sheets.ALL.size():
+			_to(ground.ground(Vector3(Sheets.where(i).x + 1.0, 0, Sheets.where(i).y)))
+			await _wait(2.2)
+			var words: String = main.story._spot.get("words", "")
+			if i > 0 and i < Sheets.ALL.size() - 1:
+				_tell("sheet %d: %s, %d stones" % [i + 1, words, ways._up["dig%d" % i].root.get_child_count()], words.begins_with("Dig"))
+				Game.state.finds.append("dug%d" % i)
+				continue
+			var coins: int = Game.state.coins
+			var points: int = Game.state.points
+			if args.has("shots"):
+				await _shot("dig_before_%d" % i)
+			main.story.use_spot()
+			await _wait(1.4)
+			await _shot("digging_%d" % i)
+			var got := await _until(func() -> bool: return Game.state.coins > coins, 6.0)
+			await _wait(0.6)
+			await _shot("dug_%d" % i)
+			_tell("sheet %d dug up: %d coins, %d points" % [i + 1, Game.state.coins - coins, Game.state.points - points], got and Sheets.dug(i) and p.control and (i == 0 or Game.state.points > points))
+		Game.state.finds.erase("dug3")
+		main.menu._entry["quests"] = "sheet3"
+		main.menu.journal(Menu.TABS.find("Quests"))
+		await _wait(0.6)
+		await _shot("sheet_page")
+		_tell("the drawing is in the book", not main.menu._root.find_children("*", "TextureRect", true, false).is_empty())
+		main.menu.close()
+		Game.leave()
+
+
+## The dog: --mission=6 --dog [--shots=dir/]. He sits by the grave, takes meat, comes along, leads, warns, keeps out of a fight, waits at home.
+class Hound extends Towns:
+	func _ready() -> void:
+		add_child(lens)
+		await _wait(2.0)
+		p = main.player
+		p.control = true
+		p.immortal = true
+		main.wilds._patrol = 1e9
+		main.wilds._cry = 1e9
+		p.quarry._next = 1e9
+		Game.state.hour = 10.0
+		main.story.air.set_mood("day", 0.1)
+		Game.state.finds.erase(Dog.KEY)
+		var dog: Dog = main.dog
+		var g := main.valley.terrain.ground(Dog.grave())
+		_to(g + Vector3(6, 0, 6))
+		await _wait(3.0)
+		_tell("he sits by the grave: %.1f m from it" % dog.global_position.distance_to(g), dog.visible and dog.global_position.distance_to(g) < 2.5 and dog._sat > 0.9)
+		p.visible = false
+		var c := dog.global_position + Vector3.UP * 0.45
+		for q: Array in [["dog_sits", 2.6, -1.5], ["dog_sits_face", 2.0, -0.5]]:
+			await _view(q[0], c + dog._dir.rotated(Vector3.UP, q[2]) * q[1] + Vector3.UP * 0.35, c, 40)
+		p.visible = true
+		Game.state.goods.erase("venison")
+		Game.state.goods["hare"] = 1
+		_to(dog.global_position + Vector3(1.3, 0, 1.0))
+		await _wait(1.0)
+		_tell("he is offered meat: %s" % main.story._spot.get("words", "nothing"), main.story._spot.get("words", "").begins_with("Share"))
+		main.story.use_spot()
+		await _wait(2.5)
+		_tell("he takes it and comes along", Dog.ours() and Game.state.goods.get("hare", 0) == 0)
+		# At heel, over 60 metres
+		var road: Array = main.valley.wide.plan.roads[3]
+		var k := 40
+		_to(Vector3(road[k][0], 0, road[k][1]))
+		await _wait(3.0)
+		var far := 0.0
+		var sum := 0.0
+		var n := 0
+		var secs := 0.0
+		dog._tired = {}
+		p.bot = {"on": true, "sprint": false, "move": Vector2(0, -1)}
+		while secs < 14.0 and k < road.size() - 1:
+			var d := Vector2(road[k][0] - p.global_position.x, road[k][1] - p.global_position.z)
+			if d.length() < 5.0:
+				k += 1
+				continue
+			p.yaw = lerp_angle(p.yaw, atan2(d.x, d.y) + PI, 0.15)
+			await get_tree().physics_frame
+			secs += get_physics_process_delta_time()
+			if secs > 4.0 and dog._heading == Vector3.INF:
+				var gap := Dog._flat(dog.global_position - p.global_position).length()
+				far = maxf(far, gap)
+				sum += gap
+				n += 1
+			if absf(secs - 9.0) < 0.01 and args.has("shots"):
+				await _shot("dog_heel")
+		p.bot = {"on": true, "move": Vector2.ZERO}
+		_tell("at heel: %.1f m on average, %.1f at most" % [sum / maxf(n, 1), far], n > 100 and sum / n < 3.5 and far < 9.0)
+		var low := absf(dog.global_position.y - main.valley.terrain.height(dog.global_position.x, dog.global_position.z))
+		_tell("on the ground: %.2f" % low, low < 0.05)
+		# He leads to a wagon that lies 45 metres off
+		for i in Waysides.WAGONS.size():
+			Game.state.finds.erase("wagon%d" % i)
+		var w := main.valley.terrain.ground(Vector3(Waysides.WAGONS[0][0], 0, Waysides.WAGONS[0][1]))
+		_to(w + Vector3(28, 0, 26))
+		dog._tired = {}
+		var leads := await _until(func() -> bool: return dog._goal_key == "wagon0" and dog._heading != Vector3.INF, 12.0)
+		_tell("he has the scent: %s" % dog._goal_key, leads)
+		if leads:
+			var before := dog.global_position.distance_to(w)
+			await _wait(6.0)
+			await _shot("dog_leads")
+			_tell("and runs ahead: %.0f m closer, %.0f m from him" % [before - dog.global_position.distance_to(w), dog.global_position.distance_to(p.global_position)], before - dog.global_position.distance_to(w) > 6.0 and dog.global_position.distance_to(p.global_position) < 24.0)
+			_to(w + Vector3(3, 0, 3))
+			await _wait(4.0)
+			_tell("and stands by it: %.1f m" % dog.global_position.distance_to(w), dog.global_position.distance_to(w) < 6.0)
+			Game.state.finds.append("wagon0")
+			_tell("found: he comes back to heel", await _until(func() -> bool: return dog._heading == Vector3.INF or dog._goal_key != "wagon0", 3.0))
+		# Danger
+		var foe: Foe = main.wilds._spawn("dogtest", ["runner"], p.global_position + p.forward() * 30.0, 0.5)[0]
+		dog._warned = 0.0
+		_tell("he growls before anybody else knows", await _until(func() -> bool: return dog._warned > 0.0, 3.0) and not foe.awake)
+		foe.awake = true
+		foe.global_position = p.global_position + p.forward() * 3.0
+		await _wait(7.0)
+		_tell("he keeps out of the fight: %.0f m" % dog.global_position.distance_to(p.global_position), dog.global_position.distance_to(p.global_position) > 7.0 and foe.hp == foe.max_hp)
+		main.wilds._leave("dogtest")
+		await _wait(1.0)
+		_tell("and is back afterwards", await _until(func() -> bool: return dog.global_position.distance_to(p.global_position) < 4.0, 9.0))
+		await _wait(8.0)
+		p.visible = false
+		c = dog.global_position + Vector3.UP * 0.45
+		await _view("dog_side", c + dog._dir.rotated(Vector3.UP, -1.4) * 2.6 + Vector3.UP * 0.35, c, 40)
+		p.visible = true
+		# At home
+		dog.send(true)
+		_to(Valley.HOME + Dog.DOOR + Vector3(0, 0, -5))
+		await _wait(2.5)
+		_tell("sent home he sits there: %.1f m from his place" % Dog._flat(dog.global_position - Valley.HOME - Dog.DOOR).length(), dog.visible and Dog._flat(dog.global_position - Valley.HOME - Dog.DOOR).length() < 1.0)
+		p.visible = false
+		c = dog.global_position + Vector3.UP * 0.6
+		await _view("dog_home", c + Vector3(2.5, 1.2, -5.0), c + Vector3.UP * 0.5, 55)
+		p.visible = true
+		dog.send(false)
+		_tell("and comes when he is called", await _until(func() -> bool: return dog.visible and dog.global_position.distance_to(p.global_position) < 5.0, 12.0))
+		Game.leave()
+
+
 ## The notice boards: they stand free, each has work on it, and each kind of work is taken, done and paid with the pointer.
 class Notices extends Towns:
 	func _ready() -> void:

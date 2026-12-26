@@ -2338,6 +2338,17 @@ def paw(i):
 
 
 @icon
+def sheet(i):  # a drawing with a cross on it
+    i.poly((9, 8), (53, 5), (55, 56), (12, 59))
+    i.line((17, 47), (24, 38), w=2.4, cut=True)
+    i.line((28, 35), (34, 34), w=2.4, cut=True)
+    i.line((38, 32), (42, 27), w=2.4, cut=True)
+    i.line((38, 13), (48, 23), w=3.2, cut=True)
+    i.line((48, 12), (38, 24), w=3.2, cut=True)
+    i.poly((14, 24), (20, 14), (26, 23), cut=True)
+
+
+@icon
 def photo(i):  # a small picture in its frame
     i.poly((5, 11), (59, 11), (59, 53), (5, 53))
     i.poly((10.5, 16.5), (53.5, 16.5), (53.5, 47.5), (10.5, 47.5), cut=True)

@@ -367,6 +367,14 @@ func _goods(b: Array, things: Array) -> void:
 
 # ---- The singers ----
 
+## What one of them says to whoever has listened.
+const SUNG := [
+	["granny", "My mother sang the low part. Now I do, and I sing it for both of us."], ["maid", "You stood still for the whole verse. Nobody does that any more. God keep you on the road."],
+	["youth", "Was I flat? They say that I was flat. It is the cold, I swear."], ["burgher", "We were eleven last winter. We leave the gaps in the song where they stood."],
+	["man_1", "As long as we sing, nobody knocks. That is what we have noticed."], ["man_2", "We only know two verses. The one who knew the third went up the mountain."],
+	["woman_1", "Stay for one more, if you can. It is easier when somebody is listening."],
+]
+
 var _choir := {}
 
 
@@ -418,6 +426,12 @@ func _sing(dt: float) -> void:
 			Game.add_xp(40)
 			story.player.hp = minf(story.player.hp + story.player.max_hp * 0.5, story.player.max_hp)
 			story.hud.banner("Es ist ein Ros entsprungen", "%d of %d places still sing" % [n, Jobs.PLACES.size()], 4.5, Look.BRASS, "music", "A rose has sprung from a tender root, in the middle of the cold winter, when half the night was gone.")
+			for line: Array in SUNG:
+				var r: Array = there.filter(func(q: Dictionary) -> bool: return q.voice == line[0])
+				if not r.is_empty() and not Game.flag("sung_" + line[0]):
+					Game.set_flag("sung_" + line[0])
+					story.bark(line[0], line[1], r[0].name)
+					break
 			if n == Jobs.PLACES.size():
 				Game.state.points += 1
 				story.hud.gain("A skill point", Look.BRASS, "points")
@@ -999,6 +1013,9 @@ func lie_down() -> void:
 	var k: int = await story.ask(null, ["Sleep until morning", "Rest until evening"] if free else ["Rest for a while"])
 	if k < 0:
 		return
+	if not Game.flag("own_stove"):
+		Game.set_flag("own_stove")
+		story.bark("matthias", "The bed has got smaller, or I have got older.")
 	if free:
 		await sleep_until(7.0 if k == 0 else 17.0)
 	else:
