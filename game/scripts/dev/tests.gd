@@ -2080,6 +2080,24 @@ class Towns extends Folks:
 			_tell("%d of Kaltental lie in bed here" % town._in.beds.size(), town._in.beds.size() == Story.LODGING.values().filter(func(h: int) -> bool: return h == k).size())
 			var o: Vector3 = Director.ROOMS.lodge + Vector3.UP * 0.48
 			await _view("home_in_%d" % k, o + Vector3(1.2, 2.1, 1.2), o + Vector3(-2.4, 0.5, -2.2))
+			for r: Dictionary in town._in.beds.filter(func(q: Dictionary) -> bool: return Folk.PEOPLE.has(q.key)):
+				var own: Actor = story.cast[r.key]
+				var spot: Array = town._in.spots.filter(func(s: Dictionary) -> bool: return s.words == "Wake %s" % r.name)
+				Game.autoplay = 0
+				p.global_position = o + Vector3(town.BEDS[r.bed].x, 0.1, 1.2)
+				spot[0].what.call()
+				await _wait(0.5)
+				while main.hud.in_cinema() or not story.offer.is_empty():
+					story._skip = true
+					await get_tree().process_frame
+				var far := 0.0
+				for t in 16:
+					await _wait(0.5)
+					far = maxf(far, r.a.flat_to_point(o) if is_instance_valid(r.a) and r.a.visible else 99.0)
+				_tell("%s, woken and spoken to, stays in the room: %.1f m from its middle at most" % [r.name, far], far < 4.6)
+				_tell("and the village still has its own %s" % r.name, story.cast[r.key] == own and own != r.a)
+				await _shot("woken_" + r.key)
+			Game.autoplay = -1
 			await town.leave()
 			await _wait(0.6)
 		_tell("and back in the village: %.1f m from the door" % p.global_position.distance_to(Town.door_of(town._rows[1])), story.inside == "" and p.global_position.distance_to(Town.door_of(town._rows[1])) < 2.0)
@@ -2370,7 +2388,7 @@ class Folks extends Abroad:
 
 
 ## Everything between the villages, one after the other: --mission=6 --ways [--part=camp,wagon,trail,wolf,lake,rink,butts,ride,road] [--shots=dir/]
-## The map, his marks, the compass, the skill tree and the small things of the country: --mission=6 --explore [--part=help,map,land] [--shots=dir/]
+## The map, his marks, the compass, the skill tree and the small things of the country: --mission=6 --explore [--part=axe,help,map,land] [--shots=dir/]
 class Explorer extends Chase:
 	func _to(at: Vector3) -> void:
 		p.global_position = main.valley.terrain.ground(at) + Vector3.UP * 0.2
@@ -2394,7 +2412,9 @@ class Explorer extends Chase:
 		main.wilds._cry = 1e9
 		p.quarry._next = 1e9
 		Game.state.hour = 13.0
-		var part: String = args.get("part", "help,map,land")
+		var part: String = args.get("part", "axe,help,map,land")
+		if part.contains("axe"):
+			await _axe()
 		if part.contains("help"):
 			await _help()
 		if part.contains("map"):
@@ -2456,11 +2476,12 @@ class Explorer extends Chase:
 	func _words(n: Node) -> String:
 		return " ".join(n.find_children("*", "Label", true, false).filter(func(l: Label) -> bool: return l.is_visible_in_tree()).map(func(l: Label) -> String: return l.text))
 
-	func _map() -> void:
-		# The axe on his back is no weapon
+	## The axe on his back is no weapon.
+	func _axe() -> void:
+		await _until(func() -> bool: return p.state == "move", 20.0)
 		var wrath := p.wrath
 		p.stow(true)
-		await _wait(0.8)
+		_tell("the axe goes onto his back", await _until(func() -> bool: return p.stowed, 10.0))
 		for a: String in ["light", "heavy", "parry", "ability_1"]:
 			p.press_key(a)
 			await _wait(0.25)
@@ -2472,6 +2493,8 @@ class Explorer extends Chase:
 		await _wait(0.15)
 		_tell("drawn: he strikes", p.state == "attack")
 		await _wait(1.0)
+
+	func _map() -> void:
 		# An empty sheet, and what walking does to it
 		Fog.read("")
 		Fog._recalled = true
@@ -2498,6 +2521,26 @@ class Explorer extends Chase:
 		Fog.read("no such thing")
 		_tell("a damaged one is an empty sheet", Fog.share() == 0.0)
 		Fog.read(kept)
+		# Every bell in the list and the last sign can be reached, by wheel and by key
+		var rung: Array = Game.state.shrines.duplicate()
+		Game.state.shrines = range(main.valley.land.shrines.size())
+		c = await _chart()
+		var sc: ScrollContainer = c.get_parent().find_children("*", "ScrollContainer", true, false)[-1]
+		var tall := sc.get_v_scroll_bar().max_value
+		_tell("the panel stays on the screen: down to %d of %d" % [sc.get_global_rect().end.y, main.menu.get_viewport().get_visible_rect().size.y], sc.get_global_rect().end.y < main.menu.get_viewport().get_visible_rect().size.y)
+		var at := sc.get_global_transform_with_canvas() * (sc.size / 2.0)
+		for i in 60:
+			var e := InputEventMouseButton.new()
+			e.button_index = MOUSE_BUTTON_WHEEL_DOWN
+			e.pressed = true
+			e.position = main.menu.get_viewport().get_final_transform() * at
+			e.global_position = e.position
+			Input.parse_input_event(e)
+			await get_tree().process_frame
+		_tell("the wheel brings it to its end: %d of %d" % [sc.scroll_vertical + sc.size.y, tall], sc.scroll_vertical + sc.size.y > tall - 2.0)
+		await _shot("map_scrolled")
+		Game.state.shrines = rung
+		main.menu.close()
 		# His own mark
 		c = await _chart()
 		c.zoom(0.5, c.size / 2.0)
@@ -4587,6 +4630,19 @@ class Table extends Duel:
 		var before: int = Game.state.coins + t.purse()
 		_tell("%s: a table, a view and a price" % game, m.open == "table" and not _buttons(t.side).is_empty())
 		Engine.time_scale = 6.0
+		# The rules, by the key and by the button, and out of them again without leaving the table
+		var foot := _button("How to play")
+		_tell("%s: a button for the rules" % game, foot != null)
+		t.help()
+		await _wait(0.4)
+		await _shot(game + "_help")
+		_tell("%s: the rules fit on the page" % game, t._help.get_combined_minimum_size().y <= t.size.y + 1.0 and t._help.is_ancestor_of(t.get_viewport().gui_get_focus_owner()))
+		var esc := InputEventAction.new()
+		esc.action = "ui_cancel"
+		esc.pressed = true
+		Input.parse_input_event(esc)
+		await _wait(0.3)
+		_tell("%s: back at the table" % game, t._help == null and m.open == "table" and t.get_viewport().gui_get_focus_owner() != null)
 		var n := 0
 		var begun := false
 		var end := Time.get_ticks_msec() + 45000

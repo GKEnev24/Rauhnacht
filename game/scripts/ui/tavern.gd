@@ -15,8 +15,34 @@ const GAMES := {
 	"house": ["The House of Fortune", "house", "Everyone throws two dice in turn. An empty room takes a coin from you; a full one gives you its coins. The wedding in the middle, seven, only ever takes. The lucky pig, two, empties every room but the wedding, and the king, twelve, empties the whole house. Four has no room."],
 	"mill": ["Nine Men's Morris", "mill", "Nine pieces each. Set them down in turn, then push them along the lines. Three in a row are a mill, and a mill takes one piece from the other side. Whoever has only three left may jump anywhere. Two pieces left, or no way to move, and the game is lost."],
 }
+## The help beside a table: how it goes, what the second column is called, and its rows: [dice or a word, what it means].
+## The worth of dice is worked out by the game itself.
+const HELP := {
+	"bones": [["Both of you put in the same stake. Whoever first has 3000 points takes it.",
+		"On your turn you throw six dice. Click the ones you want to keep. At least one has to count.",
+		"Then choose: throw the other dice again for more points, or write down what you have and end your turn.",
+		"If nothing in a throw counts, all points of this turn are lost, and the dice go across. What is written down is safe.",
+		"If all six dice count, you take them all up again and go on.",
+		"The fewer dice you throw, the likelier it is that nothing counts. With one or two left it is often wiser to write down."], "What counts", [
+		[[1], "Each one"], [[5], "Each five"], [[1, 1, 1], "Three ones"], [[2, 2, 2], "Three twos"], [[6, 6, 6], "Three sixes. Others in the same way"], [[4, 4, 4, 4], "Every further one alike doubles it"],
+		[[1, 2, 3, 4, 5], "Five in a row"], [[2, 3, 4, 5, 6], "Five in a row, up to the six"], [[1, 2, 3, 4, 5, 6], "Six in a row"]]],
+	"house": [["You choose what one coin on the board stands for. Then you throw two dice in turn.",
+		"Add both dice up: that is the number of the room.",
+		"If the room is empty, you put a coin in it. If a coin lies there, it is yours.",
+		"You may stop before any throw of yours. What lies in the house then stays there."], "The rooms", [
+		["2", "The lucky pig: you take everything, but not the wedding"], ["4", "Has no room. Nothing happens"], ["7", "The wedding: you always put a coin in"], ["12", "The king: you take everything, the wedding too"],
+		["Others", "Empty: put a coin in. Full: take it"]]],
+	"mill": [["Each of you has nine pieces. In turn you set them down on the free points.",
+		"When all are set, you push one piece at a time along a line to the next free point.",
+		"Three of yours in a row on a line are a mill. Each time you close one, you take a piece from the other side.",
+		"Whoever has only three pieces left may jump to any free point.",
+		"Whoever has two pieces left, or cannot move, has lost."], "Good to know", [
+		["Open", "Move a piece out of a mill and back in, and it takes again"], ["Block", "Two of theirs in a row: put yours on the third point"], ["Room", "The points where four lines meet give the most ways to move"]]],
+}
 
 var menu: Menu
+var _help: Control
+var _focus: Control
 var who := ""
 var game := ""
 var stake := 0
@@ -134,6 +160,98 @@ func _coin(at: Vector3) -> MeshInstance3D:
 	return m
 
 
+## How it is played, over the table and as often as he likes. The game waits behind it, stake and all.
+func help() -> void:
+	Sound.play("ui_select", -8.0)
+	if _help:
+		_help.queue_free()
+		_help = null
+		(get_child(0) as Control).focus_behavior_recursive = FOCUS_BEHAVIOR_INHERITED
+		var to: Array = [_focus] if is_instance_valid(_focus) and _focus.is_visible_in_tree() else side.get_children().filter(func(c: Node) -> bool: return c is Button and not c.disabled)
+		if not to.is_empty():
+			to[0].grab_focus()
+		return
+	_focus = get_viewport().gui_get_focus_owner()
+	(get_child(0) as Control).focus_behavior_recursive = FOCUS_BEHAVIOR_DISABLED
+	_help = Look.panel(34)
+	_help.mouse_filter = MOUSE_FILTER_STOP
+	_help.add_theme_stylebox_override("panel", Look.box(Color(0.03, 0.032, 0.038, 0.985), 34))
+	add_child(Look.fill(_help))
+	var q: Array = HELP[game]
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 14)
+	_help.add_child(v)
+	v.add_child(Look.label("How to play %s" % GAMES[game][0], 38, Look.BONE, "caps"))
+	v.add_child(Look.rule())
+	var row := HBoxContainer.new()
+	row.size_flags_vertical = SIZE_EXPAND_FILL
+	row.add_theme_constant_override("separation", 56)
+	v.add_child(row)
+	var cols := []
+	for title: String in ["How it goes", q[1]]:
+		var col := VBoxContainer.new()
+		col.size_flags_horizontal = SIZE_EXPAND_FILL
+		col.add_theme_constant_override("separation", 14)
+		col.add_child(Look.label(title, 28, Look.BRASS, "caps"))
+		row.add_child(col)
+		cols.append(col)
+	for i in q[0].size():
+		cols[0].add_child(_line(Look.label(str(i + 1), 28, Look.BRASS, "text", 600), 34, q[0][i]))
+	for r: Array in q[2]:
+		var dice: bool = r[0] is Array
+		cols[1].add_child(_line(_faces(r[0]) if dice else Look.label(r[0], 26, Look.BRASS, "text", 600), 236 if dice else 92, r[1], str(SixBones.worth(r[0])) if dice else ""))
+	var b := Look.mark(Look.button("Back to the table", 28), "back", 28)
+	b.size_flags_horizontal = SIZE_SHRINK_BEGIN
+	b.pressed.connect(help)
+	v.add_child(b)
+	b.grab_focus()
+
+
+func _line(first: Control, wide: float, words: String, worth_ := "") -> HBoxContainer:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 14)
+	first.custom_minimum_size.x = wide
+	first.size_flags_vertical = SIZE_SHRINK_BEGIN
+	h.add_child(first)
+	var l := Look.para(words, 25)
+	l.size_flags_horizontal = SIZE_EXPAND_FILL
+	h.add_child(l)
+	if worth_ != "":
+		h.add_child(Look.label(worth_, 30, Look.BRASS, "text", 600))
+	return h
+
+
+## Dice as they lie on the table, seen from above.
+static func _faces(v: Array) -> Control:
+	var c := Control.new()
+	c.custom_minimum_size.y = 36
+	c.draw.connect(func() -> void:
+		var bone := StyleBoxFlat.new()
+		bone.bg_color = Color("ddd0b4")
+		bone.set_corner_radius_all(6)
+		for i in v.size():
+			var o := Vector2(i * 39.0, 1.0)
+			c.draw_style_box(bone, Rect2(o, Vector2(34, 34)))
+			var n: int = v[i]
+			var pips := [Vector2.ZERO] if n % 2 == 1 else []
+			if n > 1:
+				pips += [Vector2(-1, -1), Vector2(1, 1)]
+			if n > 3:
+				pips += [Vector2(1, -1), Vector2(-1, 1)]
+			if n == 6:
+				pips += [Vector2(-1, 0), Vector2(1, 0)]
+			for p: Vector2 in pips:
+				c.draw_circle(o + Vector2(17, 17) + p * 9.0, 3.3, Color("241a12"), true, -1, true))
+	return c
+
+
+## The help is closed by the same key, or by the one that would otherwise leave the table.
+func _unhandled_input(e: InputEvent) -> void:
+	if e is InputEventKey and e.pressed and not e.echo and e.physical_keycode == KEY_H or _help and (e.is_action_pressed("pause") or e.is_action_pressed("ui_cancel")):
+		get_viewport().set_input_as_handled()
+		help()
+
+
 func _wait(sec: float) -> void:
 	var t := create_tween()
 	t.tween_interval(sec)
@@ -219,7 +337,7 @@ func places(at: Array, ids: Array, r := 34.0, marked := []) -> void:
 			_last = ids[i]
 			picked.emit(100 + ids[i]))
 		_over.add_child(b)
-		if ids[i] == _last:
+		if ids[i] == _last and _help == null:
 			b.grab_focus()
 	if _over.get_child_count() > 0 and get_viewport().gui_get_focus_owner() == null:
 		(_over.get_child(0) as Button).grab_focus()

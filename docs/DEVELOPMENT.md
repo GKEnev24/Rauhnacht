@@ -122,7 +122,7 @@ A line of dialogue is found by a hash of the speaker and the words. After changi
     godot --path game -- --sandbox --mission=6 --weather             each kind of weather by day and by night
     godot --path game -- --sandbox --mission=6 --deeds               the house with every trophy in it
     godot --path game -- --sandbox --mission=6 --works               a vein broken, a chest opened, a bell rung, a hand warmed: each with its own movement
-    godot --path game -- --sandbox --mission=6 --explore             tasks in every village and how they are found, blank map, marks, the compass in stretches, what the skill tree keeps to itself, one of each small thing; --part=help, map or land
+    godot --path game -- --sandbox --mission=6 --explore             tasks in every village and how they are found, blank map, marks, the compass in stretches, what the skill tree keeps to itself, one of each small thing; --part=axe, help, map or land
     godot --path game -- --sandbox --mission=6 --flay                a hind from both sides, a fox and a wolf skinned, a hare taken
     godot --path game -- --sandbox --mission=6 --roast               meat and fish held over a fire by the road: raw, brown and burnt
     godot --path game -- --sandbox --mission=6 --smudge              herbs gathered in eight places, then the house smoked on foot; --home for four places only

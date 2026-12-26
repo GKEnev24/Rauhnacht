@@ -613,12 +613,21 @@ func journal(tab := 0) -> void:
 		back.grab_focus.call_deferred()
 
 
-func _side(body: HBoxContainer) -> VBoxContainer:
+func _side(body: HBoxContainer, scrolls := false) -> VBoxContainer:
 	var p := Look.panel(28)
 	p.custom_minimum_size.x = 460
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 12)
-	p.add_child(v)
+	if scrolls:
+		var sc := ScrollContainer.new()
+		sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		sc.follow_focus = true
+		Look.scroll(sc)
+		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sc.add_child(v)
+		p.add_child(sc)
+	else:
+		p.add_child(v)
 	body.add_child(p)
 	return v
 
@@ -961,7 +970,7 @@ func _map(body: HBoxContainer) -> void:
 			chart.way = Track.way(story, player.global_position, chart.aim[0])
 	chart.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	body.add_child(chart)
-	var side := _side(body)
+	var side := _side(body, true)
 	side.add_child(Look.label("Kaltental", 42, Look.BONE, "caps"))
 	side.add_child(Look.para("You have seen %s of the country. The rest is drawn as you go." % ("%.1f %%" % (Fog.share() * 100.0)), 22, Look.DIM, "italic"))
 	side.add_child(Look.hint("stow" if Game.gamepad else "heavy", "Put a mark on the map, or take it away", 22))
@@ -977,20 +986,6 @@ func _map(body: HBoxContainer) -> void:
 				chart._after_mark(), 24)
 	fill.call()
 	chart.marked.connect(fill)
-	for k: Array in [["", Color.WHITE, "You"], ["story", Look.BLOOD, "Where the story leads"], ["bell", Chart.BELL, "Bell shrine"], ["subtitles", Chart.TASK, "Somebody needs help"], ["quests", Chart.TASK, "A neighbour's task"], ["flag", Chart.MARK, "Your own mark"], ["camp", Chart.CAMP, "Percht camp"], ["camp", Chart.CLEARED, "Where you have been"], ["house", Chart.PLACE, "Farm or cottage"], ["cross", Chart.PLACE, "Chapel"], ["ember", Chart.PLACE, "Travellers' fire"], ["pyre", Chart.CAMP, "Taken by the masked"]]:
-		var h := HBoxContainer.new()
-		h.add_theme_constant_override("separation", 12)
-		var dot := Control.new()
-		dot.draw.connect(func() -> void:
-			if k[0] == "":
-				dot.draw_colored_polygon(PackedVector2Array([Vector2(15, 4), Vector2(23, 25), Vector2(15, 20), Vector2(7, 25)]), k[1])
-			else:
-				Chart.seal(dot, dot.size / 2, 14.0, k[0], k[1]))
-		dot.custom_minimum_size = Vector2(30, 30)
-		dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		h.add_child(dot)
-		h.add_child(Look.label(k[2], 22, Look.DIM))
-		side.add_child(h)
 	side.add_child(Look.gap(8))
 	side.add_child(Look.rule())
 	side.add_child(Look.label("Travel by bell", 28, Look.BRASS, "caps"))
@@ -1010,6 +1005,23 @@ func _map(body: HBoxContainer) -> void:
 				chart.picked.connect(func(at: int) -> void:
 					if at == i:
 						b.grab_focus())
+	side.add_child(Look.gap(8))
+	side.add_child(Look.rule())
+	side.add_child(Look.label("Signs on the map", 28, Look.BRASS, "caps"))
+	for k: Array in [["", Color.WHITE, "You"], ["story", Look.BLOOD, "Where the story leads"], ["bell", Chart.BELL, "Bell shrine"], ["subtitles", Chart.TASK, "Somebody needs help"], ["quests", Chart.TASK, "A neighbour's task"], ["flag", Chart.MARK, "Your own mark"], ["camp", Chart.CAMP, "Percht camp"], ["camp", Chart.CLEARED, "Where you have been"], ["house", Chart.PLACE, "Farm or cottage"], ["cross", Chart.PLACE, "Chapel"], ["ember", Chart.PLACE, "Travellers' fire"], ["pyre", Chart.CAMP, "Taken by the masked"]]:
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 12)
+		var dot := Control.new()
+		dot.draw.connect(func() -> void:
+			if k[0] == "":
+				dot.draw_colored_polygon(PackedVector2Array([Vector2(15, 4), Vector2(23, 25), Vector2(15, 20), Vector2(7, 25)]), k[1])
+			else:
+				Chart.seal(dot, dot.size / 2, 14.0, k[0], k[1]))
+		dot.custom_minimum_size = Vector2(30, 30)
+		dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		h.add_child(dot)
+		h.add_child(Look.label(k[2], 22, Look.DIM))
+		side.add_child(h)
 
 
 func _may_travel() -> bool:
@@ -1699,9 +1711,14 @@ func table(game: String, who: String) -> void:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 14)
 	m.add_child(v)
-	v.add_child(Tavern.sit(self, game, who))
+	var tavern := Tavern.sit(self, game, who)
+	v.add_child(tavern)
 	var foot := HBoxContainer.new()
+	foot.add_theme_constant_override("separation", 34)
 	foot.add_child(Look.hint("pause", "Get up. A stake on the table stays there", 21))
+	if not Game.gamepad:
+		foot.add_child(Look.hint_key("H", "", 21))
+	_add(foot, "subtitles", "How to play", tavern.help, 26)
 	v.add_child(foot)
 
 

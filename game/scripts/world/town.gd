@@ -126,7 +126,7 @@ func _leave() -> void:
 	all = []
 	for r: Dictionary in _kin:
 		story.spots.erase(r.spot)
-		folk.gone(r.key, true)
+		folk.gone(r.key)
 	_kin = []
 	for w in _wares:
 		w.queue_free()
@@ -283,15 +283,15 @@ func _tell_who(i: int) -> void:
 ## Kaltental's own can be spoken to while there is something to speak of.
 func _reach(r: Dictionary) -> void:
 	var a: Actor = r.a
-	if is_instance_valid(r.was) and is_same(r.was, a) or r.was == null and a == null:
+	if a == null and r.was == null or a != null and is_same(folk._here.get(r.key), a):
 		return
 	story.spots.erase(r.spot)
 	r.was = a
 	r.spot = {}
 	if a == null:
-		folk.gone(r.key, true)
+		folk.gone(r.key)
 		return
-	folk._here[r.key] = a
+	folk.arrived(r.key, a)
 	r.spot = story.spot(a, "Speak with %s" % r.name, func() -> void: _talk(r), 2.3, func() -> bool: return is_instance_valid(a) and a.visible and folk.wants(r.key) and not story.busy and not story.player.small and story.offer.is_empty())
 
 
@@ -721,6 +721,7 @@ func _embody(r: Dictionary, at: Vector3, face: float, pose: String) -> void:
 
 
 func _away(r: Dictionary) -> void:
+	r.way = []
 	if r.a == null:
 		return
 	story.spots.erase(r.spot)
@@ -848,7 +849,7 @@ func _step(r: Dictionary) -> void:
 
 
 func _physics_process(_dt: float) -> void:
-	if story == null or story.hud.in_cinema():
+	if story == null or story.hud.in_cinema() or story.inside != "":
 		return
 	for r: Dictionary in all:
 		if r.a == null or not is_instance_valid(r.a) or r.way.is_empty() or story.offer.get("a") == r.a:
@@ -1044,6 +1045,8 @@ func enter(k: int) -> void:
 	await story.fade_out(0.35)
 	for r: Dictionary in all:
 		_away(r)
+	# Nobody steps into the street again while the room is being built
+	_t = 3.0
 	await story.into("lodge", 0.0, 2.15, PI)
 	_furnish(k)
 	story.player.control = true

@@ -494,13 +494,18 @@ func asks(who: String) -> Dictionary:
 ## One of them has stepped into the street, or gone from it. Town knows when.
 func arrived(who: String, a: Actor) -> void:
 	_here[who] = a
-	story.cast[who] = a
+	if not ours(who):
+		story.cast[who] = a
 
 
-## The story keeps its own people.
-func gone(who: String, kept := false) -> void:
+## Kaltental's own belong to the story, which sends them about: whoever lies in a bed there is only their likeness.
+static func ours(who: String) -> bool:
+	return PEOPLE[who][0] == Town.KALTENTAL
+
+
+func gone(who: String) -> void:
 	_here.erase(who)
-	if not kept and story.cast.has(who):
+	if not ours(who) and story.cast.has(who):
 		story.cast.erase(who)
 
 
@@ -691,21 +696,20 @@ func _talk(who: String) -> void:
 func _scene(who: String, lines: Array) -> void:
 	var a: Actor = _here[who]
 	var back := a.facing
-	# Several speak with one voice: for these words it is theirs
+	story.cine(true, true)
+	# Several speak with one voice: for these words it is theirs. Not before the scene has begun, which calls the story's own people home
 	var v := voice(who)
 	var other: Variant = story.cast.get(v)
 	story.cast[v] = a
 	story.called[v] = Director.NAMES[who]
-	story.cine(true, true)
 	story.face_to("matthias", a.global_position)
 	a.look(story.player.global_position)
 	for l: Array in lines:
 		await story.say(l[0], l[1], l[2] if l.size() > 2 else "")
 	story.called.erase(v)
-	if v != who:
-		if other == null:
-			story.cast.erase(v)
-		else:
-			story.cast[v] = other
+	if other == null:
+		story.cast.erase(v)
+	else:
+		story.cast[v] = other
 	a.look(a.global_position + Vector3(sin(back), 0, cos(back)))
 	story.uncine()

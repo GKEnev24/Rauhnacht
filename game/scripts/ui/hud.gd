@@ -181,8 +181,8 @@ func _steer(dt: float) -> void:
 	var to: Vector3 = aim[0]
 	var p := player.global_position
 	if to == Vector3.INF or to.y < -50.0 or p.y < -50.0 or story.inside != "" or story.chasing or maxf(absf(to.x), absf(to.z)) < Terrain.HALF and maxf(absf(p.x), absf(p.z)) < Terrain.HALF:
-		# Under a roof and in the valley he goes straight for it
-		lead = to
+		# Under a roof and in the valley he goes straight for it; from inside a house no way leads to what is outside
+		lead = Vector3.INF if p.y < -50.0 and to.y > -50.0 else to
 		_way_to = Vector3.INF
 		_rest = 0.0
 		return
