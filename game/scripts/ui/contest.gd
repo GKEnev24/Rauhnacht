@@ -1,6 +1,6 @@
 class_name Contest
 extends Control
-## What people do out of doors for a few coins: ice-stock on the lakes, a match with the crossbow, a ride against the hour glass.
+## What people do out of doors for a few coins: ice-stock on the lakes, a match with the crossbow, a ride or a sledge run against the hour glass.
 ## Runs over the game; `over` says that it has ended, one way or another.
 
 signal over
@@ -90,10 +90,12 @@ func _page(score: Array, keys: Array) -> void:
 		draw_string(f, Vector2(x + wide + 10, c.y + 119), q[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Look.BONE)
 		x += wide + 34 + f.get_string_size(q[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
 	var top := Vector2(64, 330)
-	for i in (0 if score.is_empty() else 2):
-		draw_texture_rect(Look.soft(), Rect2(top + Vector2(-180, -120), Vector2(660, 190 + 44 * score.size())), false, Color(0, 0, 0, 0.8))
+	if not score.is_empty():
+		draw_texture_rect(Look.soft(), Rect2(top + Vector2(-180, -120), Vector2(660, 190 + 44 * score.size())), false, Color(0, 0, 0, 0.72))
 	for s: Array in score:
-		draw_string(f, top, s[0], HORIZONTAL_ALIGNMENT_LEFT, 230, 24, Color(Look.BONE, 0.82))
+		draw_string_outline(f, top, s[0], HORIZONTAL_ALIGNMENT_LEFT, 230, 24, 7, Color(0, 0, 0, 0.5))
+		draw_string_outline(Look.font("text", 600), top + Vector2(190, 1), str(s[1]), HORIZONTAL_ALIGNMENT_RIGHT, 110, 29, 8, Color(0, 0, 0, 0.5))
+		draw_string(f, top, s[0], HORIZONTAL_ALIGNMENT_LEFT, 230, 24, Color(Look.BONE, 0.9))
 		draw_string(Look.font("text", 600), top + Vector2(190, 1), str(s[1]), HORIZONTAL_ALIGNMENT_RIGHT, 110, 29, s[2] if s.size() > 2 else Look.BONE)
 		top.y += 42.0
 
@@ -219,8 +221,8 @@ static func butt(root: Node3D, at: Vector3, turn: float) -> void:
 	wall.set_meta("butt", true)
 
 
-## Where a ride begins: a post with a horseshoe over a board, and a lantern.
-static func post(root: Node3D, at: Vector3, turn: float) -> void:
+## Where a ride begins: a post with a horseshoe over a board, and a lantern. A sledge run has a plain board.
+static func post(root: Node3D, at: Vector3, turn: float, shod := true) -> void:
 	var n := StaticBody3D.new()
 	n.collision_mask = 0
 	root.add_child(n)
@@ -228,13 +230,14 @@ static func post(root: Node3D, at: Vector3, turn: float) -> void:
 	n.rotation.y = turn + PI
 	_part(n, _box(Vector3(0.14, 2.6, 0.14)), "beam", Vector3(0, 1.1, 0), Vector3.ZERO, 0.4)
 	_part(n, _box(Vector3(0.92, 0.36, 0.05)), "plank_old", Vector3(0.22, 1.86, 0.10), Vector3(0, 0, -0.03), 0.3)
-	var shoe := TorusMesh.new()
-	shoe.inner_radius = 0.070
-	shoe.outer_radius = 0.105
-	shoe.rings = 28
-	shoe.ring_segments = 8
-	var iron := _part(n, shoe, "iron", Vector3(0, 1.46, 0.085), Vector3(PI / 2.0, 0, 0))
-	iron.scale = Vector3(1, 0.45, 1.15)
+	if shod:
+		var shoe := TorusMesh.new()
+		shoe.inner_radius = 0.070
+		shoe.outer_radius = 0.105
+		shoe.rings = 28
+		shoe.ring_segments = 8
+		var iron := _part(n, shoe, "iron", Vector3(0, 1.46, 0.085), Vector3(PI / 2.0, 0, 0))
+		iron.scale = Vector3(1, 0.45, 1.15)
 	var c := CollisionShape3D.new()
 	var s := CylinderShape3D.new()
 	s.radius = 0.15
@@ -695,11 +698,17 @@ class Match extends Contest:
 
 ## Along a road, between torches, before the sand has run out.
 class Ride extends Contest:
-	const EVERY := 7
-	const GATES := 12
 	## Seconds for each hundred metres: gold, silver, bronze.
 	const PACE := [8.3, 9.4, 11.2]
 	const WIDE := 5.0
+
+	## What it is called in the book, which road it follows from where, points of the road between two gates, and how many gates.
+	var kind := "ride"
+	var icon := "horseshoe"
+	var way_of: Array = []
+	var every := 7
+	var count := 12
+	var pace: Array = PACE
 
 	var gates: Array[Vector3] = []
 	var at := 0
@@ -713,14 +722,20 @@ class Ride extends Contest:
 
 	func _ready() -> void:
 		super()
-		var q: Array = Waysides.RIDES[which]
-		var road := Waysides.road(q[1])
-		for i in GATES + 1:
-			var a: Array = road[q[2] + i * EVERY]
+		_choose()
+		for i in count + 1:
+			var a: Array = way_of[i * every]
 			gates.append(ways.at(a[0], a[1]))
-		for i in range(q[2] + 1, q[2] + GATES * EVERY + 1):
-			long += Vector2(road[i][0], road[i][1]).distance_to(Vector2(road[i - 1][0], road[i - 1][1]))
-		var way := (gates[1] - gates[0]) * Vector3(1, 0, 1)
+		for i in range(1, count * every + 1):
+			long += Vector2(way_of[i][0], way_of[i][1]).distance_to(Vector2(way_of[i - 1][0], way_of[i - 1][1]))
+		_set_out((gates[1] - gates[0]) * Vector3(1, 0, 1))
+		_light()
+
+	func _choose() -> void:
+		var q: Array = Waysides.RIDES[which]
+		way_of = Waysides.road(q[1]).slice(q[2])
+
+	func _set_out(way: Vector3) -> void:
 		var mare: Mare = ways.story.main.mare
 		mare.visible = true
 		mare.global_position = ways.valley.terrain.ground(gates[0] - way.normalized() * 7.0)
@@ -728,7 +743,6 @@ class Ride extends Contest:
 		player.yaw = mare.rotation.y + PI
 		player.pitch = -0.12
 		mare.mount()
-		_light()
 		say_words("The sand runs when you pass the first torches")
 
 	func _exit_tree() -> void:
@@ -737,13 +751,13 @@ class Ride extends Contest:
 				t.queue_free()
 
 	func mark() -> Array:
-		return ["gate", gates[mini(at, GATES)], 1e9]
+		return ["gate", gates[mini(at, count)], 1e9]
 
 	## Torches on both sides of the next three gates.
 	func _light() -> void:
-		while _torches.size() < mini(at + 3, GATES + 1):
+		while _torches.size() < mini(at + 3, count + 1):
 			var i := _torches.size()
-			var way := ((gates[mini(i + 1, GATES)] - gates[maxi(i - 1, 0)]) * Vector3(1, 0, 1)).normalized()
+			var way := ((gates[mini(i + 1, count)] - gates[maxi(i - 1, 0)]) * Vector3(1, 0, 1)).normalized()
 			var side := way.cross(Vector3.UP)
 			var n := Node3D.new()
 			ways.add_child(n)
@@ -752,8 +766,12 @@ class Ride extends Contest:
 				Valley.torch(n, ways.at(o.x, o.z), 2.3, 0.5, 3.6, 15.0)
 			_torches.append(n)
 
-	static func allowed(metres: float, rank: int) -> float:
-		return metres / 100.0 * PACE[rank]
+	static func allowed(metres: float, rank: int, by: Array = PACE) -> float:
+		return metres / 100.0 * by[rank]
+
+	## Off the mare one may get up again; off a sledge the run is over.
+	func _lost() -> bool:
+		return _off > 5.0 or player.fighting() and player.state != "ride"
 
 	func _physics_process(dt: float) -> void:
 		if at > 0:
@@ -761,23 +779,23 @@ class Ride extends Contest:
 		_off = _off + dt if player.state != "ride" else 0.0
 		var p := player.global_position
 		var gap := ((gates[at] - p) * Vector3(1, 0, 1)).length()
-		if _off > 5.0 or gap > 330.0 or not player.alive() or player.fighting() and player.state != "ride" or clock > allowed(long, 2) * 1.5:
-			ways.story.hud.gain("The ride is over.", Look.DIM, "horseshoe")
+		if _lost() or gap > 330.0 or not player.alive() or clock > allowed(long, 2, pace) * 1.5:
+			ways.story.hud.gain("The %s is over." % ("ride" if kind == "ride" else "run"), Look.DIM, icon)
 			finish()
 			return
-		var way := ((gates[mini(at + 1, GATES)] - gates[maxi(at - 1, 0)]) * Vector3(1, 0, 1)).normalized()
+		var way := ((gates[mini(at + 1, count)] - gates[maxi(at - 1, 0)]) * Vector3(1, 0, 1)).normalized()
 		var d := (p - gates[at]) * Vector3(1, 0, 1)
 		if d.dot(way) > 0.0 and absf(d.dot(way.cross(Vector3.UP))) < WIDE + 1.5 and d.length() < 12.0:
 			at += 1
 			Sound.play("piece", -4.0, 0.8 + 0.04 * at)
 			if at == 1:
-				say_words("Ride!")
+				say_words("Ride!" if kind == "ride" else "Let it run!")
 			elif at > 1:
 				say_words("")
 			if at >= 3 and is_instance_valid(_torches[at - 3]):
 				_torches[at - 3].queue_free()
-			if at > GATES:
-				at = GATES
+			if at > count:
+				at = count
 				_settle()
 				return
 			_light()
@@ -786,42 +804,88 @@ class Ride extends Contest:
 		var hud := ways.story.hud
 		var rank := 3
 		for i in 3:
-			if clock <= allowed(long, i):
+			if clock <= allowed(long, i, pace):
 				rank = i
 				break
-		var key := "ride%d" % which
+		var key := kind + str(which)
 		var was := Waysides.best(key)
 		if was == 0.0 or clock < was:
 			Game.state.records[key] = snappedf(clock, 0.01)
 			if was > 0.0:
-				hud.gain("Your best ride here", Look.BRASS, "horseshoe")
+				hud.gain("Your best time here", Look.BRASS, icon)
 		if rank == 3:
-			hud.banner(Contest.time(clock), "Too slow for a prize", 3.0, Look.DIM, "horseshoe")
+			hud.banner(Contest.time(clock), "Too slow for a prize", 3.0, Look.DIM, icon)
 		else:
 			Sound.play("victory", -4.0)
-			hud.banner(Contest.time(clock), ["Gold", "Silver", "Bronze"][rank], 3.6, Look.BRASS, "horseshoe")
+			hud.banner(Contest.time(clock), ["Gold", "Silver", "Bronze"][rank], 3.6, Look.BRASS, icon)
 			# Every medal is paid once
 			for i in range(2, rank - 1, -1):
-				if not Waysides.found("medal%d%d" % [which, i]):
-					Game.state.finds.append("medal%d%d" % [which, i])
+				var medal := "%s%d%d" % ["medal" if kind == "ride" else kind + "_medal", which, i]
+				if not Waysides.found(medal):
+					Game.state.finds.append(medal)
 					Game.add_coins([45, 25, 15][i])
 					Game.add_xp([60, 40, 25][i])
 			if rank <= 1:
-				_won("ride", Waysides.RIDES.size())
+				_won(kind, _all())
 		finish()
+
+	func _all() -> int:
+		return Waysides.RIDES.size()
+
+	func _keys() -> Array:
+		return [["sprint", "Gallop"], ["dodge", "Get off"]]
 
 	func _draw() -> void:
 		var rank := 0
-		while rank < 2 and clock > allowed(long, rank):
+		while rank < 2 and clock > allowed(long, rank, pace):
 			rank += 1
-		var left := allowed(long, rank) - clock
-		_page([["Time", Contest.time(clock), Look.BRASS], [["Gold", "Silver", "Bronze"][rank], Contest.time(maxf(left, 0.0)), Look.BONE if left > 6.0 else Color("e0402f")], ["Torches", "%d of %d" % [at, GATES]]], [["sprint", "Gallop"], ["dodge", "Get off"]] if at < 2 else [])
+		var left := allowed(long, rank, pace) - clock
+		_page([["Time", Contest.time(clock), Look.BRASS], [["Gold", "Silver", "Bronze"][rank], Contest.time(maxf(left, 0.0)), Look.BONE if left > 6.0 else Color("e0402f")], ["Torches", "%d of %d" % [at, count]]], _keys() if at < 2 else [])
 		var cam := player.cam
 		var q := gates[at] + Vector3.UP * 2.6
 		if not cam.is_position_behind(q):
 			var o := cam.unproject_position(q)
 			if Rect2(Vector2(120, 120), size - Vector2(240, 420)).has_point(o):
 				Look.diamond(self, o, 9.0, Look.BRASS)
+
+
+# ---- Sledge runs ----
+
+## Down a mountain road on a horn sledge. Whoever brakes too late is in the snow, and whoever brakes too often gets no prize.
+class Run extends Ride:
+	var sledge: Sledge
+
+	func _choose() -> void:
+		var q: Array = Waysides.RUNS[which]
+		kind = "run"
+		icon = "sledge"
+		every = 4
+		count = 11
+		pace = [q[4], q[4] * 1.14, q[4] * 1.4]
+		var road := Waysides.road(q[1])
+		for i in every * count + 1:
+			way_of.append(road[q[2] + i * q[3]])
+
+	func _all() -> int:
+		return Waysides.RUNS.size()
+
+	func _lost() -> bool:
+		return _off > 0.4
+
+	func _set_out(way: Vector3) -> void:
+		sledge = Sledge.new()
+		sledge.player = player
+		sledge.valley = ways.valley
+		ways.add_child(sledge)
+		sledge.global_position = ways.valley.terrain.ground(gates[0] - way.normalized() * 5.0)
+		sledge.rotation.y = atan2(way.x, way.z)
+		player.yaw = sledge.rotation.y + PI
+		player.pitch = -0.16
+		sledge.mount()
+		say_words("Push off. The sand runs when you pass the first torches")
+
+	func _keys() -> Array:
+		return [["forward", "Push off"], ["left", "Lean left"], ["right", "Lean right"], ["back", "Brake"]]
 
 
 static func time(sec: float) -> String:

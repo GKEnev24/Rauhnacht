@@ -170,6 +170,11 @@ func _pass_time(dt: float) -> void:
 	Game.state.hour += dt / (90.0 if h > 6.5 and h < 17.0 else 45.0)
 	if inside != "":
 		return
+	# In the morning he looks up once, also after a night in a bed
+	var day := int(Game.state.hour / 24.0)
+	if h > 6.6 and h < 10.0 and day != _looked and Atmosphere.today() in Atmosphere.SAID and Game.state.mission >= 1 and not player.fighting():
+		_looked = day
+		hud.gain(Atmosphere.SAID[Atmosphere.today()], Look.FROST, "winter")
 	# The sky moves on only where it is the one that should be there: storms and scenes with a sky of their own keep theirs.
 	# Whoever leaves the valley leaves the sky of its chapter behind
 	var now := weather()
@@ -179,6 +184,8 @@ func _pass_time(dt: float) -> void:
 
 
 var _sky := ""
+## The day whose weather he has already looked at.
+var _looked := -1
 
 
 ## Whether the player is out in the country, where the chapters of Kaltental do not reach.

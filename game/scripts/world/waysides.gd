@@ -51,6 +51,9 @@ const BOUTS := [[3285.4, 318.3, 2.484], [-271.6, 2520.6, -2.224], [670.7, -2676.
 ## Rides: name, road, the post where they begin.
 const RIDES := [["The Saint Leonard's Ride", 3, 12], ["The Salt Post", 5, 8], ["The Frozen Mile", 15, 30], ["The Watchman's Round", 12, 20]]
 ## Others on the road: who, what they say, what they want, what they say to that.
+## Downhill on a horn sledge: [name, road, first point, which way along the road, seconds a hundred metres for gold].
+const RUNS := [["The Monk's Fall", 2, 66, -1, 7.8], ["The Woodcutters' Way", 0, 50, 1, 6.4], ["The Pilgrims' Slide", 21, 47, -1, 6.6], ["The Salt Drop", 7, 105, -1, 6.8]]
+
 const WANDERERS := [
 	["man_2", "You would not have something to eat? I would not ask, if it were only for me.", "food", ["man_2", "God see you for it. There was a wagon beside the road back there, if you want to know. Nobody was with it."]],
 	["woman_1", "Please, have you a flask of something? My brother is lying in the barn, and he does not stop shaking.", "flask", ["woman_1", "I will tell him a stranger gave it. He likes strangers. He used to."]],
@@ -163,6 +166,10 @@ static func signs() -> Array:
 		if "ride%d" % i in Game.state.known:
 			var at := _post(i)
 			out.append([at.x, at.z, "horseshoe", false, RIDES[i][0]])
+	for i in RUNS.size():
+		if "run%d" % i in Game.state.known:
+			var at := _start(i)
+			out.append([at.x, at.z, "sledge", false, RUNS[i][0]])
 	# Whoever has rung a bell has seen what lies round it
 	var rung: Array = Game.state.shrines.map(func(i: int) -> Vector2: return Vector2(bells[i][1], bells[i][3]))
 	for i in steads().size():
@@ -183,6 +190,11 @@ static func road(i: int) -> Array:
 
 static func _post(i: int) -> Vector3:
 	var a: Array = road(RIDES[i][1])[RIDES[i][2]]
+	return Vector3(a[0], 0, a[1])
+
+
+static func _start(i: int) -> Vector3:
+	var a: Array = road(RUNS[i][1])[RUNS[i][2]]
 	return Vector3(a[0], 0, a[1])
 
 
@@ -244,6 +256,10 @@ func _physics_process(dt: float) -> void:
 		var q := _post(i)
 		_thing("ride%d" % i, q.x, q.z, 170.0, p, _ride_post.bind(i))
 		_mark("ride%d" % i, "ride", q.x, q.z, 200.0, p)
+	for i in RUNS.size():
+		var q := _start(i)
+		_thing("run%d" % i, q.x, q.z, 170.0, p, _run_post.bind(i))
+		_mark("run%d" % i, "run", q.x, q.z, 260.0, p)
 	if contest and contest.has_method("mark"):
 		_marks = [contest.mark()]
 	_wander(0.25, p)
@@ -668,6 +684,27 @@ func _ride_post(root: Node3D, spots: Array, i: int) -> void:
 	here = at(here.x + side.x * 2.7, here.z + side.z * 2.7)
 	Contest.post(root, here, atan2(dir.x, dir.z))
 	spots.append(story.spot(here, "Ride: %s" % RIDES[i][0], func() -> void: _begin(Contest.Ride.new(), i), 3.4, func() -> bool: return _on_road() and Mare.may(player)))
+
+
+## At the top of a run: a post with a lamp, and sledges that woodcutters have left there.
+func _run_post(root: Node3D, spots: Array, i: int) -> void:
+	var here := _start(i)
+	var r: Array = RUNS[i]
+	var n: Array = road(r[1])[r[2] + r[3]]
+	var dir := (Vector3(n[0], 0, n[1]) - here).normalized()
+	var side := dir.cross(Vector3.UP)
+	here = at(here.x + side.x * 3.4, here.z + side.z * 3.4)
+	Contest.post(root, here, atan2(dir.x, dir.z), false)
+	for k in 2:
+		var o := here + side * (1.3 + k * 0.95) - dir * (0.3 + k * 0.4)
+		var s := Node3D.new()
+		root.add_child(s)
+		Sledge.build(s)
+		var turn := atan2(dir.x, dir.z) + 0.10 - k * 0.22
+		var f := Basis(Vector3.UP, turn)
+		s.position = at(o.x, o.z)
+		s.rotation = Vector3(-atan2(at(o.x + f.z.x, o.z + f.z.z).y - at(o.x - f.z.x, o.z - f.z.z).y, 2.0), turn, atan2(at(o.x + f.x.x * 0.4, o.z + f.x.z * 0.4).y - at(o.x - f.x.x * 0.4, o.z - f.x.z * 0.4).y, 0.8))
+	spots.append(story.spot(here, "Sledge: %s" % r[0], func() -> void: _begin(Contest.Run.new(), i), 3.4, func() -> bool: return _on_road() and Mare.may(player)))
 
 
 func _begin(c: Contest, i: int) -> void:

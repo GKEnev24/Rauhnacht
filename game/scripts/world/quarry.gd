@@ -53,7 +53,7 @@ func _come() -> bool:
 ## Beyond the valley, between dusk and morning, in the woods and away from people.
 func _wild_night() -> bool:
 	var p := player.global_position
-	return maxf(absf(p.x), absf(p.z)) > 1000.0 and Atmosphere.at_hour(maxf(Game.state.hour, 0.0)) in ["night", "dusk", "morning"] and valley.terrain.wild(p.x, p.z).g > 0.2 and story.main.wilds.ways.contest == null \
+	return maxf(absf(p.x), absf(p.z)) > 1000.0 and Atmosphere.at_hour(maxf(Game.state.hour, 0.0)) in ["night", "snowfall", "frosty", "dusk", "morning", "mist"] and valley.terrain.wild(p.x, p.z).g > 0.2 and story.main.wilds.ways.contest == null \
 			and not valley.wide.plan.places.any(func(q: Array) -> bool: return Vector2(q[1] - p.x, q[3] - p.z).length() < q[4] + 130.0)
 
 

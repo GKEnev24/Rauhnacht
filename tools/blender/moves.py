@@ -213,6 +213,11 @@ def author(made, heads, TR, TA, parents):
             "shoot_idle": C["Pistol_Idle_Loop"], "shoot": C["Pistol_Shoot"], "reload": C["Pistol_Reload"], "throw": slam, "shield": C["Idle_Shield_Loop"], "shield_break": C["Idle_Shield_Break"], "shield_dash": C["Shield_Dash_RM"].in_place(),
             "crouch": C["Crouch_Idle_Loop"], "fall": C["Jump_Loop"], "land": C["Jump_Land"], "jump": C["Jump_Start"], "slide": C["Slide_Loop"], "climb": C["ClimbUp_1m_RM"].in_place(), "hook": C["Melee_Hook"].then(C["Melee_Hook_Rec"], .04)}
     out["ready"] = ready
+    # On a horn sledge: leaning back a little, legs long and heels against the bar, both hands on the horns in front of him
+    ride = C["Sitting_Idle_Loop"].turn("spine_01", X, -10).turn("neck_01", X, 8)
+    for q, s in (("l", 1), ("r", -1)):
+        ride = ride.turn(f"thigh_{q}", X, -6).turn(f"calf_{q}", X, -42).turn(f"foot_{q}", X, 26).turn(f"upperarm_{q}", X, -58).turn(f"upperarm_{q}", Z, 9 * s).turn(f"lowerarm_{q}", X, 24)
+    out["sledge"] = ride
     # Bare hands: the library's boxer, on his guard, on his feet, behind his arms and leaning out of a blow
     fists = C["Punch_Jab"].hold(0, 1.6).wobble("spine_02", X, 1.6, .8).shift([(t * .2, 0, 0, -.012 * (t % 2)) for t in range(9)])
     out["fists"] = fists

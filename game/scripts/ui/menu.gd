@@ -1229,15 +1229,18 @@ func _beyond(rows: Array) -> void:
 		_page(s, "fisher", "Fishing", "The angler's book", "Six lakes, eleven kinds of fish, and no lake holds them all. The heaviest of each kind is written down here.")
 		for f: String in Angling.FISH:
 			s.add_child(_tally("%s, %.2f kg" % [Rules.GOODS[f].name, W.best("fish_" + f)] if f in caught else "%s: %s" % [Rules.GOODS[f].name, _waters(f)], f in caught)), "fisher"])
-	rows.append(["contests", "Matches and rides", "%d of %d" % [W.count("rink") + W.count("butts") + W.count("bout") + W.count("ride"), W.RINKS.size() + W.BUTTS.size() + W.BOUTS.size() + W.RIDES.size()], Look.BONE, func(s: Control) -> void:
-		_page(s, "horseshoe", "For coins", "Matches and rides", "Ice-stock on three lakes, the butts at Unterau, Obergmünd and Wolfsgrund, a ring for bare hands behind the inns of Lindtal, Unterau, Obergmünd and Salzbrück, and four roads where the mare may run as she likes. Whoever wins everywhere at one of them gets a skill point.")
+	rows.append(["contests", "Matches and rides", "%d of %d" % [W.count("rink") + W.count("butts") + W.count("bout") + W.count("ride") + W.count("run"), W.RINKS.size() + W.BUTTS.size() + W.BOUTS.size() + W.RIDES.size() + W.RUNS.size()], Look.BONE, func(s: Control) -> void:
+		_page(s, "horseshoe", "For coins", "Matches and rides", "Ice-stock on three lakes, the butts at Unterau, Obergmünd and Wolfsgrund, a ring for bare hands behind the inns of Lindtal, Unterau, Obergmünd and Salzbrück, four roads where the mare may run as she likes, and four that are steep enough for a sledge. Whoever wins everywhere at one of them gets a skill point.")
 		for q: Array in [["rink", W.RINKS, "Ice-stock"], ["butts", W.BUTTS, "Shooting"]]:
 			s.add_child(_tally("%s: won at %d of %d. Best: %d" % [q[2], W.count(q[0]), q[1].size(), int(W.best(q[0]))], W.count(q[0]) == q[1].size()))
 		for i in W.BOUTS.size():
 			s.add_child(_tally("Beaten: " + Bout.MEN[i][0].get_slice(",", 0), W.found("bout%d" % i)))
 		for i in W.RIDES.size():
 			var t := W.best("ride%d" % i)
-			s.add_child(_tally(W.RIDES[i][0] + (", " + Contest.time(t) if t > 0.0 else ""), W.found("ride%d" % i))), "horseshoe"])
+			s.add_child(_tally(W.RIDES[i][0] + (", " + Contest.time(t) if t > 0.0 else ""), W.found("ride%d" % i)))
+		for i in W.RUNS.size():
+			var t := W.best("run%d" % i)
+			s.add_child(_tally(W.RUNS[i][0] + (", " + Contest.time(t) if t > 0.0 else ""), W.found("run%d" % i))), "horseshoe"])
 
 
 ## One of the clerk's drawings, as large as the page allows, and what he wrote under it.

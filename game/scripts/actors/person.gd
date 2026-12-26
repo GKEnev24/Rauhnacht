@@ -4,7 +4,7 @@ extends Node3D
 
 const PEOPLE := "res://assets/people/%s.gltf"
 const LOOPS: Array[String] = ["fists", "fists_f", "fists_b", "fists_l", "fists_r", "cover", "stance", "walk_f", "walk_l", "walk_r", "walk_b", "jog_f", "jog_l", "jog_r", "jog_b", "sprint", "charge", "slide", "shield", "prowl", "shamble", "lurk", "guard", "guard_walk", "charge_hold", "boss_idle", "idle", "talk", "arms_folded",
-	"lantern", "sit", "sit_talk", "kneel_work", "carry", "pray", "push", "walk_old", "shoot_idle", "ready", "lean", "crouch", "fall", "climb", "chop", "broken_say"]
+	"lantern", "sit", "sit_talk", "sledge", "kneel_work", "carry", "pray", "push", "walk_old", "shoot_idle", "ready", "lean", "crouch", "fall", "climb", "chop", "broken_say"]
 ## Poses in which the soles belong on the ground and the head is free.
 const UPRIGHT: Array[String] = ["stance", "idle", "talk", "arms_folded", "lantern", "lean", "guard", "guard_walk", "boss_idle", "prowl", "shamble", "carry", "shield", "shoot_idle", "ready", "charge_hold", "parry", "light_1", "light_2", "light_3", "light_4", "heavy", "cast", "drink", "nod", "no", "open", "interact", "call"]
 ## Whether breath freezes where the camera is; the sky decides.

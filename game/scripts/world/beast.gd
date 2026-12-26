@@ -169,6 +169,8 @@ func _alarm() -> float:
 	# Standing still he is a tree; bent low he is nearly one
 	var loud := 0.22 if v < 0.4 else (0.30 if v < Player.SOFT + 0.2 else (0.72 if v < Player.JOG + 0.4 else 1.0))
 	var far: float = data.ears * loud * (0.67 if Game.has("h1") else 1.0) * (0.5 if Nights.on(8) else 1.0)
+	# Snow swallows steps, and in the mist nothing sees far
+	far *= {"snow": 0.85, "mist": 0.70 if Atmosphere.at_hour(Game.state.hour) == "mist" else 1.0}.get(Atmosphere.today(), 1.0)
 	if d.normalized().dot(-global_basis.z) < 0.2 and state == "graze":
 		far *= 0.72
 	if d.length() > far:

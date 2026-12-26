@@ -2431,6 +2431,120 @@ class Drawn extends Towns:
 
 
 ## Bare hands: --mission=6 --bout [--at=1] [--shots=dir/]. A ring is free and flat, a fighter who thinks wins, one who only covers loses, the count, and everything put back.
+## Every kind of weather over one village, by day and by night: --weather
+class Skies extends Towns:
+	func _ready() -> void:
+		add_child(lens)
+		await _wait(5.0)
+		p = main.player
+		p.control = true
+		p.immortal = true
+		main.wilds._patrol = 1e9
+		p.quarry._next = 1e9
+		main.wilds.ways._next = 1e9
+		var road := Waysides.road(0)
+		var c: Vector3 = main.valley.terrain.ground(Vector3(road[60][0], 0, road[60][1]))
+		_to(c)
+		await _wait(6.0)
+		for k: String in Atmosphere.TURNS:
+			_tell("%s: every sky it asks for is there" % k, Atmosphere.TURNS[k].values().all(func(m: String) -> bool: return Atmosphere.MOODS.has(m) and m in Atmosphere.BY_HOUR))
+		for q: Array in [[24.0, 7.6], [24.0, 11.0], [24.0, 21.0], [48.0, 8.0], [48.0, 11.5], [120.0, 7.6], [120.0, 21.5]]:
+			main.story._looked = -1
+			Game.state.hour = q[0] + q[1]
+			await _wait(0.4)
+			var want := Atmosphere.at_hour(Game.state.hour)
+			main.story.air.current = ""
+			main.story.air.set_mood(want, 0.0)
+			await _wait(2.6)
+			print("WEATHER day %d %.1f h: %s, %s" % [q[0] / 24.0, q[1], Atmosphere.today(), main.story.air.current])
+			var said: bool = main.hud._gains.get_children().any(func(l: Node) -> bool: return Atmosphere.SAID.get(Atmosphere.today(), "-") in str(l.get("text")))
+			_tell("%s at %.1f, said in the morning %s" % [want, q[1], said], main.story.air.current == want and (said or q[1] > 10.0))
+			if q[1] < 10.0:
+				await _shot("sky_said_%s" % want)
+			await _view("sky_%s_%d" % [want, q[1]], c + Vector3.UP * 2.6, main.valley.terrain.ground(Vector3(road[64][0], 0, road[64][1])) + Vector3.UP * 14.0, 70)
+		get_tree().quit()
+
+
+## Down every sledge run once: --sledge [--at=run]
+class Slope extends Towns:
+	func _ready() -> void:
+		add_child(lens)
+		await _wait(5.0)
+		p = main.player
+		p.control = true
+		p.immortal = true
+		main.wilds._patrol = 1e9
+		p.quarry._next = 1e9
+		var W: Waysides = main.wilds.ways
+		W._next = 1e9
+		Game.state.hour = 11.0
+		for i in Waysides.RUNS.size():
+			if args.has("at") and i != int(args.at):
+				continue
+			var o := Waysides._start(i)
+			_to(W.at(o.x, o.z))
+			await _wait(4.0)
+			if args.has("shots"):
+				await _shot("run%d_post" % i)
+			W._begin(Contest.Run.new(), i)
+			await _wait(0.8)
+			var c: Contest.Run = W.contest
+			var s := c.sledge
+			var g := s.global_transform.affine_inverse()
+			for b: String in ["pelvis", "hand_l", "hand_r", "foot_l", "foot_r", "ball_l", "head"]:
+				print("SLEDGE %s %s" % [b, (g * p.person.bone_position(b)).snapped(Vector3.ONE * 0.01)])
+			if args.has("shots"):
+				for v: Array in [["side", Vector3(2.4, 0.9, 0.3)], ["front", Vector3(0.9, 1.0, 2.6)], ["back", Vector3(-1.2, 1.5, -2.0)]]:
+					await _look_at(s, v[1], "run%d_%s" % [i, v[0]])
+			var t0 := Time.get_ticks_msec()
+			if not args.has("shots"):
+				Engine.time_scale = 3.0
+			var fast := 0.0
+			var off := 0.0
+			var shot := 0
+			var road: Array = c.way_of
+			var k := 1
+			while is_instance_valid(c) and W.contest == c and Time.get_ticks_msec() - t0 < 110000:
+				await get_tree().physics_frame
+				if not is_instance_valid(c) or W.contest != c:
+					break
+				var q := p.global_position
+				while k < road.size() - 1 and Vector2(road[k][0] - q.x, road[k][1] - q.z).length() < 7.0 + s._speed * 0.45:
+					k += 1
+				var d := atan2(road[k][0] - q.x, road[k][1] - q.z)
+				var bend := angle_difference(p.facing, d)
+				var far := mini(k + 2, road.size() - 1)
+				var next := absf(angle_difference(d, atan2(road[far][0] - road[k][0], road[far][1] - road[k][1]))) if far > k else 0.0
+				var slow: bool = s._speed > lerpf(24.0, 7.0, clampf(maxf(next, absf(bend)), 0.0, 1.0))
+				p.bot = {"on": true, "move": Vector2(clampf(-bend * 3.0, -0.9, 0.9), 0.44 if slow else -0.44)}
+				fast = maxf(fast, s._speed)
+				off = maxf(off, 1.0 - main.valley.terrain.ways(q.x, q.z).r)
+				if args.has("shots") and Time.get_ticks_msec() - t0 > 9000 + shot * 9000 and shot < 2:
+					shot += 1
+					await _shot("run%d_way%d" % [i, shot])
+					await _look_at(s, Vector3(2.6, 1.0, 1.6), "run%d_fast%d" % [i, shot])
+			p.bot = {}
+			Engine.time_scale = 1.0
+			var best := Waysides.best("run%d" % i)
+			_tell("%s: %s for %.0f m, gold %s, fastest %.0f km/h, %d knocks, %s" % [Waysides.RUNS[i][0], Contest.time(best), c.long if is_instance_valid(c) else 700.0, Contest.time(7.0 * Waysides.RUNS[i][4]), fast * 3.6, s.knocks, "won" if Waysides.found("run%d" % i) else "not won"], best > 0.0)
+			if p.state == "ride":
+				p._free()
+			await _wait(0.6)
+			_tell("on his feet again beside it", p.state == "move" and p.mount == null and absf(p.person.position.y) < 0.05)
+		get_tree().quit()
+
+	func _look_at(s: Node3D, from: Vector3, file: String) -> void:
+		var f := Transform3D(Basis(Vector3.UP, s.rotation.y), s.global_position)
+		lens.global_position = f * from
+		lens.look_at(s.global_position + Vector3.UP * 0.55)
+		lens.fov = 45
+		lens.make_current()
+		for i in 3:
+			await get_tree().process_frame
+		await _shot(file)
+		p.cam.make_current()
+
+
 class Ring extends Towns:
 	func _fight(wit: bool) -> Bout:
 		var ways: Waysides = main.wilds.ways

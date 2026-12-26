@@ -23,13 +23,33 @@ const MOODS := {
 	"morning": {"zenith": Color("6484b4"), "horizon": Color("f2c4a0"), "stars": 0.0, "cloud": 0.35, "moon": 2.7, "moon_c": Color("ffc99a"), "ambient": Color("b4c0da"), "ambient_e": 1.45, "fog": Color("cdbab2"), "fog_d": 0.0016, "vol": 0.005, "snow": 0.10, "gust": 0.1, "sat": 1.0, "day": 0.8, "dir": Vector3(0.8, 0.24, -0.25)},
 	"day": {"zenith": Color("3d6ca8"), "horizon": Color("b9cfe6"), "stars": 0.0, "cloud": 0.3, "moon": 2.5, "moon_c": Color("fff0dc"), "ambient": Color("a9bddc"), "ambient_e": 1.15, "fog": Color("b4c6dc"), "fog_d": 0.0014, "vol": 0.003, "snow": 0.08, "gust": 0.12, "sat": 1.02, "day": 1.0, "dir": Vector3(0.3, 0.45, 0.6)},
 	"flurry": {"zenith": Color("a9b5c4"), "horizon": Color("d8dfe7"), "stars": 0.0, "cloud": 0.95, "moon": 1.4, "moon_c": Color("e6ebf2"), "ambient": Color("bcc6d4"), "ambient_e": 1.9, "fog": Color("ccd4de"), "fog_d": 0.0045, "vol": 0.008, "snow": 0.70, "gust": 0.3, "sat": 0.94, "day": 1.0, "dir": Vector3(0.3, 0.45, 0.6)},
+	# Snow in the dark: a grey sky with the moon somewhere behind it, and no wind
+	"snowfall": {"zenith": Color("141c2c"), "horizon": Color("33415a"), "stars": 0.0, "cloud": 0.95, "moon": 1.05, "moon_c": Color("b0c0de"), "ambient": Color("6a7a98"), "ambient_e": 1.30, "fog": Color("3a4860"), "fog_d": 0.0042, "vol": 0.009, "snow": 0.75, "gust": 0.12, "sat": 0.86},
+	# A white morning in which a fir at eighty paces is a guess; by noon it has thinned
+	"mist": {"zenith": Color("a3aebb"), "horizon": Color("d6d2cc"), "stars": 0.0, "cloud": 0.9, "moon": 1.15, "moon_c": Color("ffe6c8"), "ambient": Color("b6bfcc"), "ambient_e": 1.75, "fog": Color("d3d6da"), "fog_d": 0.040, "vol": 0.004, "snow": 0.04, "gust": 0.03, "sat": 0.90, "day": 0.9, "dir": Vector3(0.8, 0.24, -0.25)},
+	"haze": {"zenith": Color("6f8fb8"), "horizon": Color("cfd8e2"), "stars": 0.0, "cloud": 0.55, "moon": 2.0, "moon_c": Color("ffefd8"), "ambient": Color("b0bfd6"), "ambient_e": 1.40, "fog": Color("c8d2de"), "fog_d": 0.0085, "vol": 0.003, "snow": 0.04, "gust": 0.06, "sat": 0.97, "day": 1.0, "dir": Vector3(0.3, 0.45, 0.6)},
+	"frosty": {"zenith": Color("040a1c"), "horizon": Color("17304a"), "stars": 1.35, "cloud": 0.06, "moon": 1.75, "moon_c": Color("b4ccf8"), "ambient": Color("5a7399"), "ambient_e": 1.10, "fog": Color("1c2f4a"), "fog_d": 0.0011, "vol": 0.003, "snow": 0.03, "gust": 0.05, "sat": 0.94, "aurora": 0.75},
 	"gold": {"zenith": Color("4b638f"), "horizon": Color("f0b070"), "stars": 0.0, "cloud": 0.4, "moon": 2.3, "moon_c": Color("ffb870"), "ambient": Color("aab4d0"), "ambient_e": 1.25, "fog": Color("c9a48c"), "fog_d": 0.0018, "vol": 0.006, "snow": 0.12, "gust": 0.15, "sat": 1.04, "day": 0.9, "dir": Vector3(-0.75, 0.22, 0.4)},
 }
-## What the sky does through a day: from this hour on, this mood. Every third day it snows softly.
+## What the sky does through a day: from this hour on, this mood. The weather of the day changes some of them.
 const HOURS := [[0.0, "night"], [6.5, "morning"], [8.5, "day"], [14.0, "gold"], [16.5, "dusk"], [18.5, "night"]]
 const INSIDE := ["cave", "ice_cave", "nave", "crypt", "salt", "burrow", "lodge"]
 ## The skies that belong to an hour and not to a chapter.
-const BY_HOUR := ["night", "morning", "day", "flurry", "gold", "dusk"]
+const BY_HOUR := ["night", "morning", "day", "flurry", "gold", "dusk", "snowfall", "mist", "haze", "frosty"]
+## The weather of each day, in turn, and what it makes of the hours. A night belongs to the day before it until morning comes.
+const DAYS := ["clear", "snow", "mist", "clear", "snow", "frost"]
+const TURNS := {
+	"clear": {},
+	"snow": {"morning": "flurry", "day": "flurry", "gold": "flurry", "night": "snowfall"},
+	"mist": {"morning": "mist", "day": "haze"},
+	"frost": {"night": "frosty"},
+}
+## What is said of it in the morning, and what it is good for.
+const SAID := {
+	"snow": "Snow today. Fish bite sooner.",
+	"mist": "Mist until noon. Animals see little.",
+	"frost": "Hard frost. A clear night ahead.",
+}
 const MOON := Vector3(-0.45, 0.42, -0.6)
 
 ## Where the light comes from, before and after a change.
@@ -238,7 +258,17 @@ static func at_hour(hour: float) -> String:
 	for h: Array in HOURS:
 		if fposmod(hour, 24.0) >= h[0]:
 			mood = h[1]
-	return "flurry" if mood == "day" and int(hour / 24.0) % 3 == 1 else mood
+	return TURNS[weather(hour)].get(mood, mood)
+
+
+## The weather at an hour counted from the first day: "clear", "snow", "mist" or "frost".
+static func weather(hour: float) -> String:
+	return DAYS[int(maxf(hour - HOURS[1][0], 0.0) / 24.0) % DAYS.size()]
+
+
+## The weather right now, for whoever is out in it.
+static func today() -> String:
+	return weather(Game.state.hour)
 
 
 func set_mood(name: String, seconds := 6.0) -> void:
@@ -246,7 +276,7 @@ func set_mood(name: String, seconds := 6.0) -> void:
 		return
 	var cut := (name in INSIDE) != (current in INSIDE)
 	current = name
-	_to = {"day": 0.0}.merged(MOODS[name], true)
+	_to = {"day": 0.0, "aurora": 0.0}.merged(MOODS[name], true)
 	_dir_from = _dir
 	_dir_to = _to.get("dir", MOON)
 	_to.erase("dir")
@@ -270,7 +300,7 @@ func _blend(k: float) -> void:
 	for key: String in _to:
 		var a: Variant = _from[key]
 		_now[key] = a.lerp(_to[key], k) if a is Color else lerpf(a, _to[key], k)
-	for u: String in ["zenith", "horizon", "stars", "cloud", "day"]:
+	for u: String in ["zenith", "horizon", "stars", "cloud", "day", "aurora"]:
 		_sky.set_shader_parameter(u, _now[u])
 	# Sun and moon do not swing across the sky: one fades away, and then the other comes up
 	_dir = _dir_from if k < 0.5 else _dir_to

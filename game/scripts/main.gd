@@ -144,6 +144,16 @@ func _ready() -> void:
 		r.main = self
 		r.args = args
 		add_child(r)
+	if args.has("weather"):
+		var r := Tests.Skies.new()
+		r.main = self
+		r.args = args
+		add_child(r)
+	if args.has("sledge"):
+		var r := Tests.Slope.new()
+		r.main = self
+		r.args = args
+		add_child(r)
 	if args.has("bout"):
 		var r := Tests.Ring.new()
 		r.main = self

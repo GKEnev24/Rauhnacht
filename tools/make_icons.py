@@ -2317,6 +2317,15 @@ def stock(i):  # an ice-stock on its way
 
 
 @icon
+def sledge(i):  # a horn sledge from the side
+    i.line(*curve((4, 54), (24, 55), (42, 53), (54, 44), (57, 30), (50, 17), (42, 12)), w=5.5, taper=3.6)
+    i.line((6, 38), (47, 38), w=5.5)
+    for x in (11, 26, 41):
+        i.line((x, 39), (x, 53), w=4)
+    i.line((3, 61), (30, 61), w=1.8, taper=.8)
+
+
+@icon
 def letter(i):  # folded, and still sealed
     i.poly((4, 14), (60, 11), (61, 50), (5, 54))
     i.line((5, 15), (32, 36), (60, 12), w=2.2, cut=True)

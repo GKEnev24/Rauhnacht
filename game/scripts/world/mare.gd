@@ -6,8 +6,9 @@ const TROT := 6.4
 const GALLOP := 13.5
 ## Metres that one full round of the legs covers.
 const STRIDE_ := [2.5, 5.6]
-## How high he sits.
-const SEAT := 0.90
+## How high he sits, and how high above the ground the eye of the camera turns.
+var seat := 0.90
+var high := 2.35
 
 var player: Player
 var valley: Valley
@@ -76,6 +77,11 @@ func leave() -> void:
 ## How far the saddle rises and falls; mare.gdshader moves her back the same way.
 func bob() -> float:
 	return (sin(_beat + 2.0) * 0.085 * _run + sin(_beat * 2.0 + 0.6) * 0.022 * (1.0 - _run)) * smoothstep(0.0, 2.0, _speed)
+
+
+## By how much he leans with what he sits on.
+func tilt() -> Vector2:
+	return Vector2.ZERO
 
 
 ## One frame under him: steers towards where he wants to go and returns how fast she goes there.

@@ -566,7 +566,7 @@ func _physics_process(dt: float) -> void:
 	person.rotation.y = facing + _hips
 	if state == "ride":
 		person.grounded = false
-		person.position.y = lerpf(person.position.y, Mare.SEAT + mount.bob(), 1.0 - exp(-14.0 * dt))
+		person.position.y = lerpf(person.position.y, mount.seat + mount.bob(), 1.0 - exp(-14.0 * dt))
 	_bend(dt)
 	_wear(dt, want.length())
 	# Never leave the player under the ground
@@ -820,6 +820,9 @@ func _bend(dt: float) -> void:
 	_lean = _lean.lerp(want, 1.0 - exp(-7.0 * dt))
 	person.rotation.x = _lean.x
 	person.rotation.z = _lean.y
+	if state == "ride" and mount:
+		person.rotation.x += mount.tilt().x
+		person.rotation.z += mount.tilt().y
 
 
 var _asked := 0.0
@@ -1462,7 +1465,7 @@ func _camera(dt: float) -> void:
 		close = lock.size - 1.0
 	_focus_on = lock
 	# Head, lagging pivot, shoulder, lens: each step is swept, so the lens can never end up behind a wall
-	var head := global_position + Vector3.UP * (1.10 if small else (2.35 if state == "ride" else 1.52))
+	var head := global_position + Vector3.UP * (1.10 if small else (mount.high if state == "ride" and mount else 1.52))
 	_cam_at = _sweep(head, _cam_at.lerp(head, 1.0 - exp(-15.0 * dt)))
 	var b := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch)
 	var want := (2.5 if small else (3.9 if _fighting() else 3.3)) + close * 5.0
