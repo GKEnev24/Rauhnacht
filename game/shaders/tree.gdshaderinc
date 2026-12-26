@@ -9,6 +9,7 @@ uniform float cut = 0.42;
 uniform float sway = 1.0;
 uniform float snow = 1.0;
 uniform float boost = 0.05;
+uniform float opens = 1.0; // 0 for the one he drags home himself
 uniform float picture = 0.0; // 1 for the far tree, a photograph on two crossed cards
 varying vec3 wpos;
 varying float seed;
@@ -40,7 +41,7 @@ void fragment() {
 	vec3 to = (VIEW_MATRIX * vec4(hero_pos + vec3(0.0, 1.1, 0.0), 1.0)).xyz;
 	float along = clamp(dot(VERTEX, to) / dot(to, to), 0.0, 1.0);
 	float off = length(VERTEX - to * along);
-	if (length(to) < 9.0 && along < 0.98) ALPHA *= smoothstep(0.55 + 0.7 * vnoise(UV * 220.0), 1.5, off);
+	if (length(to) < 9.0 && along < 0.98 && opens > 0.5) ALPHA *= smoothstep(0.55 + 0.7 * vnoise(UV * 220.0), 1.5, off);
 	ALPHA_SCISSOR_THRESHOLD = cut;
 	vec3 vn = normalize(NORMAL);
 	// Which way the twig itself lies, whatever way the crown is lit

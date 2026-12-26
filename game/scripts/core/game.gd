@@ -268,7 +268,8 @@ func add_coins(n: int) -> void:
 # ---- Trade: what he owns, wears and has in his stomach ----
 
 func owns(id: String) -> bool:
-	return id in state.gear
+	# What hangs on the tree at home, or is on its way there, is not bought twice
+	return id in state.gear or Rules.GOODS[id].kind == "trim" and (count(id) > 0 or Yule.hung(id))
 
 
 func count(id: String) -> int:

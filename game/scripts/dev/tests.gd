@@ -2500,6 +2500,74 @@ class Outlaws extends Towns:
 		get_tree().quit()
 
 
+## The tree for the house: cut, dragged home, set up and hung with eight things: --yule
+class Tannenbaum extends Towns:
+	func _ready() -> void:
+		add_child(lens)
+		await _wait(4.0)
+		p = main.player
+		p.control = true
+		p.immortal = true
+		main.wilds._patrol = 1e9
+		main.wilds._cry = 1e9
+		p.quarry._next = 1e9
+		Game.state.hour = 11.0
+		var story := main.story
+		var there := Vector3(Yule.FIR.x, 0, Yule.FIR.y)
+		_to(there + Vector3(-1.5, 0, 0.6))
+		_tell("the fir can be cut", await _until(func() -> bool: return story._spot.get("words", "") == "Cut the young fir", 10.0))
+		var g: Vector3 = main.valley.terrain.ground(there)
+		p.visible = false
+		await _view("yule_wood", g + Vector3(-3.4, 1.7, 2.6), g + Vector3.UP * 1.0, 60)
+		p.visible = true
+		story.use_spot()
+		var y: Yule = main.valley._rooms_near.get_children().filter(func(n: Node) -> bool: return n is Yule)[0]
+		_tell("felled", await _until(func() -> bool: return y._drags, 6.0))
+		var door := Valley.HOME + Vector3(0, 0.1, -5.0)
+		for goal: Vector3 in [door, Valley.HOME + Vector3(0, 0.1, -1.2), Valley.HOME + Vector3(2.3, 0.1, 1.2)]:
+			var from := p.global_position
+			var far := from.distance_to(goal)
+			var n := int(far / 0.12)
+			for i in n:
+				var q := from.lerp(goal, (i + 1.0) / n)
+				p.global_position = Vector3(q.x, (main.valley.terrain.height(q.x, q.z) if q.z < 595.5 else Valley.HOME.y) + 0.05, q.z)
+				p.velocity = Vector3.ZERO
+				p.facing = atan2(goal.x - from.x, goal.z - from.z)
+				await get_tree().physics_frame
+				if goal == door and i == n / 2:
+					var side := p.forward().cross(Vector3.UP)
+					await _view("yule_drag", p.global_position - p.forward() * 1.0 + side * -2.6 + Vector3.UP * 1.3, p.global_position - p.forward() * 1.0 + Vector3.UP * 0.7, 55)
+		_tell("home, and still in his hand", y._drags)
+		_tell("there is a corner for it", await _until(func() -> bool: return story._spot.get("words", "") == "Set the tree up", 5.0))
+		story.use_spot()
+		_tell("it stands", await _until(func() -> bool: return Waysides.found("fir"), 3.0))
+		var c := Valley.HOME + Yule.CORNER
+		await _wait(1.5)
+		p.visible = false
+		await _view("yule_bare", c + Vector3(-2.6, 1.55, -2.2), c + Vector3.UP * 1.15, 62)
+		p.visible = true
+		Game.state.coins = 500
+		for id: String in Yule.TRIMS:
+			_tell("%s from %s" % [id, Yule.seller(id)], Yule.seller(id) != "" and Game.buy(id) and not Game.buy(id))
+		_tell("something to hang", await _until(func() -> bool: return story._spot.get("words", "") == "Hang what you have brought", 5.0))
+		var points: int = Game.state.points
+		story.use_spot()
+		await _wait(1.5)
+		_tell("all eight hang, and a point for it", Yule.count() == 8 and Game.state.points == points + 1 and not Game.buy("beads"))
+		p.visible = false
+		await _view("yule_full", c + Vector3(-2.6, 1.55, -2.2), c + Vector3.UP * 1.15, 62)
+		await _view("yule_near", c + Vector3(-1.0, 1.5, -0.95), c + Vector3.UP * 1.35, 55)
+		await _view("yule_floor", c + Vector3(-1.6, 1.5, -1.2), c + Vector3(-0.75, 0.1, 0.0), 50)
+		await _view("yule_top", c + Vector3(-1.1, 1.9, -1.0), c + Vector3.UP * 2.25, 45)
+		p.visible = true
+		main.menu.journal(2)
+		await _wait(0.6)
+		await _point(_button("A tree for the house"))
+		await _wait(0.4)
+		await _shot("yule_book")
+		get_tree().quit()
+
+
 ## Everything he has done, on the walls of his house: --deeds
 class Walls extends Towns:
 	func _ready() -> void:

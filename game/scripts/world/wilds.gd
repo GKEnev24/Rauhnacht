@@ -490,6 +490,8 @@ func _marks(p: Vector3) -> void:
 		for i in HUNTS.size():
 			if not i in Game.state.hunts:
 				m.append(["hunt", Vector3(HUNTS[i][1], p.y, HUNTS[i][2]), 1e9])
+	if not Waysides.found("fir"):
+		m.append(["fir", Vector3(Yule.FIR.x, p.y, Yule.FIR.y), 160.0])
 	m.append_array(folk.marks())
 	m.append_array(ways.marks())
 	story.hud.marks = m

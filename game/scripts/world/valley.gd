@@ -98,6 +98,7 @@ func _home() -> void:
 	air.ambient_color_energy = 1.0
 	_rooms_near.add_child(air)
 	_rooms_near.add_child(Deeds.new())
+	_rooms_near.add_child(Yule.new())
 	_tops.clear()
 
 

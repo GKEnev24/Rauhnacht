@@ -159,6 +159,14 @@ const GOODS := {
 	"crossbow": {"kind": "tool", "name": "Hunting Crossbow", "price": 90, "dmg": 30.0, "text": "Ash, horn and a steel bow. Hold {aim} to raise it. An animal that has not noticed you falls to a single bolt."},
 	"bolt": {"kind": "ammo", "name": "Crossbow Bolts", "price": 8, "pack": 6, "text": "Six in a bundle, with goose feathers. Skin what you shoot, and you get them back."},
 	"hook": {"kind": "tool", "name": "Hook and Line", "price": 14, "text": "Horsehair, a float, and a hook made from a needle. There are holes in the ice on every lake, close to the shore, and no two lakes hold the same fish."},
+	"apples": {"kind": "trim", "name": "Red Apples", "price": 5, "text": "Kept in straw since October. They were hanging on trees like this before anything else did."},
+	"brass_star": {"kind": "trim", "name": "Brass Star", "price": 22, "text": "Eight points, filed by hand after the forge was closed. For the very top."},
+	"straws": {"kind": "trim", "name": "Straw Stars", "price": 6, "text": "Rye straw, soaked, split and tied with thread. Rosa makes them when she cannot sleep, so there are plenty."},
+	"wafers": {"kind": "trim", "name": "Stamped Wafers", "price": 7, "text": "White as paper and as thin, with a lamb pressed into each. They are not blessed. You may eat the broken ones."},
+	"nuts": {"kind": "trim", "name": "Gilded Walnuts", "price": 14, "text": "A dozen, with real leaf on them. He has written down what the leaf cost him."},
+	"roses": {"kind": "trim", "name": "Paper Roses", "price": 9, "text": "Folded by those who lie in the back room and may not get up yet. The money goes to them."},
+	"beads": {"kind": "trim", "name": "Glass Beads", "price": 12, "text": "Blown thin beyond the mountains and silvered inside. He started out with sixty. The road was bad."},
+	"tapers": {"kind": "trim", "name": "Tree Candles", "price": 10, "text": "Twelve small ones of clean wax. Never leave the room while they burn."},
 	"venison": {"kind": "meat", "name": "Venison", "sells": 6, "cooks": "roast", "text": "Dark, lean, and still warm. It wants a fire."},
 	"hare": {"kind": "meat", "name": "Hare", "sells": 4, "cooks": "stew", "text": "Small, and all of it legs."},
 	"hide": {"kind": "pelt", "name": "Deer Hide", "sells": 9, "text": "Thick winter hair. Somebody will be warm in it."},
@@ -186,20 +194,20 @@ const GOODS := {
 }
 ## Who sells what, and what they say about themselves. Whoever buys silver pays in coin.
 const SHOPS := {
-	"korbinian": {"name": "Korbinian's Forge", "goods": {"Weapons": ["estoc", "mace", "hammer"], "For the hunt": ["crossbow", "bolt"], "Armor": ["jack", "buff", "plate", "bracers", "vambraces"]}, "tables": ["mill"]},
-	"ottilie": {"name": "Ottilie's Inn", "goods": {"Food": ["bread", "gingerbread", "soup", "ham"], "Drink": ["ale", "wine", "schnapps"]}, "tables": ["bones", "house"], "takes": ["meat", "fish"]},
+	"korbinian": {"name": "Korbinian's Forge", "goods": {"Weapons": ["estoc", "mace", "hammer"], "For the hunt": ["crossbow", "bolt"], "Armor": ["jack", "buff", "plate", "bracers", "vambraces"], "For the tree": ["brass_star"]}, "tables": ["mill"]},
+	"ottilie": {"name": "Ottilie's Inn", "goods": {"Food": ["bread", "gingerbread", "soup", "ham"], "Drink": ["ale", "wine", "schnapps"], "For the tree": ["apples"]}, "tables": ["bones", "house"], "takes": ["meat", "fish"]},
 	"hanne": {"name": "Hanne's Still-Room", "goods": {"Draughts": ["refill", "tea", "root"]}},
-	"rosa": {"name": "The Salt Star", "goods": {"Food": ["bread", "gingerbread", "soup", "ham"], "Drink": ["ale", "wine", "schnapps"]}, "tables": ["bones", "house"], "takes": ["meat", "fish"]},
-	"lorenz": {"name": "Lorenz, Salt and Steel", "goods": {"Weapons": ["estoc", "mace", "hammer"], "For the hunt": ["crossbow", "bolt"], "Armor": ["jack", "buff", "plate", "bracers", "vambraces"], "Odds and ends": ["whetstone", "ore"]}, "takes": ["pelt"]},
-	"barbara": {"name": "Barbara's Bath-House", "goods": {"Draughts": ["refill", "tea", "root"]}},
+	"rosa": {"name": "The Salt Star", "goods": {"Food": ["bread", "gingerbread", "soup", "ham"], "Drink": ["ale", "wine", "schnapps"], "For the tree": ["straws"]}, "tables": ["bones", "house"], "takes": ["meat", "fish"]},
+	"lorenz": {"name": "Lorenz, Salt and Steel", "goods": {"Weapons": ["estoc", "mace", "hammer"], "For the hunt": ["crossbow", "bolt"], "Armor": ["jack", "buff", "plate", "bracers", "vambraces"], "Odds and ends": ["whetstone", "ore"], "For the tree": ["nuts"]}, "takes": ["pelt"]},
+	"barbara": {"name": "Barbara's Bath-House", "goods": {"Draughts": ["refill", "tea", "root"], "For the tree": ["roses"]}},
 	"ilse": {"name": "The Last Inn", "goods": {"Food": ["bread", "soup", "ham"], "Drink": ["ale", "wine", "schnapps"]}, "tables": ["house", "mill"], "takes": ["meat", "fish"]},
 	"jakob": {"name": "Jakob the Hunter", "goods": {"For the hunt": ["crossbow", "bolt", "hook"], "Odds and ends": ["whetstone", "candle"]}, "takes": ["pelt", "meat"]},
-	"st_bread": {"name": "The Baker's Stall", "goods": {"Food": ["bread", "gingerbread", "soup", "ham"]}, "takes": ["meat", "fish"]},
+	"st_bread": {"name": "The Baker's Stall", "goods": {"Food": ["bread", "gingerbread", "soup", "ham"], "For the tree": ["wafers"]}, "takes": ["meat", "fish"]},
 	"st_arms": {"name": "The Armourer's Stall", "goods": {"Weapons": ["estoc", "mace", "hammer"], "Armor": ["jack", "buff", "plate", "bracers", "vambraces"], "Odds and ends": ["whetstone", "ore"]}},
 	"st_hunt": {"name": "The Furrier's Stall", "goods": {"For the hunt": ["crossbow", "bolt", "hook"]}, "takes": ["pelt", "meat", "fish"]},
-	"st_herbs": {"name": "Roots and Candles", "goods": {"Draughts": ["refill", "tea", "root"], "Odds and ends": ["candle"]}},
+	"st_herbs": {"name": "Roots and Candles", "goods": {"Draughts": ["refill", "tea", "root"], "Odds and ends": ["candle"], "For the tree": ["tapers"]}},
 	"st_ale": {"name": "The Ale Stall", "goods": {"Drink": ["ale", "wine", "schnapps"]}, "tables": ["bones", "house", "mill"]},
-	"peddler": {"name": "Ignaz the Peddler", "goods": {"Odds and ends": ["hook", "bolt", "whetstone", "candle", "ore"]}, "takes": ["pelt"], "tables": ["bones"]},
+	"peddler": {"name": "Ignaz the Peddler", "goods": {"Odds and ends": ["hook", "bolt", "whetstone", "candle", "ore"], "For the tree": ["beads"]}, "takes": ["pelt"], "tables": ["bones"]},
 }
 const GEAR := ["weapon", "body", "arms"]
 ## What is bought once and kept, worn or not.

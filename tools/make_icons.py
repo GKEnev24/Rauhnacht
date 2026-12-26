@@ -2397,6 +2397,86 @@ def photo(i):  # a small picture in its frame
     i.poly((26, 23), (30.2, 29.6), (26.8, 32), (24, 30), (21.8, 30), cut=True)
 
 
+# ---- The tree at home ----
+
+@icon
+def fir(i):
+    i.poly((32, 2), (43, 19), (38, 18), (51, 36), (44, 35), (59, 54), (5, 54), (20, 35), (13, 36), (26, 18), (21, 19))
+    i.poly((28, 55), (36, 55), (36, 63), (28, 63))
+    for a, b in (((27, 23), (40, 27)), ((21, 41), (46, 46))):
+        i.line(a, b, w=2, cut=True)
+
+
+@icon
+def apples(i):
+    for x, y in ((21, 41), (44, 37)):
+        i.disc(x - 5, y, 12, 15)
+        i.disc(x + 5, y, 12, 15)
+        i.line((x, y - 12), (x + 3, y - 24), w=3)
+        i.disc(x, y - 14, 4, 2.4, cut=True)
+    i.line((32, 24), (32, 56), w=1.6, cut=True)
+
+
+@icon
+def brass_star(i):
+    star(i, 32, 32, 31, n=4, inner=.30)
+    star(i, 32, 32, 21, n=4, inner=.42, turn=45)
+    i.disc(32, 32, 4, cut=True)
+
+
+@icon
+def straws(i):  # crossed straws, tied in the middle
+    for k in range(6):
+        a = k * math.pi / 6
+        r = 30 if k % 2 == 0 else 22
+        i.line((32 - math.cos(a) * r, 32 - math.sin(a) * r), (32 + math.cos(a) * r, 32 + math.sin(a) * r), w=3.4)
+    i.arc(32, 32, 9, w=2, cut=True)
+
+
+@icon
+def wafers(i):  # a round one, with a cross pressed into it
+    i.disc(32, 34, 27)
+    i.arc(32, 34, 21.5, w=1.8, cut=True)
+    i.line((32, 19), (32, 49), w=3.4, cut=True)
+    i.line((22, 29), (42, 29), w=3.4, cut=True)
+    i.disc(32, 5, 3)
+
+
+@icon
+def nuts(i):
+    for x, y, t in ((21, 25, -14), (43, 41, 16)):
+        i.disc(x, y, 14.5, 18)
+        i.line(*curve((x + t * .3, y - 17), (x - 3, y - 6), (x + 3, y + 6), (x - t * .3, y + 17)), w=2.2, cut=True)
+        for s in (-7, 7):
+            i.line(*curve((x + s, y - 9), (x + s * 1.35, y), (x + s, y + 9)), w=1.6, cut=True)
+
+
+@icon
+def roses(i):
+    for k in range(5):
+        a = k * math.tau / 5
+        i.disc(32 + math.sin(a) * 15, 30 - math.cos(a) * 15, 14)
+    i.arc(32, 30, 17, 200, 500, w=2.2, cut=True)
+    i.arc(32, 30, 10, 20, 300, w=2.2, cut=True)
+    i.arc(32, 30, 4, 150, 420, w=2, cut=True)
+
+
+@icon
+def beads(i):
+    i.line(*curve((5, 9), (18, 34), (46, 34), (59, 9)), w=1.8)
+    for x, y, r in ((13, 28, 9), (32, 39, 13), (52, 27, 9)):
+        i.disc(x, y, r)
+        i.arc(x, y, r * .58, 190, 265, w=2.2, cut=True)
+
+
+@icon
+def tapers(i):
+    for x, y in ((14, 27), (32, 20), (50, 27)):
+        i.poly((x - 3.4, y), (x + 3.4, y), (x + 3.4, 54), (x - 3.4, 54))
+        i.poly((x, y - 17), (x + 4.4, y - 8), (x, y - 3), (x - 4.4, y - 8))
+        i.poly((x - 8, 54), (x + 8, 54), (x + 5, 60), (x - 5, 60))
+
+
 def finish(im, seed):
     """The knife rounds every corner a little and never runs quite straight."""
     rng = np.random.default_rng(seed)
