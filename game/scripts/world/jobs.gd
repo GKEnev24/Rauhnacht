@@ -64,6 +64,10 @@ static func sound(q: Variant, step: Variant) -> Dictionary:
 			s.at[0] = int(s.at[0])
 		if s.has("n"):
 			s.n = int(s.n)
+	if q.has("wanted"):
+		if not (q.wanted is float and q.wanted >= 0 and q.wanted < Wanted.ALL.size() and q.steps.size() == 2):
+			return {}
+		q.wanted = int(q.wanted)
 	q.from = int(q.from)
 	q.pay = int(q.pay)
 	q.xp = int(q.xp)
@@ -83,7 +87,8 @@ static func offers(folk: Folk, i: int) -> Array:
 	return out
 
 
-static func _raid(folk: Folk, i: int, rng: RandomNumberGenerator) -> Dictionary:
+## A free place beside one of the roads that lead to a board: [road, how far along, metres to the side]. Empty if there is none.
+static func site(folk: Folk, i: int, rng: RandomNumberGenerator) -> Array:
 	var home := Vector2(folk.places()[i][1], folk.places()[i][3])
 	var roads: Array = folk.wilds.valley.wide.plan.roads
 	var near := []
@@ -98,13 +103,19 @@ static func _raid(folk: Folk, i: int, rng: RandomNumberGenerator) -> Dictionary:
 		if part > 0.8:
 			continue
 		var at := [r[0], part if r[1] else 1.0 - part, rng.randf_range(13.0, 20.0) * (1.0 if rng.randf() < 0.5 else -1.0)]
-		if not _free(folk, folk.place(at)):
-			continue
-		var t: Array = RAIDS[rng.randi() % RAIDS.size()]
-		var m: int = Game.state.mission
-		var kinds: Array = [["runner", "runner", "reaver"], ["reaver", "marksman", "runner"], ["shield", "runner", "runner"]] if m < 8 else [["reaver", "ringer", "runner", "runner"], ["brute", "runner", "marksman"], ["shield", "reaver", "marksman", "runner"]]
-		return _job(i, t[1], t[2], "camp", 38 + mini(m, 20) + rng.randi() % 9, 75, [{"at": at, "foes": kinds[rng.randi() % kinds.size()], "thing": t[0], "next": "Clear the road near %s" % folk.places()[i][0]}, {"board": i, "next": "Fetch your pay from the board at %s" % folk.places()[i][0]}])
-	return {}
+		if _free(folk, folk.place(at)):
+			return at
+	return []
+
+
+static func _raid(folk: Folk, i: int, rng: RandomNumberGenerator) -> Dictionary:
+	var at := site(folk, i, rng)
+	if at.is_empty():
+		return {}
+	var t: Array = RAIDS[rng.randi() % RAIDS.size()]
+	var m: int = Game.state.mission
+	var kinds: Array = [["runner", "runner", "reaver"], ["reaver", "marksman", "runner"], ["shield", "runner", "runner"]] if m < 8 else [["reaver", "ringer", "runner", "runner"], ["brute", "runner", "marksman"], ["shield", "reaver", "marksman", "runner"]]
+	return _job(i, t[1], t[2], "camp", 38 + mini(m, 20) + rng.randi() % 9, 75, [{"at": at, "foes": kinds[rng.randi() % kinds.size()], "thing": t[0], "next": "Clear the road near %s" % folk.places()[i][0]}, {"board": i, "next": "Fetch your pay from the board at %s" % folk.places()[i][0]}])
 
 
 ## Level ground, with nothing else on it.

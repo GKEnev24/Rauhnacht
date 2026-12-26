@@ -2317,6 +2317,17 @@ def stock(i):  # an ice-stock on its way
 
 
 @icon
+def wanted(i):  # a sheet with a face on it, held by one nail
+    i.poly((10, 7), (52, 5), (55, 57), (43, 60), (12, 58))
+    i.disc(32, 30, 7.5, cut=True)
+    i.poly((16, 25), (48, 25), (46, 28.5), (18, 28.5), cut=True)
+    i.poly((24, 26), (26, 16), (38, 16), (40, 26), cut=True)
+    i.poly((16, 52), (20, 43), (32, 39), (44, 43), (48, 52), cut=True)
+    i.disc(31, 10, 2.6, cut=True)
+    i.disc(31, 9, 3.4)
+
+
+@icon
 def sledge(i):  # a horn sledge from the side
     i.line(*curve((4, 54), (24, 55), (42, 53), (54, 44), (57, 30), (50, 17), (42, 12)), w=5.5, taper=3.6)
     i.line((6, 38), (47, 38), w=5.5)

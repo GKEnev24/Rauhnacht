@@ -1185,6 +1185,10 @@ func _beyond(rows: Array) -> void:
 		_page(s, "board", "For coins", "Notice boards", "In the cities and villages a board stands near the fire. There is always work on it: a road to clear, something to carry, something for the pot. One piece at a time, and other notices every day.")
 		for n: int in Jobs.RANKS:
 			s.add_child(_tally("%d done: %s" % [n, Jobs.RANKS[n]], Jobs.done() >= n)), "board"])
+	rows.append(["wanted", "Wanted", "%d of %d" % [W.count("wanted"), Wanted.ALL.size()], Look.BONE, func(s: Control) -> void:
+		_page(s, "wanted", "For coins", "Wanted", "On six of the notice boards somebody has a price on their head. Whoever is beaten will tell you why they did it. Then it is for you to say: the price, or their thanks.")
+		for i in Wanted.ALL.size():
+			s.add_child(_tally("%s: %s" % [valley.wide.plan.places[Wanted.ALL[i].board][0], ("%s, let go" if W.found("freed%d" % i) else "%s, handed over") % Wanted.ALL[i].name] if Wanted.settled(i) else "Somebody near %s" % valley.wide.plan.places[Wanted.ALL[i].board][0], Wanted.settled(i))), "wanted"])
 	rows.append(["nights", "The twelve nights", "%d of %d" % [mini(Nights.kept(), 12), 12], Look.BONE, func(s: Control) -> void:
 		_page(s, "nights", "Beyond the valley", "The twelve nights", "Between Christmas and Epiphany lie twelve nights that belong to no year. Each has a rule of its own, from nine in the evening until six. Whoever is still up and outdoors at midnight has kept it.")
 		var t := Nights.now()
@@ -1585,8 +1589,9 @@ func board(i: int) -> void:
 				Jobs.drop(folk)
 				board(i), 28)
 			give_up.set_meta("careful", true), mine.icon])
+	var hunted := Wanted.at_board(folk, i)
 	rows.append(["Work for coins"])
-	var list := Jobs.offers(folk, i).filter(func(q: Dictionary) -> bool: return q.name != mine.get("name", ""))
+	var list := (Jobs.offers(folk, i) + ([hunted] if not hunted.is_empty() else [])).filter(func(q: Dictionary) -> bool: return q.name != mine.get("name", ""))
 	for k in list.size():
 		var q: Dictionary = list[k]
 		rows.append(["offer%d" % k, q.name, "%d coins" % q.pay, Look.BONE if mine.is_empty() else Look.FAINT, func(side: Control) -> void:

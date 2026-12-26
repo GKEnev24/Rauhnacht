@@ -194,6 +194,11 @@ func _physics_process(raw: float) -> void:
 		"spring":
 			_fly(raw)
 			return
+		"leave":
+			var d := (global_position - target.global_position) * Vector3(1, 0, 1) if is_instance_valid(target) else forward()
+			want = _steer(d.normalized()) * 2.7
+			turn_to(global_position + want, 4.0, dt)
+			person.go("jog_f", 2.7, 0.3)
 		"gone":
 			_gone -= dt
 			if _gone <= 0.0:
@@ -208,7 +213,7 @@ func _physics_process(raw: float) -> void:
 		person.player.speed_scale = k
 	if state != "dead":
 		settle(dt if dt > 0.0 else raw * 0.01, want)
-		footsteps(dt, Vector2(velocity.x, velocity.z).length() if state == "move" else 0.0, terrain)
+		footsteps(dt, Vector2(velocity.x, velocity.z).length() if state in ["move", "leave"] else 0.0, terrain)
 
 
 ## Claws its way out of the drift instead of being there all at once.
@@ -1473,7 +1478,38 @@ func executed(by: Player) -> void:
 		_die(by)
 
 
+## One who is wanted does not die of it: beaten, he kneels in the snow and lays down what he fought with.
+func _give_in() -> void:
+	hp = 0.0
+	_laser(false)
+	_tokens.erase(self)
+	_hold = true
+	remove_from_group("fighters")
+	collision_layer = 0
+	enter("held")
+	person.player.speed_scale = 1.0
+	person.play("broken", 0.15)
+	Sound.play_at("grunt", self, 0.0, 0.85)
+	Game.add_xp(data.xp)
+	if weapon:
+		var there := weapon.global_transform
+		var w: Node3D = weapon.duplicate()
+		add_child(w)
+		w.top_level = true
+		w.global_transform = Transform3D(Basis(Vector3.UP, facing + 0.7) * Basis(Vector3.RIGHT, PI / 2.0) * Basis.from_scale(there.basis.get_scale()), _ground(global_position + forward() * 0.75) + Vector3.UP * (0.21 if data.weapon == "great_hammer" else 0.04))
+		weapon.visible = false
+	died.emit(self)
+
+
+func go_free() -> void:
+	enter("leave")
+
+
 func _die(by: Fighter) -> void:
+	if data.get("yields", false):
+		if state != "held":
+			_give_in()
+		return
 	hp = 0.0
 	_laser(false)
 	_tokens.erase(self)

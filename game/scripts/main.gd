@@ -144,6 +144,11 @@ func _ready() -> void:
 		r.main = self
 		r.args = args
 		add_child(r)
+	if args.has("wanted"):
+		var r := Tests.Outlaws.new()
+		r.main = self
+		r.args = args
+		add_child(r)
 	if args.has("deeds"):
 		var r := Tests.Walls.new()
 		r.main = self

@@ -2431,6 +2431,75 @@ class Drawn extends Towns:
 
 
 ## Bare hands: --mission=6 --bout [--at=1] [--shots=dir/]. A ring is free and flat, a fighter who thinks wins, one who only covers loses, the count, and everything put back.
+## The six who are wanted: found, beaten, heard, and handed over or let go: --wanted [--at=0]
+class Outlaws extends Towns:
+	func _ready() -> void:
+		add_child(lens)
+		await _wait(4.0)
+		p = main.player
+		p.control = true
+		p.immortal = true
+		main.wilds._patrol = 1e9
+		main.wilds._cry = 1e9
+		main.wilds.ways._next = 1e9
+		p.quarry._next = 1e9
+		Game.state.hour = 11.0
+		var folk: Folk = main.wilds.folk
+		var story := main.story
+		for i: int in range(Wanted.ALL.size()) if not args.has("at") else [int(args.at)]:
+			var w: Dictionary = Wanted.ALL[i]
+			var q := Wanted.at_board(folk, w.board)
+			_tell("%s hangs at %s" % [w.name, ascii(folk.places()[w.board][0])], not q.is_empty())
+			if q.is_empty():
+				continue
+			Jobs.take(folk, q)
+			var kept: Dictionary = JSON.parse_string(JSON.stringify({"job": Game.state.job, "step": 0}))
+			_tell("kept in a save", Jobs.sound(kept.job, kept.step).get("wanted", -1) == i)
+			var there := folk.place(q.steps[0].at)
+			_to(there + Vector3(40, 0, 0))
+			if not await _until(func() -> bool: return main.wilds._live.has("task_job"), 15.0):
+				_tell("they are there", false)
+				continue
+			var gang: Array = main.wilds._live["task_job"].duplicate()
+			var f: Foe = gang[0]
+			await _wait(1.0)
+			_to(f.global_position + Vector3(5, 0, 2))
+			await _until(func() -> bool: return f.awake, 6.0)
+			await _wait(1.2)
+			p.visible = false
+			await _view("wanted_%d" % i, f.global_position + f.forward() * 3.0 + Vector3.UP * 1.6, f.global_position + Vector3.UP * 1.0, 50)
+			p.visible = true
+			for o: Foe in gang.slice(1):
+				o._die(p)
+			f.take(p, 5000.0, 0.0, {})
+			_tell("beaten, and on his knees: %s" % f.state, f.state == "held" and Folk.step_of("job") == 0)
+			_to(f.global_position + f.forward() * 2.0)
+			p.facing = f.facing + PI
+			_tell("waits for a word", await _until(func() -> bool: return story.offer.get("a") == f, 12.0))
+			await _wait(1.2)
+			await _shot("wanted_word_%d" % i)
+			p.visible = false
+			await _view("wanted_knees_%d" % i, f.global_position + f.forward() * 2.6 + Vector3.UP * 1.3, f.global_position + Vector3.UP * 0.7, 50)
+			p.visible = true
+			var free := i % 2 == 1
+			var key := "ability_%d" % (2 if free else 1)
+			Input.action_press("heavy")
+			await _wait(0.4)
+			Input.action_press(key)
+			await _wait(0.15)
+			Input.action_release(key)
+			Input.action_release("heavy")
+			_tell("the work goes on", await _until(func() -> bool: return Folk.step_of("job") == 1, 6.0))
+			var from := f.global_position
+			await _wait(3.0)
+			_tell("%s: %.1f m" % ["let go" if free else "still there", f.global_position.distance_to(from)], (f.global_position.distance_to(from) > 2.5) == free and Waysides.found("freed%d" % i) == free)
+			var coins: int = Game.state.coins
+			var pay: int = Game.state.job.pay
+			Jobs.hand_in(folk)
+			_tell("paid %d" % pay, Game.state.coins >= coins + pay and pay == (w.price / 4 if free else w.price) and Wanted.at_board(folk, w.board).is_empty())
+		get_tree().quit()
+
+
 ## Everything he has done, on the walls of his house: --deeds
 class Walls extends Towns:
 	func _ready() -> void:
@@ -2449,11 +2518,13 @@ class Walls extends Towns:
 				Game.state.finds.append("%s%d" % [q[0], i])
 		for q: Array in Wilds.HUNTS:
 			Game.state.hunts.append(q[0])
+		for i in Wanted.ALL.size():
+			Game.state.finds.append("wanted%d" % i)
 		Game.state.records["nights"] = 12
 		_to(h + Vector3(0.6, 0.1, -0.6))
 		await _wait(7.0)
 		var d: Deeds = main.valley._rooms_near.find_children("*", "Node3D", false, false).filter(func(n: Node) -> bool: return n is Deeds)[0]
-		_tell("hung: %s, %d of them with words" % [Deeds.done(), d._spots.size()], Deeds.done().size() == 11 and d._spots.size() == Deeds.WORDS.size())
+		_tell("hung: %s, %d of them with words" % [Deeds.done(), d._spots.size()], Deeds.done().size() == 12 and d._spots.size() == Deeds.WORDS.size())
 		var space := p.get_world_3d().direct_space_state
 		for q: Array in [[Vector3.LEFT, "west"], [Vector3.RIGHT, "east"], [Vector3.FORWARD, "north"], [Vector3.BACK, "south"]]:
 			for s: float in [-2.4, 0.0, 2.4]:
@@ -2465,7 +2536,7 @@ class Walls extends Towns:
 			await _view("wall_%s" % q[1], h + Vector3.UP * 1.7 - q[0] * 2.6, h + Vector3.UP * 1.45 + q[0] * 4.0, 78)
 			p.visible = true
 		p.visible = false
-		for q: Array in [["antlers", Vector3(2.0, 1.75, 0.0), Vector3(4.3, 1.75, 0.0)], ["masks", Vector3(1.9, 1.7, -2.0), Vector3(4.3, 1.62, -2.0)], ["partition", Vector3(0.9, 1.6, 0.4), Vector3(-1.1, 1.55, 0.4)], ["grimm", Vector3(-1.9, 1.6, -0.6), Vector3(-1.95, 1.4, -3.3)], ["shoe", Vector3(1.2, 1.5, -0.6), Vector3(1.2, 1.3, -3.3)], ["cups", Vector3(0.5, 1.6, 2.4), Vector3(-0.8, 1.3, 2.45)], ["yard", Vector3(1.2, 1.6, -8.5), Vector3(2.4, 0.6, -4.4)]]:
+		for q: Array in [["antlers", Vector3(2.0, 1.75, 0.0), Vector3(4.3, 1.75, 0.0)], ["masks", Vector3(1.9, 1.7, -2.0), Vector3(4.3, 1.62, -2.0)], ["partition", Vector3(0.9, 1.6, 0.4), Vector3(-1.1, 1.55, 0.4)], ["grimm", Vector3(-1.9, 1.6, -0.6), Vector3(-1.95, 1.4, -3.3)], ["shoe", Vector3(1.2, 1.5, -0.6), Vector3(1.2, 1.3, -3.3)], ["cups", Vector3(0.5, 1.6, 2.4), Vector3(-0.8, 1.3, 2.45)], ["notices", Vector3(-2.6, 1.6, 0.1), Vector3(-1.1, 1.5, 0.1)], ["yard", Vector3(1.2, 1.6, -8.5), Vector3(2.4, 0.6, -4.4)]]:
 			await _view("deed_%s" % q[0], h + q[1], h + q[2], 62)
 		p.visible = true
 		get_tree().quit()
@@ -2942,6 +3013,7 @@ class Notices extends Towns:
 				if list != Jobs.offers(folk, i):
 					poor.append([i, "not the same twice"])
 		Game.state.hour = 10.0
+		_tell("somebody is wanted on six boards", Wanted.ALL.all(func(w: Dictionary) -> bool: return not Wanted.at_board(folk, w.board).is_empty()))
 		_tell("%d boards stand free %s" % [Jobs.PLACES.size(), tight], tight.is_empty())
 		_tell("work on every board, a road to clear on %d of 66 %s" % [raids, ascii(str(poor))], poor.is_empty() and raids > 50)
 		for i: int in Jobs.PLACES if args.has("all") else [0]:
@@ -2965,6 +3037,9 @@ class Notices extends Towns:
 		await _wait(0.6)
 		_tell("it opens", m.open == "board")
 		await _shot("notices")
+		await _point(_button(Wanted.ALL[0].name))
+		await _wait(0.4)
+		await _shot("notices_wanted")
 		var pick := func(k: int) -> void:
 			await _point(_button(Jobs.offers(folk, i)[k].name))
 			var b := _button("Take this work")

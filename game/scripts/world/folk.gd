@@ -333,7 +333,9 @@ func _follow(q: Dictionary, p: Vector3) -> void:
 			if near:
 				Person.expect(s.foes.map(func(k: String) -> String: return Rules.foe(k).who))
 			if p.distance_to(at) < 130.0 and (story.hud.dark() or not Paths.seen(at)):
-				wilds._spawn(key, s.foes, at, 4.0)
+				var there := wilds._spawn(key, s.foes, at, 4.0)
+				if q.has("wanted"):
+					Wanted.watch(self, there[0], q.wanted)
 		elif wilds._all_dead(wilds._live[key]):
 			wilds._live.erase(key)
 			_on(q)

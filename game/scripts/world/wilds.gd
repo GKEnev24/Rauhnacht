@@ -451,7 +451,7 @@ func _leave(key: String) -> void:
 
 
 func _all_dead(list: Array) -> bool:
-	return list.all(func(f: Variant) -> bool: return not is_instance_valid(f) or not f.alive())
+	return list.all(func(f: Variant) -> bool: return not is_instance_valid(f) or not f.alive() and f.state != "held")
 
 
 func _marks(p: Vector3) -> void:

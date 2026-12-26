@@ -264,6 +264,15 @@ const FOES := {
 	"hunt_2": {"base": "runner", "name": "The Seven-Toed Twin", "hp": 210, "post": 90, "xp": 150, "size": 1.12, "speed": 6.4, "rest": [0.2, 0.7]},
 	"hunt_3": {"base": "shield", "name": "The Tollkeeper", "hp": 340, "post": 190, "xp": 180, "size": 1.2, "speed": 3.9},
 	"hunt_4": {"base": "reaver", "name": "Mother Tallow", "hp": 380, "post": 160, "xp": 200, "size": 1.22, "speed": 4.7, "rest": [0.3, 1.0]},
+	# On the notice boards, and those who ride with them (wanted.gd)
+	"robber": {"base": "guard", "who": "man_1", "name": "Robber", "human": true},
+	"poacher": {"base": "marksman", "who": "farmer_b", "name": "Poacher", "human": true},
+	"out_caspar": {"base": "guard", "who": "soldier", "name": "Caspar Rohm", "hp": 250, "post": 120, "xp": 120, "size": 1.03, "speed": 4.6, "human": true, "yields": true},
+	"out_vroni": {"base": "runner", "who": "wife_a", "name": "Red Vroni", "hp": 200, "post": 90, "xp": 120, "human": true, "yields": true, "idle": "stance"},
+	"out_gori": {"base": "guard", "who": "farmer_b", "name": "Lame Gori", "hp": 240, "post": 110, "xp": 120, "weapon": "boar_spear", "speed": 3.8, "human": true, "yields": true},
+	"out_pater": {"base": "gravekeeper", "who": "man_2", "name": "The False Priest", "hp": 230, "post": 120, "xp": 130, "weapon": "crozier", "size": 1.0, "human": true, "yields": true},
+	"out_schinder": {"base": "reaver", "who": "farmer_a", "name": "The Knacker", "hp": 280, "post": 130, "xp": 140, "size": 1.05, "speed": 4.4, "human": true, "yields": true},
+	"out_wolf": {"base": "brute", "who": "man_1", "name": "Sergeant Wolf", "hp": 360, "post": 170, "xp": 160, "size": 1.06, "human": true, "yields": true},
 	# Chiefs of the camps beyond the valley
 	"chief_1": {"base": "reaver", "name": "The Hangman's Boy", "hp": 300, "post": 140, "xp": 140, "size": 1.18, "speed": 4.6, "rest": [0.4, 1.2]},
 	"chief_2": {"base": "shield", "name": "Iron Magdalen", "hp": 340, "post": 200, "xp": 160, "size": 1.18, "speed": 3.7},

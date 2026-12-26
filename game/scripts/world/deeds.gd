@@ -12,6 +12,7 @@ const WORDS := {
 	"target": ["Look at the target", ["matthias", "Liesl counts the holes. She says there should be fewer of them."]],
 	"cups": ["Look at the cups", ["matthias", "Four men, four cups, and I can still feel my jaw when it snows."]],
 	"candles": ["Look at the candles", ["matthias", "One for every night that I stayed awake. Marta would have said, go to bed."]],
+	"notices": ["Look at the notices", ["matthias", "I took them down myself. Some of them I should have read more slowly."]],
 	"shoe": ["Look at the horseshoe", ["matthias", "It hangs with the open end up, or the luck runs out. Korbinian is strict about that."]],
 }
 
@@ -36,6 +37,8 @@ static func done() -> Array:
 	for q: Array in [["target", "butts", Waysides.BUTTS], ["cups", "bout", Waysides.BOUTS], ["stock", "rink", Waysides.RINKS], ["shoe", "ride", Waysides.RIDES], ["sledge", "run", Waysides.RUNS]]:
 		if all(q[1], q[2]):
 			out.append(q[0])
+	if Waysides.count("wanted") > 0:
+		out.append("notices%d" % Waysides.count("wanted"))
 	if Nights.kept() > 0:
 		out.append("candles%d" % mini(Nights.kept(), Nights.ALL.size()))
 	return out
@@ -189,6 +192,26 @@ func _shoe(_n: int) -> void:
 	var m := Contest._part(w, Sledge.bent(0.0, arc, 0.012, 0.022), "iron", Vector3(0, 0, 0.012))
 	m.rotation.y = PI / 2.0
 	_say("shoe", w.global_position + w.global_basis.z * 1.0)
+
+
+## The notices he has taken down, on the back of the post by the bed.
+func _notices(n: int) -> void:
+	var w := _wall(Vector3(-2.3, 1.55, 0.10), Vector3.RIGHT)
+	for i in mini(n, Wanted.ALL.size()):
+		var sheet := Contest._part(w, Mats.block(Vector3(0.20, 0.27, 0.003)), "linen_in", Vector3((i % 2 - 0.5) * 0.25, 0.30 - (i / 2) * 0.31, 0.004), Vector3(0, 0, sin(i * 2.7) * 0.07))
+		var l := Label3D.new()
+		l.text = "Gesucht\n\n%s\n\n%d Kreuzer" % [["Caspar Rohm", "Rote Vroni", "Der lahme\nGori", "Der falsche\nPfaff", "Der Schinder", "Wachtmeister\nWolf"][i], Wanted.ALL[i].price]
+		l.font = load("res://assets/fonts/UnifrakturCook.ttf")
+		l.font_size = 40
+		l.pixel_size = 0.00070
+		l.line_spacing = -8.0
+		l.modulate = Color(0.13, 0.09, 0.06)
+		l.outline_size = 0
+		l.shaded = true
+		l.double_sided = false
+		l.position.z = 0.003
+		sheet.add_child(l)
+	_say("notices", w.global_position + w.global_basis.z * 0.8)
 
 
 ## The twelve nights: a shelf, and a candle for each that he has kept. Two of them give light, the others only burn.
