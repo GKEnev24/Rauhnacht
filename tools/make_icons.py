@@ -2347,6 +2347,17 @@ def nights(i):  # the moon among twelve stars
 
 
 @icon
+def fist(i):  # four knuckles, the thumb laid across, the wrist
+    i.poly((14, 26), (50, 26), (51, 44), (44, 50), (22, 50), (14, 42))
+    for n in range(4):
+        i.poly((13.5 + n * 9.4, 14 + abs(n - 1.3) * 1.4), (21.3 + n * 9.4, 14 + abs(n - 1.3) * 1.4), (21.7 + n * 9.4, 31), (13.1 + n * 9.4, 31))
+        i.disc(17.4 + n * 9.4, 14.5 + abs(n - 1.3) * 1.4, 4)
+    i.line((12, 37), (24, 38), (33, 36.5), w=12, cut=True)
+    i.line((12, 37), (24, 38), (32, 36.5), w=7.6)
+    i.poly((21, 53), (45, 53), (44, 62), (23, 62))
+
+
+@icon
 def sheet(i):  # a drawing with a cross on it
     i.poly((9, 8), (53, 5), (55, 56), (12, 59))
     i.line((17, 47), (24, 38), w=2.4, cut=True)

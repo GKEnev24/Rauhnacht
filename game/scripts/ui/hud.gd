@@ -4,8 +4,8 @@ extends CanvasLayer
 ## top left objective, top middle compass or boss, top right gains, centre banners, lower middle prompt then subtitles,
 ## bottom left vitals, bottom right abilities.
 
-const PIP := {"shrine": "bell", "camp": "camp", "hunt": "board", "name": "names", "cross": "cross", "seam": "ore", "chest": "chest", "trouble": "voice", "smith": "sfx", "talk": "subtitles", "hole": "fisher", "beast": "hunter", "task": "quests", "wagon": "letter", "trail": "paw", "rink": "stock", "butts": "target", "ride": "horseshoe", "gate": "horseshoe"}
-const MARK := {"goal": Look.BLOOD, "shrine": Look.BRASS, "camp": Color("c9583a"), "hunt": Color("d8d2c4"), "name": Look.FROST, "cross": Look.BONE, "seam": Look.FROST, "chest": Look.BRASS, "trouble": Look.BLOOD, "smith": Look.BRASS, "talk": Look.BONE, "hole": Look.FROST, "beast": Color("c8a878"), "task": Color("e8d9a8"), "wagon": Look.BONE, "trail": Color("c8a878"), "rink": Look.FROST, "butts": Look.BRASS, "ride": Look.BRASS, "gate": Look.BRASS}
+const PIP := {"shrine": "bell", "camp": "camp", "hunt": "board", "name": "names", "cross": "cross", "seam": "ore", "chest": "chest", "trouble": "voice", "smith": "sfx", "talk": "subtitles", "hole": "fisher", "beast": "hunter", "task": "quests", "wagon": "letter", "trail": "paw", "rink": "stock", "butts": "target", "ride": "horseshoe", "bout": "fist", "gate": "horseshoe"}
+const MARK := {"goal": Look.BLOOD, "shrine": Look.BRASS, "camp": Color("c9583a"), "hunt": Color("d8d2c4"), "name": Look.FROST, "cross": Look.BONE, "seam": Look.FROST, "chest": Look.BRASS, "trouble": Look.BLOOD, "smith": Look.BRASS, "talk": Look.BONE, "hole": Look.FROST, "beast": Color("c8a878"), "task": Color("e8d9a8"), "wagon": Look.BONE, "trail": Color("c8a878"), "rink": Look.FROST, "butts": Look.BRASS, "ride": Look.BRASS, "bout": Look.BRASS, "gate": Look.BRASS}
 
 ## A choice is put to the player: whatever hurries must stop.
 signal asked

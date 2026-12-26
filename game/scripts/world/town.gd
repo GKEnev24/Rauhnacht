@@ -87,7 +87,8 @@ func _process(dt: float) -> void:
 	_sing(dt)
 	_t -= dt
 	_new += dt
-	_quiet -= dt
+	# Nobody asks a man for help who is playing or being hit
+	_quiet = maxf(_quiet - dt, 6.0 if wilds.ways.contest else -1.0)
 	if _t > 0.0 or story == null or story.player == null or Game.state.mission < 1 or story.inside != "" or story.hud.in_cinema():
 		return
 	_t = 0.25
@@ -320,6 +321,8 @@ func _find_haunts(q: Array) -> void:
 	for k in range(4, _streets.get_point_count(), 9):
 		var p := _streets.get_point_position(k)
 		_haunts.append([_g(p.x + 1.7, p.y + 0.9), k * 1.7, "idle"])
+	# Nobody has an errand inside the ring
+	_haunts = _haunts.filter(func(w: Array) -> bool: return Waysides.BOUTS.all(func(b: Array) -> bool: return Vector2(w[0].x - b[0], w[0].z - b[1]).length() > Bout.R + 2.6))
 
 
 ## Something to sit on for whoever sits here: the pose alone would be sitting on the air.
@@ -646,7 +649,81 @@ func _route(from: Vector3, to: Vector3, lane: Vector2) -> Array:
 			if q.distance_to(a) > 2.5 and q.distance_to(b) > 2.5:
 				out.append(_g(q.x + lane.x, q.y + lane.y))
 	out.append(to)
-	return out
+	# From the street to a door or a woodpile the straight way may lie through somebody's parlour
+	var way := []
+	var at := from
+	for q: Vector3 in out:
+		for c: Vector2 in _round(Vector2(at.x, at.z), Vector2(q.x, q.z)):
+			way.append(_g(c.x, c.y))
+		way.append(q)
+		at = q
+	return way
+
+
+## The corners by which one gets from here to there round the houses that stand between.
+func _round(a: Vector2, b: Vector2, deep := 0) -> Array:
+	if deep > 3:
+		return []
+	for h: Array in _rows:
+		if not HOUSES.has(h[0]) or not through(h, a, b):
+			continue
+		var best := []
+		var long := INF
+		var c := _corners(h, 0.9)
+		for i in 4:
+			for way: Array in [[c[i]], [c[i], c[(i + 1) % 4]], [c[i], c[(i + 3) % 4]]]:
+				var at := a
+				var l := 0.0
+				var free := true
+				for q: Vector2 in way + [b]:
+					free = free and not through(h, at, q)
+					l += at.distance_to(q)
+					at = q
+				if free and l < long:
+					long = l
+					best = way
+		if best.is_empty():
+			return []
+		var out := _round(a, best[0], deep + 1)
+		for i in best.size():
+			out.append(best[i])
+			out.append_array(_round(best[i], best[i + 1] if i + 1 < best.size() else b, deep + 1))
+		return out
+	return []
+
+
+## The four corners of a house, so far out from its walls.
+static func _corners(h: Array, out: float) -> Array:
+	var f := Vector2(sin(h[3]), cos(h[3]))
+	var s := Vector2(f.y, -f.x)
+	var d: float = HOUSES[h[0]][0] + out
+	var w: float = HOUSES[h[0]][1] / 2.0 + out
+	var c := Vector2(h[1], h[2])
+	return [c + f * d + s * w, c + f * d - s * w, c - f * d - s * w, c - f * d + s * w]
+
+
+## Whether the straight way leads through the walls of a house.
+static func through(h: Array, a: Vector2, b: Vector2, out := 0.3) -> bool:
+	var f := Vector2(sin(h[3]), cos(h[3]))
+	var s := Vector2(f.y, -f.x)
+	var c := Vector2(h[1], h[2])
+	var half := Vector2(HOUSES[h[0]][1] / 2.0 + out, HOUSES[h[0]][0] + out)
+	var p := Vector2((a - c).dot(s), (a - c).dot(f))
+	var q := Vector2((b - c).dot(s), (b - c).dot(f))
+	# Cut the way down to what lies between each pair of walls; what is left is inside
+	var from := 0.0
+	var to := 1.0
+	for k in 2:
+		var by := q[k] - p[k]
+		if absf(by) < 0.0001:
+			if absf(p[k]) >= half[k]:
+				return false
+			continue
+		var x := (-half[k] - p[k]) / by
+		var y := (half[k] - p[k]) / by
+		from = maxf(from, minf(x, y))
+		to = minf(to, maxf(x, y))
+	return from < to
 
 
 func _step(r: Dictionary) -> void:

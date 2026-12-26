@@ -46,6 +46,8 @@ const TRAILS := [
 ## Contests: x, z, facing.
 const RINKS := [[280.0, 129.0, -2.0], [-3150.0, 2100.0, 0.0], [1700.0, -6500.0, 3.14]]
 const BUTTS := [[-365.9, 2502.7, 2.8], [634.8, -2710.4, 0.2], [-3442.0, -174.7, 1.2]]
+## Rings for bare hands behind the inns: x, z, the side on which one climbs in. Who waits there is in Bout.MEN.
+const BOUTS := [[3285.4, 318.3, 2.484], [-271.6, 2520.6, -2.224], [676.3, -2694.8, 0.391], [925.7, 5159.9, -0.263]]
 ## Rides: name, road, the post where they begin.
 const RIDES := [["The Saint Leonard's Ride", 3, 12], ["The Salt Post", 5, 8], ["The Frozen Mile", 15, 30], ["The Watchman's Round", 12, 20]]
 ## Others on the road: who, what they say, what they want, what they say to that.
@@ -153,7 +155,7 @@ static func signs() -> Array:
 	for i in TRAILS.size():
 		if "trail%d" % i in Game.state.known:
 			out.append([TRAILS[i][1][0][0], TRAILS[i][1][0][1], "paw", found("trail%d" % i), "Tracks" if not found("trail%d" % i) else String(Beast.KINDS[TRAILS[i][0]].name)])
-	for q: Array in [["rink", RINKS, "stock", "Ice-stock"], ["butts", BUTTS, "target", "Shooting match"]]:
+	for q: Array in [["rink", RINKS, "stock", "Ice-stock"], ["butts", BUTTS, "target", "Shooting match"], ["bout", BOUTS, "fist", "Fist fight"]]:
 		for i in q[1].size():
 			if "%s%d" % [q[0], i] in Game.state.known:
 				out.append([q[1][i][0], q[1][i][1], q[2], false, q[3]])
@@ -235,6 +237,9 @@ func _physics_process(dt: float) -> void:
 	for i in BUTTS.size():
 		_thing("butts%d" % i, BUTTS[i][0], BUTTS[i][1], 170.0, p, _butts.bind(i))
 		_mark("butts%d" % i, "butts", BUTTS[i][0], BUTTS[i][1], 200.0, p)
+	for i in BOUTS.size():
+		_thing("bout%d" % i, BOUTS[i][0], BOUTS[i][1], 110.0, p, _bout.bind(i))
+		_mark("bout%d" % i, "bout", BOUTS[i][0], BOUTS[i][1], 160.0, p)
 	for i in RIDES.size():
 		var q := _post(i)
 		_thing("ride%d" % i, q.x, q.z, 170.0, p, _ride_post.bind(i))
@@ -628,6 +633,33 @@ func _butts(root: Node3D, spots: Array, i: int) -> void:
 	spots.append(story.spot(here, "Shoot at the butts for %d coins" % Contest.STAKE, func() -> void: _begin(Contest.Match.new(), i), 2.4, func() -> bool: return _on_road() and not player.fighting()))
 
 
+## A ring behind the inn, the one who waits in it, and those who have nothing better to do.
+func _bout(root: Node3D, spots: Array, i: int) -> void:
+	var b: Array = BOUTS[i]
+	var here: Vector3 = at(b[0], b[1])
+	Bout.ring(root, self, i)
+	var a := Actor.make(root, "boxer", here, b[2], "arms_folded", Bout.MEN[i][1])
+	a.set_meta("rival", Bout.MEN[i][0])
+	_up["bout%d" % i]["rival"] = a
+	var crowd := []
+	var who: Array = ["woman_1", "man_2", "youth", "maid", "farmer_b", "wife_a"]
+	for k in 5:
+		# All round, but not where he climbs in
+		var way: float = b[2] + 0.95 + k * 1.1
+		var o := at(b[0] + sin(way) * (Bout.R + 1.75), b[1] + cos(way) * (Bout.R + 1.75))
+		if valley.wide.plan.places.any(func(q: Array) -> bool: return q[6].any(func(h: Array) -> bool: return h[0] in ["fire", "well"] and Vector2(h[1] - o.x, h[2] - o.z).length() < 3.0)):
+			continue
+		var c := Actor.make(root, "onlooker", o, way + PI, ["arms_folded", "idle", "talk"][(k + i) % 3], who[(k + i) % who.size()])
+		crowd.append(c)
+	_up["bout%d" % i]["crowd"] = crowd
+	for s: float in [-1.0, 1.0]:
+		var o := at(b[0] + sin(b[2] + s * 0.62) * (Bout.R + 1.5), b[1] + cos(b[2] + s * 0.62) * (Bout.R + 1.5))
+		valley.place("wooden_lantern_01", o, s, 1.0, -1, 0.2, false, root)
+		Fire.make(root, o + Vector3.UP * 0.16, 0.12, 2.2, 10.0)
+	var spot := at(b[0] + sin(b[2]) * (Bout.R + 1.7), b[1] + cos(b[2]) * (Bout.R + 1.7))
+	spots.append(story.spot(spot, "Fight %s with bare hands for %d coins" % [Bout.MEN[i][0].get_slice(",", 0), Contest.STAKE], func() -> void: _begin(Bout.new(), i), 2.4, func() -> bool: return _on_road() and not player.fighting()))
+
+
 func _ride_post(root: Node3D, spots: Array, i: int) -> void:
 	var here := _post(i)
 	var n: Array = road(RIDES[i][1])[RIDES[i][2] + 1]
@@ -646,6 +678,9 @@ func _begin(c: Contest, i: int) -> void:
 		c.free()
 		return
 	contest = c
+	if not story.offer.is_empty():
+		story._worded.emit(-1)
+	story.hud.tip("", "")
 	var layer := CanvasLayer.new()
 	layer.layer = 4
 	add_child(layer)

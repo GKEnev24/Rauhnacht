@@ -1684,6 +1684,10 @@ class Towns extends Folks:
 				var f := Vector3(sin(r.a.facing), 0, cos(r.a.facing))
 				await _view("shop_" + r.key, r.a.global_position + f * 4.2 + f.cross(Vector3.UP) * 1.3 + Vector3.UP * 1.75, r.a.global_position + Vector3.UP * 1.15, 50)
 		await _view("above", mid + Vector3(60, 55, 80), mid, 60)
+		if args.get("part", "") == "roofs":
+			await _roofs()
+			Game.leave()
+			return
 		if args.get("part", "") == "tour":
 			await _tour()
 			Game.leave()
@@ -1803,6 +1807,49 @@ class Towns extends Folks:
 		await _wait(3.0)
 		await _shot("morning")
 
+	## Nobody's way leads through a house, and nobody walks on one. In every place with people, or --stops=1,8.
+	func _roofs() -> void:
+		var town: Town = main.wilds.town
+		var bad := 0
+		var was := 0
+		var ways := 0
+		var high := []
+		for i in main.wilds.folk.places().size():
+			if args.has("stops") and not str(i) in args.stops.split(","):
+				continue
+			_to(main.valley.terrain.ground(main.wilds.folk._hearth(i)) + Vector3(3, 0, 3))
+			await _wait(4.0)
+			var ends: Array = town._haunts + town._fires
+			for r: Dictionary in town.all:
+				if r.house >= 0 and Town.HOUSES.has(town._rows[r.house][0]):
+					ends.append([r.door])
+			if ends.size() < 2:
+				continue
+			var here := 0
+			for k in 160:
+				var a: Vector3 = ends[(k * 7) % ends.size()][0]
+				var b: Vector3 = ends[(k * 13 + 5) % ends.size()][0]
+				ways += 1
+				var at := a
+				for q: Vector3 in town._route(a, b, Vector2(0.5, 0.5)):
+					var h := town._rows.filter(func(h: Array) -> bool: return Town.HOUSES.has(h[0]) and Town.through(h, Vector2(at.x, at.z), Vector2(q.x, q.z), 0.0))
+					here += h.size()
+					at = q
+				was += town._rows.filter(func(h: Array) -> bool: return Town.HOUSES.has(h[0]) and Town.through(h, Vector2(a.x, a.z), Vector2(b.x, b.z), 0.0)).size()
+			bad += here
+			var t0 := Time.get_ticks_msec()
+			while Time.get_ticks_msec() - t0 < 5000:
+				for r: Dictionary in town.all:
+					if r.a and is_instance_valid(r.a) and not r.has("cover"):
+						var up: float = r.a.global_position.y - main.valley.terrain.ground(r.a.global_position).y
+						if up > 1.0 and not r.key in high:
+							high.append(r.key)
+							print("ROOF %s in place %d, %.1f m up at %s" % [r.key, i, up, r.a.global_position])
+				await get_tree().physics_frame
+			print("ROOF place %d: %d of 160 ways through a house" % [i, here])
+		_tell("%d ways: %d walls on the straight line, %d on the way they take" % [ways, was, bad], bad == 0)
+		_tell("nobody walks on a roof: %s" % [high], high.is_empty())
+
 	## Pictures of what stands beside the roads and of the places, for the eye. --at=0,3 takes the first and the fourth of each kind.
 	func _tour() -> void:
 		main.wilds.ways._next = 1e9
@@ -1811,6 +1858,8 @@ class Towns extends Folks:
 		for q: Array in list:
 			kinds.get_or_add(q[5], []).append(q)
 		var far := float(args.get("far", "13"))
+		if args.has("hour"):
+			Game.state.hour = float(args.hour)
 		for kind: String in kinds:
 			if args.has("kind") and not kind in args.kind.split(","):
 				continue
@@ -2287,6 +2336,110 @@ class Drawn extends Towns:
 		await _shot("sheet_page")
 		_tell("the drawing is in the book", not main.menu._root.find_children("*", "TextureRect", true, false).is_empty())
 		main.menu.close()
+		Game.leave()
+
+
+## Bare hands: --mission=6 --bout [--at=1] [--shots=dir/]. A ring is free and flat, a fighter who thinks wins, one who only covers loses, the count, and everything put back.
+class Ring extends Towns:
+	func _fight(wit: bool) -> Bout:
+		var ways: Waysides = main.wilds.ways
+		var i := int(args.get("at", "0"))
+		ways._begin(Bout.new(), i)
+		await _wait(0.2)
+		var c: Bout = ways.contest
+		var seen := {}
+		var t0 := Time.get_ticks_msec()
+		while is_instance_valid(c) and ways.contest == c and Time.get_ticks_msec() - t0 < 100000:
+			p.bot = {"move": Vector2.ZERO}
+			if c.state == "count" and c.me.st == "down":
+				if wit and randf() < 0.3:
+					p.bot["tap_light"] = true
+			elif c.state == "fight" and not wit:
+				p.bot["parry"] = false
+			elif c.state == "fight":
+				var d := c.me.at.distance_to(c.foe.at)
+				_turned = maxf(_turned, maxf(absf(angle_difference(p.person.global_rotation.y, atan2(c.foe.at.x - c.me.at.x, c.foe.at.z - c.me.at.z))), absf(angle_difference(c.foe.person.global_rotation.y, atan2(c.me.at.x - c.foe.at.x, c.me.at.z - c.foe.at.z)))))
+				var comes: bool = c.foe.st in ["jab", "cross", "haymaker"] and c.foe.lands >= 0.0
+				if comes and c.foe.lands - c.foe.t < 0.16 and randf() < 0.75:
+					p.bot["parry"] = true
+				elif c.me.st == "cover":
+					p.bot["parry"] = comes
+				elif not comes:
+					p.bot["move"] = Vector2(0, -1) if d > 1.15 else Vector2.ZERO
+					if d < 1.25 and c.me.wind > 25.0:
+						p.bot["tap_" + ("heavy" if c.foe.st == "open" and c.foe.t < 0.3 else "light")] = true
+			for q: String in [c.foe.st, c.me.st]:
+				if not seen.has(q) and q != "on":
+					seen[q] = true
+					if args.has("shots"):
+						await _wait(0.1)
+						await _shot("bout_%s_%s" % ["won" if wit else "lost", q])
+			_far = maxf(_far, maxf((c.me.at - c.here).length(), (c.foe.at - c.here).length()))
+			_near = minf(_near, c.me.at.distance_to(c.foe.at))
+			await get_tree().physics_frame
+		p.bot = {}
+		print("BOUT lasted %.0f s, seen %s" % [(Time.get_ticks_msec() - t0) / 1000.0, seen.keys()])
+		return c
+
+	var _far := 0.0
+	var _near := 9.0
+	var _turned := 0.0
+
+	func _ready() -> void:
+		add_child(lens)
+		await _wait(5.0)
+		p = main.player
+		p.control = true
+		p.immortal = true
+		main.wilds._patrol = 1e9
+		p.quarry._next = 1e9
+		main.wilds.ways._next = 1e9
+		Game.state.hour = 11.0
+		Game.state.coins = 40
+		var W: Waysides = main.wilds.ways
+		for i in Waysides.BOUTS.size():
+			if args.has("at") and i != int(args.at):
+				continue
+			var b: Array = Waysides.BOUTS[i]
+			var here := W.at(b[0], b[1])
+			var spot := W.at(b[0] + sin(b[2]) * 4.7, b[1] + cos(b[2]) * 4.7)
+			_to(spot)
+			await _wait(7.0)
+			var low := INF
+			var high := -INF
+			for k in 24:
+				for r: float in [1.5, 3.7]:
+					var y := W.at(b[0] + sin(k * TAU / 24.0) * r, b[1] + cos(k * TAU / 24.0) * r).y
+					low = minf(low, y)
+					high = maxf(high, y)
+			var hit := []
+			var space := p.get_world_3d().direct_space_state
+			for k in 24:
+				for r: float in [0.8, 2.0, 3.2, 5.0]:
+					var o := W.at(b[0] + sin(k * TAU / 24.0) * r, b[1] + cos(k * TAU / 24.0) * r)
+					var q := PhysicsRayQueryParameters3D.create(o + Vector3.UP * 6.0, o + Vector3.UP * 0.35)
+					var h := space.intersect_ray(q)
+					if h and not h.collider is Player and not h.collider.get_parent() == W._up["bout%d" % i].root:
+						hit.append(h.collider.name)
+			_tell("ring %d: %.2f m of slope, nothing stands in it: %s" % [i, high - low, hit], high - low < 0.9 and hit.is_empty())
+			_tell("one may climb in", main.story.spots.any(func(s: Dictionary) -> bool: return "bare hands" in s.words and s.at.distance_to(p.global_position) < 2.4))
+			await _view("bout_ring_%d" % i, here + Vector3(sin(b[2] + 0.5), 0, cos(b[2] + 0.5)) * 8.5 + Vector3.UP * 3.2, here + Vector3.UP * 0.7, 58)
+		if not args.has("at"):
+			args["at"] = "3"
+		p.cam.make_current()
+		var had: int = Game.state.coins
+		p.stowed = false
+		p.refresh()
+		await _fight(true)
+		_tell("a fighter who thinks wins: %d coins more" % (Game.state.coins - had), Waysides.found("bout" + args.at) and Game.state.coins > had)
+		_tell("in the ring, never one in the other: %.2f m out, %.2f m apart" % [_far, _near], _far <= Bout.R and _near > 0.85)
+		_tell("they look at each other: %.0f degrees off at worst" % rad_to_deg(_turned), _turned < 0.9)
+		await _wait(0.5)
+		_tell("afterwards he has the axe in his hand, his camera and his legs", p.weapon != null and p.control and p.state == "move" and p.cam.current and p.global_position.distance_to(W.at(Waysides.BOUTS[int(args.at)][0], Waysides.BOUTS[int(args.at)][1])) > 4.0)
+		had = Game.state.coins
+		await _wait(2.0)
+		await _fight(false)
+		_tell("one who only stands there is counted out and loses the stake: %d" % (Game.state.coins - had), Game.state.coins == had - Contest.STAKE and p.alive())
 		Game.leave()
 
 

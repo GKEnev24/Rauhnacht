@@ -72,8 +72,15 @@ func _process(dt: float) -> void:
 func _page(score: Array, keys: Array) -> void:
 	var c := Vector2(size.x / 2.0, size.y - 215.0)
 	var f := Look.font("text")
-	if not keys.is_empty() or _words != "":
-		draw_texture_rect(Look.soft(), Rect2(c + Vector2(-520, -80), Vector2(1040, 260)) if not keys.is_empty() else Rect2(c + Vector2(-420, -80), Vector2(840, 140)), false, Color(0, 0, 0, 0.9))
+	if _words != "":
+		draw_texture_rect(Look.soft(), Rect2(c + Vector2(-420, -80), Vector2(840, 140)), false, Color(0, 0, 0, 0.9))
+	if not keys.is_empty():
+		# As wide as the keys and no higher: on snow a larger shade would be a hole in the ground
+		var long := 0.0
+		for q: Array in keys:
+			long += Look.key_width(Look.key(q[0]), 28.0) + 44.0 + f.get_string_size(q[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
+		for i in 2:
+			draw_texture_rect(Look.soft(), Rect2(c.x - keys.size() * 95.0 - 110.0, c.y + 58.0, long + 220.0, 108.0), false, Color(0, 0, 0, 0.9))
 	draw_string(f, c + Vector2(-450, 0), _words, HORIZONTAL_ALIGNMENT_CENTER, 900, 30, Color(Look.BONE, clampf(_shown * 4.0, 0.0, 1.0)))
 	var x := c.x - keys.size() * 95.0
 	for q: Array in keys:
@@ -83,7 +90,7 @@ func _page(score: Array, keys: Array) -> void:
 		draw_string(f, Vector2(x + wide + 10, c.y + 119), q[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Look.BONE)
 		x += wide + 34 + f.get_string_size(q[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
 	var top := Vector2(64, 330)
-	for i in 2:
+	for i in (0 if score.is_empty() else 2):
 		draw_texture_rect(Look.soft(), Rect2(top + Vector2(-180, -120), Vector2(660, 190 + 44 * score.size())), false, Color(0, 0, 0, 0.8))
 	for s: Array in score:
 		draw_string(f, top, s[0], HORIZONTAL_ALIGNMENT_LEFT, 230, 24, Color(Look.BONE, 0.82))

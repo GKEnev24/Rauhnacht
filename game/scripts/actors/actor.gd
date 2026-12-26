@@ -277,7 +277,8 @@ var _leg_side := 1.0
 
 
 func _drop() -> void:
-	var from := global_position + Vector3.UP * 1.2
+	# No higher than a step: from the hip a sill, a balcony and an eave would each be the next stair, up to the ridge
+	var from := global_position + Vector3.UP * 0.55
 	var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 4.0, 1))
 	if not hit.is_empty():
 		global_position.y = lerpf(global_position.y, hit.position.y, 0.3)

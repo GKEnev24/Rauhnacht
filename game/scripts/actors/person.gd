@@ -3,7 +3,7 @@ extends Node3D
 ## A character's body: the model, its materials, the shared animation library, attachments and the face.
 
 const PEOPLE := "res://assets/people/%s.gltf"
-const LOOPS: Array[String] = ["stance", "walk_f", "walk_l", "walk_r", "walk_b", "jog_f", "jog_l", "jog_r", "jog_b", "sprint", "charge", "slide", "shield", "prowl", "shamble", "lurk", "guard", "guard_walk", "charge_hold", "boss_idle", "idle", "talk", "arms_folded",
+const LOOPS: Array[String] = ["fists", "fists_f", "fists_b", "fists_l", "fists_r", "cover", "stance", "walk_f", "walk_l", "walk_r", "walk_b", "jog_f", "jog_l", "jog_r", "jog_b", "sprint", "charge", "slide", "shield", "prowl", "shamble", "lurk", "guard", "guard_walk", "charge_hold", "boss_idle", "idle", "talk", "arms_folded",
 	"lantern", "sit", "sit_talk", "kneel_work", "carry", "pray", "push", "walk_old", "shoot_idle", "ready", "lean", "crouch", "fall", "climb", "chop", "broken_say"]
 ## Poses in which the soles belong on the ground and the head is free.
 const UPRIGHT: Array[String] = ["stance", "idle", "talk", "arms_folded", "lantern", "lean", "guard", "guard_walk", "boss_idle", "prowl", "shamble", "carry", "shield", "shoot_idle", "ready", "charge_hold", "parry", "light_1", "light_2", "light_3", "light_4", "heavy", "cast", "drink", "nod", "no", "open", "interact", "call"]
@@ -17,9 +17,9 @@ const AGE := {"matthias": 0.22, "matthias_horned": 0.7, "liesl": 0.0, "benedikt"
 const REST_HIPS := 0.9775
 ## Metres a second that each walk really covers when it is played as it was recorded (measured by tests/stride.gd). Played at any other
 ## rate than speed over stride, the soles slide over the ground.
-const STRIDE := {"walk_f": 0.95, "walk_b": 0.95, "walk_l": 0.95, "walk_r": 0.95, "jog_f": 5.5, "jog_b": 5.5, "jog_l": 5.5, "jog_r": 5.5, "sprint": 5.0, "charge": 5.0, "shamble": 0.91, "prowl": 0.6, "guard_walk": 0.95, "walk_old": 0.71, "carry": 0.6}
+const STRIDE := {"walk_f": 0.95, "walk_b": 0.95, "walk_l": 0.95, "walk_r": 0.95, "jog_f": 5.5, "jog_b": 5.5, "jog_l": 5.5, "jog_r": 5.5, "sprint": 5.0, "charge": 5.0, "shamble": 0.91, "prowl": 0.6, "guard_walk": 0.95, "walk_old": 0.71, "carry": 0.6, "fists_f": 0.95, "fists_b": 0.95, "fists_l": 0.95, "fists_r": 0.95}
 ## Where in each walk the left sole lands.
-const LANDS := {"walk_b": 0.68, "jog_b": 0.83}
+const LANDS := {"walk_b": 0.68, "fists_b": 0.68, "jog_b": 0.83}
 ## Moves that step forward in earnest. The step is taken out of the pose and given to whoever moves the body, so that body, blow,
 ## camera and the mark on a target stay together.
 const STEPS: Array[String] = ["light_1", "light_2", "light_3", "riposte", "heavy"]

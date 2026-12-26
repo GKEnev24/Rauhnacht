@@ -144,6 +144,11 @@ func _ready() -> void:
 		r.main = self
 		r.args = args
 		add_child(r)
+	if args.has("bout"):
+		var r := Tests.Ring.new()
+		r.main = self
+		r.args = args
+		add_child(r)
 	if args.has("nights"):
 		var r := Tests.Twelve.new()
 		r.main = self

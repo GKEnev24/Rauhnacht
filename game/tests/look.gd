@@ -49,8 +49,13 @@ func _ready() -> void:
 		p.position.x = (i - (names.size() - 1) / 2.0) * gap
 		if a.has("hold"):
 			p.hold(Mats.weapon(a.hold.split(",")[i]), "r", 0.2, p.skeleton.motion_scale)
-		p.play(a.get("anim", "idle"), 0.0)
-		p.player.seek(float(a.get("t", "0.4")), true)
+		# One pose for all, or one for each, as anim@second
+		var poses: PackedStringArray = a.get("anim", "idle").split(",")
+		var q := poses[i % poses.size()]
+		p.play(q.get_slice("@", 0), 0.0)
+		p.player.seek(float(q.get_slice("@", 1)) if "@" in q else float(a.get("t", "0.4")), true)
+		p.player.speed_scale = 0.0 if a.has("still") else 1.0
+		p.rotation.y = float(a.get("turn", "0"))
 		heads.append(p)
 		i += 1
 	for k in 30:

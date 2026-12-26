@@ -55,7 +55,7 @@ Every key and mouse button except Esc can be changed under Settings, Change the 
 
 ## The country
 
-After the first mission you can leave the road. The story itself leads out of the valley and across a country of 10 by 30 km, with two walled cities, fifteen smaller places and more than two hundred farms, towers, chapels and ruins beside the roads. Day turns to night. Everyone in the cities and villages has a house, a trade and a bed; they greet you, ask for help and go home when it gets late. There are shops, dice, fishing, hunting, contests, wolves, a horse and a dog. Boards by the fires offer paid work, and in the evening people sing there. Each of the twelve nights between Christmas and Epiphany has a rule of its own.
+After the first mission you can leave the road. The story itself leads out of the valley and across a country of 10 by 30 km, with two walled cities, fifteen smaller places and more than two hundred farms, towers, chapels and ruins beside the roads. Day turns to night. Everyone in the cities and villages has a house, a trade and a bed; they greet you, ask for help and go home when it gets late. There are shops, dice, fishing, hunting, contests, fist fights behind the inns, wolves, a horse and a dog. Boards by the fires offer paid work, and in the evening people sing there. Each of the twelve nights between Christmas and Epiphany has a rule of its own.
 
 In the valley there are eight bell shrines to rest at and travel between from the map, eight camps, four named beasts from the innkeeper's board, silver to break out of the rock, and the last belongings of twelve lost children.
 

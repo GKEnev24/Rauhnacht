@@ -213,13 +213,27 @@ def author(made, heads, TR, TA, parents):
             "shoot_idle": C["Pistol_Idle_Loop"], "shoot": C["Pistol_Shoot"], "reload": C["Pistol_Reload"], "throw": slam, "shield": C["Idle_Shield_Loop"], "shield_break": C["Idle_Shield_Break"], "shield_dash": C["Shield_Dash_RM"].in_place(),
             "crouch": C["Crouch_Idle_Loop"], "fall": C["Jump_Loop"], "land": C["Jump_Land"], "jump": C["Jump_Start"], "slide": C["Slide_Loop"], "climb": C["ClimbUp_1m_RM"].in_place(), "hook": C["Melee_Hook"].then(C["Melee_Hook_Rec"], .04)}
     out["ready"] = ready
+    # Bare hands: the library's boxer, on his guard, on his feet, behind his arms and leaning out of a blow
+    fists = C["Punch_Jab"].hold(0, 1.6).wobble("spine_02", X, 1.6, .8).shift([(t * .2, 0, 0, -.012 * (t % 2)) for t in range(9)])
+    out["fists"] = fists
+    for q, c in (("f", walk), ("b", walk.back()), ("l", strafe(walk, 90)), ("r", strafe(walk, -90))):
+        out[f"fists_{q}"] = Clip({k: np.repeat(v[:1], len(c), 0) for k, v in fists.r.items()}, np.repeat(fists.h[:1], len(c), 0)).legs(c)
+    out["jab"], out["cross"] = C["Punch_Jab"], C["Punch_Cross"]
+    # A wide one from the hip: wound up for everybody to see, and thrown round the guard
+    wide = C["Punch_Cross"].speed([(0, 0), (.08, .36), (.2, .5), (1.0, 1.3)])
+    out["haymaker"] = wide.turn("spine_01", Z, [(0, 0), (.34, -26), (.52, 24), (.7, 26), (1.3, 0)]).turn("spine_02", Z, [(0, 0), (.34, -16), (.52, 14), (.7, 14), (1.3, 0)]).turn("upperarm_r", Z, [(0, 0), (.34, -44), (.46, -30), (.54, 6), (1.3, 0)]).turn("upperarm_r", X, [(0, 0), (.34, 10), (.5, -12), (1.3, 0)]).turn("neck_01", Z, [(0, 0), (.34, 30), (.52, -26), (.7, -26), (1.3, 0)])
+    behind = lambda c, k: c.turn("spine_01", X, k(14)).turn("neck_01", X, k(12)).turn("upperarm_l", X, k(-24)).turn("upperarm_r", X, k(-24)).turn("lowerarm_l", X, k(-16)).turn("lowerarm_r", X, k(-16))
+    out["cover"] = behind(fists, lambda v: v)
+    out["slip"] = fists.cut(0, .5).turn("spine_01", X, [(0, 0), (.12, -20), (.25, -20), (.5, 0)]).turn("spine_02", Z, [(0, 0), (.12, 16), (.25, 16), (.5, 0)])
+    out["fists_hit"] = fists.cut(0, .5).turn("spine_01", X, [(0, 0), (.07, -9), (.5, 0)]).turn("spine_02", Z, [(0, 0), (.07, -13), (.5, 0)]).turn("neck_01", X, [(0, 0), (.07, -20), (.22, -6), (.5, 0)]).turn("neck_01", Z, [(0, 0), (.07, -18), (.5, 0)])
+    out["hit_head"], out["hit_chest"] = C["Hit_Head"], C["Hit_Chest"]
     # When does each move strike? Follow the blade and find where it is fastest.
     hand = np.array(TR["hand_r"])
     dirw = heads["index_01_r"] - heads["pinky_01_r"]
     blade = hand.T @ (dirw / np.linalg.norm(dirw)) * .55
     info = {}
     for n, c in out.items():
-        p = np.array(fk(c, heads, TR, parents, "hand_r", blade))
+        p = np.array(fk(c, heads, TR, parents, "hand_l", np.zeros(3)) if n == "jab" else fk(c, heads, TR, parents, "hand_r", blade))
         v = np.linalg.norm(np.diff(p, axis=0), axis=1) * 30
         k = int(v.argmax()) if len(v) else 0
         on = [i for i in range(len(v)) if v[i] > v[k] * .55 and abs(i - k) < 7]

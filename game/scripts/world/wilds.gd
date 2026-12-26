@@ -493,7 +493,7 @@ func _marks(p: Vector3) -> void:
 	m.append_array(folk.marks())
 	m.append_array(ways.marks())
 	story.hud.marks = m
-	if maxf(absf(p.x), absf(p.z)) > 600.0 and not Game.flag("whistled"):
+	if maxf(absf(p.x), absf(p.z)) > 600.0 and ways.contest == null and not Game.flag("whistled"):
 		Game.set_flag("whistled")
 		story.hud.tip("interact", "Hold to whistle for Korbinian's mare", 9.0)
 

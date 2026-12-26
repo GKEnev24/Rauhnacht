@@ -9,7 +9,7 @@ const ACROSS := 16
 const MADE := {
 	"steel": "beak estoc h3 vambraces plate m6 hook f3 b4", "tool": "axe_1 axe_2 axe_3 axe_4 axe_5 b1 b6 b7 b8 b9 blade hammer mace s2 s6 t_cut t_hook t_hurl t_split t_leap t_reap n10 bolt w7 fisher crossbow h4",
 	"iron": "chain w2 broken lock sfx stew settings horseshoe t_guard t_shove b2 b5 skills n11 g6", "gold": "coins g3 g4 m1 bishop n9 photo level points names w6 f5 w5 bell y4",
-	"brass": "trade back done fps fullscreen invert_y master music quit reload sensitivity shake voice vsync dodge m4 resume f1 n6 hunthorn house target cross", "leather": "bracers r7 buff r4 y1 ledger inventory s1 scavenger m2 r1 sneak", "cloth": "jack n1 n4 n7 n2",
+	"brass": "trade back done fps fullscreen invert_y master music quit reload sensitivity shake voice vsync dodge m4 resume f1 n6 hunthorn house target cross", "leather": "fist bracers r7 buff r4 y1 ledger inventory s1 scavenger m2 r1 sneak", "cloth": "jack n1 n4 n7 n2",
 	"wood": "story w1 father marta nobody mill board g5 rod chest s5 y6 n0 n3 r8 camp h5 g2 credits stock", "bone": "antlers b3 y2 hunter dice difficulty g1 n8 h1 h2 fang crown", "bread": "bread gingerbread root soup m3",
 	"meat": "ham venison roast r2", "fish": "char trout whitefish burbot pike waller fried h6 perch grayling zander eel huchen", "glass": "flask r3 s4 refill schnapps wine ale m5 tea s3", "ember": "pyre w3 w8 ember",
 	"frost": "nights winter frost w4 w9 y5 y3 f6 hour", "paper": "map quests xp half n5 quality road subtitles letter sheet", "pelt": "hide fox hare wolf blackfox paw", "blood": "heart r6 r9 blood r5", "stone": "ore whetstone f4 f2", "wax": "candle candles new",
