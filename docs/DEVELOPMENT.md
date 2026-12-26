@@ -115,6 +115,9 @@ A line of dialogue is found by a hash of the speaker and the words. After changi
     godot --path game -- --sandbox --mission=6 --memory --place=1    memory of the engine and the card every five seconds, first in Kaltental, then in a town
     godot --path game -- --sandbox --mission=6 --nights              the twelve nights in their order, and whether every page of the quest book fits the screen
     godot --path game -- --sandbox --mission=6 --bout                the four rings, a fight won and a fight lost; --at=2 for one ring only
+    godot --path game -- --sandbox --mission=6 --sledge              every sledge run ridden once; --at=1 for one, --shots=a/ for pictures at normal speed
+    godot --path game -- --sandbox --mission=6 --weather             each kind of weather by day and by night
+    godot --path game -- --sandbox --mission=6 --deeds               the house with every trophy in it
     godot --path game -- --sandbox --mission=6 --town --part=roofs   nobody's way leads through a house and nobody walks on one; --stops=1,8 for some places only
     godot --path game -- --sandbox --mission=6 --town --part=stand   everybody in every place at three hours of the day: feet on the ground, nobody in a wall or in somebody else, and every door above the snow
     godot --path game -- --sandbox --mission=6 --dog                 the dog: found, fed, at heel, leading, warning, out of a fight, at home

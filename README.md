@@ -30,7 +30,7 @@ Pick Story, Adventure or Hard; Adventure is a normal action-adventure, and you c
 - **Enemies learn.** Strike the same quick blows over and over, and the better ones catch them and answer.
 - Every enemy has a guard as well as health. Break it, then execute them.
 - **Four abilities**, won from the story, are paid for with the wrath you build by fighting well.
-- **Eighteen skills** in three branches: Blade, Winter and Blood.
+- **63 skills** on three trees: for the fight, for the road, and for fishing, hunting and dice.
 - You heal by killing and by catching your breath between fights. People you know may fight beside you.
 
 | | Keyboard and mouse | Gamepad |
@@ -55,7 +55,7 @@ Every key and mouse button except Esc can be changed under Settings, Change the 
 
 ## The country
 
-After the first mission you can leave the road. The story itself leads out of the valley and across a country of 10 by 30 km, with two walled cities, fifteen smaller places and more than two hundred farms, towers, chapels and ruins beside the roads. Day turns to night. Everyone in the cities and villages has a house, a trade and a bed; they greet you, ask for help and go home when it gets late. There are shops, dice, fishing, hunting, contests, fist fights behind the inns, wolves, a horse and a dog. Boards by the fires offer paid work, and in the evening people sing there. Each of the twelve nights between Christmas and Epiphany has a rule of its own.
+After the first mission you can leave the road. The story itself leads out of the valley and across a country of 10 by 30 km, with two walled cities, fifteen smaller places and more than two hundred farms, towers, chapels and ruins beside the roads. Day turns to night. Everyone in the cities and villages has a house, a trade and a bed; they greet you, ask for help and go home when it gets late. There are shops, dice, fishing, hunting, contests, fist fights behind the inns, sledge runs down four mountain roads, wolves, a horse and a dog. Boards by the fires offer paid work, and in the evening people sing there. Each of the twelve nights between Christmas and Epiphany has a rule of its own. Some days bring snow, some a mist in which no animal sees far, and after a hard frost there are lights in the northern sky. What you have won or hunted hangs on the walls of your own house.
 
 In the valley there are eight bell shrines to rest at and travel between from the map, eight camps, four named beasts from the innkeeper's board, silver to break out of the rock, and the last belongings of twelve lost children.
 

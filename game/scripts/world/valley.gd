@@ -97,13 +97,14 @@ func _home() -> void:
 	air.ambient_color = Color(0.30, 0.20, 0.13)
 	air.ambient_color_energy = 1.0
 	_rooms_near.add_child(air)
+	_rooms_near.add_child(Deeds.new())
 	_tops.clear()
 
 
 ## What stands inside the house: brought in from the disk, in the background, when somebody comes near, and thrown out when they are far.
 var _rooms_near: Node3D
 const FURNITURE: Array[String] = ["GothicCommode_01", "spinning_wheel_01", "scandinavian_masonry_heater", "wicker_basket_01", "wooden_bookshelf_worn", "WoodenTable_01", "painted_wooden_bench", "wooden_stool_01",
-	"wooden_bowl_01", "jug_01", "carved_wooden_plate", "wooden_candlestick", "brass_pot_01", "wooden_broom", "book_encyclopedia_set_01", "wooden_cutting_board", "food_apple_01", "yellow_onion", "wooden_spoon", "brass_pan_01"]
+	"wooden_bowl_01", "jug_01", "carved_wooden_plate", "wooden_candlestick", "brass_pot_01", "wooden_broom", "book_encyclopedia_set_01", "wooden_cutting_board", "food_apple_01", "yellow_onion", "wooden_spoon", "brass_pan_01", "brass_goblets"]
 
 
 func _process(_dt: float) -> void:

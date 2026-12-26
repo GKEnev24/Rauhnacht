@@ -2431,6 +2431,46 @@ class Drawn extends Towns:
 
 
 ## Bare hands: --mission=6 --bout [--at=1] [--shots=dir/]. A ring is free and flat, a fighter who thinks wins, one who only covers loses, the count, and everything put back.
+## Everything he has done, on the walls of his house: --deeds
+class Walls extends Towns:
+	func _ready() -> void:
+		add_child(lens)
+		await _wait(4.0)
+		p = main.player
+		p.control = true
+		p.immortal = true
+		main.wilds._patrol = 1e9
+		p.quarry._next = 1e9
+		var h := Valley.HOME
+		_tell("nothing hangs there at the start", Deeds.done().is_empty())
+		Game.state.finds.append_array(["trail0", "trail1", "trail2", "trail3"])
+		for q: Array in [["butts", Waysides.BUTTS], ["bout", Waysides.BOUTS], ["rink", Waysides.RINKS], ["ride", Waysides.RIDES], ["run", Waysides.RUNS]]:
+			for i in q[1].size():
+				Game.state.finds.append("%s%d" % [q[0], i])
+		for q: Array in Wilds.HUNTS:
+			Game.state.hunts.append(q[0])
+		Game.state.records["nights"] = 12
+		_to(h + Vector3(0.6, 0.1, -0.6))
+		await _wait(7.0)
+		var d: Deeds = main.valley._rooms_near.find_children("*", "Node3D", false, false).filter(func(n: Node) -> bool: return n is Deeds)[0]
+		_tell("hung: %s, %d of them with words" % [Deeds.done(), d._spots.size()], Deeds.done().size() == 11 and d._spots.size() == Deeds.WORDS.size())
+		var space := p.get_world_3d().direct_space_state
+		for q: Array in [[Vector3.LEFT, "west"], [Vector3.RIGHT, "east"], [Vector3.FORWARD, "north"], [Vector3.BACK, "south"]]:
+			for s: float in [-2.4, 0.0, 2.4]:
+				var from: Vector3 = h + Vector3.UP * 2.0 + (q[0] as Vector3).cross(Vector3.UP) * s
+				var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + q[0] * 9.0, 1))
+				if hit.is_empty():
+					print("WALL %s %.1f open" % [q[1], s])
+			p.visible = false
+			await _view("wall_%s" % q[1], h + Vector3.UP * 1.7 - q[0] * 2.6, h + Vector3.UP * 1.45 + q[0] * 4.0, 78)
+			p.visible = true
+		p.visible = false
+		for q: Array in [["antlers", Vector3(2.0, 1.75, 0.0), Vector3(4.3, 1.75, 0.0)], ["masks", Vector3(1.9, 1.7, -2.0), Vector3(4.3, 1.62, -2.0)], ["partition", Vector3(0.9, 1.6, 0.4), Vector3(-1.1, 1.55, 0.4)], ["grimm", Vector3(-1.9, 1.6, -0.6), Vector3(-1.95, 1.4, -3.3)], ["shoe", Vector3(1.2, 1.5, -0.6), Vector3(1.2, 1.3, -3.3)], ["cups", Vector3(0.5, 1.6, 2.4), Vector3(-0.8, 1.3, 2.45)], ["yard", Vector3(1.2, 1.6, -8.5), Vector3(2.4, 0.6, -4.4)]]:
+			await _view("deed_%s" % q[0], h + q[1], h + q[2], 62)
+		p.visible = true
+		get_tree().quit()
+
+
 ## Every kind of weather over one village, by day and by night: --weather
 class Skies extends Towns:
 	func _ready() -> void:

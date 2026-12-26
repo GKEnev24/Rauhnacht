@@ -109,13 +109,15 @@ One continuous country of 10 by 30 km, open after mission 1. Kaltental, the vall
 - **The dog** (`scripts/world/dog.gd`): sits by a child's grave in the plague field on the road to Wolfsgrund. Whoever shares his meat with him has company from then on. He walks at heel, runs ahead to whatever lies unfound within 75 m and waits there, and growls when somebody lies in wait. In a fight he keeps his distance, does nothing and cannot be hurt: company, not an advantage. He can be sent home, where he sits by the door.
 - **The regiment's pay** (`scripts/world/sheets.gd`): eight pen drawings of places in the country, found one after the other in chests and wagons, each with a note by the clerk who buried money there. Neither map nor compass shows the places. The drawings are made from the game itself (`tools/make_sheets.py`), so that what is drawn is what stands there.
 - **Notice boards** (`scripts/world/jobs.gd`): in eleven places a board stands near the fire with work for coins: raids, parcels against the clock, and wants. One piece at a time, new notices every day; 5, 15 and 30 pieces done give a skill point each.
+- **Sledge runs** (`Contest.Run`, `scripts/world/sledge.gd`): four stretches of mountain road, 700 metres each and 40 to 100 metres down. The slope pulls and the snow holds; the player pushes off, leans and brakes with his heels. At speed the runners swing out before they follow. A knock costs time, never health.
+- **Trophies** (`scripts/world/deeds.gd`): Matthias's house is bare at the start. The four great hunts, the four named beasts, every kind of contest won everywhere, and each night kept leave something there, and he has a word about most of it.
 - **The twelve nights** (`scripts/world/nights.gd`): the Rauhnächte themselves. From nine in the evening until six an old rule holds: fish that have forgotten the hook, no wolves, twice the patrols, silver that can be heard in the rock, a fair until midnight. In the first the beasts speak. They come in their order, one for each night that is kept, and a night is kept by being up and outdoors at midnight. All twelve give two skill points. None of them changes a fight.
 - **Fist fights** (`scripts/ui/bout.gd`): behind the inns of Lindtal, Unterau, Obergmünd and Salzbrück a ring of ropes, and in it somebody who fights for ten coins with bare hands. Straight punches are quick, the wide one is slow and heavy; arms before the face hold most of it off but cost breath, and raised at the last moment they throw the fist aside; out of breath one stands open. Nothing on the screen announces a blow: the other has to step in first, and that is what gives him away. Who goes down can get up once before ten. The real health is never touched, axe, potions and skills count for nothing. All four beaten give a skill point.
 - **Singers:** in the same eleven places four people meet by the fire between half past five and half past eight and sing *Es ist ein Ros entsprungen* (1599) in four voices. Whoever listens to a verse is remembered; all eleven give a skill point.
 - **Neighbours on the road (3):** cornered by Perchten, and grateful.
 - **Lost names (12):** a child's token and one line about them. They change the last scene.
 - **Ore seams and chests:** material for the axe.
-- **Day and night:** a clock beside the compass shows the hour. Morning, clear day, golden afternoon, dusk and moonlit night pass while the player is out of doors, a whole day in about 26 minutes; every third day it snows softly. Nine chapters begin at an hour of the day; the others keep the sky their story needs, but only in the valley and where they are played: everywhere else it is the hour that counts (`saga.gd`, `Atmosphere.HOURS`).
+- **Day and night:** a clock beside the compass shows the hour. Morning, clear day, golden afternoon, dusk and moonlit night pass while the player is out of doors, a whole day in about 26 minutes; the weather takes turns from day to day (`Atmosphere.DAYS`): clear, soft snow (fish bite sooner, steps are quieter), mist until late morning (animals see less), and hard frost with northern lights at night. Nine chapters begin at an hour of the day; the others keep the sky their story needs, but only in the valley and where they are played: everywhere else it is the hour that counts (`saga.gd`, `Atmosphere.HOURS`).
 - Blizzards and roaming patrols.
 
 ## Combat
@@ -155,7 +157,7 @@ Scanned materials and props, human characters with skin shading, fur and carved 
 
 ### Shaders
 
-All 207 are in `game/shaders`. Things of the same kind share one `.gdshaderinc`, which holds the light, the snow and the movement; each shader adds what only its own stuff has. Far away that part is skipped. `--hands` loads every one of them and fails if one does not compile or nothing uses it.
+All 209 are in `game/shaders`. Things of the same kind share one `.gdshaderinc`, which holds the light, the snow and the movement; each shader adds what only its own stuff has. Far away that part is skipped. `--hands` loads every one of them and fails if one does not compile or nothing uses it.
 
 | What | Shaders |
 |---|---|
@@ -166,7 +168,7 @@ All 207 are in `game/shaders`. Things of the same kind share one `.gdshaderinc`,
 | Icons (20) | `icon_*`: steel, gold, leather, bread, fish, glass, wax and others. `Press` draws every icon once in its material when the first menu opens; after that they are plain pictures |
 | Weapons and bone | `metal_*`, `plate_*`, `bone_*`, `man_*` (the pieces of the mill), `rune_*`, `shard`, `die`, `coin`, `carved`, `butt` (the target) |
 | People | `skin`, `eye_man`, `eye_glow`, `teeth`, `brow_*`, `hair_*`, `fur_fringe`, `fur_mantle`, `fur_coat`, `fur_hood`, `fringe`, `mask_*`, `ember_mask` |
-| Beasts | `fur_hind`, `fur_stag`, `fur_fox`, `fur_wolf`, `fur_dog`, `fur_antler`, `beast_*`, `mare_*`, `horse` |
+| Beasts | `fur_hind`, `fur_stag`, `fur_fox`, `fur_wolf`, `fur_dog`, `fur_antler`, `pelt`, `beast_*`, `mare_*`, `horse` |
 | Land and sky | `terrain`, `drift`, `ice`, `hole`, `peaks`, `sky`, `mist`, `cover`, `fir_*`, `tree_shadow`, `snowpack`, `icicle`, `dark` |
 | Weather, fire and fighting | `flake`, `haze`, `breath`, `avalanche`, `shimmer`, `pillar`, `flame_*`, `ember`, `smoke`, `coals_*`, `candle`, `wax`, `lamp_glass`, `window`, `glass`, `blood`, `spark`, `clod_*`, `trail`, `ring_*`, `years` |
 | Screen | `film` (lens, frost, moonbeams), `wound`, `backdrop`, `column`, `panel`, `map` |
