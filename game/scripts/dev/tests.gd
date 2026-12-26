@@ -3686,6 +3686,29 @@ class Outlaws extends Towns:
 			_tell("the work goes on", await _until(func() -> bool: return Folk.step_of("job") == 1, 6.0))
 			var from := f.global_position
 			await _wait(3.0)
+			if free:
+				# With the camp behind him, from every side: he goes, and round what stands there
+				var went := f.global_position.distance_to(from)
+				var far := []
+				for k in 12:
+					var way := Vector3.RIGHT.rotated(Vector3.UP, k * TAU / 12.0)
+					var at := main.valley.terrain.ground(there + way * 3.4)
+					if not Paths.open(at):
+						continue
+					f.global_position = at
+					f.velocity = Vector3.ZERO
+					_to(there + way * 6.0)
+					var trace := []
+					for n in 12:
+						await _wait(0.4)
+						trace.append((f.global_position - at).snapped(Vector3.ONE * 0.1))
+						if n == 5 and f.global_position.distance_to(at) > 3.0:
+							break
+					if trace.size() > 6:
+						print("WALK from side %d: %s" % [k, trace])
+					far.append(snappedf(f.global_position.distance_to(at), 0.1))
+				_tell("round what stands behind him, from every side: %s m" % [far], far.size() > 3 and far.min() > 3.0)
+				f.global_position = from + Vector3(went, 0, 0)
 			_tell("%s: %.1f m" % ["let go" if free else "still there", f.global_position.distance_to(from)], (f.global_position.distance_to(from) > 2.5) == free and Waysides.found("freed%d" % i) == free)
 			var coins: int = Game.state.coins
 			var pay: int = Game.state.job.pay
@@ -4596,7 +4619,7 @@ class Twelve extends Towns:
 			tall = maxf(tall, foot)
 			if foot > 1080.0 - 40.0:
 				long.append(rows[k].text)
-			if rows[k].text in ["Bell shrines", "Singers in the evening"]:
+			if rows[k].text in ["Bell shrines", "Singers in the evening", "Percht camps", "A tree for the house"]:
 				await _shot("page_" + rows[k].text.get_slice(" ", 0))
 		_tell("%d pages of the quest book fit the screen, the longest ends at %.0f: %s" % [rows.size(), tall, long], rows.size() > 15 and long.is_empty())
 		main.menu.close()
@@ -4788,7 +4811,7 @@ class Notices extends Towns:
 		await pick.call(0)
 		await _wait(0.4)
 		_tell("taken on: %s" % raid.name, Game.state.job.get("name", "") == raid.name and m.open == "" and Folk.step_of("job") == 0)
-		_tell("it is on the compass", folk.marks().any(func(q: Array) -> bool: return q[1].distance_to(folk.place(raid.steps[0].at)) < 1.0))
+		_tell("it is on the compass", folk.marks().any(func(q: Array) -> bool: return (q[1].global_position if q[1] is Node3D else q[1]).distance_to(folk.place(raid.steps[0].at)) < 1.0))
 		m.journal(2)
 		await _wait(0.5)
 		var row := _button(raid.name)

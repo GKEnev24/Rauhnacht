@@ -147,6 +147,6 @@ A line of dialogue is found by a hash of the speaker and the words. After changi
     godot --path game -- --sandbox --mission=6 --wild                shrines, camps, hunts, names, silver
     godot --path game -- --sandbox --mission=6 --ui=shots/a          every screen, with a check for overlapping text
 
-`tests/clip.tscn` lists buildings, props and trees that stand in one another. `tests/edge.tscn` runs out of the valley on every side and must be stopped by its walls. `tests/alive.tscn` and `tests/effects.tscn` take pictures of what moves (`-- out=prefix`). `--bot --still` stands in one place and prints what the villagers and animals do.
+`tests/clip.tscn` lists buildings, props and trees that stand in one another. `tests/edge.tscn` (`-- --mission=6`) runs out of the valley on every side and must be stopped by its walls. `tests/alive.tscn` and `tests/effects.tscn` take pictures of what moves (`-- out=prefix`). `--bot --still` stands in one place and prints what the villagers and animals do.
 
 `tests/` has viewers for one fight, one character, one weapon in the hand (`grip.tscn`) or one place.

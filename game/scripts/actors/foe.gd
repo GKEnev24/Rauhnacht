@@ -194,7 +194,16 @@ func _physics_process(raw: float) -> void:
 			return
 		"leave":
 			var d := (global_position - target.global_position) * Vector3(1, 0, 1) if is_instance_valid(target) else forward()
-			want = _steer(d.normalized()) * 2.7
+			# Away from him, by a way that leads round whatever stands there
+			_way_t -= dt
+			if _way_t <= 0.0:
+				_way_t = 0.3
+				for off: float in [0.0, 0.5, -0.5, 1.0, -1.0, 1.6, -1.6]:
+					var at := global_position + d.normalized().rotated(Vector3.UP, off) * 12.0
+					_way = Paths.toward(global_position, at)
+					if Paths.open(at) and Paths.reaches(global_position, terrain.ground(at)):
+						break
+			want = _steer(_way - global_position) * 2.7
 			turn_to(global_position + want, 4.0, dt)
 			person.go("jog_f", 2.7, 0.3)
 		"gone":
@@ -1568,6 +1577,7 @@ func _give_in() -> void:
 
 
 func go_free() -> void:
+	_way_t = 0.0
 	enter("leave")
 
 

@@ -1209,6 +1209,7 @@ func _quests(body: HBoxContainer) -> void:
 			if not Waysides.found("fir"):
 				s.add_child(_glimpse(Vector3(Yule.FIR.x, 0, Yule.FIR.y), "fir", Color("4f6b3a")))
 				_follow(s, "fir")
+				return
 			for id: String in Yule.TRIMS:
 				s.add_child(_tally("%s: %s" % [Rules.GOODS[id].name, Yule.seller(id)], Yule.hung(id))), "fir"])
 		rows.append(["smudge", "The smoking nights", "%d of %d" % [mini(Smudge.nights(), Nights.ALL.size()), Nights.ALL.size()], Look.BONE, func(s: Control) -> void:
@@ -1391,6 +1392,7 @@ func _glimpse(at: Vector3, id: String, wax: Color) -> Control:
 	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	pic.stretch_mode = TextureRect.STRETCH_SCALE
 	pic.custom_minimum_size = size
+	pic.set_meta("glimpse", true)
 	pic.material = Mats.shader("map", {"seen": Fog.picture(), "veiled": 1.0, "part": Vector4(0, 0, 1, 1) if abroad else Chart.HEART})
 	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var over := Control.new()
@@ -1410,7 +1412,8 @@ func _glimpse(at: Vector3, id: String, wax: Color) -> Control:
 ## A long list of what is done and what is not goes into two columns, or it would run off the page.
 func _pair(side: Control) -> void:
 	var list := side.get_children().filter(func(c: Node) -> bool: return c.has_meta("tally") and not c.is_queued_for_deletion())
-	if list.size() < 10:
+	# Below a piece of the map there is less room
+	if list.size() < (8 if side.get_children().any(func(c: Node) -> bool: return c.has_meta("glimpse") and not c.is_queued_for_deletion()) else 10):
 		return
 	var grid := GridContainer.new()
 	grid.columns = 2
