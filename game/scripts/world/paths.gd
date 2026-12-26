@@ -214,6 +214,34 @@ static func seen(p: Vector3, far := 85.0) -> bool:
 	return false
 
 
+## A walkable place in the picture, in front of the player and with nothing before it, or INF. fits(place) may turn one down.
+static func ahead(least: float, most: float, fits: Callable) -> Vector3:
+	if it == null or it._map == null:
+		return Vector3.INF
+	var cam := it.get_viewport().get_camera_3d()
+	var me := it.player.global_position
+	var home := it._near(_cell(me))
+	if cam == null or not it._map.is_in_boundsv(home):
+		return Vector3.INF
+	var way := -cam.global_basis.z * Vector3(1, 0, 1)
+	var space := it.get_world_3d().direct_space_state
+	for i in 70:
+		# Straight before him first, then further to the sides
+		var a := randf_range(-1.0, 1.0) * lerpf(0.2, 0.65, i / 70.0)
+		var c := _cell(me + way.normalized().rotated(Vector3.UP, a) * randf_range(least, most))
+		if not it._free(c):
+			continue
+		var at := it._place(c)
+		var chest := at + Vector3.UP * 1.1
+		if absf(at.y - me.y) > 4.0 or not fits.call(at) or not cam.is_position_in_frustum(chest):
+			continue
+		if not space.intersect_ray(PhysicsRayQueryParameters3D.create(cam.global_position, chest, 1)).is_empty():
+			continue
+		if not it._map.get_id_path(c, home).is_empty():
+			return at
+	return Vector3.INF
+
+
 ## A walkable place out of sight near a point, or INF. Tries the far side of things and the ground behind the camera.
 static func hidden(near: Vector3, least: float, most: float) -> Vector3:
 	if it == null or it._map == null:

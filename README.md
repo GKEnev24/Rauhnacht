@@ -8,7 +8,7 @@ The Thirty Years War is over. Matthias Rauch has come home to the alpine valley 
 
 ## Play
 
-Download **Rauhnacht.exe** from the [latest release](https://github.com/GKEnev24/a-light-for-hollowpine/releases/latest) and run it. There is nothing to install.
+Download **Rauhnacht.exe** from the [latest release](https://github.com/GKEnev24/Rauhnacht/releases/latest) and run it. There is nothing to install.
 
 The file isn't code-signed, so Windows SmartScreen may warn about it. Choose *More info*, then *Run anyway*.
 
@@ -46,7 +46,8 @@ Pick Story, Adventure or Hard; Adventure is a normal action-adventure, and you c
 | Stow or draw the axe | X | Y |
 | Mark a place, on the map | Right button | Y |
 | Whistle for the mare, outdoors | hold E | hold A |
-| Answer somebody | hold the right button, then 1, 2 or 3 | hold RT, then the D-pad |
+| Answer in a conversation | click, or 1 to 9 | D-pad and A |
+| Answer a call in the street | hold the right button, then 1, 2 or 3 | hold RT, then the D-pad |
 | Use, talk, rest | E | A |
 | Abilities | 1 to 4 | D-pad |
 | Map / skills / quests / inventory | M / K / J / I | Back, then LB and RB |
@@ -59,6 +60,8 @@ Every key and mouse button except Esc can be changed under Settings, Change the 
 
 After the first mission you can leave the road. The story itself leads out of the valley and across a country of 10 by 30 km, with two walled cities, fifteen smaller places and more than two hundred farms, towers, chapels and ruins beside the roads. Day turns to night. Everyone in the cities and villages has a house, a trade and a bed; they greet you, ask for help and go home when it gets late. There are shops, dice, fishing, hunting, contests, fist fights behind the inns, sledge runs down four mountain roads, wolves, a horse and a dog. Boards by the fires offer paid work and name six people with a price on their heads, and it is you who decides what becomes of them, and in the evening people sing there. Each of the twelve nights between Christmas and Epiphany has a rule of its own. Some days bring snow, some a mist in which no animal sees far, and after a hard frost there are lights in the northern sky. What you have won or hunted hangs on the walls of your own house, and in the corner by the stove there is room for a tree: a fir from the wood behind it, and eight things to hang on it from eight different shops.
 
+Speak with people and ask them about themselves, their trade or the war. More than thirty tasks begin that way, some with a second way through, and the book follows whichever you choose. The map is drawn as you walk and takes marks of your own. A driver with a covered wagon waits in every village and takes you to another for a few coins. Your own house can be given a better bed, a larder, a workbench, a herb shelf and a wood yard, which work on while you are away.
+
 In the valley there are eight bell shrines to rest at and travel between from the map, eight camps, four named beasts from the innkeeper's board, silver to break out of the rock, and the last belongings of twelve lost children.
 
 ![The map](docs/images/map.jpg)
@@ -69,6 +72,6 @@ The story, world, characters, combat, music, sounds and code were made for this 
 
 It runs on [Godot 4.8](https://godotengine.org). [How the pieces fit together](docs/DEVELOPMENT.md) and the [design](docs/DESIGN.md) both give the story away.
 
-Version 1 of this repository was a different game, *A Light for Hollowpine*. It is still in the history and under [release 1.0.0](https://github.com/GKEnev24/a-light-for-hollowpine/releases/tag/v1.0.0).
+Version 1 of this repository was a different game, *A Light for Hollowpine*. It is still in the history and under [release 1.0.0](https://github.com/GKEnev24/Rauhnacht/releases/tag/v1.0.0).
 
 Built with help from Claude.

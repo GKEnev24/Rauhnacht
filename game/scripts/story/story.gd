@@ -184,18 +184,21 @@ const TALK := {"korbinian": [4, 10], "hanne": [3, 8], "ottilie": [2, 10], "peddl
 ## They say what they have to say once; after that they get straight to business.
 func _talk_to(who: String) -> void:
 	var trade: bool = Rules.SHOPS.has(who) and Game.state.mission >= 1 and not player.small
-	if trade:
-		var part: int = TALK[who].filter(func(first: int) -> bool: return Game.state.mission >= first).size()
-		var heard := "heard_%s_%d" % [who, part]
-		if Game.flag(heard) and not (who == "ottilie" and part > 0 and not Game.flag("board")):
-			_trade(who)
-			return
-		Game.set_flag(heard)
-	var a: Actor = cast[who]
-	var back := a.facing
-	cine(true, true)
-	face_to("matthias", a.global_position)
-	a.look(player.global_position)
+	var part_: int = TALK.get(who, []).filter(func(first: int) -> bool: return Game.state.mission >= first).size()
+	var heard := "heard_%s_%d" % [who, part_]
+	var news: bool = not trade or not Game.flag(heard) or who == "ottilie" and part_ > 0 and not Game.flag("board")
+	if not meet(cast[who], who, NAMES[who]):
+		return
+	Game.set_flag(heard)
+	if news:
+		await _tell_him(who)
+	var said := await converse(who, [["trade", "Show me what you have", "trade"]] if trade else [])
+	part()
+	if said == "trade":
+		_trade(who)
+
+
+func _tell_him(who: String) -> void:
 	var m: int = Game.state.mission
 	match who:
 		"korbinian":
@@ -243,10 +246,6 @@ func _talk_to(who: String) -> void:
 				await say("veit", "Seventy winters, and the same priest at every burial. You would think I would have noticed his hands never aged.", "fear")
 		"voss":
 			await say("voss", "I am doing everything that can be done, Rauch. Everything that has always been done.", "fear")
-	a.look(a.global_position + Vector3(sin(back), 0, cos(back)))
-	uncine()
-	if trade:
-		_trade(who)
 
 
 func _trade(who: String) -> void:

@@ -572,6 +572,8 @@ func by_name(key: String) -> Dictionary:
 
 ## Where to look for somebody, and their door if they have gone to bed.
 func whereabouts(key: String) -> Vector3:
+	if folk.body(key):
+		return folk.body(key).global_position
 	if Folk.PEOPLE.get(key, [0])[0] == KALTENTAL:
 		return story.cast[key].global_position if story.here(key) else Vector3.INF
 	var r := by_name(key)
@@ -983,11 +985,7 @@ func _answer(r: Dictionary) -> void:
 			_say(r, _line(r, "back"))
 		1:
 			_say(r, _line(r, "news"))
-			var who := folk.tell_of()
-			if who != "":
-				story.hud.gain("%s in %s is looking for help. It is in the book" % [Director.NAMES[who], folk.village(who)[0]], Look.BONE, "quests")
-			elif wilds.ways.hear(["wagon", "camp", "trail"][r.n % 3]) != "" or wilds.ways.point_out():
-				story.hud.gain("Marked on the map", Look.BONE, "map")
+			_heard(r)
 		2:
 			await get_tree().create_timer(1.2, false).timeout
 			story._trade(r.shop)
@@ -1006,11 +1004,42 @@ func _talk(r: Dictionary) -> void:
 	if Folk.PEOPLE.has(r.key):
 		folk._talk(r.key)
 		return
-	r.a.look(story.player.global_position)
 	_met[r.key] = Time.get_ticks_msec() + 200000
 	_quiet = 14.0
-	_say(r, _line(r, "eve" if hour() >= 17.5 else "day"))
-	_answer(r)
+	var late := hour() >= 17.5
+	var rows := [["news", "What is the news here?", "map"]]
+	if r.shop != "":
+		rows.push_front(["trade", "Show me what you have", "trade"])
+	if not story.meet(r.a, r.voice, r.name):
+		return
+	var line := _line(r, "eve" if late else "day")
+	if not line.is_empty():
+		await story.say(line[0], line[1])
+	var said := await story.converse(r.voice, rows, "Good evening to you" if late else "Good day to you", r.n)
+	var last := []
+	match said:
+		"news":
+			last = [REPLY.news, _line(r, "news")]
+		"":
+			last = [REPLY["eve" if late else "good"], _line(r, "back")]
+	for l: Array in last:
+		if not l.is_empty():
+			await story.say(l[0], l[1])
+	story.part()
+	_let_go(r)
+	if said == "trade":
+		story._trade(r.shop)
+	elif said == "news":
+		_heard(r)
+
+
+## What there is to know where he asks for news: somebody who needs help, or a place worth a visit.
+func _heard(r: Dictionary) -> void:
+	var who := folk.tell_of()
+	if who != "":
+		story.hud.gain("%s in %s is looking for help. It is in the book" % [Director.NAMES[who], folk.village(who)[0]], Look.BONE, "quests")
+	elif wilds.ways.hear(["wagon", "camp", "trail"][r.n % 3]) != "" or wilds.ways.point_out():
+		story.hud.gain("Marked on the map", Look.BONE, "map")
 
 
 # ---- Under their roof ----
@@ -1214,6 +1243,11 @@ func lie_down() -> void:
 		story.bark("matthias", "The bed has got smaller, or I have got older.")
 	if free:
 		await sleep_until(7.0 if k == 0 else 17.0)
+		if k == 0:
+			Homestead.slept()
+			if Homestead.has("bed"):
+				story.hud.gain("Rested: a quarter more experience for a while", Look.BRASS, "hour")
+			wilds.save()
 	else:
 		story.player.control = false
 		await story.fade_out(1.0)

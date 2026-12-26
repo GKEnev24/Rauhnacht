@@ -15,6 +15,7 @@ const VALLEY := 1536.0
 ## Where the valley lies on the whole sheet: corner and size.
 const HEART := Vector4(0.5 - VALLEY / 10240.0 / 2.0, 0.5 - VALLEY / 30720.0 / 2.0, VALLEY / 10240.0, VALLEY / 30720.0)
 const TASK := Color("8a6a2c")
+const HOME := Color("8a3f1c")
 const GAME := Color("5d6f7a")
 const INK := Color(0.15, 0.09, 0.05)
 const PAPER := Color("e6d6b0")
@@ -282,6 +283,15 @@ func _draw_signs() -> void:
 		var p := spot(m[0], m[1])
 		seal(_signs, p, 14.0, "flag", MARK)
 		taken.append(Rect2(p, Vector2.ZERO).grow(16))
+	for i: int in Carter.STOPS:
+		if i != Carter.HOME and _scale > 0.05 and Fog.seen(Carter.STOPS[i][0], Carter.STOPS[i][1]):
+			var p := spot(Carter.STOPS[i][0], Carter.STOPS[i][1])
+			seal(_signs, p, 9.0 if _scale < 0.3 else 12.0, "wheel", PLACE)
+			taken.append(Rect2(p, Vector2.ZERO).grow(12))
+	var house := spot(Valley.HOME.x, Valley.HOME.z)
+	seal(_signs, house, 13.0 if _scale < 0.3 else 17.0, "house", HOME)
+	taken.append(Rect2(house, Vector2.ZERO).grow(16))
+	names.append(["Home", house, 20, false])
 	for q: Vector3 in seekers:
 		var p := spot(q.x, q.z)
 		seal(_signs, p, 11.0 if _scale < 0.3 else 14.0, "subtitles", TASK)

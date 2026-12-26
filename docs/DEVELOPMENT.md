@@ -132,6 +132,7 @@ A line of dialogue is found by a hash of the speaker and the words. After changi
     godot --path game -- --sandbox --mission=6 --town --part=stand   everybody in every place at three hours of the day: feet on the ground, nobody in a wall or in somebody else, and every door above the snow
     godot --path game -- --sandbox --mission=6 --dog                 the dog: found, fed, at heel, leading, warning, out of a fight, at home
     godot --path game -- --sandbox --mission=6 --town --part=tour --shots=a/  roadside places and villages, one picture after the other; --at= --kind= --far= --stops=
+    godot --path game -- --sandbox --mission=6 --explore --part=people,drive,house,enter   conversations and marks, the wagon (--stops=all), the house, how enemies come
     godot --path game -- --sandbox --mission=6 --ways                camps, wagons, trails, wolves, waters, contests, rides, travellers; --part=wolf,ride for some
     godot --path game -- --sandbox --mission=6 --pen                  those who fight from afar stay inside the ground of a fight
     godot --path game -- --sandbox --mission=6 --steps                how far the planted feet slide in every gait, and how soon he stands

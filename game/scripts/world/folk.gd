@@ -427,6 +427,18 @@ func target(q: Dictionary) -> Vector3:
 	return found if found != Vector3.INF else home(s.get("to", q.who))
 
 
+## Whom a task leads to next, or "" if it leads to a place.
+static func whom(q: Dictionary) -> String:
+	var s: Dictionary = steps(q)[step_of(q.id)]
+	return "" if s.has("at") or s.has("board") else s.get("to", q.who)
+
+
+## Whoever it is in flesh and blood, while they are about: a mark on them walks along with them.
+func body(who: String) -> Actor:
+	var a: Variant = _here.get(who, story.cast.get(who) if PEOPLE.has(who) and ours(who) else null)
+	return a if is_instance_valid(a) and a.visible else null
+
+
 ## Whoever has something to ask of him, in the places he has seen: [who, where].
 func seekers() -> Array:
 	var out := []
@@ -445,7 +457,8 @@ func wants(who: String) -> bool:
 
 
 func marks() -> Array:
-	return seekers().map(func(q: Array) -> Array: return ["ask", q[1], 240.0]) + open().filter(func(q: Dictionary) -> bool: return Game.state.track != "task:" + q.id).map(func(q: Dictionary) -> Array: return ["task", target(q), 900.0])
+	var on := func(who: String, at: Vector3) -> Variant: return body(who) if PEOPLE.has(who) and body(who) else at
+	return seekers().map(func(q: Array) -> Array: return ["ask", on.call(q[0], q[1]), 240.0]) + open().filter(func(q: Dictionary) -> bool: return Game.state.track != "task:" + q.id).map(func(q: Dictionary) -> Array: return ["task", on.call(whom(q), target(q)), 900.0])
 
 
 func _process(dt: float) -> void:
@@ -645,71 +658,70 @@ func _look(q: Dictionary) -> void:
 	_on(q)
 
 
-## News first, then business, then the weather.
+## News first, then business, then whatever he would like to know about them.
 func _talk(who: String) -> void:
+	var due := {}
 	for q: Dictionary in TASKS:
 		var n := step_of(q.id)
-		if n < 0:
+		if n < 0 or not due.is_empty():
 			continue
 		var s: Dictionary = steps(q)[n]
 		if s.get("to", "") == who or s.has("bring") and q.who == who and carried(s.bring) >= s.n:
-			if s.has("bring"):
-				_hand_over(s.bring, s.n)
-			await _scene(who, s.say)
-			_on(q)
-			return
-	for q: Dictionary in TASKS:
-		if q.who == who and step_of(q.id) == -2:
-			await _scene(who, q.ask)
-			var way: Dictionary = OTHER.get(q.id, {})
-			var said: int = await story.ask(_here.get(who), [way.plain, way.ask, "Not today"] if not way.is_empty() else ["I will see to it", "Not today"], 24.0)
-			if said < 0 or said == (1 if way.is_empty() else 2):
-				story.bark(Town.REPLY.no[0], Town.REPLY.no[1])
-				town._declined[who] = Time.get_ticks_msec() + 180000
-				return
-			if said == 1:
-				await _scene(who, way.say)
-				Game.state.paths[q.id] = 1
-			else:
-				story.bark(Town.REPLY.yes[0], Town.REPLY.yes[1])
-			Game.state.tasks[q.id] = 0
-			story.hud.banner(q.name, "New task", 3.4, Look.BONE, "quests", steps(q)[0].next)
-			if not Game.flag("told_track"):
-				Game.set_flag("told_track")
-				story.hud.tip("quests", "Choose in the book which task the compass follows", 9.0)
-			wilds.save()
-			return
-	if Rules.SHOPS.has(who):
-		story._trade(who)
+			due = q
+	var q := asks(who) if due.is_empty() else {}
+	var way: Dictionary = OTHER.get(q.get("id", ""), {})
+	var rows := []
+	if not _here.has(who) or not story.meet(_here[who], voice(who), Director.NAMES[who]):
 		return
-	for q: Dictionary in TASKS:
-		if q.who == who:
-			if step_of(q.id) == -1:
-				await _scene(who, [late(q)])
-			else:
-				story.hud.gain(steps(q)[step_of(q.id)].next, Look.BONE, "quests")
-			return
-	if IDLE.has(who):
-		await _scene(who, [IDLE[who]])
+	if not due.is_empty():
+		var s: Dictionary = steps(due)[step_of(due.id)]
+		if s.has("bring"):
+			_hand_over(s.bring, s.n)
+		await _lines(s.say)
+	elif not q.is_empty():
+		await _lines(q.ask)
+		rows.append(["yes", way.get("plain", "I will see to it"), "quests"])
+		if not way.is_empty():
+			rows.append(["way", way.ask, "subtitles"])
+	else:
+		for o: Dictionary in TASKS:
+			# To a customer they say it once
+			if o.who == who and step_of(o.id) == -1 and not (Rules.SHOPS.has(who) and Game.flag("late_" + o.id)):
+				Game.set_flag("late_" + o.id)
+				await _lines([late(o)])
+				break
+		if IDLE.has(who) and not TASKS.any(func(o: Dictionary) -> bool: return o.who == who):
+			await _lines([IDLE[who]])
+	if Rules.SHOPS.has(who) and due.is_empty():
+		rows.append(["trade", "Show me what you have", "trade"])
+	var said := await story.converse(who, rows, "Goodbye" if q.is_empty() else "Not today")
+	if not q.is_empty():
+		match said:
+			"yes": await _lines([Town.REPLY.yes])
+			"way": await _lines(way.say)
+			"": await _lines([Town.REPLY.no])
+	story.part()
+	if not due.is_empty():
+		_on(due)
+	elif said in ["yes", "way"]:
+		if said == "way":
+			Game.state.paths[q.id] = 1
+		Game.state.tasks[q.id] = 0
+		story.hud.banner(q.name, "New task", 3.4, Look.BONE, "quests", steps(q)[0].next)
+		if not Game.flag("told_track"):
+			Game.set_flag("told_track")
+			story.hud.tip("quests", "Choose in the book which task the compass follows", 9.0)
+		wilds.save()
+	elif said == "trade":
+		story._trade(who)
+	elif not q.is_empty():
+		town._declined[who] = Time.get_ticks_msec() + 180000
+	else:
+		for o: Dictionary in TASKS:
+			if o.who == who and step_of(o.id) >= 0:
+				story.hud.gain(steps(o)[step_of(o.id)].next, Look.BONE, "quests")
 
 
-func _scene(who: String, lines: Array) -> void:
-	var a: Actor = _here[who]
-	var back := a.facing
-	story.cine(true, true)
-	# Several speak with one voice: for these words it is theirs. Not before the scene has begun, which calls the story's own people home
-	var v := voice(who)
-	var other: Variant = story.cast.get(v)
-	story.cast[v] = a
-	story.called[v] = Director.NAMES[who]
-	story.face_to("matthias", a.global_position)
-	a.look(story.player.global_position)
+func _lines(lines: Array) -> void:
 	for l: Array in lines:
 		await story.say(l[0], l[1], l[2] if l.size() > 2 else "")
-	story.called.erase(v)
-	if other == null:
-		story.cast.erase(v)
-	else:
-		story.cast[v] = other
-	a.look(a.global_position + Vector3(sin(back), 0, cos(back)))
-	story.uncine()

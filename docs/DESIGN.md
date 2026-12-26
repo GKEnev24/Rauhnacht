@@ -110,6 +110,11 @@ One continuous country of 10 by 30 km, open after mission 1. Kaltental, the vall
 - **People beyond the valley** (`scripts/world/folk.gd`): 30 with a name, and three of Kaltental's own. 32 tasks of one to four steps, at least two in every village: a fight, something to look at, goods to bring, a word to carry. Each has a small turn at the end, and the longest carries a letter from the south gate to the last farm in the north. Five of them keep a shop.
 - **Two ways through a task** (`Folk.OTHER`): sixteen of the tasks can be begun with a question instead of a promise. It leads to other people, other steps and another end. Kunz's boy is dead under the mill for whoever goes down there, and alive in the abbey for whoever asks where a frightened boy would run.
 - **Rules at the table** (`Tavern.HELP`): H or a button opens how each of the three tavern games is played, with the worth of every throw worked out by the game itself.
+- **Conversations** (`scripts/world/about.gd`, `Director.converse`, `Hud.reply`): speaking with anybody is a scene of two faces. What he can answer stands at the side without a box: the task, its second way, trade, up to three questions about the person, goodbye. Nothing hurries him, and only his own goodbye is a no. Eleven questions, about 120 answers; what he has asked before is greyed.
+- **Marks walk along:** the mark, the compass and the sign over the head follow whoever has the task as they go about their day.
+- **Enemies come before his eyes** (`Director.ahead`, `Foe.emerge`): whoever is to fight him breaks out of the snow 6 to 12 m in front of him, throws it off and roars; on ice and under a roof they leap in. Patrols lie in wait in the same way. Sleepers, camps and bosses stay where they are.
+- **A wagon for hire** (`scripts/world/carter.gd`): Sepp the driver stands in every village and by the house. 3 coins a kilometre, 5 at least; the clock moves on by the length of the ride.
+- **His house** (`scripts/world/homestead.gd`): five things to build for coins, each to be seen in or beside the house: a bed (rested: a quarter more experience for half an hour), a larder, a workbench, a herb shelf, a wood yard. They give food, bolts, tea and coins for up to five days while he is away. The house is a mark on the map and the compass.
 - **Who needs help:** on entering a village the names of those who need help appear and go into the book. The compass and the map show where they stand, in Kaltental too.
 - **Heard of:** whoever asks for news in a village may be told who is looking for help. The name goes into the book and can be followed.
 - **What the compass follows** (`scripts/world/track.gd`): the story, or anything chosen in the book: a task, somebody he has heard of, a camp, the fir, the dog, his own mark. A long way is told in stretches of about 400 m along the road, with the whole way in small figures beneath.
@@ -183,7 +188,7 @@ All 213 are in `game/shaders`. Things of the same kind share one `.gdshaderinc`,
 | Weapons and bone | `metal_*`, `plate_*`, `bone_*`, `man_*` (the pieces of the mill), `rune_*`, `shard`, `die`, `coin`, `carved`, `butt` (the target) |
 | People | `skin`, `eye_man`, `eye_glow`, `teeth`, `brow_*`, `hair_*`, `fur_fringe`, `fur_mantle`, `fur_coat`, `fur_hood`, `fringe`, `mask_*`, `ember_mask` |
 | Beasts | `fur_hind`, `fur_stag`, `fur_fox`, `fur_wolf`, `fur_dog`, `fur_antler`, `pelt`, `beast_*`, `mare_*`, `horse` |
-| Land and sky | `terrain`, `drift`, `ice`, `hole`, `peaks`, `sky`, `mist`, `cover`, `fir_*`, `tree_shadow`, `snowpack`, `icicle`, `dark` |
+| Land and sky | `terrain`, `drift`, `ice`, `hole`, `peaks`, `sky`, `mist`, `cover`, `fir_*`, `tree_shadow`, `snowpack`, `heap`, `icicle`, `dark` |
 | Weather, fire and fighting | `flake`, `haze`, `breath`, `avalanche`, `shimmer`, `pillar`, `flame_*`, `ember`, `smoke`, `coals_*`, `candle`, `wax`, `lamp_glass`, `window`, `glass`, `blood`, `spark`, `clod_*`, `trail`, `ring_*`, `years` |
 | Screen | `film` (lens, frost, moonbeams), `wound`, `backdrop`, `column`, `panel`, `map` |
 

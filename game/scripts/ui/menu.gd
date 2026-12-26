@@ -979,6 +979,8 @@ func _map(body: HBoxContainer) -> void:
 	var fill := func() -> void:
 		for c in own.get_children():
 			c.queue_free()
+		if story:
+			_follow(own, "home", 24)
 		if not Game.state.marks.is_empty() and story:
 			_follow(own, "mark", 24)
 			_add(own, "back", "Take away all %d marks" % Game.state.marks.size() if Game.state.marks.size() > 1 else "Take the mark away", func() -> void:
@@ -1008,7 +1010,7 @@ func _map(body: HBoxContainer) -> void:
 	side.add_child(Look.gap(8))
 	side.add_child(Look.rule())
 	side.add_child(Look.label("Signs on the map", 28, Look.BRASS, "caps"))
-	for k: Array in [["", Color.WHITE, "You"], ["story", Look.BLOOD, "Where the story leads"], ["bell", Chart.BELL, "Bell shrine"], ["subtitles", Chart.TASK, "Somebody needs help"], ["quests", Chart.TASK, "A neighbour's task"], ["flag", Chart.MARK, "Your own mark"], ["camp", Chart.CAMP, "Percht camp"], ["camp", Chart.CLEARED, "Where you have been"], ["house", Chart.PLACE, "Farm or cottage"], ["cross", Chart.PLACE, "Chapel"], ["ember", Chart.PLACE, "Travellers' fire"], ["pyre", Chart.CAMP, "Taken by the masked"]]:
+	for k: Array in [["", Color.WHITE, "You"], ["house", Chart.HOME, "Your house"], ["story", Look.BLOOD, "Where the story leads"], ["wheel", Chart.PLACE, "A wagon for hire"], ["bell", Chart.BELL, "Bell shrine"], ["subtitles", Chart.TASK, "Somebody needs help"], ["quests", Chart.TASK, "A neighbour's task"], ["flag", Chart.MARK, "Your own mark"], ["camp", Chart.CAMP, "Percht camp"], ["camp", Chart.CLEARED, "Where you have been"], ["house", Chart.PLACE, "Farm or cottage"], ["cross", Chart.PLACE, "Chapel"], ["ember", Chart.PLACE, "Travellers' fire"], ["pyre", Chart.CAMP, "Taken by the masked"]]:
 		var h := HBoxContainer.new()
 		h.add_theme_constant_override("separation", 12)
 		var dot := Control.new()
@@ -1238,11 +1240,11 @@ func _follow(side: Control, what: String, tall := 28) -> void:
 	if on and what == "":
 		side.add_child(_noted("done", "The compass follows the story", Look.BRASS))
 		return
-	_add(side, "story" if on else "map", "Follow the story again" if on else ("Follow the mark" if what == "mark" else "Let the compass follow this"), func() -> void:
+	_add(side, "story" if on else "map", "Follow the story again" if on else ({"mark": "Follow the mark", "home": "Show me the way home"}[what] if what in ["mark", "home"] else "Let the compass follow this"), func() -> void:
 		Game.state.track = "" if on else what
 		story.hud._steer_t = 0.0
 		story.main.wilds.save()
-		journal(TABS.find("Map" if what == "mark" else "Quests")), tall)
+		journal(TABS.find("Map" if what in ["mark", "home"] else "Quests")), tall)
 
 
 ## What there is to find and to do outside the valley.
@@ -1627,30 +1629,8 @@ func shop(who: String) -> void:
 
 ## The notices on the board of a place: what he has taken on, and what else there is.
 func board(i: int) -> void:
-	_show("board", 0.90)
 	var folk: Folk = story.main.wilds.folk
-	var m := MarginContainer.new()
-	for q: Array in [["left", 110], ["right", 110], ["top", 48], ["bottom", 44]]:
-		m.add_theme_constant_override("margin_" + q[0], q[1])
-	_root.add_child(Look.fill(m))
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 14)
-	m.add_child(v)
-	var top := HBoxContainer.new()
-	top.add_theme_constant_override("separation", 14)
-	top.add_child(Look.pic("board", 46, Look.BRASS))
-	var title_ := Look.label("Notices at %s" % folk.places()[i][0], 48, Look.BONE, "caps")
-	title_.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top.add_child(title_)
-	top.add_child(Look.pic("coins", 30, Look.BRASS))
-	top.add_child(Look.label("Coins", 21, Look.DIM))
-	top.add_child(Look.label(str(Game.state.coins), 32, Look.BRASS, "text", 600))
-	v.add_child(top)
-	v.add_child(Look.rule())
-	var body := HBoxContainer.new()
-	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	body.add_theme_constant_override("separation", 40)
-	v.add_child(body)
+	var body := _sheet("board", "board", "Notices at %s" % folk.places()[i][0])
 	var rows := []
 	var mine: Dictionary = Game.state.job
 	_entry["board"] = "mine" if not mine.is_empty() else ""
@@ -1689,10 +1669,129 @@ func board(i: int) -> void:
 			if b.disabled:
 				side.add_child(Look.para("One thing at a time: finish what you have taken on, or give it up.", 24, Look.DIM, "italic")), q.icon])
 	_book(body, "board", rows)
+
+
+## A page of its own over the game: a sign, a title and the purse on top, how to leave it below. Returns where the book goes.
+func _sheet(what: String, id: String, words: String) -> HBoxContainer:
+	_show(what, 0.90)
+	var m := MarginContainer.new()
+	for q: Array in [["left", 110], ["right", 110], ["top", 48], ["bottom", 44]]:
+		m.add_theme_constant_override("margin_" + q[0], q[1])
+	_root.add_child(Look.fill(m))
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 14)
+	m.add_child(v)
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 14)
+	top.add_child(Look.pic(id, 46, Look.BRASS))
+	var title_ := Look.label(words, 48, Look.BONE, "caps")
+	title_.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(title_)
+	top.add_child(Look.pic("coins", 30, Look.BRASS))
+	top.add_child(Look.label("Coins", 21, Look.DIM))
+	top.add_child(Look.label(str(Game.state.coins), 32, Look.BRASS, "text", 600))
+	v.add_child(top)
+	v.add_child(Look.rule())
+	var body := HBoxContainer.new()
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.add_theme_constant_override("separation", 40)
+	v.add_child(body)
 	v.add_child(Look.rule())
 	var foot := HBoxContainer.new()
 	foot.add_child(Look.hint("pause", "Leave", 21))
 	v.add_child(foot)
+	return body
+
+
+const KINDS_OF := {"village": "A village with an inn, a smithy and a church.", "city": "A town with walls, a market and a notice board.", "hamlet": "A handful of houses round a fire.", "abbey": "An abbey, and those who have fled to it.",
+	"burnt": "What is left of a village, and those who have stayed.", "fort": "A fort on the pass, and its garrison.", "mine": "A mining village under the mountain.", "farm": "The last farm of the country."}
+
+
+## Where the driver goes, the nearest first, and what he wants for it.
+func wagon() -> void:
+	var w: Wilds = story.main.wilds
+	var body := _sheet("wagon", "wheel", "By Wagon")
+	var list := []
+	for i: int in Carter.STOPS:
+		var metres := w.carter.far(i)
+		if metres > 120.0:
+			list.append([metres, i])
+	list.sort()
+	var rows := [["Where to?"]]
+	for q: Array in list:
+		var i: int = q[1]
+		var cost := Carter.price(q[0])
+		var name_ := Carter.title(i, w)
+		var asks := Folk.TASKS.filter(func(t: Dictionary) -> bool: return Folk.PEOPLE[t.who][0] == i and Folk.step_of(t.id) == -2).size()
+		rows.append(["stop%d" % i, name_, "%d coins" % cost, Look.BONE if Game.state.coins >= cost else Look.FAINT, func(side: Control) -> void:
+			_page(side, "house" if i == Carter.HOME else "wheel", "%s km by road" % String.num(q[0] / 1000.0, 1), name_, "The stove, the bed, and Liesl." if i == Carter.HOME else ("Home, or nearly. The square, the inn and the forge." if i == Town.KALTENTAL else KINDS_OF[w.folk.places()[i][5]]))
+			if asks > 0:
+				side.add_child(_noted("subtitles", "Somebody there needs help" if asks == 1 else "%d people there need help" % asks, Look.BONE))
+			side.add_child(_glimpse(w.carter.where(i), "house" if i == Carter.HOME else "wheel", Chart.PLACE))
+			var b := _add(side, "coins", "Ride there for %d coins" % cost if Game.state.coins >= cost else "Costs %d coins. You have %d" % [cost, Game.state.coins], func() -> void:
+				close()
+				w.carter.ride(i), 28)
+			b.disabled = Game.state.coins < cost, "house" if i == Carter.HOME else "wheel"])
+	_book(body, "wagon", rows)
+
+
+## What his own house does for him, and what could still be built into it.
+func home() -> void:
+	var body := _sheet("home", "house", "Your House")
+	var rows := [["At home"]]
+	var ready_ := Homestead.ready_()
+	rows.append(["stock", "What has gathered", "Something" if not ready_.is_empty() else "Nothing yet", Look.BONE if not ready_.is_empty() else Look.FAINT, func(side: Control) -> void:
+		_page(side, "chest", "While you were away", "What Has Gathered", "What you have built works on without you, for up to five days. A night's sleep is a day, too.")
+		for id: String in ready_:
+			side.add_child(_noted(id, "%d coins" % ready_[id] if id == "coins" else "%d x %s" % [ready_[id], Rules.GOODS[id].name], Look.BONE))
+		_add(side, "done", "Take it all", func() -> void:
+			Homestead.take()
+			_kept(), 28).disabled = ready_.is_empty(), "chest"])
+	var raw := Rules.GOODS.keys().filter(func(id: String) -> bool: return Rules.GOODS[id].has("cooks") and Game.count(id) > 0)
+	rows.append(["stove", "The stove", "%d to cook" % raw.reduce(func(n: int, id: String) -> int: return n + Game.count(id), 0), Look.BONE if not raw.is_empty() else Look.FAINT, func(side: Control) -> void:
+		_page(side, "roast", "For nothing", "The Stove", "Game and fish become meals here, as over any fire. You sleep beside it, too: lie down on the hide.")
+		for id: String in raw:
+			side.add_child(_noted(id, "%d x %s" % [Game.count(id), Rules.GOODS[id].name], Look.BONE))
+		_add(side, "roast", "Cook all of it", func() -> void:
+			for id: String in raw:
+				while Game.count(id) > 0:
+					Game.cook(id)
+			Sound.play("ignite", -10.0)
+			_kept(), 28).disabled = raw.is_empty(), "roast"])
+	if Homestead.has("bench"):
+		rows.append(["edge", "The workbench", "", Look.BONE, func(side: Control) -> void:
+			_page(side, "whetstone", "For nothing", "Sharpen the Blade", Rules.GOODS.whetstone.text)
+			for e: Array in effects("whetstone"):
+				side.add_child(_noted(e[0], e[1], Look.BONE))
+			_add(side, "whetstone", "Sharpen the blade", func() -> void:
+				Game.state.goods["whetstone"] = Game.count("whetstone") + 1
+				player.consume("whetstone")
+				_kept(), 28), "whetstone"])
+	if Homestead.has("herbs"):
+		rows.append(["flasks", "The herb shelf", "", Look.BONE, func(side: Control) -> void:
+			_page(side, "flask", "For nothing", "Fill the Flasks", "It is Hanne's draught, and it is Hanne's handwriting on the jar.")
+			_add(side, "refill", "Fill the flasks", func() -> void:
+				player.flasks = player.full_flasks()
+				_kept(), 28).disabled = player.flasks >= player.full_flasks(), "flask"])
+	rows.append(["Build something"])
+	for id: String in Homestead.WORKS:
+		var q: Array = Homestead.WORKS[id]
+		var own := Homestead.has(id)
+		rows.append([id, q[0], "Yours" if own else "%d coins" % q[1], Look.BONE if own or Game.state.coins >= q[1] else Look.FAINT, func(side: Control) -> void:
+			_page(side, q[2], "Yours for good" if own else "For the house", q[0], q[3])
+			side.add_child(_noted("done", q[4], Look.BONE))
+			if not own:
+				_add(side, "coins", "Build it for %d coins" % q[1] if Game.state.coins >= q[1] else "Costs %d coins. You have %d" % [q[1], Game.state.coins], func() -> void:
+					if Homestead.build(id):
+						Sound.play("forge", -6.0)
+						_kept(), 28).disabled = Game.state.coins < q[1], q[2]])
+	_book(body, "home", rows)
+
+
+func _kept() -> void:
+	Sound.play("ui_select", -8.0)
+	story.main.wilds.save()
+	home()
 
 
 ## How long a parcel still has.

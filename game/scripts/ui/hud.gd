@@ -4,9 +4,9 @@ extends CanvasLayer
 ## top left objective, top middle compass or boss, top right gains, centre banners, lower middle prompt then subtitles,
 ## bottom left vitals, bottom right abilities.
 
-const PIP := {"ask": "subtitles", "herb": "juniper", "fir": "fir", "shrine": "bell", "camp": "camp", "hunt": "board", "name": "names", "cross": "cross", "seam": "ore", "chest": "chest", "trouble": "voice", "smith": "sfx", "talk": "subtitles", "hole": "fisher", "beast": "hunter", "task": "quests", "wagon": "letter", "trail": "paw", "rink": "stock", "butts": "target", "ride": "horseshoe", "run": "sledge", "bout": "fist", "gate": "horseshoe",
+const PIP := {"home": "house", "stop": "wheel", "ask": "subtitles", "herb": "juniper", "fir": "fir", "shrine": "bell", "camp": "camp", "hunt": "board", "name": "names", "cross": "cross", "seam": "ore", "chest": "chest", "trouble": "voice", "smith": "sfx", "talk": "subtitles", "hole": "fisher", "beast": "hunter", "task": "quests", "wagon": "letter", "trail": "paw", "rink": "stock", "butts": "target", "ride": "horseshoe", "run": "sledge", "bout": "fist", "gate": "horseshoe",
 	"lantern": "lamp", "cache": "dig", "cart": "wheel", "snare": "snare", "robbers": "camp", "cairn": "cairn", "well": "spring", "logs": "log", "feeder": "hayrack", "view": "peak"}
-const MARK := {"ask": Color("f0d890"), "herb": Color("9fb08a"), "fir": Color("a8c090"), "goal": Look.BLOOD, "shrine": Look.BRASS, "camp": Color("c9583a"), "hunt": Color("d8d2c4"), "name": Look.FROST, "cross": Look.BONE, "seam": Look.FROST, "chest": Look.BRASS, "trouble": Look.BLOOD, "smith": Look.BRASS, "talk": Look.BONE, "hole": Look.FROST, "beast": Color("c8a878"), "task": Color("e8d9a8"), "wagon": Look.BONE, "trail": Color("c8a878"), "rink": Look.FROST, "butts": Look.BRASS, "ride": Look.BRASS, "run": Look.FROST, "bout": Look.BRASS, "gate": Look.BRASS,
+const MARK := {"home": Color("e8b878"), "stop": Color("c8b48c"), "ask": Color("f0d890"), "herb": Color("9fb08a"), "fir": Color("a8c090"), "goal": Look.BLOOD, "shrine": Look.BRASS, "camp": Color("c9583a"), "hunt": Color("d8d2c4"), "name": Look.FROST, "cross": Look.BONE, "seam": Look.FROST, "chest": Look.BRASS, "trouble": Look.BLOOD, "smith": Look.BRASS, "talk": Look.BONE, "hole": Look.FROST, "beast": Color("c8a878"), "task": Color("e8d9a8"), "wagon": Look.BONE, "trail": Color("c8a878"), "rink": Look.FROST, "butts": Look.BRASS, "ride": Look.BRASS, "run": Look.FROST, "bout": Look.BRASS, "gate": Look.BRASS,
 	"lantern": Color("e0b070"), "cache": Look.BRASS, "cart": Look.BONE, "snare": Color("c8a878"), "robbers": Color("c9583a"), "cairn": Look.BONE, "well": Look.FROST, "logs": Color("c8a878"), "feeder": Color("a8c090"), "view": Look.FROST}
 
 ## A choice is put to the player: whatever hurries must stop.
@@ -16,6 +16,8 @@ signal asked
 var skipping := 0.0
 var player: Player
 var goal := Vector3.INF
+## Whom the compass leads to, if it leads to somebody who is about: the mark walks along with them.
+var lead_on: Actor
 ## What the compass follows (see Track.aim), the end of the next stretch of the way there, and how far it is from there on.
 var aim := []
 var lead := Vector3.INF
@@ -167,6 +169,8 @@ func watch(p: Player) -> void:
 
 ## The way is told in stretches: the mark stands at the end of the next one, and moves on when he has come there.
 func _steer(dt: float) -> void:
+	if is_instance_valid(lead_on) and _rest <= 0.0 and lead != Vector3.INF:
+		lead = lead_on.global_position
 	_steer_t -= dt
 	if _steer_t > 0.0 or player == null or not is_instance_valid(player):
 		return
@@ -177,6 +181,7 @@ func _steer(dt: float) -> void:
 		lead = goal
 		return
 	aim = Track.aim(story)
+	lead_on = aim[4] if aim.size() > 4 else null
 	_show_followed(aim[1])
 	var to: Vector3 = aim[0]
 	var p := player.global_position
@@ -576,7 +581,9 @@ func _draw_compass(s: Vector2) -> void:
 				_paint.draw_line(Vector2(x, c.y + 6), Vector2(x, c.y + 12), Color(Look.BONE, 0.45 * f), 1.0)
 	_draw_clock(c + Vector2(w / 2 + 52, 4), a)
 	for m: Array in marks:
-		var v: Vector3 = m[1] - player.global_position
+		if typeof(m[1]) == TYPE_OBJECT and not is_instance_valid(m[1]):
+			continue
+		var v: Vector3 = (m[1].global_position if m[1] is Node3D else m[1]) - player.global_position
 		if v.length() < m[2]:
 			_pip(c, w, head, v, MARK[m[0]], PIP[m[0]], 9.0, a)
 	# His own marks: the last one always, the others when he is near
@@ -625,6 +632,17 @@ func _draw_world(s: Vector2, a: float) -> void:
 				var r := 7.0
 				var k := clampf((d - 7.0) / 6.0, 0.0, 0.85) * a
 				_paint.draw_polyline(PackedVector2Array([q + Vector2(0, -r), q + Vector2(r, 0), q + Vector2(0, r), q + Vector2(-r, 0), q + Vector2(0, -r)]), Color(Look.BONE, k), 2.0, true)
+	# A sign over whoever needs him or waits for him, that goes where they go
+	for m: Array in marks + ([["task", lead_on, 60.0]] if is_instance_valid(lead_on) else []):
+		if typeof(m[1]) != TYPE_OBJECT or not is_instance_valid(m[1]):
+			continue
+		var p: Vector3 = m[1].global_position + Vector3.UP * 2.15
+		var d := player.global_position.distance_to(p)
+		if d < 45.0 and not cam.is_position_behind(p):
+			var q := cam.unproject_position(p)
+			var k := a * smoothstep(45.0, 32.0, d) * 0.9
+			_paint.draw_circle(q, 15.0, Color(0.02, 0.02, 0.025, 0.55 * k), true, -1, true)
+			Look.sign(_paint, PIP[m[0]], q, 11.0, Color(MARK[m[0]], k))
 	for o: Node in get_tree().get_nodes_in_group("fighters"):
 		var f := o as Foe
 		if f == null or f.team == 0 or not f.alive() or not f.visible or f == boss:
@@ -960,6 +978,88 @@ func choose(question: String, options: Array) -> int:
 	_cine = was
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	return picked[0]
+
+
+## The list of answers that is open, if one is.
+var _replies: Control
+var _said := -1
+
+
+## What he can say next, at the side of the picture, so that the face he speaks to stays free: rows of [_, words, icon, whether he
+## has said it before]. Takes a click, a number or the stick; Escape is the last of them. It closes with the scene it belongs to.
+## sure: how many of them a test may pick from.
+func reply(name_: String, rows: Array, sure: int) -> int:
+	asked.emit()
+	subtitle("", "")
+	if Game.autoplay >= 0:
+		await get_tree().create_timer(0.1).timeout
+		return mini(Game.autoplay, sure - 1) if sure > 0 else rows.size() - 1
+	if _replies:
+		_replies.queue_free()
+	var list := Control.new()
+	list.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	list.draw.connect(func() -> void:
+		# No box: the picture only grows darker towards its edge
+		var from := list.size.x - 900.0
+		list.draw_polygon(PackedVector2Array([Vector2(from, 0), Vector2(list.size.x, 0), list.size, Vector2(from, list.size.y)]), PackedColorArray([Color(0, 0, 0, 0), Color(0, 0, 0, 0.72), Color(0, 0, 0, 0.72), Color(0, 0, 0, 0)])))
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 6)
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	list.add_child(v)
+	v.add_child(Look.label(name_, 32, Look.BRASS, "caps"))
+	v.add_child(Look.gap(6))
+	_said = -1
+	var shown := Time.get_ticks_msec()
+	for i in rows.size():
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 12)
+		if not Game.gamepad:
+			var c := Look.cap(str(i + 1), 18)
+			c.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			h.add_child(c)
+		var b := Look.mark(Look.button(rows[i][1], 27), rows[i][2], 26)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		if rows[i].size() > 3 and rows[i][3]:
+			b.add_theme_color_override("font_color", Look.DIM)
+		# Whoever was still skipping words has not chosen yet
+		b.pressed.connect(func() -> void:
+			if Time.get_ticks_msec() - shown > 250:
+				_said = i)
+		h.add_child(b)
+		v.add_child(h)
+		if i == 0:
+			b.grab_focus.call_deferred()
+	_replies = list
+	add_child(Look.fill(list))
+	v.set_anchors_and_offsets_preset(Control.PRESET_RIGHT_WIDE)
+	v.offset_left = -620
+	v.offset_right = -70
+	list.modulate.a = 0.0
+	list.create_tween().tween_property(list, "modulate:a", 1.0, 0.25)
+	_skip.visible = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	while _said < 0 and _cine and _replies == list:
+		await get_tree().process_frame
+	list.queue_free()
+	if _replies == list:
+		_replies = null
+		_skip.visible = _cine
+		if not get_tree().paused:
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	return _said if _said >= 0 else rows.size() - 1
+
+
+func _input(e: InputEvent) -> void:
+	if _replies == null or get_tree().paused:
+		return
+	var rows := _replies.find_children("*", "Button", true, false)
+	if e.is_action_pressed("pause") or e.is_action_pressed("ui_cancel"):
+		_said = rows.size() - 1
+	elif e is InputEventKey and e.pressed and not e.echo and e.physical_keycode >= KEY_1 and e.physical_keycode < KEY_1 + rows.size():
+		_said = e.physical_keycode - KEY_1
+	else:
+		return
+	get_viewport().set_input_as_handled()
 
 
 ## One of the ways a choice can go: its sign, its name, and what it costs.

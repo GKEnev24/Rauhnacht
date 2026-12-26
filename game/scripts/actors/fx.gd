@@ -37,6 +37,7 @@ static func warm(parent: Node3D) -> void:
 	snow(parent, at)
 	kick(parent, at, Vector3.FORWARD)
 	shed(parent, at)
+	heap(parent, at, Vector3.UP, 1.0, 0.1)
 	ring(parent, at, 1.0, Color.BLACK)
 	spikes(parent, at, 1.0, 1, "ice_clear", 0.1)
 
@@ -144,6 +145,52 @@ static func snow(parent: Node3D, at: Vector3, n := 24, force := 1.0) -> void:
 		m.color_ramp = Mats.ramp([Color(0.40, 0.44, 0.52, 0.0), Color(0.40, 0.44, 0.52, 0.16), Color(0.40, 0.44, 0.52, 0.0)])
 		q.size = Vector2(0.9, 0.9) * sqrt(force)
 		q.material = Mats.haze())
+
+
+static var _drift: ArrayMesh
+
+
+## Snow lying over somebody: it heaves for so many seconds, falls apart when they break out, and lies about for a while.
+static func heap(parent: Node3D, at: Vector3, up: Vector3, size: float, secs: float) -> void:
+	if _drift == null:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var lumps := FastNoiseLite.new()
+		lumps.frequency = 1.7
+		const N := 26
+		for i in N + 1:
+			for j in N + 1:
+				var x := i * 2.0 / N - 1.0
+				var z := j * 2.0 / N - 1.0
+				var r := Vector2(x, z).length() * (1.0 + 0.22 * lumps.get_noise_2d(x * 0.8 + 9.0, z * 0.8))
+				var h := pow(maxf(1.0 - r * r, 0.0), 1.3)
+				st.set_uv(Vector2(x, z))
+				# Its rim runs down into the ground all the way round
+				st.add_vertex(Vector3(x, h * (0.34 + 0.34 * lumps.get_noise_2d(x, z)) - 0.02 - 0.55 * smoothstep(0.85, 1.25, r), z))
+		for i in N:
+			for j in N:
+				var q := i * (N + 1) + j
+				for k: int in [q, q + N + 1, q + 1, q + 1, q + N + 1, q + N + 2]:
+					st.add_index(k)
+		st.generate_normals()
+		st.generate_tangents()
+		_drift = st.commit()
+	var m := MeshInstance3D.new()
+	m.mesh = _drift
+	m.material_override = Mats.shader("heap", {"albedo_tex": Mats.tex("snow"), "normal_tex": Mats.tex("snow", "n")})
+	parent.get_tree().current_scene.add_child(m)
+	var lies := Basis(Quaternion(Vector3.UP, up)) * Basis(Vector3.UP, randf() * TAU)
+	m.global_transform = Transform3D(lies.scaled_local(Vector3(size, 0.02, size)), at)
+	var t := m.create_tween()
+	t.tween_method(func(k: float) -> void:
+		# In three heaves, and shaking
+		var h := (k * 3.0 - sin(k * 3.0 * TAU) / TAU) / 3.0
+		m.global_transform = Transform3D((lies * Basis(Vector3.RIGHT, sin(k * 70.0) * 0.03 * k)).scaled_local(Vector3(size, maxf(size * h, 0.02), size)), at), 0.0, 1.0, secs)
+	t.tween_method(func(k: float) -> void:
+		m.global_transform = Transform3D(lies.scaled_local(Vector3(size * lerpf(1.0, 1.3, k), size * lerpf(1.0, 0.28, k), size * lerpf(1.0, 1.3, k))), at), 0.0, 1.0, 0.18)
+	t.tween_interval(20.0)
+	t.tween_property(m, "position:y", at.y - 0.35, 5.0)
+	t.tween_callback(m.queue_free)
 
 
 ## Breath in the cold: a small cloud that leaves the mouth, slows and thins out.

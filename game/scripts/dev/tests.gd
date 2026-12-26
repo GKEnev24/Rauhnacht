@@ -2388,7 +2388,7 @@ class Folks extends Abroad:
 
 
 ## Everything between the villages, one after the other: --mission=6 --ways [--part=camp,wagon,trail,wolf,lake,rink,butts,ride,road] [--shots=dir/]
-## The map, his marks, the compass, the skill tree and the small things of the country: --mission=6 --explore [--part=axe,help,map,land] [--shots=dir/]
+## The map, his marks, the compass, the skill tree and the small things of the country: --mission=6 --explore [--part=axe,help,map,land,people,drive,house,enter] [--stops] [--shots=dir/]
 class Explorer extends Chase:
 	func _to(at: Vector3) -> void:
 		p.global_position = main.valley.terrain.ground(at) + Vector3.UP * 0.2
@@ -2415,6 +2415,14 @@ class Explorer extends Chase:
 		var part: String = args.get("part", "axe,help,map,land")
 		if part.contains("axe"):
 			await _axe()
+		if part.contains("people"):
+			await _people()
+		if part.contains("drive"):
+			await _drive()
+		if part.contains("enter"):
+			await _enter()
+		if part.contains("house"):
+			await _house()
 		if part.contains("help"):
 			await _help()
 		if part.contains("map"):
@@ -2475,6 +2483,198 @@ class Explorer extends Chase:
 
 	func _words(n: Node) -> String:
 		return " ".join(n.find_children("*", "Label", true, false).filter(func(l: Label) -> bool: return l.is_visible_in_tree()).map(func(l: Label) -> String: return l.text))
+
+	func _tap(code: Key) -> void:
+		var e := InputEventKey.new()
+		e.physical_keycode = code
+		e.keycode = code
+		e.pressed = true
+		Input.parse_input_event(e)
+		await _wait(0.1)
+		e = e.duplicate()
+		e.pressed = false
+		Input.parse_input_event(e)
+
+	## Skips what is being said until he can answer.
+	func _answers() -> bool:
+		return await _until(func() -> bool:
+			main.story._skip = true
+			return main.hud._replies != null, 12.0)
+
+	## Somebody with a task, asked about themselves, and taken at their word: they stay where they are, and nothing answers for him.
+	func _people() -> void:
+		var folk: Folk = main.wilds.folk
+		var town: Town = main.wilds.town
+		var story := main.story
+		town._quiet = 1e9
+		Game.state.hour = 9.0
+		for who: String in ["kunz", "man_1"]:
+			_to(folk.home(who) + Vector3(1.6, 0, 1.6))
+			_tell("%s is there" % who, await _until(func() -> bool: return folk.body(who) != null and (who != "man_1" or folk._here.has(who)), 20.0))
+			var a: Actor = folk.body(who)
+			if who == "man_1":
+				# He goes about his errands, and the mark goes with him
+				Game.state.track = "talk:man_1"
+				var from := a.global_position
+				var off := 0.0
+				for i in 60:
+					await _wait(0.5)
+					if i > 2:
+						off = maxf(off, main.hud.lead.distance_to(a.global_position))
+				_tell("the mark walks along: he went %.1f m, it was never more than %.1f m off" % [a.global_position.distance_to(from), off], off < 0.6 and a.global_position.distance_to(from) > 3.0)
+				_to(a.global_position + Vector3(4.0, 0, 5.0))
+				p.yaw = atan2(-4.0, -5.0) + PI
+				await _wait(1.0)
+				await _shot("mark_over_him")
+				Game.state.track = ""
+				_to(a.global_position + Vector3(1.4, 0, 1.0))
+			else:
+				_tell("a sign over him", main.hud.marks.any(func(m: Array) -> bool: return m[1] is Actor and m[1] == a) or await _until(func() -> bool: return main.hud.marks.any(func(m: Array) -> bool: return m[1] is Actor and m[1] == a), 3.0))
+			folk._talk(who)
+			_tell("%s: he can answer" % who, await _answers())
+			await _wait(0.6)
+			await _shot("talk_" + who)
+			var rows: int = main.hud._replies.find_children("*", "Button", true, false).size()
+			# The first question about them comes after what he can say to the task
+			await _tap(KEY_1 + (2 if Folk.OTHER.has(folk.asks(who).id) else 1))
+			await _wait(0.6)
+			await _shot("asked_" + who)
+			_tell("%s: a question of %d, and back again" % [who, rows], await _answers() and Game.state.known.any(func(k: String) -> bool: return k.begins_with(who + "_")))
+			# Spoken to a second time in the middle of it, he does not begin again
+			folk._talk(who)
+			await _wait(28.0 if who == "man_1" else 1.0)
+			_tell("%s: one list, and no second beginning" % who, main.hud.find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b.text in ["Not today", "Goodbye"] and b.is_visible_in_tree()).size() == 1)
+			_tell("%s: nothing answers for him, and he is still there" % who, main.hud._replies != null and is_instance_valid(a) and a.visible and p.flat_to(a) < 4.0)
+			await _tap(KEY_1)
+			_tell("%s: the task is his" % who, await _until(func() -> bool:
+				story._skip = true
+				return Folk.open().any(func(q: Dictionary) -> bool: return q.who == who), 8.0))
+			await _wait(0.8)
+			_tell("%s: the list is gone" % who, main.hud._replies == null and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not main.hud.find_children("*", "Button", true, false).any(func(b: Button) -> bool: return b.text == "Not today" and b.is_visible_in_tree()))
+			_tell("%s: and is still there" % who, is_instance_valid(a) and a.visible and not main.hud.in_cinema() and p.control)
+		var one: Array = town.all + town._kin
+		_to(folk.home("rosa") + Vector3(0, 0, 9))
+		await _until(func() -> bool: return town.all.any(func(r: Dictionary) -> bool: return r.a != null and not Folk.PEOPLE.has(r.key)), 20.0)
+		one = town.all.filter(func(r: Dictionary) -> bool: return r.a != null and not Folk.PEOPLE.has(r.key))
+		if not one.is_empty():
+			_to(one[0].a.global_position + Vector3(1.3, 0, 1.0))
+			town._talk(one[0])
+			_tell("a passer-by has something to say", await _answers())
+			await _wait(0.5)
+			await _shot("talk_passer")
+			await _tap(KEY_ESCAPE)
+			_tell("and Escape is goodbye", await _until(func() -> bool:
+				story._skip = true
+				return not main.hud.in_cinema(), 8.0) and not get_tree().paused)
+
+	## Whoever comes for him comes before his eyes, out of the snow or with a leap, and only then fights.
+	func _enter() -> void:
+		var story := main.story
+		main.wilds.town._quiet = 1e9
+		Game.state.hour = 12.0
+		var lake: Array = main.valley.terrain.lakes[0]
+		for q: Array in [["snow", Vector3(30, 0, 520), ["runner", "reaver", "brute", "marksman"]], ["men", Vector3(30, 0, 520), ["guard", "robber"]], ["ice", Vector3(lake[0], 0, lake[1]), ["runner", "reaver"]]]:
+			_to(q[1])
+			p.yaw = PI * 0.75
+			await _wait(4.0)
+			var them := []
+			for k: String in q[2]:
+				# Asked for behind his back
+				them.append(story.foe(k, p.global_position - p.cam.global_basis.z * Vector3(-1, 0, -1) * 16.0))
+			var before := them.filter(func(f: Foe) -> bool: return p.cam.is_position_in_frustum(f.global_position + Vector3.UP) and f.flat_to(p) < 17.5)
+			_tell("%s: %d of %d before his eyes, at %s m" % [q[0], before.size(), them.size(), them.map(func(f: Foe) -> float: return snappedf(f.flat_to(p), 0.1))], before.size() == them.size())
+			var hp := p.hp
+			var near: Vector3 = them[0].global_position
+			var by := (p.global_position - near) * Vector3(1, 0, 1)
+			lens.fov = 50
+			lens.look_at_from_position(near + by.normalized().rotated(Vector3.UP, 0.5) * 4.2 + Vector3.UP * 1.5, near + Vector3.UP * 0.7)
+			lens.make_current()
+			main.hud.offset = Vector2(9999, 0)
+			for i in 9:
+				await _wait(0.30)
+				await _shot("enter_%s_%d" % [q[0], i])
+				if i == 3:
+					_tell("%s: nobody struck him while they came" % q[0], p.hp >= hp or q[0] == "ice")
+			main.hud.offset = Vector2.ZERO
+			p.cam.make_current()
+			await _wait(1.0)
+			_tell("%s: all stand and fight" % q[0], them.all(func(f: Foe) -> bool: return f.visible and f.awake and f.collision_layer == 4 and f.state != "emerge" and absf(f.person.position.y) < 0.02 and absf(f.global_position.y - main.valley.terrain.ground(f.global_position).y) < 0.35))
+			for f: Foe in them:
+				f.queue_free()
+			await _wait(0.5)
+		_to(Vector3(30, 0, 520))
+		await _wait(3.0)
+		main.wilds._live.erase("patrol")
+		main.wilds._patrol = 0.0
+		_tell("a patrol breaks out before him", await _until(func() -> bool: return main.wilds._live.has("patrol"), 30.0))
+		for f: Foe in main.wilds._live.get("patrol", []):
+			_tell("%.0f m away, %s" % [f.flat_to(p), f.state], f.flat_to(p) < 22.0 and f.state == "emerge")
+		await _wait(1.6)
+		await _shot("enter_patrol")
+		main.wilds._patrol = 1e9
+
+	## By wagon from the square to the first village, and home again.
+	func _drive() -> void:
+		var c: Carter = main.wilds.carter
+		var at := Carter.STOPS[Town.KALTENTAL] as Array
+		for i: int in ([Town.KALTENTAL] if args.get("stops", "") == "" else (Carter.STOPS.keys() if args.stops == "all" else Array(args.stops.split(",")).map(func(q: String) -> int: return int(q)))):
+			if i == Carter.HOME:
+				continue
+			at = Carter.STOPS[i]
+			var f := Vector3(sin(at[2]), 0, cos(at[2]))
+			var s := f.cross(Vector3.UP) * float(at[3])
+			_to(c.where(i) + s * 5.0 + f * 1.0)
+			var there := await _until(func() -> bool: return c._at == i, 6.0)
+			await _wait(1.6)
+			_tell("a wagon at %s" % Carter.title(i, main.wilds), there and is_instance_valid(c._man))
+			await _view(c.where(i) + s * 7.5 + f * 4.5 + Vector3.UP * 2.3, c.where(i) + f * 1.6 + Vector3.UP * 0.9, "stop_%d" % i, 50)
+		Game.state.coins = 100
+		_to(c.where(Town.KALTENTAL) + Vector3(3, 0, 0))
+		await _until(func() -> bool: return c._at == Town.KALTENTAL, 6.0)
+		main.menu.wagon()
+		await _wait(0.6)
+		await _shot("wagon_page")
+		main.menu.close()
+		var cost := Carter.price(c.far(0))
+		await c.ride(0)
+		await _wait(1.0)
+		_tell("in Unterau for %d coins: %.1f m from the wagon" % [cost, p.global_position.distance_to(c.where(0))], Game.state.coins == 100 - cost and p.global_position.distance_to(c.where(0)) < 6.0 and p.control)
+		await _shot("arrived")
+		await c.ride(Carter.HOME)
+		await _wait(1.0)
+		_tell("and home: %.0f m from the door" % p.global_position.distance_to(Valley.HOME), p.global_position.distance_to(Valley.HOME) < 45.0)
+
+	## What the house is good for, all of it built.
+	func _house() -> void:
+		var h := Valley.HOME
+		Game.state.home = {}
+		Game.state.coins = 400
+		_to(h + Homestead.PLACE)
+		await _wait(1.5)
+		_tell("he can see to it: %s" % main.story._spot.get("words", ""), main.story._spot.get("words", "") == "See to the house")
+		for id: String in Homestead.WORKS:
+			Homestead.build(id)
+		_tell("all of it built, %d coins left" % Game.state.coins, Game.state.coins == 400 - 315)
+		Homestead.slept()
+		Homestead.slept()
+		_tell("two nights: %s" % Homestead.ready_(), Homestead.ready_() == {"bread": 4, "ham": 1, "bolt": 4, "tea": 2, "coins": 16})
+		_tell("rested", Homestead.rested())
+		await _wait(3.0)
+		Game.add_goods("hare", 2)
+		main.menu.home()
+		await _wait(0.6)
+		await _shot("home_page")
+		main.menu.close()
+		Homestead.take()
+		_tell("taken: %d coins, %d bolts" % [Game.state.coins, Game.count("bolt")], Game.state.coins == 85 + 16 and Homestead.ready_().is_empty())
+		await _view(h + Vector3(-2.0, 2.1, -2.6), h + Vector3(-4.2, 0.7, -0.4), "home_west", 72)
+		await _view(h + Vector3(3.9, 2.1, -1.2), h + Vector3(2.5, 0.3, -3.0), "home_east", 72)
+		await _view(h + Vector3(-9.5, 2.4, -3.5), h + Vector3(-5.0, 0.8, 0.6), "home_bench", 50)
+		await _view(h + Vector3(10.5, 2.6, -4.0), h + Vector3(5.6, 0.8, 0.6), "home_yard", 50)
+		main.menu.journal(0)
+		await _wait(1.0)
+		await _shot("home_map")
+		main.menu.close()
 
 	## The axe on his back is no weapon.
 	func _axe() -> void:

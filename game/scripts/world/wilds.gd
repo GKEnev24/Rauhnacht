@@ -11,6 +11,8 @@ var valley: Valley
 var folk := Folk.new()
 var town := Town.new()
 var ways := Waysides.new()
+var carter := Carter.new()
+var homestead := Homestead.new()
 var _live := {}
 var _t := 0.0
 var _patrol := 60.0
@@ -42,6 +44,11 @@ func _ready() -> void:
 	ways.valley = valley
 	ways.wilds = self
 	add_child(ways)
+	carter.wilds = self
+	add_child(carter)
+	homestead.wilds = self
+	add_child(homestead)
+	story.spot(Valley.HOME + Homestead.PLACE, "See to the house", func() -> void: story.main.menu.home(), 1.3, func() -> bool: return not (player.hauls or player.bears or player.small or player.unarmed) and Game.state.mission >= 1 and not story.busy and story.offer.is_empty() and story.alive_foes().is_empty())
 	for i in Lore.NAMES.size():
 		if not i in Game.state.names:
 			_token(i)
@@ -327,7 +334,7 @@ func _weigh(f: String, water: int) -> void:
 
 ## A fire to roast something over: every bell that has been rung has one.
 func by_fire() -> bool:
-	return Game.state.shrines.any(func(i: int) -> bool:
+	return Homestead.at_home(player.global_position) or Game.state.shrines.any(func(i: int) -> bool:
 		var s: Array = valley.land.shrines[i]
 		return player.global_position.distance_to(Vector3(s[1], s[2], s[3])) < 9.0)
 
@@ -444,9 +451,18 @@ func rest(i: int) -> void:
 func arrive(i: int) -> void:
 	var s: Array = valley.land.shrines[i]
 	await story.fade_out(0.5)
-	var p := valley.terrain.ground(Vector3(s[1] + 2.6, 0, s[3] + 2.6))
-	story.stage(p, atan2(-1, -1))
 	Sound.play("toll", -6.0)
+	await set_down(Vector3(s[1] + 2.6, 0, s[3] + 2.6), atan2(-1, -1))
+
+
+## Whether the story lets him go where he likes just now.
+func may_leave() -> bool:
+	return story.inside == "" and not (story.busy or story.chasing or story.quiet or Game.flag("no_rest") or player.fighting() or player.hauls or player.bears)
+
+
+## Somewhere else, while the picture is black.
+func set_down(at: Vector3, face: float) -> void:
+	story.stage(valley.terrain.ground(at), face)
 	await get_tree().physics_frame
 	save()
 	await story.fade_in(0.7)
@@ -570,6 +586,10 @@ func _marks(p: Vector3) -> void:
 				m.append(["hunt", Vector3(HUNTS[i][1], p.y, HUNTS[i][2]), 1e9])
 	if not Waysides.found("fir"):
 		m.append(["fir", Vector3(Yule.FIR.x, p.y, Yule.FIR.y), 160.0])
+	m.append(["home", Valley.HOME, 1500.0])
+	for i: int in Carter.STOPS:
+		if i != Carter.HOME:
+			m.append(["stop", Vector3(Carter.STOPS[i][0], p.y, Carter.STOPS[i][1]), 260.0])
 	m.append_array(folk.marks())
 	m.append_array(ways.marks())
 	story.hud.marks = m
@@ -643,16 +663,17 @@ func _roam(step: float, p: Vector3) -> void:
 			_patrol = randf_range(80.0, 150.0)
 			if _live.has("patrol"):
 				_leave("patrol")
-			# They come round a hill or out of the trees, never out of the air
-			var go := Vector3(player.velocity.x, 0, player.velocity.z)
-			# Ahead of someone who runs, or he would never meet them
-			var at := Paths.hidden(p + go.normalized() * 24.0, 0.0, 11.0) if go.length() > 3.0 else Paths.hidden(p, 27.0, 35.0)
+			# They have lain in wait under the snow and break out before him, further off the faster he goes
+			var pace := Vector2(player.velocity.x, player.velocity.z).length()
+			var at := Paths.ahead(10.0 + pace, 15.0 + pace * 1.3, func(_q: Vector3) -> bool: return true)
 			if at == Vector3.INF:
 				_patrol = 6.0
 			elif at.y > 0.5:
 				var sets := [["runner", "runner"], ["reaver", "runner"], ["shield", "runner"], ["reaver", "reaver"], ["runner", "runner", "runner"]]
-				for f: Foe in _spawn("patrol", sets[randi() % sets.size()], at, 0.9):
-					f.patrol = PackedVector3Array([p, p - (at - p)])
+				for f: Foe in _spawn("patrol", sets[randi() % sets.size()], at, 1.7):
+					f.facing = atan2(p.x - at.x, p.z - at.z)
+					f.wake()
+					f.emerge()
 	_storm -= step
 	if _storm <= 0.0 and not story.busy:
 		_storming = not _storming

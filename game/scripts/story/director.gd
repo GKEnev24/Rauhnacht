@@ -46,6 +46,7 @@ var _subject: Person
 var _bowed: Person
 var _bowed_face := 0.0
 var _subject_at := Vector3.ZERO
+var _subject_high := 0.0
 var _barks: Array = []
 var _barking := false
 var _ambush: Array = []
@@ -156,6 +157,13 @@ func _process(dt: float) -> void:
 			if is_instance_valid(_subject):
 				cam.global_position += _subject.global_position - _subject_at
 				_subject_at = _subject.global_position
+				# Who was stooping over his work when spoken to stands up into the picture
+				if not _with.is_empty():
+					var up := _subject.bone_position("head").y - _subject.global_position.y - _subject_high
+					if absf(up) > 0.10:
+						var by := up * minf(dt * 5.0, 1.0)
+						_subject_high += by
+						cam.global_position.y += by
 
 
 func weather() -> String:
@@ -216,6 +224,59 @@ func ask(a: Node3D, words: Array, secs := 11.0) -> int:
 	player.answering = false
 	hud.answers([], false)
 	return k
+
+
+## Two people face to face, until part(). Several share a voice: for these words it is this one's. Not before the scene has begun,
+## which calls the story's own people home. False while he is speaking with somebody already.
+func meet(a: Actor, v: String, name_: String) -> bool:
+	if not _with.is_empty() or hud.in_cinema():
+		return false
+	cine(true, true)
+	_with = {"a": a, "v": v, "was": cast.get(v), "back": a.facing}
+	cast[v] = a
+	called[v] = name_
+	face_to("matthias", a.global_position)
+	a.look(player.global_position)
+	return true
+
+
+func part() -> void:
+	called.erase(_with.v)
+	if _with.was == null:
+		cast.erase(_with.v)
+	else:
+		cast[_with.v] = _with.was
+	if is_instance_valid(_with.a):
+		_with.a.look(_with.a.global_position + Vector3(sin(_with.back), 0, cos(_with.back)))
+	_with = {}
+	uncine()
+
+
+var _with := {}
+
+
+## What he can say to whoever he has met: rows of [key, words, icon], then questions about them, then goodbye. The questions are
+## answered here, and as often as he likes; anything else ends it and is returned, "" for goodbye. Nothing hurries him.
+func converse(who: String, rows: Array, bye := "Goodbye", n := 0) -> String:
+	var asks := About.of(who, _with.v, n)
+	while true:
+		var list := rows.duplicate()
+		for q: Array in asks:
+			list.append(["?" + q[0], About.QUESTIONS[q[0]][0], "subtitles", "%s_%s" % [who, q[0]] in Game.state.known])
+		list.append(["", bye, "back"])
+		_subject = null
+		_frame(_with.v)
+		var k: int = await hud.reply(called[_with.v], list, rows.size())
+		var key: String = list[k][0]
+		if not key.begins_with("?"):
+			return key
+		if not list[k][3]:
+			Waysides.know("%s_%s" % [who, key.substr(1)])
+		var ask_: Array = About.QUESTIONS[key.substr(1)][1]
+		await say(ask_[0], ask_[1])
+		var said: Array = asks[k - rows.size()][1]
+		await say(said[0], said[1])
+	return ""
 
 
 func _wait_for_word() -> void:
@@ -697,6 +758,7 @@ func _frame(who: String, rise := 0.0) -> void:
 	_move = {}
 	_subject = body
 	_subject_at = body.global_position
+	_subject_high = body.bone_position("head").y - _subject_at.y
 	cam.make_current()
 	cam.global_position = pos
 	cam.look_at(look)
@@ -904,11 +966,26 @@ func adopt(f: Foe) -> void:
 		pack.append(f)
 
 
-## Nobody may see an enemy come into being: it starts out of sight near its place, or if there is no such place it digs itself out of the snow.
+## A place before the player's eyes for whoever is to fight him, with room round it. Those who shoot keep further off.
+func ahead(kind: String) -> Vector3:
+	var far := 5.0 if Rules.foe(kind).weapon in ["musket", "crossbow"] else 0.0
+	return Paths.ahead(6.5 + far, 11.5 + far, func(at: Vector3) -> bool:
+		return (_fence_at == Vector3.INF or Vector2(at.x - _fence_at.x, at.z - _fence_at.z).length() < _fence_r - 1.5) \
+			and not alive_foes().any(func(f: Foe) -> bool: return f.global_position.distance_to(at) < 2.6))
+
+
+## Whoever comes for the player breaks out before his eyes, or he would run on and never know. Only where there is no room for that
+## does it start out of sight near its place, and nobody ever sees one come into being.
 func foe(kind: String, at_: Vector3, awake := true) -> Foe:
 	var data := Rules.foe(kind)
 	var digs := false
-	if not data.get("boss", false) and not hud.in_cinema() and not hud.dark() and Paths.seen(at_):
+	var front := Vector3.INF
+	if awake and not data.get("boss", false) and not hud.in_cinema() and not hud.dark() and not chasing and not player.small and player.global_position.distance_to(at_) < 60.0:
+		front = ahead(kind)
+	if front != Vector3.INF:
+		at_ = front
+		digs = true
+	elif not data.get("boss", false) and not hud.in_cinema() and not hud.dark() and Paths.seen(at_):
 		var p := Paths.hidden(at_, 2.0, 16.0)
 		if p == Vector3.INF:
 			p = Paths.hidden(player.global_position, 13.0, 34.0)
@@ -986,12 +1063,15 @@ func _fetch(dt: float) -> void:
 		var lost: bool = absf(f.global_position.y - player.global_position.y) > 12.0 or away > 50.0 or away > 6.0 and not Paths.reaches(f.global_position, player.global_position) or away > 12.0 and f.get_meta("still") > 4.0
 		f.set_meta("lost", f.get_meta("lost", 0.0) + dt if lost else 0.0)
 		if f.get_meta("lost") > 7.0 and not Paths.seen(f.global_position):
-			var p := Paths.hidden(player.global_position, 10.0, 30.0)
+			var front := Vector3.INF if player.small or chasing else ahead(f.kind)
+			var p := front if front != Vector3.INF else Paths.hidden(player.global_position, 10.0, 30.0)
 			if p != Vector3.INF:
 				f.global_position = p + Vector3.UP * 0.2
 				f.velocity = Vector3.ZERO
 				f.set_meta("lost", 0.0)
 				f.wake()
+				if front != Vector3.INF:
+					f.emerge()
 
 
 ## Places on the ground around a point, for waves that come from the dark.

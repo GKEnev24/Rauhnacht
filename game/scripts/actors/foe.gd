@@ -60,6 +60,7 @@ var _suffered := 0.0
 var _firm := 0.0
 var _unreached := 0.0
 var _spring_cd := 0.0
+var _arc := 3.2
 var _under := 0.0
 ## Its turn has come and it is storming in; and how long it keeps back once it has had its turn.
 var _rush := false
@@ -182,10 +183,7 @@ func _physics_process(raw: float) -> void:
 			if t > 2.1:
 				enter("move")
 		"emerge":
-			person.position.y = lerpf(-1.9, 0.0, smoothstep(0.0, 0.75, t)) * size
-			if t > 0.9:
-				person.position.y = 0.0
-				enter("move")
+			_break_out(dt)
 		"evade":
 			want = _hop * 7.0 * (1.0 - smoothstep(0.25, 0.6, t))
 			if t > 0.62:
@@ -216,13 +214,64 @@ func _physics_process(raw: float) -> void:
 		footsteps(dt, Vector2(velocity.x, velocity.z).length() if state in ["move", "leave"] else 0.0, terrain)
 
 
-## Claws its way out of the drift instead of being there all at once.
+## How long the snow heaves before somebody breaks out of it.
+const UNDER := 0.8
+
+
+## The way into a fight, where he can see it: out of the snow it lay under or, where none lies, with a leap out of the dark.
 func emerge() -> void:
+	var at := global_position
+	if terrain == null or absf(at.y - terrain.height(at.x, at.z)) > 0.4:
+		var back := (at - target.global_position if target else -forward()) * Vector3(1, 0, 1)
+		_from = at + back.normalized() * 4.0
+		if not Paths.open(_from) or not Paths.reaches(_from, at):
+			_from = at
+		_to = at
+		var over := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3.UP, at + Vector3.UP * 6.0, 1))
+		_arc = 0.9 if data.get("human", false) else (2.6 if over.is_empty() else clampf(over.position.y - at.y - 2.2 * size, 0.2, 2.6))
+		global_position = _from
+		enter("spring")
+		person.play("leap", 0.0, 1.7, 0.35)
+		person.current = "spring"
+		Fx.snow(self, _from, 30, 1.4)
+		Sound.play_at("grunt" if data.get("human", false) else "roar", self, 0.0, randf_range(1.15, 1.3), 60.0)
+		return
 	enter("emerge")
-	person.position.y = -1.9 * size
-	person.play("getup", 0.0, 1.5)
-	Fx.snow(self, global_position, 70, 1.9)
-	Sound.play_at("rock", self, -4.0, randf_range(1.2, 1.5))
+	# Not all in the same moment
+	t = -randf() * 0.5
+	visible = false
+	collision_layer = 0
+	var tilt := Vector3(terrain.height(at.x - 0.6, at.z) - terrain.height(at.x + 0.6, at.z), 1.2, terrain.height(at.x, at.z - 0.6) - terrain.height(at.x, at.z + 0.6)).normalized()
+	Fx.heap(self, Vector3(at.x, terrain.height(at.x, at.z), at.z), tilt, 1.05 * size, UNDER - t)
+	Sound.play_at("rock", self, -7.0, randf_range(0.7, 0.85), 45.0)
+
+
+## Lies under the snow, throws it off, gets to its feet with snow still falling from it, and shows itself.
+func _break_out(dt: float) -> void:
+	if target:
+		turn_to(target.global_position, 5.0, dt)
+	if t < UNDER:
+		if fmod(t + 1.0, 0.2) < dt:
+			Fx.snow(self, global_position + Vector3(randf_range(-0.5, 0.5), 0.25, randf_range(-0.5, 0.5)) * size, 7, 0.6)
+		return
+	if not visible:
+		visible = true
+		collision_layer = 4 if team == 1 else 2
+		person.play("getup", 0.0, 1.35)
+		Fx.snow(self, global_position + Vector3.UP * 0.3, 90, 2.3)
+		Sound.play_at("rock", self, 0.0, randf_range(1.1, 1.4), 60.0)
+		Sound.play_at("grunt" if data.get("human", false) else "percht_%d" % (randi() % 3), self, 2.0, randf_range(0.8, 1.0), 60.0)
+		_quake(0.25)
+	person.position.y = lerpf(-0.45, 0.0, smoothstep(UNDER, UNDER + 0.4, t)) * size
+	if t > UNDER + 0.35 and fmod(t, 0.22) < dt:
+		Fx.snow(self, center() + Vector3.UP * 0.3, 8, 0.6)
+	if t > UNDER + 1.1 and person.current == "getup":
+		person.play("stance" if data.get("human", false) else "roar", 0.2, 1.5)
+		if not data.get("human", false):
+			Sound.play_at("roar", self, -4.0, randf_range(1.2, 1.4), 60.0)
+	if t > UNDER + (1.4 if data.get("human", false) else 2.0):
+		person.position.y = 0.0
+		enter("move")
 
 
 func unaware() -> bool:
@@ -274,7 +323,7 @@ func lure(to: Vector3, secs: float) -> void:
 
 ## A bell close by fills its head and leaves room for nothing else.
 func deafen() -> void:
-	if not alive() or state in ["broken", "gone", "spring"]:
+	if not alive() or state in ["broken", "gone", "spring", "emerge"]:
 		return
 	_lost = 2.0
 	_bruise(max_posture * 0.5)
@@ -815,6 +864,7 @@ func _spring() -> void:
 				best = p
 	_from = global_position
 	_to = best
+	_arc = 3.2
 	enter("spring")
 	person.play("leap", 0.08, 1.7, 0.35)
 	person.current = "spring"
@@ -828,7 +878,7 @@ func _spring() -> void:
 func _fly(raw: float) -> void:
 	t += raw * dt_scale()
 	var k := clampf(t / 0.7, 0.0, 1.0)
-	global_position = _from.lerp(_to, k) + Vector3.UP * sin(k * PI) * 3.2
+	global_position = _from.lerp(_to, k) + Vector3.UP * sin(k * PI) * _arc
 	velocity = Vector3.ZERO
 	if target:
 		turn_to(target.global_position, 8.0, raw)
@@ -1103,6 +1153,7 @@ func _special(s: String) -> void:
 			for i in 2:
 				var a := randf() * TAU
 				var f := Foe.spawn(get_parent(), data.calls[randi() % data.calls.size()], _ground(global_position + Vector3(cos(a), 0, sin(a)) * 6.0))
+				f.terrain = terrain
 				f.arena = arena
 				f.arena_r = arena_r
 				f.wake()
@@ -1273,7 +1324,7 @@ func _laser(on: bool) -> void:
 
 ## Returns false when the blow was stopped or dodged.
 func take(from: Fighter, dmg: float, post: float, m: Dictionary) -> bool:
-	if not alive() or state == "gone":
+	if not alive() or state == "gone" or state == "emerge" and t < UNDER + 0.4:
 		return false
 	target = from if target == null or from is Player else target
 	if groping():

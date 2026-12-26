@@ -1510,53 +1510,65 @@ def wheel(k, at, r, spokes=10, rot=None):
         k.take(band, m @ Matrix.Translation((x, 0, 0)) @ Matrix.Rotation(math.pi / 2, 4, "Y"), "iron", True)
 
 
-Z = .84
-for x in (-.36, .36):
-    k.beam((x, -1.55, Z - .07), (x, 1.55, Z - .07), .10, "beam", .12)
-for y, r in ((-1.05, .58), (1.05, .48)):
-    k.beam((-.80, y, r), (.80, y, r), .085, "beam")
-    k.box((0, y, (r + Z - .1) / 2 + .02), (.86, .16, max(Z - .1 - r, .06)), "beam")
+# And one that is still on the road: four wheels, a sound canvas, and shafts for one horse, which stands 3.3 before its middle
+for whole in (False, True):
+    if whole:
+        k = Kit("wagon_whole")
+        wr = np.random.default_rng(41)
+    Z = .84
+    for x in (-.36, .36):
+        k.beam((x, -1.55, Z - .07), (x, 1.55, Z - .07), .10, "beam", .12)
+    for y, r in ((-1.05, .58), (1.05, .48)):
+        k.beam((-.80, y, r), (.80, y, r), .085, "beam")
+        k.box((0, y, (r + Z - .1) / 2 + .02), (.86, .16, max(Z - .1 - r, .06)), "beam")
+        for q in (-1, 1):
+            if whole or not (y > 0 and q > 0):
+                wheel(k, (q * .72, y, r), r)
+    for i in range(7):
+        k.box((-.45 + i * .15, 0, Z), (.142, 3.1, .034), "plank_old", jitter=.003)
     for q in (-1, 1):
-        if not (y > 0 and q > 0):
-            wheel(k, (q * .72, y, r), r)
-for i in range(7):
-    k.box((-.45 + i * .15, 0, Z), (.142, 3.1, .034), "plank_old", jitter=.003)
-for q in (-1, 1):
-    for i in range(3):
-        k.box((q * (.55 + .045 * i), wr.uniform(-.03, .03), Z + .12 + i * .185), (.030, 3.1, .165), "plank_old", tilt=(0, q * .22), jitter=.004)
-    for y in (-1.45, -.5, .5, 1.45):
-        k.beam((q * .555, y, Z - .08), (q * .70, y, Z + .62), .05)
-for y, tall in ((-1.53, 3), (1.53, 2)):
-    for i in range(tall):
-        k.box((0, y, Z + .12 + i * .185), (1.06 + .08 * i, .030, .165), "plank_old", jitter=.004)
-# Hoops, and what is left of the canvas
-Y = np.linspace(-1.40, 1.40, 5)
-arch = lambda t, y, r=.0: (math.cos(t) * (.70 + r), y, Z + .60 + math.sin(t) * (.98 + r))
-for y in Y:
-    for j in range(12):
-        k.beam(arch(j / 12 * math.pi, y), arch((j + 1) / 12 * math.pi, y), .030, "plank_old", .016)
-n, m = 36, 32
-sag = lambda j: .055 * abs(math.sin(j / n * 4 * math.pi))
-P = [[Vector(arch(i / m * math.pi, -1.46 + 2.92 * j / n, .022 - sag(j) + .012 * math.sin(i * 1.3 + j * .9))) for i in range(m + 1)] for j in range(n + 1)]
-for j in range(n):
-    for i in range(m):
-        # torn from the front corner over the fallen wheel, and in holes elsewhere
-        gone = noise.noise(Vector((i * .16, j * .15, 3.7))) + max(0, (j - 21) / 15) * max(0, 1 - i / 20) * 1.5
-        if gone > .42:
-            continue
-        f = [P[j][i], P[j][i + 1], P[j + 1][i + 1], P[j + 1][i]]
-        k.poly(f, "linen", True)
-        k.poly([v * .992 + Vector((0, 0, .004)) for v in reversed(f)], "linen", True)
-# The pole, dropped where the horses were cut loose
-k.beam((0, 1.10, .46), (.22, 3.55, .30), .085)
-k.beam((-.42, 1.75, .44), (.50, 1.68, .44), .06)
-turn = Matrix.Translation((0, -1.05, 0)) @ Matrix.Rotation(-.105, 4, "X") @ Matrix.Rotation(.135, 4, "Y") @ Matrix.Translation((0, 1.05, 0))
-for v in k.bm.verts:
-    v.co = turn @ v.co
-low = min(v.co.z for v in k.bm.verts)
-wheel(k, (1.25, 1.75, .13), .48, rot=Matrix.Rotation(1.42, 4, "Y") @ Matrix.Rotation(.3, 4, "X"))
-print("WAGON lowest", round(low, 2))
-k.done()
+        for i in range(3):
+            k.box((q * (.55 + .045 * i), wr.uniform(-.03, .03), Z + .12 + i * .185), (.030, 3.1, .165), "plank_old", tilt=(0, q * .22), jitter=.004)
+        for y in (-1.45, -.5, .5, 1.45):
+            k.beam((q * .555, y, Z - .08), (q * .70, y, Z + .62), .05)
+    for y, tall in ((-1.53, 3), (1.53, 2)):
+        for i in range(tall):
+            k.box((0, y, Z + .12 + i * .185), (1.06 + .08 * i, .030, .165), "plank_old", jitter=.004)
+    # Hoops, and what is left of the canvas
+    Y = np.linspace(-1.40, 1.40, 5)
+    arch = lambda t, y, r=.0: (math.cos(t) * (.70 + r), y, Z + .60 + math.sin(t) * (.98 + r))
+    for y in Y:
+        for j in range(12):
+            k.beam(arch(j / 12 * math.pi, y), arch((j + 1) / 12 * math.pi, y), .030, "plank_old", .016)
+    n, m = 36, 32
+    sag = lambda j: .055 * abs(math.sin(j / n * 4 * math.pi))
+    P = [[Vector(arch(i / m * math.pi, -1.46 + 2.92 * j / n, .022 - sag(j) + .012 * math.sin(i * 1.3 + j * .9))) for i in range(m + 1)] for j in range(n + 1)]
+    for j in range(n):
+        for i in range(m):
+            # torn from the front corner over the fallen wheel, and in holes elsewhere
+            gone = noise.noise(Vector((i * .16, j * .15, 3.7))) + max(0, (j - 21) / 15) * max(0, 1 - i / 20) * 1.5
+            if gone > .42 and not whole:
+                continue
+            f = [P[j][i], P[j][i + 1], P[j + 1][i + 1], P[j + 1][i]]
+            k.poly(f, "linen", True)
+            k.poly([v * .992 + Vector((0, 0, .004)) for v in reversed(f)], "linen", True)
+    if whole:
+        for q in (-1, 1):
+            k.beam((q * .30, 1.05, .52), (q * .38, 2.0, .74), .07, "beam")
+            k.beam((q * .38, 1.98, .735), (q * .37, 4.15, 1.02), .065, "beam", .05)
+            k.beam((q * .375, 3.55, .94), (q * .30, 3.62, 1.30), .03, "hide")
+        k.beam((-.46, 1.85, .72), (.46, 1.85, .72), .07, "beam")
+    else:
+        # The pole, dropped where the horses were cut loose
+        k.beam((0, 1.10, .46), (.22, 3.55, .30), .085)
+        k.beam((-.42, 1.75, .44), (.50, 1.68, .44), .06)
+        turn = Matrix.Translation((0, -1.05, 0)) @ Matrix.Rotation(-.105, 4, "X") @ Matrix.Rotation(.135, 4, "Y") @ Matrix.Translation((0, 1.05, 0))
+        for v in k.bm.verts:
+            v.co = turn @ v.co
+        low = min(v.co.z for v in k.bm.verts)
+        wheel(k, (1.25, 1.75, .13), .48, rot=Matrix.Rotation(1.42, 4, "Y") @ Matrix.Rotation(.3, 4, "X"))
+        print("WAGON lowest", round(low, 2))
+    k.done()
 
 # A market stall: a counter to the street under a striped roof of cloth, room for one behind it
 for n, (one, two) in enumerate((("linen", "wool"), ("hide", "linen"), ("linen", "linen"))):

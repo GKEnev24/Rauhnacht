@@ -18,13 +18,15 @@ static func aim(story: Director) -> Array:
 		if t.begins_with("task:"):
 			for q: Dictionary in Folk.open():
 				if q.id == id:
-					return [folk.target(q), Folk.steps(q)[Folk.step_of(id)].next, q.get("icon", "quests"), Color("e8d9a8")]
+					return [folk.target(q), Folk.steps(q)[Folk.step_of(id)].next, q.get("icon", "quests"), Color("e8d9a8"), folk.body(Folk.whom(q))]
 		elif t.begins_with("talk:") and Folk.PEOPLE.has(id) and not folk.asks(id).is_empty():
 			var at := folk.town.whereabouts(id)
-			return [at if at != Vector3.INF else folk.home(id), "Speak with %s in %s" % [Director.NAMES[id], folk.village(id)[0]], "subtitles", Look.BONE]
+			return [at if at != Vector3.INF else folk.home(id), "Speak with %s in %s" % [Director.NAMES[id], folk.village(id)[0]], "subtitles", Look.BONE, folk.body(id)]
 		elif t == "mark" and not Game.state.marks.is_empty():
 			var m: Array = Game.state.marks[-1]
 			return [story.valley.terrain.ground(Vector3(m[0], 0, m[1])), "Your mark on the map", "flag", Look.FROST]
+		elif t == "home":
+			return [Valley.HOME, "The way home", "house", Color("e8b878")]
 		elif t == "camp":
 			var c := nearest_camp(story)
 			if c != Vector3.INF:
