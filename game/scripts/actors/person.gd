@@ -54,9 +54,11 @@ var settled := 0.0
 var gore := 0.0
 var _glance := Glance.new()
 var _sip := Sip.new()
+var _puff := Puff.new()
 var _haul := Haul.new()
 var _shoulder := Shoulder.new()
 var _soles := Soles.new()
+var _astride := Astride.new()
 var _breath: GPUParticles3D
 ## A camera stands before the face: breath must not hide it.
 static var close := false
@@ -139,6 +141,11 @@ func drink() -> void:
 	_sip.drink()
 
 
+## Smokes a pipe while the legs go on with what they do, or puts it away.
+func puff(on: bool) -> void:
+	_puff.light() if on else _puff.stop()
+
+
 ## The right hand goes up over its shoulder and comes back, whatever the legs are doing. It is there after Shoulder.THERE seconds.
 func haul(on: bool) -> void:
 	_haul.on = on
@@ -154,6 +161,15 @@ func offers(to: Vector3) -> void:
 ## Inside the fist, a little below the wrist.
 func hauling_hand() -> Vector3:
 	return skeleton.global_transform * (_haul.at + Vector3(0.0, -0.05, -0.06))
+
+
+## Up on a horse, from where he stands; null: down again.
+func astride(s: Steed, at_once := false) -> void:
+	if _astride.steed and is_instance_valid(_astride.steed):
+		_astride.steed.held = []
+	_astride.steed = s
+	_astride.k = 1.0 if at_once else 0.0
+	_astride.from = bone_position("pelvis")
 
 
 func over_shoulder() -> void:
@@ -190,9 +206,11 @@ func _build() -> void:
 	settled = _rng.randf_range(0.3, 0.9)
 	skeleton.add_child(_glance)
 	skeleton.add_child(_sip)
+	skeleton.add_child(_puff)
 	skeleton.add_child(_shoulder)
 	skeleton.add_child(_haul)
 	skeleton.add_child(_soles)
+	skeleton.add_child(_astride)
 	_soles.root = self
 
 
@@ -649,6 +667,129 @@ class Sip extends SkeletonModifier3D:
 		flask.transform = Transform3D(Basis(Quaternion(Vector3.UP, tip)), middle + (palm - middle - Vector3(0.07, -0.09, 0.0)))
 
 
+## A clay pipe in the left hand: twice to the mouth, and after each pull the smoke comes out again.
+class Puff extends SkeletonModifier3D:
+	const LONG := 9.0
+	const PULLS: Array[float] = [0.7, 4.7]
+	var pipe: Node3D
+	var _t := LONG
+	var _k := 0.0
+	var _ember: MeshInstance3D
+	var _thread: GPUParticles3D
+	var _cloud: GPUParticles3D
+	var _fist := {}
+	## Where a round thing lies in the closed hand, seen from the hand bone: Y from the little finger to the forefinger, Z to the knuckles.
+	var _tube := Transform3D.IDENTITY
+
+	func light() -> void:
+		_t = 0.0
+		if pipe == null:
+			_make()
+
+	func stop() -> void:
+		_t = maxf(_t, LONG - 0.3)
+
+	func _make() -> void:
+		var closed := Grip.new()
+		closed.close(get_skeleton(), "l")
+		_fist = closed._bend
+		_tube = Transform3D(closed.haft.basis * Basis(Vector3.UP, deg_to_rad(83.0)), closed.haft.origin)
+		closed.free()
+		pipe = Node3D.new()
+		var clay := StandardMaterial3D.new()
+		clay.albedo_color = Color("cfc4b2")
+		clay.roughness = 0.55
+		# The stem from the mouth forwards, and the bowl upright at its end
+		for part: Array in [[0.0032, 0.0048, 0.150, Vector3(0, 0, 0.075), PI / 2], [0.0125, 0.0085, 0.036, Vector3(0, 0.014, 0.156), 0.0]]:
+			var c := CylinderMesh.new()
+			c.top_radius = part[1] if part[4] != 0.0 else part[0]
+			c.bottom_radius = part[0] if part[4] != 0.0 else part[1]
+			c.height = part[2]
+			c.radial_segments = 14
+			var m := MeshInstance3D.new()
+			m.mesh = c
+			m.position = part[3]
+			m.rotation.x = part[4]
+			m.material_override = clay
+			pipe.add_child(m)
+		_ember = MeshInstance3D.new()
+		var disc := CylinderMesh.new()
+		disc.top_radius = 0.0095
+		disc.bottom_radius = 0.0095
+		disc.height = 0.003
+		_ember.mesh = disc
+		_ember.position = Vector3(0, 0.0315, 0.156)
+		var hot := StandardMaterial3D.new()
+		hot.albedo_color = Color("2a1a14")
+		hot.emission_enabled = true
+		hot.emission = Color("ff5a1c")
+		_ember.material_override = hot
+		pipe.add_child(_ember)
+		_thread = _smoke(12, 2.4, 0.17, 0.10, Vector3.UP, 0.5)
+		_thread.position = Vector3(0, 0.04, 0.156)
+		pipe.add_child(_thread)
+		_cloud = _smoke(30, 2.8, 0.40, 0.42, Vector3(0, 0.05, 1), 0.95)
+		get_skeleton().add_child(pipe)
+		get_skeleton().add_child(_cloud)
+
+	func _smoke(n: int, life: float, size: float, speed: float, way: Vector3, thick: float) -> GPUParticles3D:
+		var p := Smudge._smoke()
+		p.amount = n
+		p.lifetime = life
+		p.emitting = false
+		var m: ParticleProcessMaterial = p.process_material
+		m.emission_sphere_radius = 0.006
+		m.direction = way
+		m.initial_velocity_min = speed * 0.6
+		m.initial_velocity_max = speed
+		m.damping_min = speed * 0.4
+		m.damping_max = speed * 0.7
+		m.color_ramp = Mats.ramp([Color(0.62, 0.64, 0.68, 0.0), Color(0.62, 0.64, 0.68, thick), Color(0.55, 0.57, 0.62, thick * 0.45), Color(0.5, 0.52, 0.56, 0.0)])
+		(p.draw_pass_1 as QuadMesh).size = Vector2(size, size)
+		return p
+
+	func _process_modification_with_delta(dt: float) -> void:
+		if _t >= LONG:
+			return
+		_t += dt
+		var on := smoothstep(0.0, 0.5, _t) * (1.0 - smoothstep(LONG - 0.7, LONG - 0.1, _t))
+		var pull := 0.0
+		var out := false
+		for from: float in PULLS:
+			pull = maxf(pull, smoothstep(from - 0.5, from, _t) * (1.0 - smoothstep(from + 1.6, from + 2.1, _t)))
+			out = out or _t > from + 2.0 and _t < from + 3.1
+		_k = move_toward(_k, on, dt * 4.0)
+		pipe.visible = _t < LONG and on > 0.05
+		_thread.emitting = pipe.visible
+		_cloud.emitting = out and pipe.visible
+		(_ember.material_override as StandardMaterial3D).emission_energy_multiplier = 0.6 + 3.0 * pull
+		var sk := get_skeleton()
+		var h := sk.find_bone("head")
+		var head := sk.get_bone_global_pose(h)
+		var rel := head.basis.orthonormalized() * sk.get_bone_global_rest(h).basis.orthonormalized().inverse()
+		var mouth := head.origin + rel * Vector3(0.010, -0.034, 0.107)
+		_cloud.transform = Transform3D(rel, mouth + rel * Vector3(0, 0, 0.02))
+		# The pipe decides where the hand has to be: at his lips, or between two pulls before his chest
+		var near := Transform3D(rel * Basis(Vector3.RIGHT, 0.20), mouth)
+		var low := Transform3D(rel * Basis(Vector3.UP, 0.25) * Basis(Vector3.RIGHT, 0.05), mouth + rel * Vector3(0.055, -0.235, 0.09))
+		var goal := low.interpolate_with(near, pull)
+		# The bowl stands in the fingers, its rim over the forefinger, the back of the hand outwards and the wrist below
+		var y := (goal.basis * Vector3(0.10, 0.80, -0.58)).normalized()
+		var z := goal.basis * Vector3(0.80, 0.10, 0.45)
+		z = (z - y * z.dot(y)).normalized()
+		var hold := Basis(y.cross(z), y, z) * _tube.basis.inverse()
+		var bowl := goal * Vector3(0, 0.012, 0.156)
+		var hand := sk.find_bone("hand_l")
+		var was := sk.get_bone_global_pose(hand)
+		var at := Transform3D(hold, bowl - y * 0.030 - hold * _tube.origin)
+		Person.bend(sk, sk.find_bone("upperarm_l"), sk.find_bone("lowerarm_l"), hand, was.origin.lerp(at.origin, _k), Vector3(0.75, -0.6, 0.1))
+		var there := Transform3D(Basis(was.basis.get_rotation_quaternion().slerp(hold.get_rotation_quaternion(), _k)), sk.get_bone_global_pose(hand).origin)
+		sk.set_bone_global_pose(hand, there)
+		for b: int in _fist:
+			sk.set_bone_pose_rotation(b, sk.get_bone_pose_rotation(b).slerp(_fist[b], _k))
+		pipe.transform = there * at.affine_inverse() * goal
+
+
 ## The right hand to the back of the right shoulder: where the axe hangs.
 class Shoulder extends SkeletonModifier3D:
 	const THERE := 0.42
@@ -697,6 +838,59 @@ class Haul extends SkeletonModifier3D:
 		var joint := sk.get_bone_global_pose(arm).origin
 		var from := sk.get_bone_global_pose(hand).origin
 		at = Person.bend(sk, arm, sk.find_bone("lowerarm_l"), hand, from.lerp(joint + to, smoothstep(0.0, 1.0, _k)), Vector3(0.6, -0.2, -0.7))
+
+
+## In the saddle: the hips on it, a leg on each side of the horse with the foot in the stirrup, both hands at the reins, and the back
+## going with her: upright at a walk, up and down at a trot, forward over her neck at a gallop.
+class Astride extends SkeletonModifier3D:
+	var steed: Steed
+	var from := Vector3.ZERO
+	var k := 0.0
+	var _lean := 0.0
+
+	func _turn(sk: Skeleton3D, bone: String, b: Basis) -> void:
+		var i := sk.find_bone(bone)
+		var pose := sk.get_bone_global_pose(i)
+		sk.set_bone_global_pose(i, Transform3D(b * pose.basis, pose.origin))
+
+	func _process_modification_with_delta(dt: float) -> void:
+		if steed == null or not is_instance_valid(steed):
+			return
+		k = minf(k + dt * 2.2, 1.0)
+		var on := smoothstep(0.0, 1.0, k)
+		var sk := get_skeleton()
+		var g := sk.global_transform
+		var inv := g.affine_inverse()
+		var lie := g.basis.orthonormalized().inverse() * steed.lie()
+		var trot := clampf(1.0 - absf(steed.gait - 1.0), 0.0, 1.0) * smoothstep(1.5, 3.0, steed.speed)
+		var run := smoothstep(1.4, 3.0, steed.gait)
+		_lean = lerpf(_lean, 0.03 + 0.10 * trot + 0.42 * run - (0.25 if steed.air and steed.rise < -1.0 else 0.0), 1.0 - exp(-4.0 * dt))
+		var hips := steed.point("chest", Steed.HIPS + Vector3(0, 0.055 * trot * maxf(sin(TAU * steed.beat * 1.0), 0.0) + 0.050 * run, 0.05 * run))
+		var pelvis := sk.find_bone("pelvis")
+		var pose := sk.get_bone_global_pose(pelvis)
+		var to := inv * (from.lerp(hips, on) + Vector3.UP * sin(on * PI) * 0.30)
+		sk.set_bone_global_pose(pelvis, Transform3D(Basis.IDENTITY.slerp(lie, on) * pose.basis, to))
+		# His back answers hers, so that his head stays where it is
+		var tip := lie.get_euler().x
+		var bow := (_lean - tip * 0.85) * on
+		_turn(sk, "spine_01", Basis(Vector3.RIGHT, bow * 0.6))
+		_turn(sk, "spine_02", Basis(Vector3.RIGHT, bow * 0.4))
+		_turn(sk, "neck_01", Basis(Vector3.RIGHT, -bow * 0.65))
+		var hands := []
+		for s: float in [1.0, -1.0]:
+			var q := "l" if s > 0.0 else "r"
+			var foot := sk.find_bone("foot_" + q)
+			var ankle := inv * (steed.point("chest", Steed.TREAD * Vector3(s, 1, 1)) + steed.lie() * Vector3(0, 0.092, -0.105))
+			var was := sk.get_bone_global_pose(foot).origin
+			var end := Person.bend(sk, sk.find_bone("thigh_" + q), sk.find_bone("calf_" + q), foot, was.lerp(ankle, on), lie * Vector3(0.62 * s, 0.15, 1.0))
+			var flat := lie * Basis(Vector3.UP, 0.22 * s) * Basis(Vector3.RIGHT, -0.10) * sk.get_bone_global_rest(foot).basis
+			sk.set_bone_global_pose(foot, Transform3D(sk.get_bone_global_pose(foot).basis.orthonormalized().slerp(flat.orthonormalized(), on), end))
+			var hand := sk.find_bone("hand_" + q)
+			var rein := inv * steed.point("chest", Steed.HAND * Vector3(s, 1, 1) + Vector3(0, 0.02 * run, 0.16 * run))
+			var at := Person.bend(sk, sk.find_bone("upperarm_" + q), sk.find_bone("lowerarm_" + q), hand, sk.get_bone_global_pose(hand).origin.lerp(rein, on), Vector3(0.55 * s, -0.65, -0.55))
+			var fist := sk.find_bone("middle_01_" + q)
+			hands.append(steed.global_transform.affine_inverse() * (g * (sk.get_bone_global_pose(fist).origin if fist >= 0 else at)))
+		steed.held = hands if k >= 1.0 else []
 
 
 ## Bends a leg or an arm so that its end comes to a point; returns where the end really got to.

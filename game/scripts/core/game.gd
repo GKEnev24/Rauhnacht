@@ -15,10 +15,10 @@ const KEYS := {"forward": KEY_W, "back": KEY_S, "left": KEY_A, "right": KEY_D, "
 const BUTTONS: Array[int] = [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE, MOUSE_BUTTON_XBUTTON1, MOUSE_BUTTON_XBUTTON2]
 
 ## Everything a playthrough remembers.
-const NEW_GAME := {"tale": 2, "hour": -1.0, "mission": 0, "step": 0, "waves": 0, "xp": 0, "points": 0, "level": 1, "skills": [], "ore": 0, "coins": 12, "goods": {}, "gear": ["axe"], "weapon": "axe", "body": "", "arms": "", "meal": {}, "drunk": 0.0, "purses": {}, "axe": 1, "abilities": [], "flasks": 3, "shrines": [], "camps": [], "names": [], "hunts": [], "chests": [], "flags": {}, "tasks": {}, "job": {}, "finds": [], "known": [], "records": {}, "seen": "", "marks": [], "track": "", "paths": {}, "home": {}, "pos": null, "inside": "", "ending": "", "time": 0.0, "deaths": 0}
+const NEW_GAME := {"tale": 2, "hour": -1.0, "mission": 0, "step": 0, "waves": 0, "xp": 0, "points": 0, "level": 1, "skills": [], "ore": 0, "coins": 12, "goods": {}, "gear": ["axe"], "weapon": "axe", "body": "", "arms": "", "meal": {}, "drunk": 0.0, "purses": {}, "axe": 1, "abilities": [], "flasks": 3, "shrines": [], "camps": [], "names": [], "hunts": [], "chests": [], "flags": {}, "tasks": {}, "job": {}, "finds": [], "known": [], "records": {}, "seen": "", "marks": [], "track": "", "paths": {}, "home": {}, "stable": [], "steed": "", "pos": null, "inside": "", "ending": "", "time": 0.0, "deaths": 0}
 
 var state := NEW_GAME.duplicate(true)
-var settings := {"quality": 2, "fullscreen": true, "vsync": true, "fps": 1, "master": 0.9, "music": 0.7, "sfx": 0.9, "voice": 1.0, "wind": 0.7, "sensitivity": 1.0, "invert_y": false, "subtitles": true, "subtitle_size": 1, "difficulty": 1, "shake": true}
+var settings := {"quality": 2, "fullscreen": true, "vsync": true, "fps": 1, "master": 0.9, "music": 0.7, "sfx": 0.9, "voice": 1.0, "wind": 0.7, "sensitivity": 1.0, "invert_y": false, "subtitles": true, "subtitle_size": 1, "difficulty": 1, "shake": true, "minimap": true}
 var keys := KEYS.duplicate()
 ## Automated tests set this so they never touch the player's own save or settings.
 var sandbox := false
@@ -348,6 +348,17 @@ func use_up(id: String) -> bool:
 	return true
 
 
+## Fills the pipe with one of a herb and lights it.
+func smoke(id: String) -> bool:
+	var filled := "pipe_" + id
+	if count(id) < 1 or not Rules.GOODS.has(filled) or not owns("pipe") or too_drunk(filled):
+		return false
+	state.goods[id] = count(id) - 1
+	state.meal["pipe"] = [filled, Rules.LASTS * (2.0 if has("m3") else 1.0)]
+	state.drunk += _strength(filled)
+	return true
+
+
 ## Time passes. Returns what has just worn off, or "".
 func digest(dt: float) -> String:
 	state.drunk = maxf(state.drunk - dt / 260.0, 0.0)
@@ -433,7 +444,7 @@ func _read_save() -> Dictionary:
 		return {}
 	var out := NEW_GAME.duplicate(true)
 	for k: String in out:
-		if k in ["waves", "tale", "hour", "coins", "goods", "gear", "weapon", "body", "arms", "meal", "drunk", "purses", "tasks", "job", "finds", "known", "records", "seen", "marks", "track", "paths", "home"] and not parsed.has(k):
+		if k in ["waves", "tale", "hour", "coins", "goods", "gear", "weapon", "body", "arms", "meal", "drunk", "purses", "tasks", "job", "finds", "known", "records", "seen", "marks", "track", "paths", "home", "stable", "steed"] and not parsed.has(k):
 			continue # saved before 4.3
 		var v: Variant = parsed.get(k)
 		if k == "pos":
@@ -446,6 +457,13 @@ func _read_save() -> Dictionary:
 			return {}
 	if not parsed.has("tale"):
 		out.mission = _moved(out.mission, out.step)
+	# Until 5.0 the smith's mare came to everybody after the first mission: whoever had her keeps her
+	if not parsed.has("steed") and out.mission >= 1:
+		out.stable = ["vroni"]
+		out.steed = "vroni"
+	out.stable = out.stable.filter(func(id: Variant) -> bool: return Stable.HORSES.has(id))
+	if not out.steed in out.stable:
+		out.steed = "" if out.stable.is_empty() else out.stable[0]
 	# Things this version does not know are left behind
 	out.gear = out.gear.filter(func(id: Variant) -> bool: return Rules.GOODS.has(id))
 	for k: String in Rules.GEAR:

@@ -2,11 +2,11 @@ class_name Hud
 extends CanvasLayer
 ## Everything drawn over play. The screen is divided into fixed zones so no two elements can meet:
 ## top left objective, top middle compass or boss, top right gains, centre banners, lower middle prompt then subtitles,
-## bottom left vitals, bottom right abilities.
+## bottom left the small map over the vitals, bottom right abilities.
 
-const PIP := {"home": "house", "stop": "wheel", "ask": "subtitles", "herb": "juniper", "fir": "fir", "shrine": "bell", "camp": "camp", "hunt": "board", "name": "names", "cross": "cross", "seam": "ore", "chest": "chest", "trouble": "voice", "smith": "sfx", "talk": "subtitles", "hole": "fisher", "beast": "hunter", "task": "quests", "wagon": "letter", "trail": "paw", "rink": "stock", "butts": "target", "ride": "horseshoe", "run": "sledge", "bout": "fist", "gate": "horseshoe",
+const PIP := {"home": "house", "stop": "wheel", "yard": "horseshoe", "nook": "pipe", "ask": "subtitles", "herb": "juniper", "fir": "fir", "shrine": "bell", "camp": "camp", "hunt": "board", "name": "names", "cross": "cross", "seam": "ore", "chest": "chest", "trouble": "voice", "smith": "sfx", "talk": "subtitles", "hole": "fisher", "beast": "hunter", "task": "quests", "wagon": "letter", "trail": "paw", "rink": "stock", "butts": "target", "ride": "horseshoe", "run": "sledge", "bout": "fist", "gate": "horseshoe",
 	"lantern": "lamp", "cache": "dig", "cart": "wheel", "snare": "snare", "robbers": "camp", "cairn": "cairn", "well": "spring", "logs": "log", "feeder": "hayrack", "view": "peak"}
-const MARK := {"home": Color("e8b878"), "stop": Color("c8b48c"), "ask": Color("f0d890"), "herb": Color("9fb08a"), "fir": Color("a8c090"), "goal": Look.BLOOD, "shrine": Look.BRASS, "camp": Color("c9583a"), "hunt": Color("d8d2c4"), "name": Look.FROST, "cross": Look.BONE, "seam": Look.FROST, "chest": Look.BRASS, "trouble": Look.BLOOD, "smith": Look.BRASS, "talk": Look.BONE, "hole": Look.FROST, "beast": Color("c8a878"), "task": Color("e8d9a8"), "wagon": Look.BONE, "trail": Color("c8a878"), "rink": Look.FROST, "butts": Look.BRASS, "ride": Look.BRASS, "run": Look.FROST, "bout": Look.BRASS, "gate": Look.BRASS,
+const MARK := {"home": Color("e8b878"), "stop": Color("c8b48c"), "yard": Look.BRASS, "nook": Color("9fb08a"), "ask": Color("f0d890"), "herb": Color("9fb08a"), "fir": Color("a8c090"), "goal": Look.BLOOD, "shrine": Look.BRASS, "camp": Color("c9583a"), "hunt": Color("d8d2c4"), "name": Look.FROST, "cross": Look.BONE, "seam": Look.FROST, "chest": Look.BRASS, "trouble": Look.BLOOD, "smith": Look.BRASS, "talk": Look.BONE, "hole": Look.FROST, "beast": Color("c8a878"), "task": Color("e8d9a8"), "wagon": Look.BONE, "trail": Color("c8a878"), "rink": Look.FROST, "butts": Look.BRASS, "ride": Look.BRASS, "run": Look.FROST, "bout": Look.BRASS, "gate": Look.BRASS,
 	"lantern": Color("e0b070"), "cache": Look.BRASS, "cart": Look.BONE, "snare": Color("c8a878"), "robbers": Color("c9583a"), "cairn": Look.BONE, "well": Look.FROST, "logs": Color("c8a878"), "feeder": Color("a8c090"), "view": Look.FROST}
 
 ## A choice is put to the player: whatever hurries must stop.
@@ -89,6 +89,10 @@ func _ready() -> void:
 		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(Look.fill(c))
 	_paint.draw.connect(_draw_play)
+	var small := Minimap.new()
+	small.hud = self
+	add_child(small)
+	move_child(small, _paint.get_index())
 	_over.draw.connect(_draw_bars)
 	_place(_objective, Vector2(0, 0), Vector2(64, 46), Vector2(410, 200))
 	_objective.add_theme_constant_override("separation", 4)
@@ -408,7 +412,10 @@ func _draw_play() -> void:
 		Look.sign(_paint, "points", at + Vector2(-22, 0), 11.0, Color(Look.BRASS, k))
 		Look.draw_key(_paint, Look.key("skills"), at + Vector2(wide / 2, 0), 27.0, k)
 		_text(at + Vector2(wide + 12, 7), words, 22, Color(Look.BONE, 0.85 * k))
-	if player.stamina < player.max_stamina() - 1.0:
+	if player.mount and player.mount.body:
+		# In the saddle it is her wind that counts
+		_bar(Vector2(64, s.y - 138), 1.6 * player.max_stamina(), 5, player.mount.wind, Color("b9ad8c") if not player.mount.blown else Color("b0604a"))
+	elif player.stamina < player.max_stamina() - 1.0:
 		_bar(Vector2(64, s.y - 138), 1.6 * player.max_stamina(), 5, player.stamina / player.max_stamina(), Color("b9ad8c"))
 	# Bars and powers step back when nothing calls for them
 	_vitals = a * _near

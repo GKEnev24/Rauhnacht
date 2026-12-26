@@ -19,6 +19,10 @@ static func prepare(a: Dictionary) -> void:
 		s.pos = [float(a.at.get_slice(",", 0)), 0.0, float(a.at.get_slice(",", 1))]
 	if a.has("hour"):
 		s.hour = float(a.hour)
+	# Whoever starts in the middle has had time to buy a horse
+	if s.mission >= 1 and not a.has("on_foot"):
+		s.stable = ["vroni"]
+		s.steed = "vroni"
 	if a.has("names"):
 		s.names = range(12)
 	if a.has("level"):
@@ -983,7 +987,7 @@ class Soft extends Node:
 		Input.action_release("forward")
 		_tell("a soft step comes within reach unheard", p.unaware_near() == one and not one.awake)
 		await _wait(0.3)
-		_tell("the display offers the blow", main.story._prey)
+		_tell("the display offers the blow", main.story._prey != "")
 		await _shot("behind")
 		p.press_key("light")
 		await _wait(0.35)
@@ -2388,7 +2392,7 @@ class Folks extends Abroad:
 
 
 ## Everything between the villages, one after the other: --mission=6 --ways [--part=camp,wagon,trail,wolf,lake,rink,butts,ride,road] [--shots=dir/]
-## The map, his marks, the compass, the skill tree and the small things of the country: --mission=6 --explore [--part=axe,help,map,land,people,drive,house,enter] [--stops] [--shots=dir/]
+## The map, his marks, the compass, the skill tree and the small things of the country: --mission=6 --explore [--part=axe,help,map,land,people,drive,house,enter,horse,rock,stable,pipe,finish,film] [--stops] [--shots=dir/]
 class Explorer extends Chase:
 	func _to(at: Vector3) -> void:
 		p.global_position = main.valley.terrain.ground(at) + Vector3.UP * 0.2
@@ -2429,8 +2433,291 @@ class Explorer extends Chase:
 			await _map()
 		if part.contains("land"):
 			await _land()
+		if part.contains("stable"):
+			await _stable()
+		if part.contains("finish"):
+			await _finish()
+		if part.contains("pipe"):
+			await _pipe()
+		if part.contains("film"):
+			await _film()
+		if part.contains("rock"):
+			await _rock()
+		if part.contains("horse"):
+			await _horse()
 		print("DUEL done")
 		Game.leave()
+
+	## No horse, the dealers, one bought, and all the coats.
+	func _stable() -> void:
+		var y: Stable = main.wilds.stable
+		var mare: Mare = main.mare
+		Game.state.stable = []
+		Game.state.steed = ""
+		Game.state.coins = 1000
+		_tell("nobody comes without a horse of his own", not Stable.owned())
+		for i: int in (Stable.YARDS.keys() if args.has("all") else [Town.KALTENTAL, 8]):
+			var f := Vector3(sin(Stable.YARDS[i][2]), 0, cos(Stable.YARDS[i][2]))
+			_to(y.where(i) + f * 4.0)
+			await _until(func() -> bool: return y._at == i, 6.0)
+			await _wait(2.0)
+			_tell("dealer %d with %d horses" % [i, y._tied.size()], y._at == i and is_instance_valid(y._man) and y._tied.size() == 4)
+			await _view(y.where(i) + f * 9.5 + f.cross(Vector3.UP) * 3.0 + Vector3.UP * 2.6, y.where(i) + Vector3.UP * 0.9, "yard_%d" % i, 58)
+			if i == Town.KALTENTAL:
+				var at := y.where(i)
+				await _view(at + f * 3.6 + f.cross(Vector3.UP) * -7.0 + Vector3.UP * 1.9, at - f * 1.5 + Vector3.UP * 1.2, "yard_near", 50)
+		p.cam.make_current()
+		for id: String in ["bless", "wolke", "elster", "rabe"]:
+			main.menu._entry["horses"] = id
+			main.menu.horses(true)
+			await _wait(1.2)
+			await _shot("page_" + id)
+		main.menu.close()
+		var had: int = Game.state.coins
+		_tell("he buys Elster", Stable.buy("elster") and Stable.owned() and Game.state.coins == had - Stable.price("elster"))
+		y.bring_out()
+		await _wait(1.0)
+		_tell("she is led out, and gone from the rail", mare.visible and mare.horse.name == "Elster" and mare.global_position.distance_to(y.where(y._at)) < 9.0)
+		var c := mare.global_position + Vector3.UP * 1.2
+		await _view(c + Basis(Vector3.UP, mare.rotation.y + 0.9).z * 4.2 + Vector3.UP * 0.5, c, "bought", 45)
+		p.cam.make_current()
+		_tell("a poor man gets none", not Stable.buy("elster"))
+
+	## The smuggler after dark, and a pipe of what he sells.
+	func _pipe() -> void:
+		var q: Smuggler = main.wilds.smuggler
+		var nook := q.where(Town.KALTENTAL)
+		_to(nook + Vector3(3, 0, 2))
+		await _wait(1.5)
+		_tell("by day nobody is there", q._at < 0)
+		Game.state.hour = 21.5
+		await _until(func() -> bool: return q._at == Town.KALTENTAL, 5.0)
+		await _wait(2.0)
+		_tell("after dark he is", is_instance_valid(q._man))
+		var f := Vector3(sin(Smuggler.NOOKS[Town.KALTENTAL][2]), 0, cos(Smuggler.NOOKS[Town.KALTENTAL][2]))
+		await _view(nook + f * 3.2 + Vector3.UP * 1.7, nook + Vector3.UP * 1.3, "smuggler", 45)
+		p.cam.make_current()
+		Game.state.coins = 200
+		main.menu.shop("smuggler")
+		await _wait(0.8)
+		await _shot("smuggler_page")
+		main.menu.close()
+		_tell("without a pipe nothing is smoked", not Game.smoke("tobacco"))
+		for id: String in ["pipe", "tobacco", "sage", "witchleaf", "juniper"]:
+			_tell("bought: " + id, Game.buy(id))
+		Game.state.hour = 12.0
+		_to(Vector3(-20, 0, 300))
+		await _wait(2.5)
+		_tell("he lights a pipe of witchleaf", p.smoke("witchleaf") and Game.boon("dmg") > 0.1 and Game.count("witchleaf") == 0)
+		p.control = false
+		for k in 4:
+			await _wait([1.3, 1.7, 1.0, 1.4][k])
+			var at := p.global_position + Vector3.UP * 1.55
+			await _view(at + Basis(Vector3.UP, p.facing + 0.9).z * 1.15, at, "smoke_%d" % k, 40)
+		p.cam.make_current()
+		p.control = true
+		await _wait(5.0)
+		await _shot("smoke_hud")
+
+	## Every finisher on somebody who is broken open, and one who falls to the last blow.
+	func _finish() -> void:
+		Game.state.hour = 12.0
+		_to(Vector3(-20, 0, 300))
+		await _wait(2.0)
+		for i in Rules.KILLS.size() + 1:
+			p.hp = p.max_hp
+			p.control = false
+			var foe: Foe = main.story.foe("reaver", main.valley.terrain.ground(p.global_position + p.forward() * 1.9), false)
+			foe.awake = true
+			await _wait(0.5)
+			var broken := i < Rules.KILLS.size()
+			if broken:
+				foe._break()
+				await _wait(0.5)
+			else:
+				foe.hp = 1.0
+				foe.enter("move")
+				foe.global_position = main.valley.terrain.ground(p.global_position + p.forward() * 2.2)
+			p.cam.make_current()
+			if broken:
+				p.next_finisher = i
+			else:
+				p.control = true
+				_tell("a blow that kills the last one becomes a finisher: he is %s, %.1f m away, aimed at %s, player %s" % [foe.state, p.flat_to(foe), p._aim() == foe, p.state], p._doomed(1.0) == foe)
+			p._execute(foe)
+			var k := 0
+			while p.state == "execute" and k < 9:
+				await _wait(0.26)
+				if k in [1, 3, 5]:
+					await _shot("fin_%d_%d" % [i, k])
+				k += 1
+			await _until(func() -> bool: return p.state != "execute", 3.0)
+			_tell("finisher %d: dead, and he is free again" % i, not foe.alive() and p.state == "move")
+			await _wait(0.8)
+			foe.queue_free()
+			await _wait(0.2)
+
+	## A film of him smoking: run it with --write-movie x.avi --fixed-fps 30. FILM is printed with the frames where it begins and ends.
+	func _film() -> void:
+		Game.state.hour = 15.5
+		Game.state.gear.append("pipe")
+		Game.state.goods["tobacco"] = 1
+		_to(Vector3(-20, 0, 300))
+		main.hud.offset = Vector2(9999, 0)
+		await _wait(6.0)
+		p.control = false
+		p.facing = 0.6
+		var from := Engine.get_process_frames()
+		p.smoke("tobacco")
+		var clock := 0.0
+		lens.fov = 38
+		lens.make_current()
+		while clock < 9.6:
+			clock += get_process_delta_time()
+			var at := p.global_position + Vector3.UP * lerpf(1.45, 1.47, smoothstep(0.0, 6.0, clock))
+			lens.look_at_from_position(at + Basis(Vector3.UP, p.facing + lerpf(0.45, 1.25, clock / 9.6)).z * lerpf(1.55, 1.25, smoothstep(0.0, 7.0, clock)) + Vector3.UP * 0.05, at + p.forward() * 0.10)
+			await get_tree().process_frame
+		print("FILM %d %d" % [from, Engine.get_process_frames()])
+		main.hud.offset = Vector2.ZERO
+		p.control = true
+
+	## Walls of rock beside the roads, from near by and from afar.
+	func _rock() -> void:
+		var land: Terrain = main.valley.terrain
+		var n := 0
+		for r: int in [4, 2, 7, 12, 16]:
+			var way: Array = main.valley.wide.plan.roads[r]
+			var best := []
+			for i in range(4, way.size() - 4, 3):
+				for a in 12:
+					for far: float in [45.0, 90.0]:
+						var at := Vector2(way[i][0] + cos(a * TAU / 12.0) * far, way[i][1] + sin(a * TAU / 12.0) * far)
+						var steep := Vector2(land.height(at.x + 4, at.y) - land.height(at.x - 4, at.y), land.height(at.x, at.y + 4) - land.height(at.x, at.y - 4)).length() / 8.0
+						if best.is_empty() or steep > best[0]:
+							best = [steep, at, way[i]]
+			_to(Vector3(best[2][0], 0, best[2][1]))
+			main.hud.visible = false
+			await _wait(2.0)
+			var eye := p.global_position + Vector3.UP * 2.2
+			lens.fov = 55
+			lens.look_at_from_position(eye, Vector3(best[1].x, land.height(best[1].x, best[1].y), best[1].y))
+			lens.make_current()
+			await _wait(0.3)
+			await _shot("rock_%d" % n)
+			n += 1
+		main.hud.visible = true
+
+	## The mare: every gait from the side, whether a hoof that carries stays where it is, his seat, a leap, and a beam at the height of his head.
+	func _horse() -> void:
+		var way: Array = main.valley.wide.plan.roads[4]
+		var mare: Mare = main.mare
+		var here := Vector3(way[20][0], 0, way[20][1])
+		_to(here)
+		await _wait(2.0)
+		var dir := Vector3(way[24][0] - way[20][0], 0, way[24][1] - way[20][1])
+		mare.visible = true
+		mare.global_position = main.valley.terrain.ground(here + Vector3(2, 0, 2))
+		mare.rotation.y = atan2(dir.x, dir.z)
+		mare.body.stand()
+		await _wait(7.0)
+		for q: Array in [["stand_side", 4.2, 1.45, 0.2, 1.05], ["stand_front", 3.6, 0.45, 0.35, 1.2], ["stand_back", 3.8, 2.6, 0.4, 1.1], ["stand_face", 1.7, 0.75, 0.35, 1.75]]:
+			var f := Basis(Vector3.UP, mare.rotation.y).z
+			var c: Vector3 = mare.global_position + Vector3.UP * q[4] + (f * 1.0 if q[0] == "stand_face" else Vector3.ZERO)
+			lens.fov = 40
+			lens.look_at_from_position(c + Basis(Vector3.UP, mare.rotation.y + q[2]).z * q[1] + Vector3.UP * q[3], c)
+			lens.make_current()
+			await _wait(0.2)
+			await _shot(q[0])
+		mare.mount()
+		await _wait(0.9)
+		for q: Array in [["seat_side", 2.6, 1.5, 0.1], ["seat_front", 2.8, 0.5, 0.2], ["seat_back", 2.8, 2.7, 0.3]]:
+			var c := p.global_position + Vector3.UP * 1.45
+			lens.look_at_from_position(c + Basis(Vector3.UP, mare.rotation.y + q[2]).z * q[1] + Vector3.UP * q[3], c)
+			await _shot(q[0])
+		var i := 22
+		for q: Array in [["walk", 0.4, false, 3.0], ["trot", 1.0, false, 3.0], ["canter", 1.0, true, 2.0], ["gallop", 1.0, true, 5.0]]:
+			mare.blown = q[0] == "canter"
+			mare.wind = 0.05 if mare.blown else 1.0
+			p.bot = {"sprint": q[2], "move": Vector2(0, -q[1])}
+			var secs := 0.0
+			var slip := 0.0
+			var worst := 0.0
+			var n := 0
+			var was := {}
+			var shots := 0
+			while secs < q[3] + 0.5:
+				var d := Vector2(way[i][0] - p.global_position.x, way[i][1] - p.global_position.z)
+				if d.length() < 9.0:
+					i += 1
+				p.yaw = lerp_angle(p.yaw, atan2(d.x, d.y) + PI, 0.12)
+				await get_tree().physics_frame
+				var dt := get_physics_process_delta_time()
+				secs += dt
+				var b := mare.body
+				for k in 4:
+					var l: Dictionary = b._legs[k]
+					var toe: Vector3 = b.global_transform * (b._at[l.names[4]] + b._r[l.names[4]] * l.off)
+					if l.down and was.has(k) and secs > q[3] * 0.5:
+						var v: float = ((toe - was[k]) * Vector3(1, 0, 1)).length() / dt
+						slip += v
+						worst = maxf(worst, v)
+						n += 1
+					was.erase(k)
+					if l.down:
+						was[k] = toe
+				if secs > q[3] and shots < 4 and args.has("shots"):
+					var c := p.global_position + Vector3.UP * 1.25
+					lens.look_at_from_position(c + mare.global_basis.x * 4.6 + mare.global_basis.z * 0.4 + Vector3.UP * 0.15, c)
+					await _shot("%s_%d" % [q[0], shots])
+					shots += 1
+			_tell("%s: %.1f m/s, a hoof that carries slips %.2f m/s, at worst %.2f" % [q[0], mare._speed, slip / maxf(n, 1.0), worst], slip / maxf(n, 1.0) < mare._speed * 0.06)
+		p.press_key("dodge")
+		var top := 0.0
+		for f in 45:
+			await get_tree().physics_frame
+			top = maxf(top, p.global_position.y - main.valley.terrain.height(p.global_position.x, p.global_position.z))
+			if f == 16:
+				var c := p.global_position + Vector3.UP * 1.0
+				lens.look_at_from_position(c + mare.global_basis.x * 5.4 + Vector3.UP * 0.15, c)
+				await _shot("leap")
+		_tell("she leaps %.2f m high and he stays on" % top, top > 0.7 and p.state == "ride")
+		var beam := StaticBody3D.new()
+		var hull := CollisionShape3D.new()
+		hull.shape = BoxShape3D.new()
+		hull.shape.size = Vector3(8, 0.3, 0.3)
+		beam.add_child(hull)
+		main.add_child(beam)
+		var at := p.global_position + p.forward() * 14.0
+		beam.global_position = main.valley.terrain.ground(at) + Vector3.UP * 2.35
+		beam.rotation.y = p.facing
+		var hp := p.hp
+		var off := await _until(func() -> bool: return p.state == "down", 4.0)
+		_tell("a beam at the height of his head throws him: %.0f of %.0f health left" % [p.hp, hp], off and p.hp < hp and p.mount == null)
+		for f in 4:
+			var c := p.global_position + Vector3.UP * 0.7
+			lens.look_at_from_position(c + Basis(Vector3.UP, p.facing).x * 4.5 + Vector3.UP * 0.5, c)
+			await _shot("fall_%d" % f)
+			await _wait(0.12 if f < 2 else 0.5)
+		p.bot = {"move": Vector2.ZERO}
+		await _wait(2.5)
+		_tell("he gets up again, and she waits", p.state == "move" and absf(p.person.position.y) < 0.01 and mare.visible and mare._speed < 0.1)
+		beam.queue_free()
+		var hunt := Hunt.make(main.story, ["sexton", "soldier", "percht_ringer"])
+		hunt.watch(p.global_position + Basis(Vector3.UP, p.facing).x * 9.0, 4.0, 0.0, PI)
+		await _wait(0.6)
+		var c := p.global_position + Vector3.UP * 1.6
+		lens.look_at_from_position(c, c + Basis(Vector3.UP, p.facing).x * 9.0 - Vector3.UP * 0.3)
+		await _shot("hunt_watch")
+		var ahead := p.forward()
+		var by := p.global_position + ahead.cross(Vector3.UP) * -7.0
+		hunt.ride(by, ahead, range(3), 2.6, func() -> bool: return true, 0.0, 30.0)
+		await _until(func() -> bool: return hunt.riders[1].node.global_position.distance_to(by) < 2.5, 6.0)
+		var there: Vector3 = hunt.riders[1].node.global_position + Vector3.UP * 1.3
+		lens.look_at_from_position(there + ahead.cross(Vector3.UP) * 6.0 + ahead * 2.0, there)
+		await _shot("hunt_ride")
+		await _until(func() -> bool: return not hunt.riding, 8.0)
+		hunt.leave()
+		p.cam.make_current()
 
 	## Somebody in every village needs help, says so, and can be found.
 	func _help() -> void:

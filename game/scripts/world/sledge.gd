@@ -18,7 +18,6 @@ var _press := 0.0
 var _spray := 0.0
 var _sore := 0.0
 var _hiss: AudioStreamPlayer3D
-var _had := false
 
 
 func _ready() -> void:
@@ -100,13 +99,13 @@ func call_to() -> void:
 	pass
 
 
+func leap() -> bool:
+	return false
+
+
 func mount() -> void:
 	super()
 	_vel = Vector3.ZERO
-	# Both hands are for the horns: the axe goes on his back until he gets up
-	_had = player.stowed
-	player.stowed = true
-	player.refresh()
 	player.person.loop("sledge", 0.3)
 	_hiss.play()
 
@@ -114,8 +113,6 @@ func mount() -> void:
 func leave() -> void:
 	super()
 	_hiss.stop()
-	player.stowed = _had
-	player.refresh()
 
 
 func bob() -> float:

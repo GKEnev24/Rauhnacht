@@ -12,6 +12,8 @@ var folk := Folk.new()
 var town := Town.new()
 var ways := Waysides.new()
 var carter := Carter.new()
+var stable := Stable.new()
+var smuggler := Smuggler.new()
 var homestead := Homestead.new()
 var _live := {}
 var _t := 0.0
@@ -46,6 +48,10 @@ func _ready() -> void:
 	add_child(ways)
 	carter.wilds = self
 	add_child(carter)
+	stable.wilds = self
+	add_child(stable)
+	smuggler.wilds = self
+	add_child(smuggler)
 	homestead.wilds = self
 	add_child(homestead)
 	story.spot(Valley.HOME + Homestead.PLACE, "See to the house", func() -> void: story.main.menu.home(), 1.3, func() -> bool: return not (player.hauls or player.bears or player.small or player.unarmed) and Game.state.mission >= 1 and not story.busy and story.offer.is_empty() and story.alive_foes().is_empty())
@@ -590,12 +596,21 @@ func _marks(p: Vector3) -> void:
 	for i: int in Carter.STOPS:
 		if i != Carter.HOME:
 			m.append(["stop", Vector3(Carter.STOPS[i][0], p.y, Carter.STOPS[i][1]), 260.0])
+	for i: int in Smuggler.NOOKS:
+		if Smuggler.found(i) and Smuggler.out():
+			m.append(["nook", Vector3(Smuggler.NOOKS[i][0], p.y, Smuggler.NOOKS[i][1]), 260.0])
+	for i: int in Stable.YARDS:
+		m.append(["yard", Vector3(Stable.YARDS[i][0], p.y, Stable.YARDS[i][1]), 260.0])
 	m.append_array(folk.marks())
 	m.append_array(ways.marks())
 	story.hud.marks = m
-	if maxf(absf(p.x), absf(p.z)) > 600.0 and ways.contest == null and not Game.flag("whistled"):
-		Game.set_flag("whistled")
-		story.hud.tip("interact", "Hold to whistle for Korbinian's mare", 9.0)
+	if maxf(absf(p.x), absf(p.z)) > 600.0 and ways.contest == null and not Game.flag("whistled" if Stable.owned() else "on_foot"):
+		if Stable.owned():
+			Game.set_flag("whistled")
+			story.hud.tip("interact", "Hold to whistle for your horse", 9.0)
+		else:
+			Game.set_flag("on_foot")
+			story.hud.tip("map", "A horse dealer stands at the edge of Kaltental, and in every larger place", 9.0)
 
 
 const TROUBLE := [["man_1", ["runner", "runner"]], ["woman_1", ["runner", "reaver"]], ["man_2", ["reaver", "runner", "runner"]]]

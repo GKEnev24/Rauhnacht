@@ -10,6 +10,8 @@ static var tempo := 1.0
 ## How far the wrist turns the weapon in each attack, so that the edge leads (measured by tests/axe.tscn).
 const TWIST := {"light_1": 8.0, "heavy": 42.0, "execute": 20.0, "sweep": 67.0, "backhand": -36.0, "slam": 29.0}
 
+## Set to leave the ground with the next step, metres a second.
+var lift := -1.0
 var person: Person
 var team := 1
 var hp := 100.0
@@ -242,7 +244,8 @@ func settle(dt: float, want: Vector3) -> void:
 	if state != "scene" and alive():
 		_make_way()
 	person.grounded = is_on_floor() and alive()
-	velocity.y = maxf(velocity.y - 22.0 * dt, -40.0) if not is_on_floor() else -1.0
+	velocity.y = maxf(velocity.y - 22.0 * dt, -40.0) if not is_on_floor() else maxf(lift, -1.0)
+	lift = -1.0
 	var flat := Vector3(velocity.x, 0, velocity.z)
 	if is_on_floor() and flat.length() > 0.5:
 		_step_up(flat * dt)

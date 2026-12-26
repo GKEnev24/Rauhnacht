@@ -642,7 +642,7 @@ func _bell_road() -> void:
 		await say("benedikt", "They do not trouble an old priest. There is so little left on me to eat.", "warm")
 		await say("matthias", "One of them spoke, Father. It asked for its daughter.")
 		await say("benedikt", "The Devil is a ventriloquist, my son. Do not answer him.")
-		await say("benedikt", "You will need silver before you face the drowned one. There is an old digging in the north, beside the road to Obergmünd. Take the mare. The smith is waiting at its mouth.")
+		await say("benedikt", "You will need silver before you face the drowned one. There is an old digging in the north, beside the road to Obergmünd. It is a long way on foot, so see the horse dealer, or take the wagon. The smith is waiting at its mouth.")
 		uncine()
 		mark(5)
 

@@ -710,6 +710,14 @@ func _bout(root: Node3D, spots: Array, i: int) -> void:
 	spots.append(story.spot(spot, "Fight %s with bare hands for %d coins" % [Bout.MEN[i][0].get_slice(",", 0), Contest.STAKE], func() -> void: _begin(Bout.new(), i), 2.4, func() -> bool: return _on_road() and not player.fighting()))
 
 
+## Nobody lends him a horse for this.
+func _ride(i: int) -> void:
+	if Stable.owned():
+		_begin(Contest.Ride.new(), i)
+	else:
+		story.hud.tip("map", "You need a horse of your own. A dealer has some at the edge of Kaltental", 7.0)
+
+
 func _ride_post(root: Node3D, spots: Array, i: int) -> void:
 	var here := _post(i)
 	var n: Array = road(RIDES[i][1])[RIDES[i][2] + 1]
@@ -717,7 +725,7 @@ func _ride_post(root: Node3D, spots: Array, i: int) -> void:
 	var side := dir.cross(Vector3.UP)
 	here = at(here.x + side.x * 2.7, here.z + side.z * 2.7)
 	Contest.post(root, here, atan2(dir.x, dir.z))
-	spots.append(story.spot(here, "Ride: %s" % RIDES[i][0], func() -> void: _begin(Contest.Ride.new(), i), 3.4, func() -> bool: return _on_road() and Mare.may(player)))
+	spots.append(story.spot(here, "Ride: %s" % RIDES[i][0], func() -> void: _ride(i), 3.4, func() -> bool: return _on_road() and Mare.may(player)))
 
 
 ## At the top of a run: a post with a lamp, and sledges that woodcutters have left there.

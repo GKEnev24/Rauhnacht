@@ -5,6 +5,13 @@ uniform float laid = 0.0;      // lies on another sheet: soft edges, not worn on
 uniform sampler2D seen : filter_linear, repeat_disable; // what he has been near enough to see, for the whole country
 uniform vec4 part = vec4(0.0, 0.0, 1.0, 1.0);           // where this sheet lies on that one: corner and size
 uniform float veiled = 0.0;
+uniform vec3 disc = vec3(0.0);                          // cut round: middle and radius on the screen; none if the radius is 0
+varying vec2 there;
+
+void vertex() {
+	there = (MODEL_MATRIX * vec4(VERTEX, 0.0, 1.0)).xy;
+}
+
 global uniform sampler2D lattice : filter_linear, repeat_enable;
 
 float noise(vec2 p) {
@@ -46,4 +53,8 @@ void fragment() {
 	vec2 fold = abs(fract(UV * vec2(3.0, 2.0)) - 0.5);
 	c *= 1.0 - (0.13 - 0.13 * laid) * max(smoothstep(0.493, 0.5, fold.x), smoothstep(0.495, 0.5, fold.y));
 	COLOR = vec4(c, mix(1.0, smoothstep(0.0, 0.07, worn) * known, laid));
+	if (disc.z > 0.0) {
+		COLOR.a *= 1.0 - smoothstep(disc.z - 2.5, disc.z - 1.0, distance(there, disc.xy));
+		COLOR.rgb *= 1.0 - 0.35 * smoothstep(disc.z * 0.72, disc.z, distance(there, disc.xy));
+	}
 }

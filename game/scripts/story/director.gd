@@ -67,7 +67,7 @@ var _fence_r := 20.0
 var _fence_mesh: MeshInstance3D
 var _holes: Array = []
 var _spot: Dictionary = {}
-var _prey := false
+var _prey := ""
 var _safe := Vector3.ZERO
 var _attr := CameraAttributesPractical.new()
 
@@ -96,7 +96,7 @@ func _unhandled_input(e: InputEvent) -> void:
 				player._free()
 			elif not _spot.is_empty():
 				use_spot()
-			elif Mare.may(player):
+			elif Stable.owned() and Mare.may(player):
 				_whistle = 0.0
 
 
@@ -373,12 +373,14 @@ func _near_spot(p: Vector3) -> void:
 	# Nothing is offered to a man whose hands are busy
 	if player.state == "cast":
 		best = {}
-	var prey := best.is_empty() and player.unaware_near() != null
+	var prey := ""
+	if best.is_empty() and player.state != "execute" and player.control:
+		prey = "Finish him" if player.broken_near() else ("Strike from behind" if player.unaware_near() else "")
 	if best != _spot or prey != _prey:
 		_spot = best
 		_prey = prey
-		if prey:
-			hud.prompt("light", "Strike from behind")
+		if prey != "":
+			hud.prompt("light", prey)
 		else:
 			hud.prompt("interact", best.get("words", ""))
 

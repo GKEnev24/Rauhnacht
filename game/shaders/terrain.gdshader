@@ -76,19 +76,22 @@ vec3 mask(vec2 w) {
 	vec2 q = w + size * 0.5 - 0.5, i = floor(q), f = q - i;
 	return textureLod(mask_tex, (i + f * f * (3.0 - 2.0 * f) + 0.5) / size, 0.0).rgb;
 }
-// Only the sides that a slope really shows are read
-vec3 tri(sampler2D t, vec3 p, vec3 b) {
+// Only the sides that a slope really shows are read. How far apart the neighbouring points lie is worked out before anything is left
+// out: inside a branch the card would guess it, and draw speckles and lines wherever a slope changes its side
+vec3 tri(sampler2D t, vec3 p, vec3 b, vec3 dx, vec3 dy) {
 	vec3 c = vec3(0.0);
-	if (b.x > 0.0) c += texture(t, p.zy).rgb * b.x;
-	if (b.y > 0.0) c += texture(t, p.xz).rgb * b.y;
-	if (b.z > 0.0) c += texture(t, p.xy).rgb * b.z;
+	if (b.x > 0.0) c += textureGrad(t, p.zy, dx.zy, dy.zy).rgb * b.x;
+	if (b.y > 0.0) c += textureGrad(t, p.xz, dx.xz, dy.xz).rgb * b.y;
+	if (b.z > 0.0) c += textureGrad(t, p.xy, dx.xy, dy.xy).rgb * b.z;
 	return c;
 }
 
 void fragment() {
 	vec2 w = wpos.xz;
 	float dist = length(VERTEX);
-	float e = 1.6;
+	vec3 px = dFdx(wpos), py = dFdy(wpos);
+	// Far off a point of the picture is wider than a small shape of the ground: the slope is read as widely, or it glitters
+	float e = max(1.6, max(length(px), length(py)) * 1.2);
 	vec3 gn = normalize(vec3(height(w - vec2(e, 0)) - height(w + vec2(e, 0)), 2.0 * e, height(w - vec2(0, e)) - height(w + vec2(0, e))));
 	vec3 m = mask(w);
 	float n0 = fbm(w * 0.021 + 3.0), n1 = fbm(w * 0.11), n2 = fbm(w * 0.9 + 7.0);
@@ -203,15 +206,19 @@ void fragment() {
 		vec3 b = pow(abs(gn), vec3(5.0));
 		b = max(b / (b.x + b.y + b.z) - 0.08, 0.0);
 		b /= b.x + b.y + b.z;
-		vec3 q = wpos + vec3(n1, n0, n2) * 1.5;
-		vec3 rc = mix(tri(rock_c, q * 0.034, b), tri(rock_c, q * 0.16 + 0.37, b), mix(0.55, 0.15, far));
-		vec3 rr = tri(rock_r, q * 0.16 + 0.37, b), rb = tri(rock_r, q * 0.034, b);
-		vec3 big = tri(rock_n, q * 0.034, b) * 2.0 - 1.0, small = tri(rock_n, q * 0.16 + 0.37, b) * 2.0 - 1.0;
+		// The patterns of the ground lie flat and would be drawn out into streaks on a wall: here they are read along the wall itself
+		vec3 q = wpos + vec3(n0, 0.0, 1.0 - n0) * 1.5;
+		float r1 = fbm(wpos.zy * 0.13) * b.x + n1 * b.y + fbm(wpos.xy * 0.13 + 5.0) * b.z;
+		float r2 = fbm(wpos.zy * 0.80) * b.x + n2 * b.y + fbm(wpos.xy * 0.80 + 5.0) * b.z;
+		vec3 gx = px * 0.034, gy = py * 0.034, hx = px * 0.16, hy = py * 0.16;
+		vec3 rc = mix(tri(rock_c, q * 0.034, b, gx, gy), tri(rock_c, q * 0.16 + 0.37, b, hx, hy), mix(0.55, 0.15, far));
+		vec3 rr = tri(rock_r, q * 0.16 + 0.37, b, hx, hy), rb = tri(rock_r, q * 0.034, b, gx, gy);
+		vec3 big = tri(rock_n, q * 0.034, b, gx, gy) * 2.0 - 1.0, small = tri(rock_n, q * 0.16 + 0.37, b, hx, hy) * 2.0 - 1.0;
 		vec3 side = normalize(cross(gn, vec3(0.0, 0.0, 1.0) + gn.yzx * 0.01)), up = cross(side, gn);
 		vec3 rn = normalize(gn + (side * big.x - up * big.y) * 1.15 + (side * small.x - up * small.y) * 0.75 * (1.0 - far * 0.7));
 		float g = dot(rc, vec3(0.3, 0.6, 0.1));
-		vec3 rock = mix(vec3(g), rc, 0.30) * vec3(0.72, 0.76, 0.84) * (0.55 + 0.75 * n0) * (0.8 + 0.4 * n2);
-		float ledge = smoothstep(0.56, 0.74, rn.y * 0.80 + (n1 - 0.5) * 0.55 + (n2 - 0.5) * 0.30 + (0.5 - rb.b) * 0.25 - steep * 0.25 + 0.08);
+		vec3 rock = mix(vec3(g), rc, 0.30) * vec3(0.72, 0.76, 0.84) * (0.55 + 0.75 * n0) * (0.8 + 0.4 * r2);
+		float ledge = smoothstep(0.56, 0.74, rn.y * 0.80 + (r1 - 0.5) * 0.55 + (r2 - 0.5) * 0.30 + (0.5 - rb.b) * 0.25 - steep * 0.25 + 0.08);
 		alb = mix(alb, mix(rock, sa * 0.96, ledge), rk);
 		rough_ = mix(rough_, mix(mix(0.55, 0.95, rr.g), 0.72, ledge), rk);
 		n = normalize(mix(n, normalize(mix(rn, gn + (rn - gn) * 0.35, ledge)), rk));

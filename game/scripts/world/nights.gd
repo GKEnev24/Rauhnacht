@@ -5,7 +5,7 @@ extends Node
 
 ## [name, month, what people say, what is so tonight]
 const ALL := [
-	["The Night of Voices", "January", "At midnight the beasts can speak. Nobody should listen, for they only talk about the dead.", "Stay near the dog or the mare at midnight."],
+	["The Night of Voices", "January", "At midnight the beasts can speak. Nobody should listen, for they only talk about the dead.", "Stay near the dog or your horse at midnight."],
 	["The Still Water", "February", "Nothing may be drawn from a well tonight, and whatever swims has forgotten what a hook is.", "The fish bite in half the time."],
 	["The Open Hand", "March", "What is given away tonight comes back before the thaw. What is kept goes mouldy.", "Chests and the fallen hold half as many coins again."],
 	["The Closed Gate", "April", "Every gate is shut and chalked with three letters, and what walks in the woods has to stay there.", "No wolves tonight, and no patrols on the roads."],
@@ -100,8 +100,8 @@ func _voices() -> void:
 	await get_tree().create_timer(5.0, false).timeout
 	if Dog.ours() and dog.visible and dog.global_position.distance_to(p) < 9.0:
 		story.bark("hound", "She was cold. I lay on her until the morning. Then I was the only one of us who was warm.", "Packan")
-	elif story.main.mare.visible and story.main.mare.global_position.distance_to(p) < 16.0:
-		story.bark("hound", "He gives me the same oats as before the war. I have never told him that I can count.", "The mare")
+	elif Stable.owned() and story.main.mare.visible and story.main.mare.global_position.distance_to(p) < 16.0:
+		story.bark("hound", "He gives me the same oats as before the war. I have never told him that I can count.", Stable.ridden().name)
 	else:
 		return
 	story.bark("matthias", "I have not had a drop today.")

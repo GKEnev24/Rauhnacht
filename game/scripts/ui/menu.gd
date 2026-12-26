@@ -262,7 +262,7 @@ func pause() -> void:
 	g.add_theme_constant_override("v_separation", 7)
 	in_.add_child(g)
 	var books := [["map", "Map, skills, quests, inventory"]] if Game.gamepad else [["map", "Map"], ["skills", "Skills"], ["quests", "Quests"], ["inventory", "Inventory"]]
-	for k: Array in [["move", "Walk"], ["sprint", "Run: hold, or tap once"], ["light", "Light attack, execute a broken enemy"], ["heavy", "Heavy attack, hold to charge"], ["dodge", "Dodge, then strike back"], ["parry", "Parry, or hold to guard"], ["lock", "Lock on, or look toward the goal"], ["heal", "Drink a flask"], ["aim", "Raise the crossbow"], ["stow", "Stow or draw the axe"], ["interact", "Use, talk, rest"]] + books:
+	for k: Array in [["move", "Walk"], ["sprint", "Run: hold, or tap once"], ["light", "Light attack, finish a broken enemy"], ["heavy", "Heavy attack, hold to charge"], ["dodge", "Dodge, then strike back"], ["parry", "Parry, or hold to guard"], ["lock", "Lock on, or look toward the goal"], ["heal", "Drink a flask"], ["aim", "Raise the crossbow"], ["stow", "Stow or draw the axe"], ["interact", "Use, talk, rest"]] + books:
 		var cap := Look.cap(Look.key(k[0]))
 		cap.size_flags_horizontal = Control.SIZE_SHRINK_END
 		g.add_child(cap)
@@ -359,6 +359,7 @@ const SETTINGS := [
 	["words", "Difficulty", "difficulty", ["Story", "Adventure", "Hard"], ["For the story. Enemies hit softly, wait longer and leave wide openings to parry.", "The way the game is meant to be played. Fights ask for attention, not for perfection.", "Enemies hit harder and press you in pairs. Parries and dodges must be exact."]],
 	["words", "Subtitles", "subtitles", ["Off", "On"], "Shows what people say."],
 	["words", "Subtitle size", "subtitle_size", ["Small", "Normal", "Large"], "How large the words of the people are written."],
+	["words", "Small map", "minimap", ["Off", "On"], "A round piece of your map in the corner of the screen. It turns with you: what lies ahead is up."],
 	["words", "Camera shake", "shake", ["Off", "On"], "The picture trembles under heavy blows, and a gamepad with it. Turn it off if it bothers you."],
 	["share", "Camera speed", "sensitivity", [0.2, 3.0], "How fast the view follows the mouse or the right stick."],
 	["words", "Invert camera height", "invert_y", ["Off", "On"], "Pushing up looks down, as in a cockpit."],
@@ -416,7 +417,7 @@ func settings() -> void:
 			continue
 		var k: String = q[2]
 		var on_off: bool = Game.settings[k] is bool
-		var pic: String = {"subtitle_size": "subtitles", "wind": "winter"}.get(k, k)
+		var pic: String = {"subtitle_size": "subtitles", "wind": "winter", "minimap": "map"}.get(k, k)
 		var d := Dial.words(pic, q[1], q[3], int(Game.settings[k])) if q[0] == "words" else Dial.share(pic, q[1], q[3][0], q[3][1], Game.settings[k])
 		var tell := func() -> void:
 			sign.texture = Look.icon(pic)
@@ -1010,7 +1011,7 @@ func _map(body: HBoxContainer) -> void:
 	side.add_child(Look.gap(8))
 	side.add_child(Look.rule())
 	side.add_child(Look.label("Signs on the map", 28, Look.BRASS, "caps"))
-	for k: Array in [["", Color.WHITE, "You"], ["house", Chart.HOME, "Your house"], ["story", Look.BLOOD, "Where the story leads"], ["wheel", Chart.PLACE, "A wagon for hire"], ["bell", Chart.BELL, "Bell shrine"], ["subtitles", Chart.TASK, "Somebody needs help"], ["quests", Chart.TASK, "A neighbour's task"], ["flag", Chart.MARK, "Your own mark"], ["camp", Chart.CAMP, "Percht camp"], ["camp", Chart.CLEARED, "Where you have been"], ["house", Chart.PLACE, "Farm or cottage"], ["cross", Chart.PLACE, "Chapel"], ["ember", Chart.PLACE, "Travellers' fire"], ["pyre", Chart.CAMP, "Taken by the masked"]]:
+	for k: Array in [["", Color.WHITE, "You"], ["house", Chart.HOME, "Your house"], ["story", Look.BLOOD, "Where the story leads"], ["wheel", Chart.PLACE, "A wagon for hire"], ["horseshoe", Chart.PLACE, "Horses for sale"], ["pipe", Chart.PLACE, "The smuggler, after dark"], ["bell", Chart.BELL, "Bell shrine"], ["subtitles", Chart.TASK, "Somebody needs help"], ["quests", Chart.TASK, "A neighbour's task"], ["flag", Chart.MARK, "Your own mark"], ["camp", Chart.CAMP, "Percht camp"], ["camp", Chart.CLEARED, "Where you have been"], ["house", Chart.PLACE, "Farm or cottage"], ["cross", Chart.PLACE, "Chapel"], ["ember", Chart.PLACE, "Travellers' fire"], ["pyre", Chart.CAMP, "Taken by the masked"]]:
 		var h := HBoxContainer.new()
 		h.add_theme_constant_override("separation", 12)
 		var dot := Control.new()
@@ -1735,6 +1736,59 @@ func wagon() -> void:
 	_book(body, "wagon", rows)
 
 
+## Horses: all of them at a dealer's, at home only his own. The one he chooses is the one that comes when he whistles.
+func horses(selling: bool) -> void:
+	var body := _sheet("horses", "horseshoe", "Horses for Sale" if selling else "Your Horses")
+	var rows := []
+	for part: Array in [["Yours", true], ["For sale", false]]:
+		var list := Stable.HORSES.keys().filter(func(id: String) -> bool: return (id in Game.state.stable) == part[1])
+		if list.is_empty() or not (selling or part[1]):
+			continue
+		rows.append([part[0]])
+		for id: String in list:
+			var cost := Stable.price(id)
+			var words := ("You ride her" if Game.state.steed == id else "In the shed") if part[1] else "%d coins" % cost
+			rows.append([id, Stable.HORSES[id].name, words, Look.BONE if part[1] or Game.state.coins >= cost else Look.FAINT, func(side: Control) -> void: _horse_page(side, id, selling), "horseshoe"])
+	_book(body, "horses", rows)
+
+
+func _horse_page(side: Control, id: String, selling: bool) -> void:
+	var h: Dictionary = Stable.HORSES[id]
+	for l: Label in [Look.label(h.kind, 22, Look.BRASS, "caps"), Look.para(h.name, 42, Look.BONE, "caps")]:
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		side.add_child(l)
+	var steed := Steed.make(func(_x: float, _z: float) -> float: return 0.0, false, h.look)
+	steed.alone = true
+	steed.rotation.y = 1.25
+	side.add_child(_studio(steed, true, Vector2(584, 350), 2.5, Vector3(0.12, 1.22, 5.0)))
+	side.add_child(Look.para(h.text, 24, Look.DIM))
+	for q: Array in [["r4", "Speed", (h.pace - 0.6) / 0.6], ["r2", "How long she can gallop", (h.wind - 0.2) / 1.4], ["y1", "How high she leaps", (h.leap - 0.6) / 0.6]]:
+		side.add_child(_noted(q[0], q[1], Look.BONE))
+		side.add_child(_measure(q[2]))
+	var cost := Stable.price(id)
+	if id in Game.state.stable:
+		var on: bool = Game.state.steed == id
+		_add(side, "horseshoe", "She comes when you whistle" if on else "Ride her from now on", func() -> void:
+			Game.state.steed = id
+			_led_out(selling), 28).disabled = on
+	else:
+		_add(side, "coins", "Buy for %d coins" % cost if Game.state.coins >= cost else "Costs %d coins. You have %d" % [cost, Game.state.coins], func() -> void:
+			var first := not Stable.owned()
+			if Stable.buy(id):
+				Sound.play("coins", -4.0)
+				_led_out(selling)
+				story.bark(Stable.LINES.sold[0], Stable.LINES.sold[1], "The horse dealer")
+				if first:
+					story.hud.tip("interact", "Hold to whistle for your horse", 9.0), 28).disabled = Game.state.coins < cost
+
+
+func _led_out(selling: bool) -> void:
+	Sound.play("snort", -8.0)
+	story.main.wilds.stable.bring_out()
+	story.main.wilds.save()
+	horses(selling)
+
+
 ## What his own house does for him, and what could still be built into it.
 func home() -> void:
 	var body := _sheet("home", "house", "Your House")
@@ -1773,6 +1827,10 @@ func home() -> void:
 			_add(side, "refill", "Fill the flasks", func() -> void:
 				player.flasks = player.full_flasks()
 				_kept(), 28).disabled = player.flasks >= player.full_flasks(), "flask"])
+	if not Game.state.stable.is_empty():
+		rows.append(["horses", "Your horses", Stable.ridden().name, Look.BONE, func(side: Control) -> void:
+			_page(side, "horseshoe", "In the shed", "Your Horses", "The one you choose comes when you whistle. The others eat.")
+			_add(side, "horseshoe", "Look at them", func() -> void: horses(false), 28), "horseshoe"])
 	rows.append(["Build something"])
 	for id: String in Homestead.WORKS:
 		var q: Array = Homestead.WORKS[id]
@@ -1844,10 +1902,12 @@ static func effects(id: String) -> Array:
 			out.append(["r2", "Breath comes back %d%% %s" % [roundi(absf(n) * 100.0), "faster" if n > 0.0 else "slower"]])
 		else:
 			out.append([says[k][0], says[k][1] % roundi(n if k in ["hp", "breath"] else n * 100.0)])
-	if g.kind in ["food", "drink", "edge", "smoke"]:
+	if g.kind in ["food", "drink", "edge", "smoke", "pipe"]:
 		out.append(["y5", "Lasts %d minutes" % roundi(Rules.LASTS * (2.0 if Game.has("m3") else 1.0) / 60.0)])
 	if g.has("drunk"):
 		out.append(["ale", "Goes to your head" if g.drunk < 0.7 else "Goes straight to your head"])
+	if Rules.GOODS.has("pipe_" + id):
+		out.append_array(effects("pipe_" + id))
 	if g.has("wrath"):
 		out.append(["winter", "+%d wrath at once" % int(g.wrath)])
 	return out
@@ -1856,7 +1916,7 @@ static func effects(id: String) -> Array:
 func _good_page(side: Control, id: String, buying: bool) -> void:
 	var g: Dictionary = Rules.GOODS[id]
 	var gear: bool = g.kind in Rules.GEAR
-	var kind: String = {"herb": "For the coals", "smoke": "In his coat", "weapon": "Weapon", "body": "Armor for the body", "arms": "Armor for the arms", "food": "Food", "drink": "Drink", "edge": "For the blade", "now": "Works at once", "tool": "Yours for good", "ammo": "For the crossbow", "meat": "Raw meat", "fish": "Fish", "pelt": "To sell", "trim": "For the tree at home"}[g.kind]
+	var kind: String = {"herb": "For the coals or the pipe", "leaf": "For the pipe", "pipe": "In the pipe", "smoke": "In his coat", "weapon": "Weapon", "body": "Armor for the body", "arms": "Armor for the arms", "food": "Food", "drink": "Drink", "edge": "For the blade", "now": "Works at once", "tool": "Yours for good", "ammo": "For the crossbow", "meat": "Raw meat", "fish": "Fish", "pelt": "To sell", "trim": "For the tree at home"}[g.kind]
 	if gear:
 		for l: Label in [Look.label(kind, 22, Look.BRASS, "caps"), Look.para(g.name, 42, Look.BONE, "caps")]:
 			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1891,7 +1951,17 @@ func _good_page(side: Control, id: String, buying: bool) -> void:
 			b.disabled = on or _at_odds()
 		else:
 			_add(side, id, "Take it off" if on else "Put it on", func() -> void: _put_on(id), 28).disabled = _at_odds()
-	elif Game.count(id) > 0 and g.kind in ["meat", "fish", "pelt", "ammo", "trim", "herb"]:
+	elif Game.count(id) > 0 and not buying and Rules.GOODS.has("pipe_" + id):
+		if Game.owns("pipe"):
+			var stop := Game.too_drunk("pipe_" + id)
+			_add(side, "pipe", "Not another puff now" if stop else "Smoke it", func() -> void:
+				if player.smoke(id):
+					close()
+				else:
+					Sound.play("deny", -8.0), 28).disabled = stop or player == null or _at_odds() or player.small or player.state != "move"
+		else:
+			side.add_child(_noted("pipe", "To smoke it, you need a pipe. The peddler in the square sells them.", Look.DIM))
+	elif Game.count(id) > 0 and g.kind in ["meat", "fish", "pelt", "ammo", "trim", "herb", "leaf"]:
 		if buying:
 			side.add_child(_noted("inventory", "You carry %d" % Game.count(id), Look.DIM))
 		elif g.has("cooks"):

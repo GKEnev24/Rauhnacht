@@ -6,12 +6,11 @@ const PACE := 17.0
 const FAR := 70.0
 
 var story: Director
-## Each: node, horse, man, beat, home [place, facing], fade
+## Each: node, horse, man, home [place, facing], fade
 var riders: Array[Dictionary] = []
 var riding := false
 ## Where the ground is; under a roof the story says so.
 var ground := Callable()
-static var _mesh: Mesh
 
 
 static func make(story_: Director, models: Array) -> Hunt:
@@ -19,26 +18,19 @@ static func make(story_: Director, models: Array) -> Hunt:
 	h.story = story_
 	h.ground = story_.g
 	story_.main.add_child(h)
-	if _mesh == null:
-		var scene: Node = load("res://assets/animals/animals.glb").instantiate()
-		_mesh = (scene.find_child("horse", true, false) as MeshInstance3D).mesh
-		scene.free()
-	var hide := Mats.shader("horse")
 	for i in models.size():
 		var n := Node3D.new()
 		h.add_child(n)
-		var horse := MeshInstance3D.new()
-		horse.mesh = _mesh
-		horse.material_override = hide
-		horse.rotation.y = PI
-		horse.extra_cull_margin = 1.0
+		var horse := Steed.make(func(x: float, z: float) -> float: return (h.ground.call(x, z) as Vector3).y, true)
+		horse.beat = randf()
 		n.add_child(horse)
 		var man := Person.create(models[i])
 		man.position = Vector3(0, 0.93, -0.02)
 		n.add_child(man)
 		man.loop("sit", 0.0)
+		man.astride(horse, true)
 		n.visible = false
-		h.riders.append({"node": n, "horse": horse, "man": man, "beat": randf() * TAU, "home": [], "fade": 1.0, "still": 0.0})
+		h.riders.append({"node": n, "horse": horse, "man": man, "home": [], "fade": 1.0})
 	return h
 
 
@@ -53,19 +45,22 @@ func watch(c: Vector3, r: float, from := 0.0, spread := TAU) -> void:
 
 
 func _put(r: Dictionary, p: Vector3, face: float, moving: float) -> void:
+	if not r.node.visible or r.node.global_position.distance_to(p) > 3.0:
+		r.horse.stand()
 	r.node.visible = true
 	r.node.global_position = p
 	r.node.rotation.y = face
-	r.horse.set_instance_shader_parameter("moving", moving)
+	r.horse.speed = PACE * moving
+	r.horse.paint("moving", moving)
 
 
-func _process(dt: float) -> void:
+func _physics_process(dt: float) -> void:
 	for r: Dictionary in riders:
 		if not r.node.visible:
 			continue
-		r.beat = fmod(r.beat + dt * (17.5 if riding and r.still <= 0.0 else 0.9), TAU * 40.0)
-		r.horse.set_instance_shader_parameter("beat", r.beat)
-		r.horse.set_instance_shader_parameter("fade", r.fade)
+		r.horse.go(dt)
+		r.horse.paint("beat", r.horse.beat * TAU)
+		r.horse.paint("fade", r.fade)
 		r.man.visible = r.fade < 0.5
 
 
@@ -79,8 +74,6 @@ func ride(through: Vector3, dir: Vector3, who: Array, wide: float, safe: Callabl
 	var lanes := []
 	for i in who.size():
 		lanes.append([(i - (who.size() - 1) * 0.5) * wide, -absf(i - (who.size() - 1) * 0.5) * 2.4 - randf() * 2.0, randf() * TAU, false])
-	for i in riders.size():
-		riders[i].still = 0.0 if i in who else 1.0
 	var s := -reach
 	var kick := 0.0
 	Sound.play("gallop", 3.0)
@@ -98,7 +91,6 @@ func ride(through: Vector3, dir: Vector3, who: Array, wide: float, safe: Callabl
 			var at: Vector3 = through + dir * along + side * (l[0] + sin(along * 0.09 + l[2]) * 0.7)
 			r.fade = clampf(maxf((-along - reach + 16.0) / 12.0, (along - reach + 16.0) / 12.0), 0.0, 1.0)
 			_put(r, ground.call(at.x, at.z), face, 1.0)
-			r.man.position.y = 0.93 + 0.07 * sin(r.beat + 2.0)
 			if kick <= 0.0 and r.fade < 0.6:
 				Fx.snow(story.player, r.node.global_position + Vector3.UP * 0.2, 14, 1.2)
 			var to: Vector3 = (p - r.node.global_position) * Vector3(1, 0, 1)
@@ -115,7 +107,6 @@ func ride(through: Vector3, dir: Vector3, who: Array, wide: float, safe: Callabl
 			kick = 0.14
 	for i: int in who:
 		var r: Dictionary = riders[i]
-		r.man.position.y = 0.93
 		r.node.visible = false
 		if not r.home.is_empty():
 			_put(r, r.home[0], r.home[1], 0.0)

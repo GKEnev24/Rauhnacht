@@ -18,7 +18,7 @@ void vertex() {
 
 void fragment() {
 	vec2 w = wpos.xz;
-	float e = 14.0;
+	float e = max(14.0, max(length(dFdx(wpos)), length(dFdy(wpos))) * 1.2);
 	vec3 n = normalize(vec3(coarse(w - vec2(e, 0)) - coarse(w + vec2(e, 0)), 2.0 * e, coarse(w - vec2(0, e)) - coarse(w + vec2(0, e))));
 	vec4 k = textureLod(wide_mask, wide_uv(w), 0.0);
 	vec3 face = pow(abs(n), vec3(4.0));

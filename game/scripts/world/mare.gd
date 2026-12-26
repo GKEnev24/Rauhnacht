@@ -1,11 +1,15 @@
 class_name Mare
 extends Node3D
-## Korbinian's mare. She comes when she is whistled for, carries Matthias, and waits where he leaves her.
+## The horse he has bought (Stable). She comes when she is whistled for, carries Matthias, and waits where he leaves her.
 
-const TROT := 6.4
+signal hint(action: String, words: String)
+
+const WALK := 1.7
+const TROT := 5.0
+const CANTER := 8.2
 const GALLOP := 13.5
-## Metres that one full round of the legs covers.
-const STRIDE_ := [2.5, 5.6]
+## Up from the ground when she leaps, metres a second.
+const LEAP := 7.4
 ## How high he sits, and how high above the ground the eye of the camera turns.
 var seat := 0.90
 var high := 2.35
@@ -13,25 +17,32 @@ var high := 2.35
 var player: Player
 var valley: Valley
 var ridden := false
+## What she has left for a gallop, 1 to 0. Blown, she will not be asked again until she has got some of it back.
+var wind := 1.0
+var blown := false
+var body: Steed
+## Which of the horses she is: a row of Stable.HORSES.
+var horse: Dictionary = Stable.HORSES.vroni
 var _coming := false
 var _speed := 0.0
-var _beat := 0.0
-var _run := 0.0
-var _graze := 0.0
+var _pushed := 0.0
+var _hop := -1.0
+var _turn := 0.0
+var _was_facing := 0.0
 var _t := 0.0
-var _parts: Array[MeshInstance3D] = []
+var _had := false
 
 
 func _ready() -> void:
-	for i in 3:
-		var m := MeshInstance3D.new()
-		m.mesh = Beast.shapes()[["mare", "mare_hair", "mare_tack"][i]]
-		m.material_override = Mats.shader(["mare_hide", "mare_hair", "mare_tack"][i], {"part": i})
-		m.extra_cull_margin = 1.0
-		m.layers = 2
-		m.rotation.y = PI # she looks along the way he does
-		add_child(m)
-		_parts.append(m)
+	body = Steed.make(valley.terrain.height)
+	body.trod.connect(_trod)
+	add_child(body)
+	dress()
+
+
+func dress() -> void:
+	horse = Stable.ridden()
+	body.wear(horse.look)
 
 
 ## Whether the ground and the hour allow it.
@@ -50,6 +61,7 @@ func call_to() -> void:
 		if from == Vector3.INF:
 			from = player.global_position - player.forward() * 16.0
 		global_position = valley.terrain.ground(from)
+		body.stand()
 	visible = true
 	_coming = true
 
@@ -58,15 +70,23 @@ func mount() -> void:
 	ridden = true
 	_coming = false
 	_speed = 0.0
+	_hop = -1.0
+	# Both hands are for the reins: the axe goes on his back until he gets down
+	_had = player.stowed
+	player.stowed = true
+	player.refresh()
+	player.person.astride(body)
 	player.facing = rotation.y
 	player.global_position = global_position + Vector3.UP * 0.05
 	player.ride(self)
 	Sound.play_at("snort", self, -4.0)
+	if body:
+		hint.emit("sprint", "Hold to gallop, as long as her wind lasts")
 
 
 ## Set down beside her, on the side where there is room.
 func leave() -> void:
-	ridden = false
+	_part()
 	for side: float in [1.0, -1.0]:
 		var p := player.global_position + Basis(Vector3.UP, rotation.y).x * side * 0.95
 		if Paths.open(p):
@@ -74,9 +94,33 @@ func leave() -> void:
 			return
 
 
-## How far the saddle rises and falls; mare.gdshader moves her back the same way.
+func _part() -> void:
+	ridden = false
+	player.person.astride(null)
+	player.stowed = _had
+	player.refresh()
+
+
+## He is swept out of the saddle, and she runs on without him for a while.
+func lose() -> void:
+	_part()
+	Sound.play_at("snort", self, 0.0, 1.15)
+
+
+## Over a fence or a trunk, if she is fast enough for it. False: she stands or walks.
+func leap() -> bool:
+	if _speed < CANTER * 0.75:
+		return false
+	if _hop < 0.0 and player.is_on_floor():
+		_hop = 0.0
+		player.lift = LEAP * horse.leap
+		Sound.play_at("hoof", self, 0.0, 0.8)
+	return true
+
+
+## How far the saddle rises and falls.
 func bob() -> float:
-	return (sin(_beat + 2.0) * 0.085 * _run + sin(_beat * 2.0 + 0.6) * 0.022 * (1.0 - _run)) * smoothstep(0.0, 2.0, _speed)
+	return 0.0
 
 
 ## By how much he leans with what he sits on.
@@ -84,20 +128,71 @@ func tilt() -> Vector2:
 	return Vector2.ZERO
 
 
+## How far into a gallop she is, 0 to 1.
+func rush() -> float:
+	return smoothstep(CANTER, GALLOP, _speed)
+
+
 ## One frame under him: steers towards where he wants to go and returns how fast she goes there.
 func carry(want: Vector3, hurry: bool, dt: float) -> Vector3:
 	var goal := 0.0
+	var land := valley.terrain
+	var road := smoothstep(0.05, 0.45, land.ways(global_position.x, global_position.z).r)
+	var pull := 5.0
 	if want.length() > 0.15:
 		var turn := angle_difference(player.facing, atan2(want.x, want.z))
-		player.facing += clampf(turn, -1.0, 1.0) * dt * lerpf(2.9, 1.5, _speed / GALLOP)
-		goal = (GALLOP * (1.12 if Game.has("y1") else 1.0) if hurry else TROT * want.length()) * lerpf(1.0, 0.45, clampf(absf(turn) / 2.0, 0.0, 1.0))
+		if _hop < 0.0:
+			player.facing += clampf(turn * 1.6, -1.0, 1.0) * dt * lerpf(2.6, 1.15, clampf(_speed / GALLOP, 0.0, 1.0))
+		# First a canter; the gallop comes when she is asked for more
+		_pushed = _pushed + dt if hurry else 0.0
+		if hurry:
+			var top: float = GALLOP * horse.pace * (1.12 if Game.has("y1") else 1.0) * lerpf(0.84, 1.0, road)
+			goal = CANTER * (0.88 if blown else 1.0) if blown or _pushed < 0.7 and _speed < CANTER else top
+		else:
+			goal = TROT if want.length() > 0.6 else WALK
+			pull = 3.2
+		goal *= lerpf(1.0, 0.40, smoothstep(0.7, 2.4, absf(turn)))
+		if absf(turn) > 2.0:
+			pull = 9.0
+	else:
+		_pushed = 0.0
 	# Uphill she is slower, and nothing solid is ridden through
-	var ahead := valley.terrain.ground(global_position + player.forward() * 2.5).y - global_position.y
+	var ahead := land.ground(global_position + player.forward() * 2.5).y - global_position.y
 	goal *= clampf(1.0 - maxf(ahead / 2.5 - 0.15, 0.0) * 1.1, 0.25, 1.0)
-	if player.is_on_wall():
+	if player.is_on_wall() and _hop < 0.0:
 		_speed = minf(_speed, 2.0)
-	_speed = move_toward(_speed, goal, dt * (5.0 if goal > _speed else 7.5))
+	if _hop < 0.0:
+		_speed = move_toward(_speed, goal, dt * (4.6 if goal > _speed else pull))
+	_breathe(dt, road)
+	_land(dt)
 	return player.forward() * _speed
+
+
+## A gallop costs wind, deep snow more of it than a road; a trot gives it back.
+func _breathe(dt: float, road: float) -> void:
+	if _speed > CANTER + 0.8:
+		wind -= dt / (lerpf(28.0, 62.0, road) * horse.wind) * (0.75 if Game.has("y1") else 1.0)
+		if _pushed > 3.0:
+			hint.emit("dodge", "Leap over what lies in the way")
+	else:
+		wind += dt / (38.0 if _speed > TROT + 1.0 else 13.0)
+	wind = clampf(wind, 0.0, 1.0)
+	if wind <= 0.0 and not blown:
+		blown = true
+		Sound.play_at("snort", self, 0.0, 0.85)
+	elif wind > 0.3:
+		blown = false
+
+
+func _land(dt: float) -> void:
+	if _hop < 0.0:
+		return
+	_hop += dt
+	if _hop > 0.15 and player.is_on_floor():
+		_hop = -1.0
+		player.shake(0.22)
+		Sound.play_at("hoof", self, 2.0, 0.75)
+		Fx.kick(get_parent(), global_position + player.forward() * 0.5, player.forward())
 
 
 func _physics_process(dt: float) -> void:
@@ -108,27 +203,29 @@ func _physics_process(dt: float) -> void:
 		global_position = player.global_position
 		rotation.y = player.facing
 	else:
+		wind = minf(wind + dt / 13.0, 1.0)
 		_alone(dt)
-	var there := valley.terrain
-	if global_position.y > -50.0:
-		var f := Basis(Vector3.UP, rotation.y).z
-		var slope := atan2(there.height(global_position.x + f.x, global_position.z + f.z) - there.height(global_position.x - f.x, global_position.z - f.z), 2.0)
-		rotation.x = lerp_angle(rotation.x, -slope * 0.8, 1.0 - exp(-6.0 * dt))
-	_run = move_toward(_run, smoothstep(6.8, 9.5, _speed), dt * 2.5)
-	var before := _beat
-	_beat += dt * _speed / lerpf(STRIDE_[0], STRIDE_[1], _run) * TAU
-	_graze = move_toward(_graze, 1.0 if not ridden and not _coming and fposmod(_t, 17.0) > 8.0 else 0.0, dt * 0.6)
-	for m in _parts:
-		m.set_instance_shader_parameter("beat", _beat)
-		m.set_instance_shader_parameter("run", _run)
-		m.set_instance_shader_parameter("moving", smoothstep(0.0, 2.0, _speed))
-		m.set_instance_shader_parameter("graze", _graze)
-	if _speed > 0.5 and int(before / PI) != int(_beat / PI):
-		var side := Basis(Vector3.UP, rotation.y).x * (0.15 if int(_beat / PI) % 2 else -0.15)
-		valley.terrain.press(global_position + side, 0.10, 0.9, Basis(Vector3.UP, rotation.y).z, 1.3)
-		Sound.play_at("hoof", self, -9.0 + 6.0 * _run, randf_range(0.92, 1.08))
-		if _run > 0.5:
-			Fx.kick(get_parent(), global_position + side, Basis(Vector3.UP, rotation.y).z)
+	_turn = lerpf(_turn, angle_difference(_was_facing, rotation.y) / dt, 1.0 - exp(-8.0 * dt))
+	_was_facing = rotation.y
+	body.speed = _speed
+	body.turning = _turn
+	body.air = _hop > 0.0
+	body.rise = player.velocity.y
+	body.graze = move_toward(body.graze, 1.0 if not ridden and not _coming and _speed < 0.1 and fposmod(_t, 17.0) > 8.0 else 0.0, dt * 0.6)
+	body.go(dt)
+	body.paint("beat", body.beat * TAU)
+	body.paint("run", smoothstep(1.2, 3.0, body.gait))
+	body.paint("moving", smoothstep(0.0, 2.0, _speed))
+
+
+## Every hoof leaves its own print where it really came down.
+func _trod(at: Vector3, force: float) -> void:
+	var f := Basis(Vector3.UP, rotation.y).z
+	if at.y > -50.0:
+		valley.terrain.press(at - f * 0.05, 0.075, 0.9, f, 1.2)
+	Sound.play_at("hoof", self, -14.0 + 7.0 * force, randf_range(0.90, 1.10))
+	if body.gait > 1.4:
+		Fx.kick(get_parent(), at, f)
 
 
 func _alone(dt: float) -> void:

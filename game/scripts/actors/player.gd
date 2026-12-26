@@ -72,6 +72,13 @@ var _iframes := 0.0
 var _charge := 0.0
 var _dir := Vector3.ZERO
 var _victim: Fighter
+## The finisher he used last, and how far the camera goes round to the side for one.
+var _finished := -1
+## Tests choose one with this.
+var next_finisher := -1
+var _swing := 0.0
+var _side := 0.0
+var _between := 0.0
 var _shake := 0.0
 ## How he really moves over the ground, which follows what is asked of him with some delay.
 var _pace := Vector3.ZERO
@@ -118,6 +125,7 @@ var _peace := 0.0
 var _thrown := false
 ## The animals of the valley, which a throw or a bolt can meet.
 var mount: Mare
+var _drop := 0.0
 var quarry: Quarry
 var _bow: Node3D
 ## Seconds until the crossbow is spanned again.
@@ -270,6 +278,16 @@ func consume(id: String) -> bool:
 	wrath = minf(wrath + g.get("wrath", 0.0), 100.0)
 	refresh()
 	hp = minf(hp + g.get("gives", {}).get("hp", 0.0), max_hp)
+	return true
+
+
+## The pipe, while he goes on walking. A blow or a leap puts it away again.
+func smoke(id: String) -> bool:
+	if state != "move" or small or fighting() or not Game.smoke(id):
+		return false
+	person.puff(true)
+	refresh()
+	Sound.play_at("ignite", self, -16.0, 1.6)
 	return true
 
 
@@ -483,8 +501,12 @@ func _physics_process(dt: float) -> void:
 				enter("aim")
 		"ride":
 			want = mount.carry(w, held("sprint") or _latched, dt)
-			if _buffer in ["dodge", "light", "heavy", "parry"]:
+			if _buffer == "dodge" and mount.leap():
+				_buffer = ""
+			elif _buffer in ["dodge", "light", "heavy", "parry"]:
 				_free()
+			elif mount.body and _bumped():
+				_swept()
 		"attack":
 			if t < _hit[0] and _aim():
 				turn_to(_aim().global_position, 9.0, dt)
@@ -565,7 +587,7 @@ func _physics_process(dt: float) -> void:
 		"execute":
 			if _victim and is_instance_valid(_victim):
 				turn_to(_victim.global_position, 14.0, dt)
-			if t > 1.35:
+			if t > _task:
 				_free()
 	if not state in ["move", "drink", "roll", "guard", "ride"]:
 		# What he had in the way of speed runs out, it does not end
@@ -581,6 +603,8 @@ func _physics_process(dt: float) -> void:
 	if state == "ride":
 		person.grounded = false
 		person.position.y = lerpf(person.position.y, mount.seat + mount.bob(), 1.0 - exp(-14.0 * dt))
+	else:
+		_fall(dt)
 	_bend(dt)
 	_wear(dt, want.length())
 	# Never leave the player under the ground
@@ -600,6 +624,50 @@ func ride(m: Mare) -> void:
 	_pace = Vector3.ZERO
 	enter("ride")
 	person.loop("sit", 0.25)
+
+
+## Whether his head is about to run into something: a beam, a gateway, a bough, a trunk.
+func _bumped() -> bool:
+	if mount._speed < 3.6:
+		return false
+	var ball := SphereShape3D.new()
+	ball.radius = 0.16
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = ball
+	q.collision_mask = 1
+	q.exclude = [get_rid()]
+	q.transform.origin = person.bone_position("head") + Vector3.UP * 0.08 + forward() * (0.22 + mount._speed * get_physics_process_delta_time())
+	return not get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty()
+
+
+## Swept out of the saddle: the horse goes on, he does not. It hurts, but it does not kill.
+func _swept() -> void:
+	var fast := mount._speed
+	mount.lose()
+	mount = null
+	hurt(minf(4.0 + fast * 1.1, maxf(hp - 1.0, 0.0)))
+	_quiet = 0.0
+	enter("down")
+	t = -0.55
+	_iframes = 1.6
+	person.player.speed_scale = 1.0
+	person.play("knockdown", 0.06)
+	push = -forward() * (2.0 + fast * 0.25)
+	_drop = 0.0
+	Sound.play_at("hit_flesh", self, 0.0, 0.8)
+	shake(0.55)
+	hitstop(0.06)
+
+
+## Out of the saddle and down on his back, not set on his feet at once.
+func _fall(dt: float) -> void:
+	if person.position.y > 0.0:
+		_drop += 9.8 * dt
+		person.position.y = maxf(person.position.y - _drop * dt, 0.0)
+		if person.position.y == 0.0:
+			Sound.play_at("roll", self, 2.0, 0.75)
+			shake(0.3)
+			Fx.snow(self, global_position + Vector3.UP * 0.1, 26, 1.1)
 
 
 func _off() -> void:
@@ -716,6 +784,8 @@ func _creep(w: Vector3, dt: float) -> Vector3:
 
 func enter(s: String) -> void:
 	super.enter(s)
+	if s != "move":
+		person.puff(false)
 	_task = 0.75
 
 
@@ -968,6 +1038,10 @@ func _act(w: Vector3) -> void:
 			if _sprint and state == "move":
 				_reach_for(Rules.DASH)
 				return
+			v = _doomed(1.0)
+			if v:
+				_execute(v)
+				return
 			if state == "move" and _rest_combo < Time.get_ticks_msec():
 				_combo = 0
 			_reach_for(Rules.LIGHTS[_combo])
@@ -1096,28 +1170,78 @@ func _reach_for(m: Dictionary) -> void:
 	strike(m)
 
 
+## The last blow of a fight, and now and then another one that kills, becomes a finisher. It takes nobody who would have lived.
+func _doomed(dmg: float) -> Fighter:
+	var f := _aim() as Foe
+	if f == null or state != "move" or f.boss() or f.spare or f.data.get("yields", false) or f.data.get("armor", false) or f.state in ["down", "spring", "emerge", "evade", "attack"] or flat_to(f) > 2.5 + f.radius or absf(f.global_position.y - global_position.y) > 0.7:
+		return null
+	if f.hp > power() * dmg:
+		return null
+	for o: Node in get_tree().get_nodes_in_group("fighters"):
+		if o != f and o is Foe and o.team != team and o.alive() and o.awake and flat_to(o) < 26.0:
+			return f if randf() < 0.3 else null
+	return f
+
+
+## Which finisher: never the same twice running, nobody is thrown who is too heavy for it, and a sleeper is killed quietly.
+func _finisher(foe: Foe) -> Dictionary:
+	if foe.unaware():
+		return Rules.KILLS[0]
+	var fits := range(Rules.KILLS.size()).filter(func(i: int) -> bool: return i != _finished and not (Rules.KILLS[i].has("down") and (foe.boss() or foe.size > 1.15 or foe.data.get("armor", false) or foe.data.get("yields", false) or foe.spare)))
+	_finished = fits.pick_random() if next_finisher < 0 else next_finisher
+	next_finisher = -1
+	return Rules.KILLS[_finished]
+
+
 func _execute(v: Fighter) -> void:
 	_victim = v
+	var foe := v as Foe
+	var softly := foe.unaware()
+	var last := _finisher(foe)
 	enter("execute")
-	_iframes = 1.6
-	var softly: bool = (v as Foe).unaware()
+	_task = 9.0
 	var d := (global_position - v.global_position) * Vector3(1, 0, 1)
 	d = d.normalized() if d.length() > 0.1 else -forward()
-	global_position = v.global_position + d * (1.05 + v.radius) + Vector3.UP * 0.05
+	create_tween().tween_property(self, "global_position", v.global_position + d * (1.05 + v.radius) + Vector3.UP * 0.05, 0.10)
 	facing = atan2(-d.x, -d.z)
-	person.play("execute", 0.08, 1.0)
-	(v as Foe).held_for_execution(self)
-	await get_tree().create_timer(0.52, false).timeout
-	if not is_instance_valid(v) or state != "execute":
-		return
+	# Seen from the side that is nearer to where the camera is already
+	_side = 0.0 if softly else (1.0 if angle_difference(facing + PI, yaw) >= 0.0 else -1.0)
+	foe.held_for_execution(self)
+	for i in last.moves.size():
+		var m: Array = last.moves[i]
+		person.play(m[0], 0.10, m[2], m[1])
+		await get_tree().create_timer((Person.moves[m[0]].hit[0] - m[1]) / m[2], false).timeout
+		if state != "execute" or not is_instance_valid(v) or not v.alive():
+			_task = t
+			return
+		if i < last.moves.size() - 1:
+			foe.person.play(m[3], 0.05)
+			Sound.play_at("hit_axe" if m[0] in ["thrust", "sweep"] else "hit_flesh", v, 0.0, randf_range(0.9, 1.05))
+			if m[0] in ["thrust", "sweep"]:
+				Fx.blood(self, v.center(), forward(), 1.0)
+			shake(0.25)
+			hitstop(0.06)
+			if m[3] == "knockdown":
+				# He steps after whoever has been thrown on his back
+				create_tween().tween_property(self, "global_position", global_position + forward() * 0.45, 0.35)
+			await get_tree().create_timer(0.24 if m[3] != "knockdown" else 0.30, false).timeout
+			if state != "execute" or not is_instance_valid(v):
+				_task = t
+				return
 	Sound.play_at("execute", v, -6.0 if softly else 2.0)
-	Fx.blood(self, v.center(), forward(), 2.2)
+	Fx.blood(self, v.center() if not last.has("down") else v.global_position + forward() * 0.5 + Vector3.UP * 0.25, forward(), 2.2)
+	if last.has("down"):
+		Fx.snow(self, v.global_position + forward() * 0.4, 20, 1.0)
 	shake(0.2 if softly else 0.5)
 	hitstop(0.12)
 	gain_wrath(18.0)
 	if Game.has("b4"):
 		hp = minf(hp + 25.0, max_hp)
-	(v as Foe).executed(self)
+	_task = t + 0.83
+	_iframes = 1.4
+	foe.executed(self, last.has("down"))
+	if not softly and is_inside_tree():
+		slowly(0.4, 0.22)
 
 
 func on_swing() -> void:
@@ -1549,15 +1673,20 @@ func _camera(dt: float) -> void:
 	_focus_on = lock
 	# Head, lagging pivot, shoulder, lens: each step is swept, so the lens can never end up behind a wall
 	var head := global_position + Vector3.UP * (1.10 if small or nearby > 0.0 else (mount.high if state == "ride" and mount else 1.52))
+	# A finisher is looked at in the middle between the two
+	_between = move_toward(_between, 1.0 if state == "execute" and _side != 0.0 else 0.0, dt * 4.0)
+	head += forward() * 0.75 * _between + Vector3.DOWN * 0.25 * _between
 	_cam_at = _sweep(head, _cam_at.lerp(head, 1.0 - exp(-15.0 * dt)))
-	var b := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch)
+	var aside := state == "execute" and _side != 0.0
+	_swing = lerpf(_swing, angle_difference(yaw, facing + PI + _side * 1.15) if aside else 0.0, 1.0 - exp(-(6.0 if aside else 3.5) * dt))
+	var b := Basis(Vector3.UP, yaw + _swing) * Basis(Vector3.RIGHT, pitch)
 	var want := (2.5 if small else (3.9 if _fighting() else 3.3)) + close * 5.0
 	if state == "execute":
-		want = 2.7
+		want = 3.3
 	elif state == "aim":
 		want = 1.5
 	elif state == "ride":
-		want = 5.2
+		want = 5.2 + 0.9 * mount.rush()
 	if nearby > 0.0:
 		want = nearby
 	var wide := 0.72 if lock else 0.5
@@ -1582,4 +1711,4 @@ func _camera(dt: float) -> void:
 	# Pressed against a wall the camera would sit in the head: hide the body instead of showing its inside
 	person.visible = _cam_dist > 0.75
 	_clear_view(cam.global_position, head)
-	cam.fov = lerpf(cam.fov, 50.0 if state == "execute" else 42.0 if state == "aim" else (69.0 + 4.0 * smoothstep(1.5, 4.0, _stride) if _sprint else 62.0), 1.0 - exp(-5.0 * dt))
+	cam.fov = lerpf(cam.fov, 50.0 if state == "execute" else 42.0 if state == "aim" else 62.0 + 13.0 * mount.rush() if state == "ride" and mount else (69.0 + 4.0 * smoothstep(1.5, 4.0, _stride) if _sprint else 62.0), 1.0 - exp(-5.0 * dt))

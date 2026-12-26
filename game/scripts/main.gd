@@ -105,12 +105,13 @@ func _ready() -> void:
 	mare.player = player
 	mare.valley = valley
 	mare.visible = false
+	mare.hint.connect(_ride_hint)
 	add_child(mare)
 	var nights := Nights.new()
 	nights.story = story
 	add_child(nights)
 	nights.name = "nights"
-	story.spot(mare, "Ride the mare", mare.mount, 2.4, func() -> bool: return mare.visible and not mare.ridden and not mare._coming and Mare.may(player))
+	story.spot(mare, "Ride the mare", mare.mount, 2.4, func() -> bool: return Stable.owned() and mare.visible and not mare.ridden and not mare._coming and Mare.may(player))
 	dog = Dog.create(story, player, valley, wilds.ways)
 	add_child(dog)
 	player.rest()
@@ -426,3 +427,10 @@ func _process(dt: float) -> void:
 		_turn(dt)
 	elif hud:
 		hud.visible = menu.open == ""
+
+
+## What the keys do in the saddle, each told once.
+func _ride_hint(action: String, words: String) -> void:
+	if not Game.flag("rode_" + action):
+		Game.set_flag("rode_" + action)
+		story.hud.tip(action, words, 9.0)

@@ -24,6 +24,7 @@ var wilds: Wilds
 var _at := -1
 var _root: Node3D
 var _man: Actor
+var _mare: Steed
 var _spot := {}
 var _t := 0.0
 
@@ -43,6 +44,11 @@ func far(i: int) -> float:
 
 static func price(metres: float) -> int:
 	return maxi(LEAST, ceili(metres / 1000.0 * RATE))
+
+
+func _physics_process(dt: float) -> void:
+	if _root and _mare:
+		_mare.go(dt)
 
 
 func _process(dt: float) -> void:
@@ -83,13 +89,8 @@ func _draw_up(i: int) -> void:
 	_root.add_child(horse)
 	horse.global_position = ground.ground(at + ahead * 3.3)
 	horse.rotation.y = q[2]
-	for k in 3:
-		var m := MeshInstance3D.new()
-		m.mesh = Beast.shapes()[["mare", "mare_hair", "mare_tack"][k]]
-		m.material_override = Mats.shader(["mare_hide", "mare_hair", "mare_tack"][k], {"part": k})
-		m.extra_cull_margin = 1.0
-		m.rotation.y = PI
-		horse.add_child(m)
+	_mare = Steed.make(ground.height)
+	horse.add_child(_mare)
 	var body := StaticBody3D.new()
 	var hull := CollisionShape3D.new()
 	hull.shape = BoxShape3D.new()

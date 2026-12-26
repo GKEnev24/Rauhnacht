@@ -1489,16 +1489,31 @@ func _break(final := false) -> void:
 	broken_open.emit()
 
 
-func held_for_execution(_by: Player) -> void:
+var _fallen := false
+
+
+func held_for_execution(by: Player) -> void:
 	if unaware():
 		_silenced = true
 		enter("broken")
 		person.play("broken", 0.1)
+	else:
+		if state != "broken":
+			# Struck down on his feet: whatever he was about to do comes to nothing
+			_laser(false)
+			_aim_t = 0.0
+			_queue = -1
+			enter("broken")
+			person.play("hit_f", 0.08, 0.5)
+		var d := by.global_position - global_position
+		facing = atan2(d.x, d.z)
 	_hold = true
 
 
-func executed(by: Player) -> void:
+## lies: he is on his back already and only stays there.
+func executed(by: Player, lies := false) -> void:
 	_hold = false
+	_fallen = lies
 	if _silenced:
 		# Nobody hears it; but whoever is looking this way turns to see what fell
 		for o: Node in get_tree().get_nodes_in_group("fighters"):
@@ -1569,7 +1584,9 @@ func _die(by: Fighter) -> void:
 	collision_layer = 0
 	collision_mask = 1
 	person.player.speed_scale = 1.0
-	person.play(["death_1", "death_2", "death_3"][randi() % 3] if not boss() else "death_3", 0.1)
+	if not _fallen:
+		person.play(["death_1", "death_2", "death_3"][randi() % 3] if not boss() else "death_3", 0.1)
+	_fallen = false
 	Sound.play_at("percht_die" if not data.get("human", kind in ["guard", "reiss"]) else "grunt", self, -16.0 if _silenced else 0.0, randf_range(0.85, 1.1))
 	if team == 1 and data.xp > 0:
 		Game.add_xp(data.xp)

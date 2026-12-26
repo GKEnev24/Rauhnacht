@@ -12,6 +12,16 @@ const LIGHTS := [
 const HEAVY := {"anim": "heavy", "reach": 2.4, "arc": 110, "dmg": 2.3, "post": 30, "wind": 0.75, "rec": 0.5, "lunge": 1.3, "heavy": true}
 const DASH := {"anim": "dash_attack", "reach": 2.5, "arc": 120, "dmg": 1.7, "post": 22, "wind": 1.1, "rec": 0.45, "lunge": 2.6, "heavy": true}
 const RIPOSTE := {"anim": "riposte", "reach": 2.6, "arc": 120, "dmg": 3.4, "post": 34, "wind": 1.0, "rec": 0.4, "lunge": 1.0, "heavy": true}
+## Ways to finish an enemy who is broken open, or who will not survive the next blow. Each is one to three movements:
+## [his movement, from where in it, how fast, what the enemy does when it lands]; "down": the enemy lies when the last one falls.
+const KILLS := [
+	{"moves": [["execute", 0.0, 1.0, ""]]},
+	{"moves": [["hook", 0.0, 1.0, "hit_head"], ["execute", 0.10, 1.15, ""]]},
+	{"moves": [["thrust", 0.0, 0.9, "hit_chest"], ["backhand", 0.18, 1.1, ""]]},
+	{"moves": [["jab", 0.0, 1.0, "hit_l"], ["hook", 0.0, 1.0, "hit_r"], ["heavy", 0.0, 0.8, ""]]},
+	{"moves": [["stomp", 0.30, 1.25, "knockdown"], ["slam", 0.40, 1.25, ""]], "down": true},
+	{"moves": [["sweep", 0.35, 1.3, "knockdown"], ["chop", 0.0, 0.45, ""]], "down": true},
+]
 # Techniques. chain: how many blows of the chain are struck; open: tears a guard aside; shove: throws off balance whatever it was doing; hurl: the axe leaves the hand; tire: breath it costs.
 ## Out of an ordinary roll; it is the first blow of a new chain.
 const CUT := {"anim": "thrust", "reach": 2.5, "arc": 80, "dmg": 1.15, "post": 12, "wind": 0.9, "rec": 0.34, "lunge": 2.4, "chain": 1}
@@ -190,10 +200,23 @@ const GOODS := {
 	"roast": {"kind": "food", "name": "Roast Venison", "gives": {"hp": 35, "wind": 0.1}, "text": "Turned slowly, with juniper. For as long as it lasts, nothing is wrong."},
 	"stew": {"kind": "food", "name": "Hare Stew", "gives": {"hp": 20, "heal": 0.5}, "text": "Hare, an onion and snow water. Better than it has any right to be."},
 	"fried": {"kind": "food", "name": "Fish from the Coals", "gives": {"breath": 20, "wrath": 0.1}, "text": "Blackened outside, white inside. Mind the bones."},
-	"juniper": {"kind": "herb", "name": "Juniper Berries", "sells": 2, "text": "Blue, with a bloom on them like breath on a window. Two years they hang there before they are ripe."},
-	"mugwort": {"kind": "herb", "name": "Mugwort", "sells": 2, "text": "Soldiers put it in their boots, women put it under the pillow. Nobody has ever been able to say why it works."},
+	"juniper": {"kind": "herb", "name": "Juniper Berries", "price": 5, "sells": 2, "text": "Blue, with a bloom on them like breath on a window. Two years they hang there before they are ripe."},
+	"mugwort": {"kind": "herb", "name": "Mugwort", "price": 5, "sells": 2, "text": "Soldiers put it in their boots, women put it under the pillow. Nobody has ever been able to say why it works."},
 	"xrose": {"kind": "herb", "name": "Christmas Rose", "sells": 4, "text": "White, and open in the deepest snow. A pinch of the root helps the heart. Two pinches stop it."},
-	"resin": {"kind": "herb", "name": "Spruce Resin", "sells": 3, "text": "The poor man's incense. On hot coals it smells of church and forest at once."},
+	"resin": {"kind": "herb", "name": "Spruce Resin", "price": 7, "sells": 3, "text": "The poor man's incense. On hot coals it smells of church and forest at once."},
+	"pipe": {"kind": "tool", "name": "Clay Pipe", "price": 9, "text": "White clay, as long as a hand. Fill it with whatever you have picked or bought: every herb does something else."},
+	"tobacco": {"kind": "leaf", "name": "Untaxed Tobacco", "price": 9, "text": "It came over the pass at night, under a load of cabbages. It still smells of both."},
+	"coltsfoot": {"kind": "leaf", "name": "Coltsfoot", "price": 6, "text": "Yellow flowers in March, and leaves like the print of a hoof. Old people smoke it for the chest."},
+	"sage": {"kind": "leaf", "name": "Dried Sage", "price": 7, "text": "From a monastery garden, and the monks do not know it."},
+	"witchleaf": {"kind": "leaf", "name": "Witchleaf", "price": 18, "text": "It grows only where something is buried. The smuggler picks it with gloves on, and does not smoke it himself."},
+	"pipe_juniper": {"kind": "pipe", "name": "A Pipe of Juniper", "gives": {"breath": 15}, "text": "Sharp as a winter morning. You could walk to the sea."},
+	"pipe_mugwort": {"kind": "pipe", "name": "A Pipe of Mugwort", "gives": {"wind": 0.15}, "text": "Bitter, and very calm."},
+	"pipe_resin": {"kind": "pipe", "name": "A Pipe of Resin", "gives": {"guard": 0.05}, "text": "Like smoking a church. The skin goes a little numb."},
+	"pipe_xrose": {"kind": "pipe", "name": "A Pipe of Christmas Rose", "gives": {"dmg": 0.10, "open": 0.08}, "text": "The heart beats twice as hard. It was not made for that."},
+	"pipe_tobacco": {"kind": "pipe", "name": "A Pipe of Tobacco", "gives": {"wrath": 0.20}, "text": "It tastes of the war. That is why it works."},
+	"pipe_coltsfoot": {"kind": "pipe", "name": "A Pipe of Coltsfoot", "gives": {"heal": 0.5}, "text": "Mild, and a little sweet. The cough goes first, and then the rest."},
+	"pipe_sage": {"kind": "pipe", "name": "A Pipe of Sage", "gives": {"brace": 0.15}, "text": "The hands stop shaking."},
+	"pipe_witchleaf": {"kind": "pipe", "name": "A Pipe of Witchleaf", "gives": {"dmg": 0.12, "wrath": 0.25, "open": 0.10}, "drunk": 0.8, "text": "The trees lean over to listen. Hold on to something."},
 	"smoke": {"kind": "smoke", "name": "Smoke in the Coat", "gives": {"guard": 0.06, "heal": 0.5, "breath": 10}, "text": "Juniper, mugwort, resin and a rose. It hangs in the cloth for a while, and some things do not like it."},
 	"ore": {"kind": "now", "name": "Silver Ore", "price": 11, "ore": 1, "text": "From the Kaltental mine. The peddler does not say who dug it."},
 }
@@ -212,7 +235,8 @@ const SHOPS := {
 	"st_hunt": {"name": "The Furrier's Stall", "goods": {"For the hunt": ["crossbow", "bolt", "hook"]}, "takes": ["pelt", "meat", "fish"]},
 	"st_herbs": {"name": "Roots and Candles", "goods": {"Draughts": ["refill", "tea", "root"], "Odds and ends": ["candle"], "For the tree": ["tapers"]}, "takes": ["herb"]},
 	"st_ale": {"name": "The Ale Stall", "goods": {"Drink": ["ale", "wine", "schnapps"]}, "tables": ["bones", "house", "mill"]},
-	"peddler": {"name": "Ignaz the Peddler", "goods": {"Odds and ends": ["hook", "bolt", "whetstone", "candle", "ore"], "For the tree": ["beads"]}, "takes": ["herb", "pelt"], "tables": ["bones"]},
+	"smuggler": {"name": "Under the Cloak", "goods": {"To smoke": ["tobacco", "coltsfoot", "sage", "witchleaf", "juniper", "mugwort", "resin"], "Odds and ends": ["pipe"]}, "takes": ["herb"]},
+	"peddler": {"name": "Ignaz the Peddler", "goods": {"Odds and ends": ["pipe", "hook", "bolt", "whetstone", "candle", "ore"], "For the tree": ["beads"]}, "takes": ["herb", "pelt"], "tables": ["bones"]},
 }
 const GEAR := ["weapon", "body", "arms"]
 ## What is bought once and kept, worn or not.

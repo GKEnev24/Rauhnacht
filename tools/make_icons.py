@@ -2649,6 +2649,75 @@ def dig(i):  # something under the snow
     i.poly((18, 55), (24, 53), (28, 58), (20, 60), cut=True)
 
 
+@icon
+def pipe(i):  # long, of clay, with a thread of smoke
+    i.line((60, 30), (24, 47), w=4.4)
+    i.poly((6, 27), (25, 27), (24, 46), *curve((24, 46), (18, 54), (10, 48)), (9, 46))
+    i.line((8, 32), (23, 32), w=1.8, cut=True)
+    i.line(*curve((16, 22), (10, 16), (18, 11), (13, 3)), w=3.2, taper=1.4)
+
+
+@icon
+def tobacco(i):
+    i.poly(*curve((32, 2), (50, 18), (48, 42), (33, 58)), *curve((31, 58), (16, 42), (14, 18), (32, 2)))
+    i.line((32, 8), (32, 62), w=2.4, cut=True)
+    for y in (18, 28, 38):
+        i.line((32, y + 7), (44, y), w=1.8, cut=True)
+        i.line((32, y + 7), (20, y), w=1.8, cut=True)
+    i.line((32, 54), (32, 63), w=3.4)
+
+
+@icon
+def coltsfoot(i):  # a leaf like a hoof print, and the flower beside it
+    i.poly(*loop((22, 30), (38, 36), (42, 50), (30, 60), (22, 54), (14, 60), (3, 50), (6, 36)))
+    i.line((22, 54), (22, 36), w=1.8, cut=True)
+    i.line((22, 50), (34, 43), w=1.8, cut=True)
+    i.line((22, 50), (10, 43), w=1.8, cut=True)
+    i.line((46, 22), (47, 60), w=3)
+    for a in range(0, 360, 24):
+        r = math.radians(a)
+        i.line((46, 15), (46 + math.cos(r) * 13, 15 + math.sin(r) * 13), w=2.6)
+    i.disc(46, 15, 4, cut=True)
+    i.disc(46, 15, 2.4)
+
+
+@icon
+def sage(i):
+    i.line((32, 62), (32, 14), w=3)
+    i.poly(*loop((32, 1), (38, 11), (32, 22), (26, 11)))
+    for y, s in ((26, .8), (39, 1.0), (52, 1.0)):
+        for e in (-1, 1):
+            i.poly(*loop((32 + e * 2, y), (32 + e * 12 * s, y - 13 * s), (32 + e * 25 * s, y - 14 * s), (32 + e * 17 * s, y - 2)))
+
+
+@icon
+def witchleaf(i):  # five fingers, and an eye in the middle
+    for a in (-76, -38, 0, 38, 76):
+        i.turned(a, 32, 44, 1 - abs(a) / 260)
+        i.poly(*loop((32, 3), (38, 20), (33, 44), (31, 44), (26, 20)))
+    i.straight()
+    i.line((32, 44), (32, 63), w=3.4)
+    i.disc(32, 36, 9, 5.4, cut=True)
+    i.disc(32, 36, 3)
+
+
+def _filled(what):
+    def f(i):
+        pipe(i)
+
+        def herb(o):
+            whole = Ink()
+            ICONS[what](whole)
+            n = int(64 * K * .54)
+            o.im.paste(whole.im.resize((n, n), Image.LANCZOS), (64 * K - n, 64 * K - n))
+        i.over(herb)
+    return f
+
+
+for _h in ("juniper", "mugwort", "resin", "xrose", "tobacco", "coltsfoot", "sage", "witchleaf"):
+    ICONS["pipe_" + _h] = _filled(_h)
+
+
 def finish(im, seed):
     """The knife rounds every corner a little and never runs quite straight."""
     rng = np.random.default_rng(seed)

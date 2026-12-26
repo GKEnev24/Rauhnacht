@@ -288,6 +288,16 @@ func _draw_signs() -> void:
 			var p := spot(Carter.STOPS[i][0], Carter.STOPS[i][1])
 			seal(_signs, p, 9.0 if _scale < 0.3 else 12.0, "wheel", PLACE)
 			taken.append(Rect2(p, Vector2.ZERO).grow(12))
+	for i: int in Smuggler.NOOKS:
+		if _scale > 0.05 and Smuggler.found(i):
+			var p := spot(Smuggler.NOOKS[i][0], Smuggler.NOOKS[i][1])
+			seal(_signs, p, 9.0 if _scale < 0.3 else 12.0, "pipe", PLACE)
+			taken.append(Rect2(p, Vector2.ZERO).grow(12))
+	for i: int in Stable.YARDS:
+		if _scale > 0.05 and Fog.seen(Stable.YARDS[i][0], Stable.YARDS[i][1]):
+			var p := spot(Stable.YARDS[i][0], Stable.YARDS[i][1])
+			seal(_signs, p, 9.0 if _scale < 0.3 else 12.0, "horseshoe", PLACE)
+			taken.append(Rect2(p, Vector2.ZERO).grow(12))
 	var house := spot(Valley.HOME.x, Valley.HOME.z)
 	seal(_signs, house, 13.0 if _scale < 0.3 else 17.0, "house", HOME)
 	taken.append(Rect2(house, Vector2.ZERO).grow(16))
