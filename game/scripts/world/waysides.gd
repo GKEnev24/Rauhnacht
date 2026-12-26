@@ -357,6 +357,8 @@ func _pitch(root: Node3D, spots: Array, i: int) -> void:
 	var spot: Vector3 = at(mid.x + sin(a2) * 5.6, mid.z + cos(a2) * 5.6)
 	var chest := valley.place("treasure_chest", spot, a2 + PI, 1.0, -1, 0.3, true, root)
 	var key := "chest%d" % i
+	if found(key):
+		lift(chest, true)
 	spots.append(story.spot(spot, "Open the chest", func() -> void:
 		if not found("camp%d" % i):
 			story.hud.gain("The camp still has teeth.", Look.DIM, "camp")
@@ -365,10 +367,21 @@ func _pitch(root: Node3D, spots: Array, i: int) -> void:
 		_open(chest, 4, 25), 2.2, func() -> bool: return not found(key) and _on_road()))
 
 
+## The lid goes back on its hinges; on one that was emptied before, it is back already.
+static func lift(chest: Node3D, at_once := false) -> void:
+	var lid := chest.find_child("treasure_chest_lid", true, false) as Node3D
+	if at_once:
+		lid.rotation.x = -1.75
+		return
+	var tw := lid.create_tween()
+	tw.tween_interval(0.25)
+	tw.tween_property(lid, "rotation:x", -1.75, 0.6).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
 func _open(chest: Node3D, ore: int, coins: int, sheet := true) -> void:
 	var k := 2 if Game.has("s5") else 1
-	player.enter("cast")
-	player.person.play("kneel_work", 0.2, 1.5)
+	player.act("open", 1.25, chest.global_position)
+	lift(chest)
 	Sound.play_at("chest", player, 0.0)
 	Fx.glow(player, chest.global_position + Vector3.UP, Look.BRASS, 3.0, 1.2)
 	Game.add_ore(ore * k)
@@ -450,16 +463,14 @@ func _settle(root: Node3D, spots: Array, i: int) -> void:
 			Town.seat(root, a.global_position, look - 1.0)
 			spots.append(story.spot(a, "Speak with them", _host.bind(i, a, HOSTS[(i * 3 + 2) % HOSTS.size()]), 2.2, func() -> bool: return is_instance_valid(a) and _on_road()))
 			spots.append(story.spot(use, words, func() -> void:
-				player.enter("cast")
-				player.person.play("kneel_work", 0.2, 1.2)
+				player.act("warm", 2.4, at(s[1], s[3]))
 				player.hp = player.max_hp
 				Sound.play("name", -6.0)
 				story.hud.gain("Warm again", Color("e08a4a"), "ember"), 1.9, func() -> bool: return _on_road() and player.hp < player.max_hp - 1.0))
 		"chapel":
 			spots.append(story.spot(use, words, func() -> void:
 				Game.state.finds.append(key)
-				player.enter("cast")
-				player.person.play("pray", 0.3)
+				player.act("pray", 2.4, at(s[1], s[3]))
 				Sound.play("choir", -6.0)
 				player.hp = player.max_hp
 				Game.add_xp(35)
@@ -468,8 +479,8 @@ func _settle(root: Node3D, spots: Array, i: int) -> void:
 		"digging":
 			spots.append(story.spot(use, words, func() -> void:
 				Game.state.finds.append(key)
-				player.enter("cast")
-				player.person.play("kneel_work", 0.2, 1.5)
+				player.act("kneel_work", 1.8, use, 1.5)
+				Fx.snow(player, use + Vector3.UP * 0.1, 14, 0.6)
 				Sound.play("chest", -2.0)
 				Game.add_ore(3)
 				wilds.save(), 2.4, once))
@@ -481,6 +492,8 @@ func _settle(root: Node3D, spots: Array, i: int) -> void:
 				wilds.save(), 3.0, once))
 		_:
 			var chest := valley.place("treasure_chest", use, look, 0.95, -1, 0.4, true, root)
+			if found(key):
+				lift(chest, true)
 			spots.append(story.spot(use, words, func() -> void:
 				if wilds._live.has("watch%d" % i):
 					story.hud.gain("Not while they are watching.", Look.DIM, "lock")
@@ -516,6 +529,8 @@ func _wagon(root: Node3D, spots: Array, i: int) -> void:
 	var side := Vector3(cos(turn), 0, -sin(turn))
 	var box: Vector3 = at(mid.x + side.x * 2.6, mid.z + side.z * 2.6)
 	var chest := valley.place("treasure_chest", box, turn + PI / 2.0 + 0.3, 0.9, -1, 0.5, true, root)
+	if found("wagon%d" % i):
+		lift(chest, true)
 	var b: Vector3 = at(mid.x + side.x * 2.9 + sin(turn) * 1.9, mid.z + side.z * 2.9 + cos(turn) * 1.9)
 	valley.place(["wooden_crate_01", "wooden_crate_02", "wine_barrel_01"][i % 3], b, turn + 0.8, 0.9, -1, 0.7, true, root)
 	var l: Vector3 = at(mid.x - side.x * 1.8, mid.z - side.z * 1.8)
@@ -599,8 +614,7 @@ func _sign_of(root: Node3D, spots: Array, i: int, s: int) -> void:
 	n.name = "sign"
 	spots.append(story.spot(here, "Look at the tracks", func() -> void:
 		_read[i] = s + 1 if s < 2 else 4
-		player.enter("cast")
-		player.person.play("kneel_work", 0.2, 1.4)
+		player.act("kneel_work", 1.6, here, 1.4)
 		Sound.play("name", -10.0, 0.8)
 		Game.add_xp(10)
 		story.hud.banner(["Old tracks", "The way goes on", "Close now"][s], "", 5.0, Look.BONE, "paw", q[2][s]), 2.6, func() -> bool: return _read.get(i, 0) == s and _on_road() and not found("trail%d" % i)))

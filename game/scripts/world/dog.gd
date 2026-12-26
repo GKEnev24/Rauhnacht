@@ -82,8 +82,7 @@ func _share() -> void:
 	if id == "":
 		return
 	Game.add_goods(id, -1)
-	player.enter("cast")
-	player.person.play("kneel_work", 0.2, 1.2)
+	player.act("kneel_work", 1.8, Vector3.INF, 1.2)
 	_bark("whine", -6.0)
 	Game.state.finds.append(KEY)
 	Game.add_xp(60)

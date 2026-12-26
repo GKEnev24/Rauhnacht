@@ -24,6 +24,8 @@ var _storming := false
 var _tokens := {}
 ## Silver seams not yet broken out.
 var _veins := {}
+static var _studs := []
+var _cords: Array[MeshInstance3D] = []
 
 
 func _ready() -> void:
@@ -47,12 +49,17 @@ func _ready() -> void:
 		var c: Array = valley.land.camps[i]
 		var at := valley.terrain.ground(Vector3(c[1] + 4.0, 0, c[3] + 3.0))
 		var chest := valley.place("treasure_chest", at, i * 1.3, 1.0, -1, 0.3)
+		if i in Game.state.chests:
+			Waysides.lift(chest, true)
 		if not i in Game.state.chests:
 			story.spot(at, "Open the chest", func() -> void: _chest(i, chest), 2.2, func() -> bool: return not i in Game.state.chests)
 	for i in valley.land.shrines.size():
 		var s: Array = valley.land.shrines[i]
 		var at := Vector3(s[1], s[2], s[3])
 		story.spot(at, "Rest at the bell", func() -> void: rest(i), 3.6, func() -> bool: return Game.state.mission >= 1 and not Game.flag("no_rest"))
+		_cords.append(Contest._part(self, Contest._drum(0.011, 1.0, -1.0, 8), "rope", Vector3.ZERO))
+		_cords[i].visibility_range_end = 60.0
+		_cord(i, at + CORD)
 		if i in Game.state.shrines:
 			_light(i)
 	story.spot(Valley.HOME + Vector3(1.6, 0, 1.0), "Lie down by the stove", town.lie_down, 1.7, func() -> bool: return not player.hauls and Game.state.mission >= 1 and not Game.flag("no_rest") and not story.busy and story.offer.is_empty() and story.alive_foes().is_empty())
@@ -142,20 +149,35 @@ func seam(at: Vector3, id: int, root: Node3D, rng: RandomNumberGenerator) -> Dic
 	holder.global_position = at
 	var rock := Mats.prop("boulder_01", 0.7)
 	rock.scale = Vector3.ONE * 0.55
+	rock.position.y = -0.13
 	holder.add_child(rock)
-	for i in 7:
+	# Out of the stone itself, wherever its surface looks up
+	if _studs.is_empty():
+		var body: MeshInstance3D = rock.find_children("*", "MeshInstance3D", true, false)[0]
+		var into := rock.global_transform.affine_inverse() * body.global_transform
+		var arrays := body.mesh.surface_get_arrays(0)
+		for v in range(0, arrays[Mesh.ARRAY_VERTEX].size(), 61):
+			var o: Vector3 = into * arrays[Mesh.ARRAY_VERTEX][v]
+			var up: Vector3 = (into.basis * arrays[Mesh.ARRAY_NORMAL][v]).normalized()
+			if o.y > 0.35 and up.y > 0.15:
+				_studs.append([o, up])
+	var spikes: Array[Node3D] = []
+	for i in 10:
+		var stud: Array = _studs[rng.randi() % _studs.size()]
 		var m := MeshInstance3D.new()
+		spikes.append(m)
 		var c := CylinderMesh.new()
-		c.top_radius = 0.0
-		c.bottom_radius = 0.07
-		c.height = rng.randf_range(0.25, 0.55)
+		c.top_radius = 0.004
+		c.bottom_radius = rng.randf_range(0.028, 0.055)
+		c.height = rng.randf_range(0.14, 0.30)
 		c.radial_segments = 5
+		c.rings = 1
 		m.mesh = c
 		m.material_override = Mats.surface("edge")
 		holder.add_child(m)
-		var b := rng.randf() * TAU
-		m.position = Vector3(cos(b) * 0.45, rng.randf_range(0.35, 0.75), sin(b) * 0.45)
-		m.rotation = Vector3(sin(b) * 0.9, 0, -cos(b) * 0.9)
+		var way: Vector3 = (stud[1] + Vector3(rng.randf_range(-0.3, 0.3), 0.3, rng.randf_range(-0.3, 0.3))).normalized()
+		m.position = rock.position + stud[0] * 0.55 + way * c.height * 0.22
+		m.quaternion = Quaternion(Vector3.UP, way)
 	var l := OmniLight3D.new()
 	l.light_color = Look.FROST
 	l.light_energy = 0.7
@@ -165,14 +187,36 @@ func seam(at: Vector3, id: int, root: Node3D, rng: RandomNumberGenerator) -> Dic
 	l.distance_fade_begin = 50.0
 	holder.add_child(l)
 	return story.spot(at, "Break out the silver", func() -> void:
+		var face := (player.global_position - at) * Vector3(1, 0, 1)
+		var lip := at + face.normalized() * 0.32 + Vector3.UP * 0.48
+		var out: bool = await player.strokes(at, 0.32, 3, func(k: int) -> void:
+			if not is_instance_valid(holder):
+				return
+			Sound.play_at("hit_stone", player, 0.0, 1.0 + 0.06 * k)
+			Fx.sparks(player, lip)
+			Fx.chips(player, lip, Vector3.UP + face.normalized() * 0.6, true)
+			player.shake(0.12)
+			for q in 3:
+				spikes.pop_back().queue_free()
+			var tw := rock.create_tween()
+			tw.tween_property(rock, "rotation:z", 0.03 * (k + 1) * (1 if k % 2 else -1), 0.05))
+		if not out or not is_instance_valid(holder) or id in Game.state.chests:
+			return
 		Game.state.chests.append(id)
 		_veins.erase(id)
-		player.enter("cast")
-		player.person.play("chop", 0.1, 1.3)
-		Sound.play_at("hit_stone", player, 0.0)
-		Fx.sparks(player, at + Vector3.UP * 0.6)
+		Sound.play_at("rock", player, 0.0, 1.2)
+		Fx.snow(player, at + Vector3.UP * 0.3, 26, 0.9)
 		Game.add_ore(3 if Game.has("s2") else 2)
-		holder.queue_free(), 2.4, func() -> bool: return not id in Game.state.chests and not player.unarmed)
+		# What is left of it lies about
+		for q in 6:
+			var a := q * TAU / 6.0 + 0.4
+			var bit := Mats.prop("boulder_01", 0.2)
+			root.add_child(bit)
+			var size := 0.11 + 0.05 * (q % 3)
+			bit.global_position = valley.terrain.ground(at + Vector3(sin(a), 0, cos(a)) * (0.18 + 0.13 * (q % 3))) - Vector3.UP * 0.02
+			bit.rotation = Vector3(0.3 * (q % 2), a * 2.3, 0.25 * (q % 3))
+			bit.scale = Vector3.ONE * size
+		holder.queue_free(), 2.4, func() -> bool: return not id in Game.state.chests and not player.unarmed and player.state != "cast")
 
 
 # ---- Fishing ----
@@ -322,6 +366,8 @@ func _chest(i: int, chest: Node3D) -> void:
 		story.hud.gain("The camp still has teeth.", Look.DIM, "camp")
 		return
 	Game.state.chests.append(i)
+	player.act("open", 1.25, chest.global_position)
+	Waysides.lift(chest)
 	Sound.play_at("chest", player, 0.0)
 	Fx.glow(player, chest.global_position + Vector3.UP, Look.BRASS, 3.0, 1.2)
 	Game.add_ore(6 if Game.has("s5") else 3)
@@ -340,6 +386,37 @@ func _light(i: int) -> void:
 	Fire.make(self, Vector3(s[1], s[2] + 0.45, s[3]) + Vector3(0.9, 0, 0.9), 0.3, 2.4, 11.0)
 
 
+## The end of the bell-rope, when nobody has it in his hand.
+const CORD := Vector3(0, 0.75, 0)
+
+
+func _cord(i: int, end: Vector3) -> void:
+	var s: Array = valley.land.shrines[i]
+	var top := Vector3(s[1], s[2] + 1.98, s[3])
+	var d := end - top
+	_cords[i].global_transform = Transform3D(Basis(Quaternion(Vector3.UP, d.normalized())).scaled_local(Vector3(1, d.length(), 1)), (end + top) * 0.5)
+
+
+## He takes the rope, pulls it to him, and lets it swing back.
+func _ring(i: int) -> void:
+	var s: Array = valley.land.shrines[i]
+	var hangs := Vector3(s[1], s[2], s[3]) + CORD
+	var sk := player.person.skeleton
+	var t := 0.0
+	var rung := false
+	while t < 2.6 and is_instance_valid(player):
+		await get_tree().process_frame
+		t += get_process_delta_time()
+		var held := smoothstep(0.05, 0.40, t) * (1.0 - smoothstep(1.6, 1.85, t))
+		var hand := sk.global_transform * sk.get_bone_global_pose(sk.find_bone("hand_l")).origin
+		var sway := Vector3(sin(t * 7.0), 0, cos(t * 5.0)) * 0.16 * exp(-maxf(t - 1.7, 0.0) * 4.0) * (1.0 - held)
+		_cord(i, (hangs + sway).lerp(hand + (hand - hangs).normalized() * 0.05, held))
+		if not rung and t > 0.55:
+			rung = true
+			Sound.play_at("toll", player, 3.0, 1.0, 120.0)
+	_cord(i, hangs)
+
+
 ## The bell: rest, save, travel, spend. Ordinary enemies return.
 func rest(i: int) -> void:
 	var s: Array = valley.land.shrines[i]
@@ -349,9 +426,8 @@ func rest(i: int) -> void:
 		story.hud.banner(s[0], "Bell rung", 3.0, Look.BRASS, "bell")
 		Game.add_xp(25)
 	_caught.clear()
-	Sound.play_at("toll", player, 3.0, 1.0, 120.0)
-	player.enter("cast")
-	player.person.play("kneel_work", 0.2, 1.4)
+	player.act("bell", 1.9, Vector3(s[1], s[2], s[3]))
+	_ring(i)
 	player.rest()
 	for f: Node in get_tree().get_nodes_in_group("fighters"):
 		if f is Foe and f.has_meta("wild") and not f.awake:

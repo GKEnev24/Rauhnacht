@@ -128,8 +128,7 @@ func ahead(from: Vector3, look: Vector3, reach: float) -> Beast:
 func _skin(b: Beast) -> void:
 	if not b in beasts:
 		return
-	player.enter("cast")
-	player.person.play("kneel_work", 0.2, 1.3)
+	player.act("kneel_work", 2.0, b.global_position, 1.3)
 	Sound.play_at("snip", player, -8.0, 0.7)
 	for id: String in b.data.gives:
 		var n: int = b.data.gives[id]

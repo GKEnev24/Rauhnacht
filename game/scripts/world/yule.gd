@@ -159,9 +159,6 @@ func _build() -> void:
 
 # ---- From the wood to the house ----
 
-## Where the axe meets the trunk in "fell": metres ahead of him, to his side and above the snow, and when.
-const REACH := Vector3(0.14, 0.51, 0.93)
-const LANDS := 0.17
 const STROKES := 5
 
 
@@ -170,38 +167,14 @@ func _cut() -> void:
 	var f := _fir
 	var foot := f.global_position
 	var way := ((foot - p.global_position) * Vector3(1, 0, 1)).normalized()
-	var from := p.global_position
-	var stand := story.valley.terrain.ground(foot - way * REACH.z - way.cross(Vector3.UP) * REACH.x)
-	_works = true
-	p.control = false
-	p.facing = atan2(way.x, way.z)
-	p.enter("cast")
-	p.person.loop("fell", 0.3)
-	# He begins by drawing back
-	p.person.player.seek(0.40)
 	var bough := (f.get_child(0) as MeshInstance3D).get_surface_override_material(1) as ShaderMaterial
-	for i in STROKES:
-		var was := 1.0
-		var till := Time.get_ticks_msec() + 2500
-		while Time.get_ticks_msec() < till:
-			await get_tree().physics_frame
-			if not is_instance_valid(f) or p.state != "cast" or p.fighting():
-				# Somebody has other plans for him
-				_works = false
-				p.control = true
-				return
-			p.t = 0.0
-			from = from.lerp(stand, 0.2)
-			p.global_position = Vector3(from.x, p.global_position.y, from.z)
-			var now: float = p.person.player.current_animation_position
-			if was < LANDS and now >= LANDS and now < 0.5:
-				break
-			was = now
-		_bite(f, way, i, bough)
+	_works = true
+	var down: bool = await p.strokes(foot, 0.0, STROKES, func(i: int) -> void:
+		if is_instance_valid(f):
+			_bite(f, way, i, bough))
 	_works = false
-	await get_tree().create_timer(0.35, false).timeout
-	p.control = true
-	p.enter("move")
+	if not down:
+		return
 	if not is_instance_valid(f):
 		return
 	# It goes over away from him, slowly at first
@@ -226,7 +199,7 @@ func _cut() -> void:
 ## One blow: splinters, a deeper notch, and the snow comes down out of the boughs.
 func _bite(f: Node3D, way: Vector3, i: int, bough: ShaderMaterial) -> void:
 	var p := story.player
-	var at := f.global_position + Vector3.UP * REACH.y
+	var at := f.global_position + Vector3.UP * Player.REACH.y
 	Sound.play_at("chop", p, 3.0, randf_range(0.92, 1.08))
 	Fx.chips(p, at - way * 0.05, Vector3.UP * 0.8 - way * 0.7 + way.cross(Vector3.UP) * randf_range(-0.5, 0.5))
 	if i < 4:
@@ -238,7 +211,7 @@ func _bite(f: Node3D, way: Vector3, i: int, bough: ShaderMaterial) -> void:
 		notch = Contest._part(f, Mats.block(Vector3.ONE), "cutwood", Vector3.ZERO)
 		notch.name = "notch"
 		notch.material_override = Fx.fresh()
-	notch.position = Vector3(0, REACH.y, 0) - way * 0.032
+	notch.position = Vector3(0, Player.REACH.y, 0) - way * 0.032
 	notch.basis = Basis(Vector3.UP, atan2(way.x, way.z)).scaled_local(Vector3(0.085, 0.022 + 0.011 * i, 0.045 + 0.004 * i))
 	_litter(self, story.valley.terrain.ground(f.global_position - way * 0.3), 9, i)
 	var axis := Vector3.UP.cross(way)
@@ -310,8 +283,7 @@ func _floor(p: Vector3) -> float:
 
 func _set_up() -> void:
 	_drags = false
-	story.player.enter("cast")
-	story.player.person.play("kneel_work", 0.2, 1.4)
+	story.player.act("kneel_work", 1.6, Valley.HOME + CORNER, 1.4)
 	Sound.play("clack", -4.0, 0.7)
 	Game.state.finds.append("fir")
 	Game.add_xp(60)
@@ -321,8 +293,7 @@ func _set_up() -> void:
 
 
 func _hang() -> void:
-	story.player.enter("cast")
-	story.player.person.play("pickup", 0.2, 1.0)
+	story.player.act("pickup", 1.0, Valley.HOME + CORNER)
 	for id: String in _brought():
 		Game.state.goods.erase(id)
 		Game.state.finds.append("trim_" + id)

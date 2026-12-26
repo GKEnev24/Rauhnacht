@@ -48,6 +48,8 @@ var immortal := false
 var run_only := false
 ## Walking among the Perchten: no running, no fighting.
 var hushed := false
+## How long what he does with his hands takes.
+var _task := 0.75
 ## Pulls a load behind him: at a walk, bent forward, one arm back.
 var hauls := false:
 	set(on):
@@ -551,7 +553,7 @@ func _physics_process(dt: float) -> void:
 			if t > 1.1:
 				_free()
 		"cast":
-			if t > 0.75:
+			if t > _task:
 				_free()
 		"execute":
 			if _victim and is_instance_valid(_victim):
@@ -703,6 +705,62 @@ func _creep(w: Vector3, dt: float) -> Vector3:
 	else:
 		person.go("guard_walk", _pace.length(), 0.2)
 	return _pace
+
+
+func enter(s: String) -> void:
+	super.enter(s)
+	_task = 0.75
+
+
+## Something done with his hands: he turns to it, and the movement gets the time it needs.
+func act(what: String, secs: float, toward := Vector3.INF, speed := 1.0) -> void:
+	enter("cast")
+	_task = secs
+	if toward != Vector3.INF and Vector2(toward.x - global_position.x, toward.z - global_position.z).length() > 0.2:
+		facing = atan2(toward.x - global_position.x, toward.z - global_position.z)
+	person.play(what, 0.3, speed)
+
+
+## Where the axe lands in "fell": metres to his side, above the ground and ahead of him, and when.
+const REACH := Vector3(0.14, 0.51, 0.93)
+const LANDS := 0.17
+
+
+## Blow after blow at something that stands still at "foot", "off" metres nearer to him than its middle.
+## Calls "hit" with the number of each blow. False when somebody had other plans for him.
+func strokes(foot: Vector3, off: float, n: int, hit: Callable) -> bool:
+	var way := ((foot - global_position) * Vector3(1, 0, 1)).normalized()
+	var stand := foot - way * (REACH.z + off) - way.cross(Vector3.UP) * REACH.x
+	var from := global_position
+	control = false
+	facing = atan2(way.x, way.z)
+	enter("cast")
+	person.loop("fell", 0.3)
+	# He begins by drawing back
+	person.player.seek(0.40)
+	var whole := true
+	for i in n:
+		var was := 1.0
+		var till := Time.get_ticks_msec() + 2500
+		while whole and Time.get_ticks_msec() < till:
+			await get_tree().physics_frame
+			whole = state == "cast" and not fighting()
+			t = 0.0
+			from = from.lerp(stand, 0.2)
+			global_position = Vector3(from.x, global_position.y, from.z)
+			var now: float = person.player.current_animation_position
+			if was < LANDS and now >= LANDS and now < 0.5:
+				break
+			was = now
+		if not whole:
+			break
+		hit.call(i)
+	if whole:
+		await get_tree().create_timer(0.35, false).timeout
+	control = true
+	if state == "cast":
+		enter("move")
+	return whole
 
 
 func _free() -> void:

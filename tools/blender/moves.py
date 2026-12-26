@@ -215,6 +215,8 @@ def author(made, heads, TR, TA, parents):
     out["ready"] = ready
     # Felling: low on both feet, the back goes down with the blow, so that the axe comes in low across the trunk
     out["fell"] = C["TreeChopping_Loop"].legs(C["Crouch_Idle_Loop"]).turn("spine_01", X, [(0, 8), (.17, 24), (.33, 24), (.62, 8), (1, 8)]).turn("upperarm_l", X, [(0, 0), (.17, 12), (.33, 12), (.62, 0), (1, 0)]).turn("upperarm_r", X, [(0, 0), (.17, 12), (.33, 12), (.62, 0), (1, 0)])
+    # Low by a fire, the free hand held out to it, turning a little
+    out["warm"] = C["Crouch_Idle_Loop"].turn("spine_01", X, -12).turn("upperarm_l", X, -72).turn("lowerarm_l", X, 8).wobble("hand_l", X, 14, 1.4)
     # On a horn sledge: leaning back a little, legs long and heels against the bar, both hands on the horns in front of him
     ride = C["Sitting_Idle_Loop"].turn("spine_01", X, -10).turn("neck_01", X, 8)
     for q, s in (("l", 1), ("r", -1)):

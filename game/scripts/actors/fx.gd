@@ -374,18 +374,19 @@ static func warn(parent: Node3D, at: Vector3, radius: float, life: float, color 
 
 
 ## Snow and pebbles jumping on shaking ground.
-## Wood that has not seen the light before.
-static func fresh() -> StandardMaterial3D:
-	if not _mat.has("fresh"):
+## Wood, or stone, that has not seen the light before.
+static func fresh(stone := false) -> StandardMaterial3D:
+	var key := "fresh%s" % stone
+	if not _mat.has(key):
 		var m := StandardMaterial3D.new()
-		m.albedo_color = Color(0.86, 0.70, 0.46)
+		m.albedo_color = Color(0.40, 0.42, 0.47) if stone else Color(0.86, 0.70, 0.46)
 		m.roughness = 0.85
-		_mat["fresh"] = m
-	return _mat["fresh"]
+		_mat[key] = m
+	return _mat[key]
 
 
-## Splinters out of fresh wood, tumbling away from the cut.
-static func chips(parent: Node3D, at: Vector3, dir: Vector3) -> void:
+## Splinters of wood or stone, tumbling away from the cut.
+static func chips(parent: Node3D, at: Vector3, dir: Vector3, stone := false) -> void:
 	if not _mat.has("chips"):
 		var m := ParticleProcessMaterial.new()
 		m.spread = 38.0
@@ -407,7 +408,7 @@ static func chips(parent: Node3D, at: Vector3, dir: Vector3) -> void:
 	p.process_material = _mat["chips"][0].duplicate()
 	p.process_material.direction = dir.normalized()
 	p.draw_pass_1 = _mat["chips"][1]
-	p.material_override = fresh()
+	p.material_override = fresh(stone)
 	p.finished.connect(p.queue_free)
 	parent.get_tree().current_scene.add_child(p)
 	p.global_position = at

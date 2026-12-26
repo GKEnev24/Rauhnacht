@@ -1261,6 +1261,7 @@ class Wild extends Node:
 		for s: Dictionary in main.story.spots:
 			if s.words == "Break out the silver":
 				await use(s.at)
+				await get_tree().create_timer(4.0).timeout
 				break
 		print("WILD silver %d to %d" % [ore, Game.state.ore])
 		var c: Array = land.camps[0]
@@ -2500,6 +2501,69 @@ class Outlaws extends Towns:
 		get_tree().quit()
 
 
+## What he does with his hands, each with its own movement: a vein, a chest, a bell, a fire.
+class Works extends Towns:
+	func _ready() -> void:
+		add_child(lens)
+		await _wait(4.0)
+		p = main.player
+		p.control = true
+		p.immortal = true
+		main.wilds._patrol = 1e9
+		main.wilds._cry = 1e9
+		p.quarry._next = 1e9
+		Game.state.hour = 11.0
+		for i in main.valley.land.camps.size():
+			Game.state.camps.append(i)
+		var seam: Array = Waysides.SEAMS[5]
+		await _one("vein", "Break out", Vector3(seam[0], 0, seam[1]), Vector3(1.4, 0, 0), 5)
+		_tell("the silver is his", 1005 in Game.state.chests)
+		var left: Vector3 = main.valley.terrain.ground(Vector3(seam[0], 0, seam[1]))
+		await _view("vein_after", left + Vector3(1.2, 1.3, 1.6), left, 45)
+		var w: Array = Waysides.WAGONS[0]
+		var side := Vector3(cos(w[2]), 0, -sin(w[2]))
+		await _one("chest", "Look through", Vector3(w[0], 0, w[1]) + side * 2.6, side * 1.15, 4)
+		var b: Array = main.valley.land.shrines[0]
+		await _one("bell", "Rest at the bell", Vector3(b[1], 0, b[3]), Vector3(0, 0, 2.6), 4)
+		for i in Waysides.steads().size():
+			var s: Array = Waysides.steads()[i]
+			if s[5] == "fire":
+				p.hp = 20.0
+				var at := Vector3(s[8][0], 0, s[8][1])
+				await _one("warm", "Warm yourself", at, (at - Vector3(s[1], 0, s[3])).normalized() * 0.1, 4)
+				var way := Vector3(s[1], 0, s[3]) - p.global_position
+				_tell("facing the fire", absf(angle_difference(p.facing, atan2(way.x, way.z))) < 0.2)
+				break
+		print("DUEL done")
+		get_tree().quit()
+
+	func _one(name_: String, words: String, at: Vector3, off: Vector3, n: int) -> void:
+		_to(at + off)
+		p.facing = atan2(-off.x, -off.z)
+		p.yaw = p.facing + PI
+		var there: bool = await _until(func() -> bool: return String(main.story._spot.get("words", "")).begins_with(words), 8.0)
+		_tell("%s: %s" % [name_, main.story._spot.get("words", "nothing")], there)
+		if not there:
+			return
+		await _wait(1.0)
+		var g: Vector3 = main.valley.terrain.ground(at + off * 0.5)
+		var out := off.normalized().cross(Vector3.UP)
+		main.hud.offset = Vector2(9999, 0)
+		lens.fov = 48
+		lens.look_at_from_position(g + out * (-3.0 if name_ == "warm" else 3.4) + Vector3.UP * 1.5 + off.normalized() * 0.5, g + Vector3.UP * 0.9)
+		lens.make_current()
+		main.story.use_spot()
+		var moves := {}
+		for k in n:
+			for q in 24:
+				await get_tree().physics_frame
+				moves[p.person.current] = true
+			await _shot("%s_%d" % [name_, k])
+		main.hud.offset = Vector2.ZERO
+		p.cam.make_current()
+		_tell("%s with %s" % [name_, moves.keys()], await _until(func() -> bool: return p.state == "move" and p.control, 6.0))
+
+
 ## The tree for the house: cut, dragged home, set up and hung with eight things: --yule
 class Tannenbaum extends Towns:
 	func _ready() -> void:
@@ -3378,7 +3442,7 @@ class Outing extends Chase:
 		var s: Array = Waysides.SEAMS[5]
 		_to(s[0] + 1.4, s[1], Vector2(s[0], s[1]))
 		var had: int = Game.state.ore
-		_tell("silver in the rock, once", await _use("Break out") and Game.state.ore == had + 2 and 1005 in Game.state.chests)
+		_tell("silver in the rock, once", await _use("Break out") and await _until(func() -> bool: return 1005 in Game.state.chests, 6.0) and Game.state.ore == had + 2 and 1005 in Game.state.chests)
 		await _wait(2.0)
 
 	func _do_trail() -> void:

@@ -408,8 +408,7 @@ func _on(q: Dictionary) -> void:
 
 
 func _look(q: Dictionary) -> void:
-	story.player.enter("cast")
-	story.player.person.play("kneel_work", 0.2, 1.4)
+	story.player.act("kneel_work", 1.6, Vector3.INF, 1.4)
 	for l: Array in q.steps[step_of(q.id)].say:
 		story.bark(l[0], l[1])
 	_on(q)
