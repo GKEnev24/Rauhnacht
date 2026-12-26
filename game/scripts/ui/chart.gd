@@ -1,12 +1,19 @@
 class_name Chart
 extends Control
-## The valley on paper. The wheel or the triggers bring it nearer, dragging, the walking keys or the right stick move it.
+## The country on paper, as far as he has seen it. The wheel or the triggers bring it nearer, dragging, the walking keys or the
+## right stick move it. The right button, or the button that stows the axe, puts down a mark of his own and takes it away again.
 
 ## A bell on the map was clicked.
 signal picked(shrine: int)
+## He has put a mark on it, or taken one away.
+signal marked
+
+const MARKS := 12
 
 const LAND := Vector2(10240, 30720)
 const VALLEY := 1536.0
+## Where the valley lies on the whole sheet: corner and size.
+const HEART := Vector4(0.5 - VALLEY / 10240.0 / 2.0, 0.5 - VALLEY / 30720.0 / 2.0, VALLEY / 10240.0, VALLEY / 30720.0)
 const TASK := Color("8a6a2c")
 const GAME := Color("5d6f7a")
 const INK := Color(0.15, 0.09, 0.05)
@@ -15,6 +22,7 @@ const BELL := Color("e8b45e")
 const CAMP := Color("c9432a")
 const CLEARED := Color("a08a68")
 const PLACE := Color("d9c493")
+const MARK := Color("35586e")
 ## What is drawn as a house, and how many metres of it.
 const LAKES := ["Moosheim Water", "The Long Mere", "Karfels Tarn", "The Kar Lake", "Alder Water"]
 const HOUSES := {"house_a": 10.0, "house_b": 9.0, "house_c": 11.0, "house_d": 10.0, "inn": 15.0, "manor": 17.0, "farm": 11.0, "smithy": 9.0, "church": 18.0, "abbey": 34.0, "town_ruin": 9.0, "ruin": 10.0, "shrine": 5.0, "modular_fort_01": 14.0}
@@ -23,7 +31,12 @@ var valley: Valley
 var player: Player
 ## Where the neighbours' tasks lead.
 var tasks: Array = []
+## Where somebody waits who has something to ask.
+var seekers: Array = []
 var goal := Vector3.INF
+## The way to what the compass follows, and the seal at its end.
+var way := PackedVector2Array()
+var aim := []
 ## The bell the pointer rests on, here or in the list beside the map
 var chosen := -1
 var _paper := TextureRect.new()
@@ -35,11 +48,12 @@ var _middle := Vector2.ZERO
 var _scale := 0.0
 var _glide: Tween
 var _dragged := 0.0
+var _cross := false
 
 
 func _ready() -> void:
 	clip_contents = true
-	for q: Array in [[_paper, "wide_map", {"span": LAND / VALLEY}], [_heart, "map", {"laid": 1.0}]]:
+	for q: Array in [[_paper, "wide_map", {"span": LAND / VALLEY, "seen": Fog.picture(), "veiled": 1.0}], [_heart, "map", {"laid": 1.0, "seen": Fog.picture(), "veiled": 1.0, "part": HEART}]]:
 		q[0].texture = load("res://assets/land/%s.jpg" % q[1])
 		q[0].expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		q[0].stretch_mode = TextureRect.STRETCH_SCALE
@@ -113,6 +127,8 @@ func _gui_input(e: InputEvent) -> void:
 				_dragged = 0.0
 			elif _dragged < 8.0 and _bell_at(e.position) >= 0:
 				picked.emit(_bell_at(e.position))
+		elif e.button_index == MOUSE_BUTTON_RIGHT and e.pressed:
+			mark(e.position)
 		accept_event()
 	elif e is InputEventMouseMotion:
 		if e.button_mask & MOUSE_BUTTON_MASK_LEFT:
@@ -121,6 +137,30 @@ func _gui_input(e: InputEvent) -> void:
 			mouse_default_cursor_shape = Control.CURSOR_DRAG
 		else:
 			mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if _bell_at(e.position) >= 0 else Control.CURSOR_ARROW
+
+
+## A mark where there is none, none where there is one.
+func mark(p: Vector2) -> void:
+	var all: Array = Game.state.marks
+	for i in range(all.size() - 1, -1, -1):
+		if spot(all[i][0], all[i][1]).distance_to(p) < 20.0:
+			all.remove_at(i)
+			Sound.play("ui_move", -8.0, 0.8)
+			_after_mark()
+			return
+	var at := _middle + (p - size / 2.0) / _scale
+	if maxf(absf(at.x) / LAND.x, absf(at.y) / LAND.y) > 0.5:
+		return
+	if all.size() >= MARKS:
+		all.remove_at(0)
+	all.append([snappedf(at.x, 0.1), snappedf(at.y, 0.1)])
+	Sound.play("ui_select", -6.0)
+	_after_mark()
+
+
+func _after_mark() -> void:
+	_signs.queue_redraw()
+	marked.emit()
 
 
 func _bell_at(p: Vector2) -> int:
@@ -143,6 +183,11 @@ func _process(dt: float) -> void:
 	if way != Vector2.ZERO:
 		_stop()
 		look_at_place(_middle + way * 900.0 * dt / _scale)
+	if Game.gamepad and Input.is_action_just_pressed("stow"):
+		mark(size / 2.0)
+	if Game.gamepad != _cross:
+		_cross = Game.gamepad
+		_signs.queue_redraw()
 	if absf(near) > 0.15:
 		_stop()
 		zoom(exp(near * 1.6 * dt), size / 2.0)
@@ -166,7 +211,7 @@ func _draw_signs() -> void:
 	for q: Array in valley.wide.sites:
 		if Rect2(Vector2.ZERO, size).grow(160.0 * _scale + 10.0).has_point(spot(q[1], q[3])):
 			for b: Array in q[6]:
-				if HOUSES.has(b[0]):
+				if HOUSES.has(b[0]) and Fog.seen(b[1], b[2]):
 					var wide: float = maxf(HOUSES[b[0]] * _scale, 3.4)
 					_signs.draw_set_transform(spot(b[1], b[2]), -float(b[3]))
 					_signs.draw_rect(Rect2(-wide / 2.0, -wide * 0.4, wide, wide * 0.8), INK)
@@ -177,6 +222,8 @@ func _draw_signs() -> void:
 	for i in valley.land.camps.size() if _scale > 0.3 else 0:
 		var q: Array = valley.land.camps[i]
 		var p := spot(q[1], q[3])
+		if not Fog.seen(q[1], q[3]):
+			continue
 		seal(_signs, p, 14.0, "camp", CLEARED if i in Game.state.camps else CAMP)
 		taken.append(Rect2(p, Vector2.ZERO).grow(16))
 		if _scale > 1.1:
@@ -191,7 +238,7 @@ func _draw_signs() -> void:
 		names.push_front([q[0], p, 23, chosen == i])
 	for i in valley.land.shrines.size():
 		var q: Array = valley.land.shrines[i]
-		if not i in Game.state.shrines and maxf(absf(q[1]), absf(q[3])) > VALLEY / 2.0:
+		if not i in Game.state.shrines and maxf(absf(q[1]), absf(q[3])) > VALLEY / 2.0 and (Fog.seen(q[1], q[3]) or "town:" + String(q[0]) in Game.state.known):
 			var p := spot(q[1], q[3])
 			_signs.draw_circle(p, 5.0, INK)
 			names.append([q[0], p, 20, false])
@@ -200,10 +247,13 @@ func _draw_signs() -> void:
 	for q: Array in Waysides.signs():
 		var p := spot(q[0], q[1])
 		if q.size() > 5:
-			# Beside the roads: small, and paler once he has been there
-			seal(_signs, p, 9.5, q[2], CLEARED if q[3] else (CAMP if q[5] in ["barricade", "burnt", "tower"] else PLACE))
-			taken.append(Rect2(p, Vector2.ZERO).grow(10))
-			if _scale > 0.5:
+			# Beside the roads: small, and paler once he has been there; the smallest only from nearer by
+			if q[6] < 9.0 and _scale < 0.16 or not sheet.has_point(p):
+				continue
+			var r: float = q[6] * clampf(_scale * 2.2, 0.62, 1.25)
+			seal(_signs, p, r, q[2], CLEARED if q[3] else (CAMP if q[5] in ["barricade", "burnt", "tower", "robbers"] else PLACE))
+			taken.append(Rect2(p, Vector2.ZERO).grow(r))
+			if _scale > (0.5 if q[6] > 9.0 else 0.9):
 				names.append([q[4], p, 17, false])
 			continue
 		seal(_signs, p, 12.0, q[2], CLEARED if q[3] else (CAMP if q[2] == "camp" else GAME))
@@ -212,10 +262,30 @@ func _draw_signs() -> void:
 			names.append([q[4], p, 20, false])
 	for i in LAKES.size():
 		var at := spot(valley.wide.plan.lakes[i][0], valley.wide.plan.lakes[i][1])
-		if sheet.has_point(at) and _scale > 0.1:
+		if sheet.has_point(at) and _scale > 0.1 and Fog.seen(valley.wide.plan.lakes[i][0], valley.wide.plan.lakes[i][1]):
 			var f := Look.font("caps")
 			var tall := 20 if _scale < 0.3 else 28
 			_signs.draw_string(f, at - Vector2(f.get_string_size(LAKES[i], HORIZONTAL_ALIGNMENT_LEFT, -1, tall).x / 2.0, 0), LAKES[i], HORIZONTAL_ALIGNMENT_LEFT, -1, tall, Color("22343c"))
+	# The way he is on, as far as he can know it: dashes over what he has seen
+	var on := true
+	for i in way.size() - 1:
+		var n := maxi(int(way[i].distance_to(way[i + 1]) * _scale / 9.0), 1)
+		for k in n:
+			on = not on
+			var a := way[i].lerp(way[i + 1], k / float(n))
+			if on and Fog.seen(a.x, a.y):
+				var from := spot(a.x, a.y)
+				var b := way[i].lerp(way[i + 1], (k + 1) / float(n))
+				if sheet.has_point(from):
+					_signs.draw_line(from, spot(b.x, b.y), Color(Look.BLOOD, 0.9), 3.0, true)
+	for m: Array in Game.state.marks:
+		var p := spot(m[0], m[1])
+		seal(_signs, p, 14.0, "flag", MARK)
+		taken.append(Rect2(p, Vector2.ZERO).grow(16))
+	for q: Vector3 in seekers:
+		var p := spot(q.x, q.z)
+		seal(_signs, p, 11.0 if _scale < 0.3 else 14.0, "subtitles", TASK)
+		taken.append(Rect2(p, Vector2.ZERO).grow(14))
 	for q: Vector3 in tasks:
 		var p := spot(q.x, q.z)
 		seal(_signs, p, 15.0, "quests", TASK)
@@ -224,10 +294,15 @@ func _draw_signs() -> void:
 		var p := spot(goal.x, goal.z)
 		seal(_signs, p, 19.0, "story", Look.BLOOD)
 		taken.append(Rect2(p, Vector2.ZERO).grow(21))
+	if not aim.is_empty() and aim[0] != Vector3.INF and aim[0].y > -50.0:
+		_signs.draw_arc(spot(aim[0].x, aim[0].z), 23.0, 0, TAU, 40, Look.BLOOD, 2.5, true)
 	if player and player.global_position.y > -50.0:
 		var p := spot(player.global_position.x, player.global_position.z)
 		you(_signs, p, player.facing)
 		taken.append(Rect2(p, Vector2.ZERO).grow(20))
+	if Game.gamepad:
+		for d: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
+			_signs.draw_line(size / 2.0 + d * 7.0, size / 2.0 + d * 20.0, Look.BLOOD, 2.5, true)
 	for q: Array in names:
 		if sheet.has_point(q[1]):
 			_name(q[0], q[1], q[2], q[3], taken, sheet)

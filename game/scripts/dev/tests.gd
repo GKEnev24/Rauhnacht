@@ -1764,7 +1764,11 @@ class Towns extends Folks:
 		_tell("the axe hangs on his back", p.weapon == null and is_instance_valid(p._slung))
 		p.press_key("light")
 		await _wait(0.3)
-		_tell("and is in his hand for the first blow", p.weapon != null and not p.stowed and not is_instance_valid(p._slung))
+		_tell("no blow while it hangs there", p.weapon == null and p.stowed and p.state == "move")
+		p.stow(false)
+		p.press_key("light")
+		await _until(func() -> bool: return p.state == "attack", 1.5)
+		_tell("a blow once it is in his hand", p.weapon != null and not p.stowed and p.state == "attack")
 		await _wait(1.2)
 		p.stow(true)
 		if args.has("shots"):
@@ -2235,15 +2239,26 @@ class Folks extends Abroad:
 		_tell("%d of %d places of work are set up" % [busy, Folk.WORK.size()], busy == Folk.WORK.size())
 		var silent := []
 		for q: Dictionary in Folk.TASKS:
-			for l: Array in q.ask + q.steps.reduce(func(all: Array, s: Dictionary) -> Array: return all + s.get("say", []), []) + [q.late]:
+			for l: Array in [q.hail] + q.ask + (q.steps + (Folk.OTHER[q.id].steps if Folk.OTHER.has(q.id) else [])).reduce(func(all: Array, s: Dictionary) -> Array: return all + s.get("say", []), []) + [q.late] + (Folk.OTHER[q.id].say + [Folk.OTHER[q.id].late] if Folk.OTHER.has(q.id) else []) + Country.FIRST.values() + [Country.CARTERS[0][1], Country.CARTERS[0][2], Country.CARTERS[1][1], Country.CARTERS[1][2]]:
 				if not main.story._index.has(main.story._id(l[0], l[1])):
 					silent.append(l[1])
 		_tell("every line has its voice, %d missing" % silent.size(), silent.is_empty())
 		# Every task from the asking to the reward
 		var done := 0
+		# Those with two ways are played twice
+		var rows: Array = []
 		for q: Dictionary in Folk.TASKS:
-			if args.has("task") and args.task != q.id:
-				continue
+			if not args.has("task") or args.task == q.id:
+				if not args.has("other"):
+					rows.append([q, 0])
+				if Folk.OTHER.has(q.id):
+					rows.append([q, 1])
+		for row: Array in rows:
+			var q: Dictionary = row[0]
+			Game.state.tasks.erase(q.id)
+			Game.state.paths.erase(q.id)
+			Game.autoplay = row[1]
+			Game.state.track = "task:" + q.id
 			_to(folk.home(q.who) + Vector3(1.6, 0, 1.6))
 			await _until(func() -> bool: return folk._here.has(q.who), 20.0)
 			await _speak(q.who)
@@ -2252,8 +2267,11 @@ class Folks extends Abroad:
 				continue
 			var coins: int = Game.state.coins
 			var ok := true
-			for n in q.steps.size():
-				var s: Dictionary = q.steps[n]
+			var steps := Folk.steps(q)
+			ok = int(Game.state.paths.get(q.id, 0)) == row[1]
+			for n in steps.size() if ok else 0:
+				var s: Dictionary = steps[n]
+				ok = Track.aim(main.story)[0].distance_to(folk.target(q)) < 2.0 or not s.has("at")
 				var at := folk.target(q)
 				if s.has("foes"):
 					_to(at + Vector3(95, 0, 0) if n % 2 else at + Vector3(0, 0, 95))
@@ -2274,20 +2292,23 @@ class Folks extends Abroad:
 						if s.bring == "ore":
 							Game.state.ore += s.n
 						else:
-							Game.state.goods[{"meat": "venison", "fish": "char", "pelt": "hide", "food": "bread"}[s.bring]] = s.n
+							Game.state.goods[{"meat": "venison", "fish": "char", "pelt": "hide", "food": "bread", "drink": "ale", "herb": "resin"}[s.bring]] = s.n
 					var who: String = s.get("to", q.who)
 					_to(folk.home(who) + Vector3(1.6, 0, 1.6))
 					ok = await _until(func() -> bool: return folk._here.has(who), 20.0)
 					await _speak(who)
 				ok = ok and await _until(func() -> bool: return Folk.step_of(q.id) in [n + 1, -1], 8.0)
 				if not ok:
-					_tell("%s: step %d" % [q.id, n], false)
+					_tell("%s, way %d: step %d" % [q.id, row[1], n], false)
 					break
 			if ok:
 				done += 1
+				if Track.aim(main.story)[2] != "story":
+					_tell("%s: the compass goes back to the story" % q.id, false)
 				if Folk.step_of(q.id) != -1 or Game.state.coins < coins + q.pay:
 					_tell("%s: finished and paid" % q.id, false)
-		var all := 1 if args.has("task") else Folk.TASKS.size()
+		var all := rows.size()
+		Game.autoplay = 0
 		_tell("%d of %d tasks can be played from the asking to the reward" % [done, all], done == all)
 		await _ride()
 		Game.leave()
@@ -2349,6 +2370,270 @@ class Folks extends Abroad:
 
 
 ## Everything between the villages, one after the other: --mission=6 --ways [--part=camp,wagon,trail,wolf,lake,rink,butts,ride,road] [--shots=dir/]
+## The map, his marks, the compass, the skill tree and the small things of the country: --mission=6 --explore [--part=help,map,land] [--shots=dir/]
+class Explorer extends Chase:
+	func _to(at: Vector3) -> void:
+		p.global_position = main.valley.terrain.ground(at) + Vector3.UP * 0.2
+		p.enter("move")
+
+	func _click(c: Chart, at: Vector2, button: MouseButton) -> void:
+		var e := InputEventMouseButton.new()
+		e.button_index = button
+		e.pressed = true
+		e.position = at
+		c._gui_input(e)
+
+	func _ready() -> void:
+		process_mode = Node.PROCESS_MODE_ALWAYS
+		add_child(lens)
+		await _wait(3.0)
+		p = main.player
+		p.control = true
+		p.immortal = true
+		main.wilds._patrol = 1e9
+		main.wilds._cry = 1e9
+		p.quarry._next = 1e9
+		Game.state.hour = 13.0
+		var part: String = args.get("part", "help,map,land")
+		if part.contains("help"):
+			await _help()
+		if part.contains("map"):
+			await _map()
+		if part.contains("land"):
+			await _land()
+		print("DUEL done")
+		Game.leave()
+
+	## Somebody in every village needs help, says so, and can be found.
+	func _help() -> void:
+		var folk: Folk = main.wilds.folk
+		var town: Town = main.wilds.town
+		for i: int in range(main.valley.wide.plan.places.size()) + [Town.KALTENTAL]:
+			var n := Folk.TASKS.filter(func(q: Dictionary) -> bool: return Folk.PEOPLE[q.who][0] == i).size()
+			var kind: String = main.valley.wide.plan.places[i][5] if i != Town.KALTENTAL else "village"
+			if kind in ["city", "village", "hamlet", "mine", "abbey", "fort"]:
+				_tell("%s: %d tasks" % [Towns.ascii(main.valley.wide.plan.places[i][0]) if i != Town.KALTENTAL else "Kaltental", n], n >= (1 if i == 10 else 2))
+		var land: Terrain = main.valley.terrain
+		for q: Dictionary in Folk.TASKS:
+			for s: Dictionary in q.steps + (Folk.OTHER[q.id].steps if Folk.OTHER.has(q.id) else []):
+				if s.has("at"):
+					var at := folk.place(s.at)
+					var steep := 0.0
+					for k in 8:
+						steep = maxf(steep, absf(land.height(at.x + cos(k * TAU / 8.0) * 4.0, at.z + sin(k * TAU / 8.0) * 4.0) - at.y))
+					if steep > 1.4:
+						_tell("%s: %.1f m up or down within 4 m" % [q.id, steep], false)
+		for who: String in ["man_1", "theres", "ruf", "balthes"]:
+			town._quiet = 0.0
+			Game.autoplay = 0
+			var id: String = folk.asks(who).id
+			var c := folk.home(who)
+			_to(c + Vector3(16, 0, 16))
+			await _until(func() -> bool: return folk._here.has(who), 20.0)
+			await _wait(1.0)
+			_tell("%s: named on arrival, on the compass" % who, "lead_" + who in Game.state.known and main.hud.marks.any(func(m: Array) -> bool: return m[0] == "ask"))
+			await _shot("ask_" + who)
+			var a: Actor = folk._here[who]
+			for go in 40:
+				if Folk.step_of(id) >= 0:
+					break
+				# Others who speak first have to be let finish, as in the street
+				_to(a.global_position + Vector3(sin(a.facing), 0, cos(a.facing)) * 2.2)
+				await _wait(0.8)
+				while main.hud.in_cinema():
+					await _shot("asks_" + who)
+					main.story._skip = true
+					await _wait(0.4)
+			_tell("%s: asks, and it is in the book" % who, Folk.step_of(id) == 0)
+			_tell("%s: nobody is left under a borrowed voice" % who, main.story.called.is_empty() and (not main.story.here("woman_1") or main.story.cast["woman_1"] != folk._here.get("theres")))
+		Game.autoplay = -1
+
+	func _chart() -> Chart:
+		main.menu.journal(0)
+		await _wait(0.6)
+		return main.menu.find_children("*", "Chart", true, false).filter(func(c: Node) -> bool: return not c.is_queued_for_deletion())[-1]
+
+	func _words(n: Node) -> String:
+		return " ".join(n.find_children("*", "Label", true, false).filter(func(l: Label) -> bool: return l.is_visible_in_tree()).map(func(l: Label) -> String: return l.text))
+
+	func _map() -> void:
+		# The axe on his back is no weapon
+		var wrath := p.wrath
+		p.stow(true)
+		await _wait(0.8)
+		for a: String in ["light", "heavy", "parry", "ability_1"]:
+			p.press_key(a)
+			await _wait(0.25)
+			_tell("stowed: %s does nothing" % a, p.stowed and p.state == "move" and p.wrath <= wrath)
+		await _shot("stowed_tip")
+		p.stow(false)
+		await _wait(0.8)
+		p.press_key("light")
+		await _wait(0.15)
+		_tell("drawn: he strikes", p.state == "attack")
+		await _wait(1.0)
+		# An empty sheet, and what walking does to it
+		Fog.read("")
+		Fog._recalled = true
+		var far: Array = main.valley.wide.plan.places[1]
+		_tell("nothing is on the empty sheet", not Fog.seen(far[1], far[3]) and Waysides.signs().all(func(q: Array) -> bool: return q.size() < 6 or not Fog.seen(q[0], q[1])))
+		var road: Array = main.valley.wide.plan.roads[2]
+		_to(Vector3(road[30][0], 0, road[30][1]))
+		await _wait(1.0)
+		var one := Waysides.signs().size()
+		_tell("where he stands is on the map, %.2f %% of all" % (Fog.share() * 100.0), Fog.seen(p.global_position.x, p.global_position.z) and not Fog.seen(p.global_position.x + 700.0, p.global_position.z))
+		var c := await _chart()
+		c.zoom(0.45, c.size / 2.0)
+		await _wait(0.3)
+		await _shot("map_new")
+		main.menu.close()
+		for i in range(30, road.size() - 2, 8):
+			_to(Vector3(road[i][0], 0, road[i][1]))
+			await _wait(0.4)
+		_tell("a walk along a road draws it: %d signs, then %d" % [one, Waysides.signs().size()], Waysides.signs().size() > one + 8)
+		var kept := Fog.text()
+		var share := Fog.share()
+		Fog.read(kept)
+		_tell("it survives a save, in %d letters" % kept.length(), is_equal_approx(Fog.share(), share))
+		Fog.read("no such thing")
+		_tell("a damaged one is an empty sheet", Fog.share() == 0.0)
+		Fog.read(kept)
+		# His own mark
+		c = await _chart()
+		c.zoom(0.5, c.size / 2.0)
+		_click(c, c.size * Vector2(0.62, 0.36), MOUSE_BUTTON_RIGHT)
+		_click(c, c.size * Vector2(0.30, 0.55), MOUSE_BUTTON_RIGHT)
+		_tell("two marks", Game.state.marks.size() == 2)
+		_click(c, c.size * Vector2(0.30, 0.55), MOUSE_BUTTON_RIGHT)
+		_tell("one taken away again", Game.state.marks.size() == 1)
+		Game.state.track = "mark"
+		main.menu.close()
+		await _wait(0.6)
+		_tell("the compass follows it: %s" % [main.hud.aim], main.hud.aim[2] == "flag" and main.hud.lead != Vector3.INF)
+		c = await _chart()
+		c.zoom(0.5, c.size / 2.0)
+		await _wait(0.3)
+		await _shot("map_mark")
+		main.menu.close()
+		await _wait(0.5)
+		await _shot("compass_mark")
+		# A long way is told in stretches
+		Game.state.track = ""
+		_to(Vector3(road[4][0], 0, road[4][1]))
+		main.hud.objective("Go to Karfels", main.valley.terrain.ground(Vector3(2687, 0, -4650)))
+		await _wait(0.8)
+		var ends := []
+		var all := []
+		for i in 30:
+			var l := main.hud.lead
+			ends.append(p.global_position.distance_to(l))
+			all.append(main.hud._rest)
+			if i == 0:
+				await _shot("compass_way")
+			_to(l)
+			await _wait(0.7)
+			if l.distance_to(main.hud.goal) < 5.0:
+				break
+		var falls := range(1, all.size()).all(func(i: int) -> bool: return all[i] < all[i - 1])
+		_tell("Karfels comes nearer in %d stretches of %d m at most, the rest always less: %s" % [ends.size(), int(ends.max()), falls], ends.size() > 6 and ends.max() < 620.0 and falls and p.global_position.distance_to(main.hud.goal) < 40.0)
+		# Nothing of what is still to come
+		Game.state.skills = ["b1"]
+		Game.state.points = 1
+		for t in 3:
+			main.menu._tree = t
+			main.menu._entry.erase("skills")
+			main.menu.journal(1)
+			await _wait(0.5)
+			var told := []
+			for b: Button in main.menu.find_children("*", "Button", true, false):
+				if b.is_visible_in_tree():
+					b.grab_focus()
+					await get_tree().process_frame
+					for id: String in Rules.SKILLS:
+						if not Game.has(id) and not Rules.can_learn(id) and _words(main.menu).contains(Rules.SKILLS[id][2]):
+							told.append(id)
+			_tell("tree %d gives nothing away: %s" % [t, told], told.is_empty())
+		main.menu._tree = 0
+		main.menu._entry["skills"] = "b3"
+		main.menu.journal(1)
+		await _wait(0.5)
+		await _shot("skills_hidden")
+		main.menu.close()
+		# The book
+		Game.state.tasks["mill"] = 0
+		Game.state.known.append("lead_rosa")
+		main.menu._entry["quests"] = "t_mill"
+		main.menu.journal(2)
+		await _wait(0.5)
+		await _shot("book_follow")
+		var b := _button("Let the compass follow this")
+		_tell("a task can be followed", b != null)
+		if b:
+			await _point(b)
+			_tell("and is", Game.state.track == "task:mill")
+		await _shot("book_followed")
+		main.menu.close()
+		await _wait(0.6)
+		_tell("the compass leads to the mill", main.hud.aim[2] == "quests" and main.hud._follow.get_child_count() == 1)
+		await _shot("compass_task")
+		Game.state.track = "talk:rosa"
+		await _wait(0.6)
+		_tell("or to somebody he has heard of: %s" % main.hud.aim[1], main.hud.aim[2] == "subtitles")
+
+	func _land() -> void:
+		var ways: Waysides = main.wilds.ways
+		var list := Country.all()
+		_tell("%d things in the country" % list.size(), list.size() > 800)
+		var off := 0
+		for q: Array in list:
+			if main.valley.wide.near_place(q[0], q[1]):
+				off += 1
+		_tell("%d of them inside a village" % off, off == 0)
+		for kind: String in Country.KINDS:
+			if args.has("kind") and args.kind != kind:
+				continue
+			var i := range(list.size()).filter(func(k: int) -> bool: return list[k][2] == kind)[2] as int
+			var q: Array = list[i]
+			var f := Vector3(sin(q[3]), 0, cos(q[3]))
+			var at := ways.at(q[0], q[1])
+			_to(at + f * (100.0 if kind == "robbers" else 70.0))
+			await _until(func() -> bool: return ways._up.has("land%d" % i), 4.0)
+			await _wait(1.4)
+			var side := f.rotated(Vector3.UP, 0.7)
+			var up: bool = ways._up.has("land%d" % i)
+			if up and args.has("shots"):
+				_to(at + f * 14.0)
+				await _wait(0.6)
+				var back := 9.0 if kind in ["robbers", "cart"] else (4.6 if kind in ["lantern", "sign", "feeder", "view", "logs", "well"] else 3.0)
+				await _view(ways.at(at.x + side.x * back, at.z + side.z * back) + Vector3.UP * (1.7 if back > 4.0 else 1.3), at + Vector3.UP * (1.1 if back > 4.0 else 0.3), "land_" + kind, 52)
+			if not up:
+				_tell("%s stands" % kind, false)
+				continue
+			if kind == "robbers":
+				_to(at + f * 40.0)
+				var there := await _until(func() -> bool: return ways.wilds._live.has("gang%d" % i), 6.0)
+				_tell("%d robbers" % ways.wilds._live.get("gang%d" % i, []).size(), there)
+				await _wait(0.8)
+				await _view(ways.at(at.x + side.x * 10.0, at.z + side.z * 10.0) + Vector3.UP * 2.0, at + Vector3.UP * 0.8, "land_robbers2", 52)
+				for g: Variant in ways.wilds._live.get("gang%d" % i, []):
+					g._die(null)
+				await _until(func() -> bool: return ways.found("gone%d" % i), 8.0)
+			var words: String = Country.KINDS[kind][2]
+			var mine: Array = ways._up["land%d" % i].spots
+			var there: Vector3 = mine[0].at.global_position if mine[0].at is Node3D else mine[0].at
+			_to(there + (f * 0.9 if kind != "well" else f * 0.3))
+			var offered := await _until(func() -> bool: return main.story._spot.get("words", "") == words, 5.0)
+			var before := [Game.state.xp + Game.state.level * 1000, Game.state.known.size(), Fog.share()]
+			if offered:
+				main.story.use_spot()
+			await _wait(5.0 if kind in ["logs", "cart"] else 2.6)
+			var good: bool = Game.state.xp + Game.state.level * 1000 > before[0] if kind != "sign" else Game.state.known.size() > before[1]
+			_tell("%s: offered %s, done %s" % [kind, offered, good], offered and good and (kind == "sign" or ways.found("land%d" % i)))
+			await _view(ways.at(at.x + side.x * 4.6, at.z + side.z * 4.6) + Vector3.UP * 1.7, at + Vector3.UP * 0.8, "land_%s_done" % kind, 52)
+			if kind == "view":
+				_tell("a height shows %.2f %% more" % ((Fog.share() - before[2]) * 100.0), Fog.share() > before[2] + 0.004)
+
+
 ## The clerk's sheets: --mission=6 --sheets [--draw] [--shots=dir/]. They turn up in chests, and between the stones lies what they promise.
 ## --draw takes the pictures that tools/make_sheets.py turns into drawings.
 class Drawn extends Towns:

@@ -121,7 +121,7 @@ func _carver() -> void:
 		await say("hanne", "There was one man in this valley who worked lime like that. Sepp Holzer. He carved the crib for our church. He carved my daughter's cradle.")
 		await say("matthias", "Holzer is dead.")
 		await say("hanne", "Holzer was buried with the lid down. Nobody asked why.")
-		await say("hanne", "He kept his timber at the Kennels. That is a long way south, past Grenzfeld, the village that burned. If somebody is strapping faces on our neighbours, that is where they are fitted.", "anger")
+		await say("hanne", "He kept his timber at the Kennels. That is in the south, beyond Unterau, on the way to Moosheim. If somebody is strapping faces on our neighbours, that is where they are fitted.", "anger")
 		await say("matthias", "Go home. Tell nobody what they are. Not yet. They would open their doors to them.")
 		uncine()
 		h.walk(g(108, 92), 1.6)

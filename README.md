@@ -44,6 +44,8 @@ Pick Story, Adventure or Hard; Adventure is a normal action-adventure, and you c
 | Lock on | Tab | R3 |
 | Drink a flask | R | X |
 | Stow or draw the axe | X | Y |
+| Mark a place, on the map | Right button | Y |
+| Whistle for the mare, outdoors | hold E | hold A |
 | Answer somebody | hold the right button, then 1, 2 or 3 | hold RT, then the D-pad |
 | Use, talk, rest | E | A |
 | Abilities | 1 to 4 | D-pad |

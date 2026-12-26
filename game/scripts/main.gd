@@ -164,6 +164,11 @@ func _ready() -> void:
 		r.main = self
 		r.args = args
 		add_child(r)
+	if args.has("explore"):
+		var r := Tests.Explorer.new()
+		r.main = self
+		r.args = args
+		add_child(r)
 	if args.has("flay"):
 		var r := Tests.Flaying.new()
 		r.main = self

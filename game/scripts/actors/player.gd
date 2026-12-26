@@ -32,7 +32,7 @@ var yaw := PI
 var pitch := -0.16
 var control := true
 var unarmed := false
-## The axe hangs on his back. A blow or a parry brings it into the hand again.
+## The axe hangs on his back. There is no blow and no parry until he has taken it in hand again.
 var stowed := false
 var _reaching := false
 var _slung: Node3D
@@ -742,6 +742,10 @@ func strokes(foot: Vector3, off: float, n: int, hit: Callable) -> bool:
 	control = false
 	facing = atan2(way.x, way.z)
 	enter("cast")
+	if stowed:
+		# For work it comes off his back by itself
+		stowed = false
+		refresh()
 	person.loop("fell", 0.3)
 	# He begins by drawing back
 	person.player.seek(0.40)
@@ -930,9 +934,14 @@ func _act(w: Vector3) -> void:
 	if unarmed and a in ["light", "heavy", "parry"] or unarmed and a.begins_with("ability"):
 		return
 	if stowed and (a in ["light", "heavy", "parry"] or a.begins_with("ability")):
-		# Drawn in the same movement
-		stowed = false
-		refresh()
+		if _reaching:
+			# As soon as he has it
+			_buffer = a
+			_buffer_t = 0.32
+			return
+		Sound.play("deny", -8.0)
+		get_tree().get_first_node_in_group("director").hud.tip("stow", "Take the axe in hand first", 4.0)
+		return
 	if _thrown and a in ["light", "heavy", "parry"]:
 		# Until it is back in his hand
 		_buffer = a
@@ -1032,7 +1041,7 @@ func broken_near() -> Fighter:
 
 ## Someone who has not noticed him and has his back to him, within reach.
 func unaware_near() -> Fighter:
-	if not control or unarmed or hushed or run_only:
+	if not control or unarmed or stowed or hushed or run_only:
 		return null
 	for o: Node in get_tree().get_nodes_in_group("fighters"):
 		var f := o as Foe

@@ -383,6 +383,7 @@ func save() -> void:
 
 func _light(i: int) -> void:
 	var s: Array = valley.land.shrines[i]
+	Fog.reveal(s[1], s[3], Fog.BELL if maxf(absf(s[1]), absf(s[3])) > Terrain.HALF else 420.0)
 	Roast.offer(story, Vector3(s[1], s[2] + 0.45, s[3]) + Vector3(0.9, 0, 0.9), ways._on_road)
 	Fire.make(self, Vector3(s[1], s[2] + 0.45, s[3]) + Vector3(0.9, 0, 0.9), 0.3, 2.4, 11.0)
 

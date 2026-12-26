@@ -78,6 +78,8 @@ The generated files are committed, so this is only needed after changing a scrip
     python tools/make_wide.py               the 10 by 30 km round the valley; cuts the passes into what make_land.py has just written, so run it once after each make_land.py
     python tools/make_towns.py              the two cities, and the streets of every place; after make_wide.py
     python tools/make_steads.py             what stands beside the roads, where the chapters outside the valley are played, and the map; after make_towns.py
+    python tools/make_steads.py --stages    only where the chapters are played; the steads keep their numbers, which saves rely on
+    python tools/make_country.py            the 934 small things beside and between the roads; after make_steads.py
     python tools/make_herbs.py              where the winter herbs grow; after make_steads.py
     python tools/make_roads.py              the lie of the roads, for the ruts in them; after make_wide.py
     python tools/make_face.py               pores, creases, freckles and stubble for every face
@@ -109,7 +111,7 @@ A line of dialogue is found by a hash of the speaker and the words. After changi
     godot --path game -- --sandbox --bot --talk --mission=5          talks to whoever the story waits for, checks that the marker moves on
     godot --path game -- --sandbox --flow                            new game, death, retry, title, continue
     godot --path game -- --sandbox --mission=6 --abroad --shots=a/   all 17 places, a gallop, a far lake; --few or --place=6,10 for some
-    godot --path game -- --sandbox --mission=6 --folk --shots=a/     the people beyond the valley, every task to its reward, and a ride; --task=mill for one
+    godot --path game -- --sandbox --mission=6 --folk --shots=a/     the people beyond the valley, every task to its reward by both its ways, and a ride; --task=mill for one, --other for the second ways only
     godot --path game -- --sandbox --mission=6 --town --part=day     a city by day: walkers, stalls, greetings, answers, the stowed axe; --part=night: the way home, beds, a night's sleep; --part=bed; --part=home for Kaltental; --part=fort --place=6 for the tents; --place=8 for the other city
     godot --path game -- --sandbox --mission=6 --notices             notice boards, a kept picture, the singers, the bed by the stove; --all for every board
     godot --path game -- --sandbox --mission=6 --sheets              the clerk's drawings: found, dug up, in the book; --draw takes the pictures they are made from
@@ -120,6 +122,7 @@ A line of dialogue is found by a hash of the speaker and the words. After changi
     godot --path game -- --sandbox --mission=6 --weather             each kind of weather by day and by night
     godot --path game -- --sandbox --mission=6 --deeds               the house with every trophy in it
     godot --path game -- --sandbox --mission=6 --works               a vein broken, a chest opened, a bell rung, a hand warmed: each with its own movement
+    godot --path game -- --sandbox --mission=6 --explore             tasks in every village and how they are found, blank map, marks, the compass in stretches, what the skill tree keeps to itself, one of each small thing; --part=help, map or land
     godot --path game -- --sandbox --mission=6 --flay                a hind from both sides, a fox and a wolf skinned, a hare taken
     godot --path game -- --sandbox --mission=6 --roast               meat and fish held over a fire by the road: raw, brown and burnt
     godot --path game -- --sandbox --mission=6 --smudge              herbs gathered in eight places, then the house smoked on foot; --home for four places only

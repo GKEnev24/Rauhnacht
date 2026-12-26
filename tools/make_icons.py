@@ -2541,6 +2541,114 @@ def smoke(i):
         i.line(*curve((x, 61), (x - 13 * s, 46), (x, 32)), *curve((x, 32), (x + 13 * s, 18), (x, 3)), w=4.2)
 
 
+# ---- What stands in the country
+
+@icon
+def flag(i):  # his own mark on the map
+    i.line((17, 4), (17, 62), w=4.6)
+    i.poly(*curve((20, 7), (33, 1), (44, 9)), *curve((44, 9), (52, 14), (61, 9)), *curve((61, 34), (52, 40), (43, 34)), *curve((43, 34), (32, 27), (20, 33)))
+    i.disc(17, 4, 3.6)
+
+
+@icon
+def lamp(i):  # a lantern on an arm
+    i.line((12, 3), (12, 62), w=5)
+    i.line((12, 9), (46, 9), w=4)
+    i.line((12, 25), (27, 10), w=3)
+    i.line((42, 9), (42, 17), w=2.4)
+    i.poly((33, 23), (42, 16), (51, 23))
+    i.poly((33, 25), (51, 25), (53, 48), (31, 48))
+    i.poly(*curve((42, 29), (50, 38), (42, 45)), *curve((42, 45), (34, 38), (42, 29)), cut=True)
+    i.line((30, 50), (54, 50), w=3.4)
+
+
+@icon
+def signpost(i):
+    i.line((31, 3), (31, 62), w=5.4)
+    i.poly((8, 9), (50, 9), (60, 17), (50, 25), (8, 25))
+    i.poly((56, 30), (16, 30), (6, 38), (16, 46), (56, 46))
+    for y, a, b in ((17, 15, 46), (38, 20, 50)):
+        i.line((a, y), (b, y), w=2.6, cut=True)
+
+
+@icon
+def cairn(i):
+    for x, y, a, b in ((32, 55, 25, 8), (29, 40, 19, 7), (35, 26, 13.5, 6.5), (30, 14, 9, 5), (33, 5, 5, 3.4)):
+        i.disc(x, y, a, b)
+    for y, a, b in ((47.6, 12, 50), (33, 18, 46), (19.8, 23, 41), (9, 26, 37)):
+        i.line((a, y), (b, y), w=1.6, cut=True)
+
+
+@icon
+def spring(i):  # a well under its roof
+    i.poly((32, 2), (60, 20), (4, 20))
+    i.line((14, 20), (14, 42), w=4)
+    i.line((50, 20), (50, 42), w=4)
+    i.line((32, 20), (32, 30), w=2)
+    i.poly((26, 30), (38, 30), (36, 39), (28, 39))
+    i.poly((6, 42), (58, 42), (54, 62), (10, 62))
+    for a, b in (((8, 52), (56, 52)), ((24, 43), (24, 52)), ((41, 43), (41, 52)), ((32, 52), (32, 62)), ((18, 52), (18, 62)), ((46, 52), (46, 62))):
+        i.line(a, b, w=1.8, cut=True)
+
+
+@icon
+def hayrack(i):
+    i.poly((32, 2), (62, 17), (58, 22), (32, 9), (6, 22), (2, 17))
+    i.line((11, 20), (11, 62), w=4.4)
+    i.line((53, 20), (53, 62), w=4.4)
+    for a, b in (((17, 24), (25, 50)), ((27, 22), (30, 50)), ((37, 22), (34, 50)), ((47, 24), (39, 50)), ((22, 25), (40, 47)), ((42, 25), (24, 47))):
+        i.line(a, b, w=3.2, taper=2)
+    i.line((12, 51), (52, 51), w=3.6)
+
+
+@icon
+def peak(i):  # a height one can see far from
+    i.poly((2, 60), (25, 17), (36, 36), (43, 26), (62, 60))
+    i.poly((25, 24), (16, 41), (22, 38), (27, 43), (32, 37), cut=True)
+    i.line((25, 2), (25, 18), w=3.4)
+    i.line((19, 7), (31, 7), w=3.4)
+
+
+@icon
+def snare(i):
+    i.line((11, 22), (11, 62), w=5)
+    i.line((53, 22), (53, 62), w=5)
+    i.line(*curve((11, 25), (32, 6), (53, 25)), w=3.4)
+    i.line((32, 16), (32, 24), w=2.6)
+    i.arc(32, 39, 14, w=3)
+    i.disc(32, 25, 3.6)
+
+
+@icon
+def log(i):  # a trunk to be cut up
+    i.poly((14, 26), (52, 14), (60, 34), (22, 50))
+    i.disc(17, 38, 11, 13)
+    i.arc(17, 38, 11, w=2, ry=13, cut=True)
+    i.arc(17, 38, 5.4, w=1.8, ry=6.6, cut=True)
+    i.line((34, 27), (50, 21), w=1.8, cut=True)
+    i.line((33, 36), (54, 28), w=1.8, cut=True)
+    i.line((40, 19), (35, 6), w=5, taper=2.4)
+
+
+@icon
+def wheel(i):
+    i.arc(32, 32, 26, w=6)
+    i.disc(32, 32, 7)
+    for a in range(0, 360, 45):
+        r = math.radians(a + 12)
+        i.line((32, 32), (32 + math.cos(r) * 25, 32 + math.sin(r) * 25), w=3.4)
+    i.disc(32, 32, 2.6, cut=True)
+
+
+@icon
+def dig(i):  # something under the snow
+    i.poly(*curve((2, 48), (18, 40), (32, 46)), *curve((32, 46), (46, 40), (62, 48)), (62, 62), (2, 62))
+    i.line((42, 3), (27, 36), w=4.6)
+    i.line((36, 1), (48, 6), w=4)
+    i.poly((20, 32), (35, 38), (27, 53), *curve((22, 52), (15, 46), (20, 32)))
+    i.poly((18, 55), (24, 53), (28, 58), (20, 60), cut=True)
+
+
 def finish(im, seed):
     """The knife rounds every corner a little and never runs quite straight."""
     rng = np.random.default_rng(seed)

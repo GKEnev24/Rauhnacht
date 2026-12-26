@@ -2,7 +2,7 @@ class_name Director
 extends Node
 ## The machinery the story is told with: lines, shots, objectives, fights, chases, places to use, interiors.
 
-const NAMES := {"matthias": "Matthias", "peddler": "Ignaz", "kunz": "Kunz", "rosa": "Rosa", "lorenz": "Lorenz", "gretl": "Gretl", "ambros": "Brother Ambros", "barbara": "Barbara", "dorn": "Captain Dorn", "ilse": "Ilse", "matz": "Matz", "traudl": "Traudl", "urban": "Urban", "zenta": "Zenta", "severin": "Severin", "franzi": "Franzi", "jakob": "Jakob", "liesl": "Liesl", "benedikt": "Father Benedikt", "hanne": "Hanne", "korbinian": "Korbinian", "voss": "Burgomaster Voss", "reiss": "Captain Reiss", "ottilie": "Ottilie", "veit": "Old Veit", "perchta": "Frau Perchta", "krampus": "Krampus", "saint": "Nikolaus", "marta": "Marta", "man_1": "Jakob", "man_2": "Old Anton", "woman_1": "Greta", "beak": "The Long Beak", "walburga": "Walburga", "child_1": "Emil", "child_2": "Anni", "percht": "Masked man", "stranger": "The stranger", "carver": "Sepp the carver", "ruprecht": "Knecht Ruprecht", "jost": "Jost", "agnes": "Agnes", "soldier": "The man you were", "child_3": "Leni", "brine": "The boy in the barrel", "trooper": "Tilly's soldier", "huntsman": "The Huntsman", "anselm": "Brother Anselm", "cellarer": "The Cellarer", "burgher": "Pankraz", "youth": "Wastl", "maid": "Veronika", "granny": "Kreszenz", "caspar": "Caspar Rohm", "vroni": "Red Vroni", "gori": "Lame Gori", "pater": "The False Priest", "schinder": "The Knacker", "wolf": "Sergeant Wolf"}
+const NAMES := {"matthias": "Matthias", "theres": "Theres", "florian": "Florian", "afra": "Afra", "ruf": "Corporal Ruf", "balthes": "Balthes", "wendel": "Wendel", "notburga": "Notburga", "leonhard": "Leonhard", "emmeram": "Emmeram", "regina": "Regina", "kilian": "Kilian", "peddler": "Ignaz", "kunz": "Kunz", "rosa": "Rosa", "lorenz": "Lorenz", "gretl": "Gretl", "ambros": "Brother Ambros", "barbara": "Barbara", "dorn": "Captain Dorn", "ilse": "Ilse", "matz": "Matz", "traudl": "Traudl", "urban": "Urban", "zenta": "Zenta", "severin": "Severin", "franzi": "Franzi", "jakob": "Jakob", "liesl": "Liesl", "benedikt": "Father Benedikt", "hanne": "Hanne", "korbinian": "Korbinian", "voss": "Burgomaster Voss", "reiss": "Captain Reiss", "ottilie": "Ottilie", "veit": "Old Veit", "perchta": "Frau Perchta", "krampus": "Krampus", "saint": "Nikolaus", "marta": "Marta", "man_1": "Jakob", "man_2": "Old Anton", "woman_1": "Greta", "beak": "The Long Beak", "walburga": "Walburga", "child_1": "Emil", "child_2": "Anni", "percht": "Masked man", "stranger": "The stranger", "carver": "Sepp the carver", "ruprecht": "Knecht Ruprecht", "jost": "Jost", "agnes": "Agnes", "soldier": "The man you were", "child_3": "Leni", "brine": "The boy in the barrel", "trooper": "Tilly's soldier", "huntsman": "The Huntsman", "anselm": "Brother Anselm", "cellarer": "The Cellarer", "burgher": "Pankraz", "youth": "Wastl", "maid": "Veronika", "granny": "Kreszenz", "caspar": "Caspar Rohm", "vroni": "Red Vroni", "gori": "Lame Gori", "pater": "The False Priest", "schinder": "The Knacker", "wolf": "Sergeant Wolf"}
 const VISEME := {"a": "viseme_aa", "e": "viseme_E", "i": "viseme_I", "o": "viseme_O", "u": "viseme_U", "p": "viseme_PP", "f": "viseme_FF", "s": "viseme_SS", "d": "viseme_DD"}
 const FACE := {
 	"anger": {"browDownLeft": 0.9, "browDownRight": 0.9, "noseSneerLeft": 0.4, "noseSneerRight": 0.4},
@@ -26,6 +26,8 @@ var inside := ""
 var chasing := false
 ## Walking in the procession, and the moments in it when nobody may move.
 var quiet := false
+## Whose name stands under a voice that several share, while one of them speaks.
+var called := {}
 var still := false
 ## True while a mission holds the player in a fight or a scene, so the open world keeps quiet.
 var busy := false
@@ -808,7 +810,7 @@ func say(who: String, text: String, mood := "", film := true) -> void:
 		_prev = who
 		await get_tree().process_frame
 		return
-	hud.subtitle(NAMES[who], text)
+	hud.subtitle(called.get(who, NAMES[who]), text)
 	var left := _voice_line(who, text) + 0.28
 	var shown := hud.in_cinema() and _pictured(who)
 	while left > 0.0 and not _skip:

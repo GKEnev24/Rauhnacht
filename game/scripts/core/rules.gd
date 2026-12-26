@@ -387,17 +387,17 @@ static func cost(ability: String) -> float:
 
 ## How hard enemies hit.
 static func hurt() -> float:
-	return [0.55, 0.88, 1.12][Game.settings.difficulty] * (1.0 + 0.008 * Game.state.mission)
+	return [0.58, 1.15, 1.45][Game.settings.difficulty] * (1.0 + [0.008, 0.014, 0.018][Game.settings.difficulty] * Game.state.mission)
 
 
 ## How much they can take. His axe grows sharper through the night, and so the common ones grow tougher.
 static func tough(boss: bool) -> float:
-	return [1.05, 1.28, 1.5][Game.settings.difficulty] if boss else [0.75, 1.02, 1.25][Game.settings.difficulty] * (1.0 + [0.02, 0.05, 0.06][Game.settings.difficulty] * Game.state.mission)
+	return [1.05, 1.4, 1.65][Game.settings.difficulty] if boss else [0.75, 1.15, 1.4][Game.settings.difficulty] * (1.0 + [0.02, 0.05, 0.06][Game.settings.difficulty] * Game.state.mission)
 
 
 ## How quickly their guard gives way.
 static func crack() -> float:
-	return [1.25, 1.0, 0.9][Game.settings.difficulty]
+	return [1.25, 0.94, 0.84][Game.settings.difficulty]
 
 
 ## Turns, as in God of War: there are always the same few attack tokens, and the difficulty sets what a turn costs.
@@ -412,29 +412,29 @@ static func price(foe_data: Dictionary) -> int:
 
 ## How watchful they are: how readily they guard and slip away.
 static func wary() -> float:
-	return [0.35, 1.0, 1.4][Game.settings.difficulty]
+	return [0.35, 1.3, 1.7][Game.settings.difficulty]
 
 
 ## How often a blow is held back a moment to catch whoever answers too early.
 static func feint() -> float:
-	return [0.0, 0.16, 0.28][Game.settings.difficulty]
+	return [0.0, 0.24, 0.36][Game.settings.difficulty]
 
 
 ## Seconds between one attacker finishing and the next stepping in. A single enemy has nobody to wait for.
 static func pause(crowd: int) -> float:
-	return ([2.2, 1.6, 0.9] if crowd > 1 else [1.5, 0.7, 0.4])[Game.settings.difficulty]
+	return ([2.2, 1.05, 0.6] if crowd > 1 else [1.5, 0.5, 0.3])[Game.settings.difficulty]
 
 
 ## Rest between one enemy's own attacks.
 static func calm() -> float:
-	return [1.3, 1.0, 0.85][Game.settings.difficulty]
+	return [1.3, 0.85, 0.72][Game.settings.difficulty]
 
 
 ## How long a blow is announced: lower is slower.
 static func slow() -> float:
-	return [0.90, 1.0, 1.08][Game.settings.difficulty]
+	return [0.90, 1.05, 1.13][Game.settings.difficulty]
 
 
 ## Health that each kill gives back.
 static func spoils() -> float:
-	return [7.0, 3.0, 0.0][Game.settings.difficulty]
+	return [7.0, 0.0, 0.0][Game.settings.difficulty]

@@ -72,6 +72,8 @@ var _new := 0.0
 var _quiet := 0.0
 var _met := {}
 var _declined := {}
+## When a village next says who needs help.
+var _told := {}
 var _door := {}
 var _notices := {}
 var _room: Node3D
@@ -122,6 +124,9 @@ func _leave() -> void:
 	for r: Dictionary in all:
 		_away(r)
 	all = []
+	for r: Dictionary in _kin:
+		story.spots.erase(r.spot)
+		folk.gone(r.key, true)
 	_kin = []
 	for w in _wares:
 		w.queue_free()
@@ -137,7 +142,7 @@ func _leave() -> void:
 func _at_home() -> void:
 	_rows = wilds.valley.land.buildings.map(func(b: Array) -> Array: return [b[0] if b[0] != "farm" else "", b[1], b[3], b[4]])
 	for who: String in ["man_1", "man_2", "woman_1"]:
-		_kin.append({"key": who, "name": Director.NAMES[who], "voice": who, "model": who, "n": who.hash() % 997, "shop": "", "a": null, "want": ""})
+		_kin.append({"key": who, "name": Director.NAMES[who], "voice": who, "model": who, "n": who.hash() % 997, "shop": "", "a": null, "want": "", "spot": {}, "was": null})
 
 
 ## Whoever of Kaltental has gone to bed behind this door.
@@ -156,7 +161,9 @@ func _muster(i: int) -> void:
 	_new = 0.0
 	if i == KALTENTAL:
 		_at_home()
+		_tell_who(i)
 		return
+	_tell_who(i)
 	var q: Array = folk.places()[i]
 	_rows = q[6]
 	var rng := RandomNumberGenerator.new()
@@ -202,7 +209,8 @@ func _muster(i: int) -> void:
 	# Those with a task or a trade of their own first
 	for who: String in Folk.PEOPLE:
 		if Folk.PEOPLE[who][0] == i:
-			var r := _body(who, Director.NAMES[who], who, who, rng)
+			var row: Array = Folk.PEOPLE[who]
+			var r := _body(who, Director.NAMES[who], Folk.voice(who), row[5] if row.size() > 5 else who, rng)
 			r.post = _by_fire(Folk.PEOPLE[who])
 			r.off = 0.0
 			lodge.call(r)
@@ -259,6 +267,34 @@ func _muster(i: int) -> void:
 			r.sings = _choir.at[k]
 
 
+## Whoever comes into a village hears who is looking for help there. The compass and the map show where they stand.
+func _tell_who(i: int) -> void:
+	var who: Array = Folk.TASKS.map(func(q: Dictionary) -> String: return q.who).filter(func(w: String) -> bool: return Folk.PEOPLE[w][0] == i and not folk.asks(w).is_empty())
+	for w: String in who:
+		Waysides.know("lead_" + w)
+	var names := who.map(func(w: String) -> String: return Director.NAMES[w])
+	if names.is_empty() or Time.get_ticks_msec() < _told.get(i, 0):
+		return
+	_told[i] = Time.get_ticks_msec() + 600000
+	var last: String = names.pop_back()
+	story.hud.gain("%s here" % (last + " needs help" if names.is_empty() else ", ".join(names) + " and " + last + " need help"), Look.BONE, "subtitles")
+
+
+## Kaltental's own can be spoken to while there is something to speak of.
+func _reach(r: Dictionary) -> void:
+	var a: Actor = r.a
+	if is_instance_valid(r.was) and is_same(r.was, a) or r.was == null and a == null:
+		return
+	story.spots.erase(r.spot)
+	r.was = a
+	r.spot = {}
+	if a == null:
+		folk.gone(r.key, true)
+		return
+	folk._here[r.key] = a
+	r.spot = story.spot(a, "Speak with %s" % r.name, func() -> void: _talk(r), 2.3, func() -> bool: return is_instance_valid(a) and a.visible and folk.wants(r.key) and not story.busy and not story.player.small and story.offer.is_empty())
+
+
 func _body(key: String, called: String, voice: String, model: String, rng: RandomNumberGenerator) -> Dictionary:
 	if model == "":
 		for k: Array in KINDS:
@@ -285,7 +321,7 @@ func _g(x: float, z: float) -> Vector3:
 func _by_fire(row: Array) -> Array:
 	var p := folk._round_fire(row[0], row[1], row[2])
 	for k in 12:
-		if not Folk.PEOPLE.values().has(row) and not _clear(p):
+		if (row.size() > 4 or not Folk.PEOPLE.values().has(row)) and not _clear(p):
 			p = folk._round_fire(row[0], row[1], row[2] + 0.3 * (k + 1))
 	var c := folk._hearth(row[0])
 	return [p, atan2(c.x - p.x, c.z - p.z), row[3]]
@@ -536,6 +572,8 @@ func by_name(key: String) -> Dictionary:
 
 ## Where to look for somebody, and their door if they have gone to bed.
 func whereabouts(key: String) -> Vector3:
+	if Folk.PEOPLE.get(key, [0])[0] == KALTENTAL:
+		return story.cast[key].global_position if story.here(key) else Vector3.INF
 	var r := by_name(key)
 	if r.is_empty():
 		return Vector3.INF
@@ -837,6 +875,7 @@ func _meet(p: Vector3) -> void:
 		return
 	for r: Dictionary in _kin:
 		r.a = story.cast.get(r.key) as Actor if story.here(r.key) else null
+		_reach(r)
 	for r: Dictionary in all + _kin:
 		if r.a == null or not r.a.visible or r.has("cover"):
 			continue
@@ -853,7 +892,7 @@ func _meet(p: Vector3) -> void:
 					r.want = ""
 				else:
 					r.a.walk(p + (r.a.global_position - p).normalized() * 1.9, 2.0 if d > 6.0 else 1.5)
-			elif d < 3.4:
+			elif d < (5.5 if Folk.STAY.has(r.key) else 3.4):
 				_quiet = 12.0
 				r.erase("hails")
 				r.want = ""
@@ -943,7 +982,10 @@ func _answer(r: Dictionary) -> void:
 			_say(r, _line(r, "back"))
 		1:
 			_say(r, _line(r, "news"))
-			if wilds.ways.hear(["wagon", "camp", "trail"][r.n % 3]) != "" or wilds.ways.point_out():
+			var who := folk.tell_of()
+			if who != "":
+				story.hud.gain("%s in %s is looking for help. It is in the book" % [Director.NAMES[who], folk.village(who)[0]], Look.BONE, "quests")
+			elif wilds.ways.hear(["wagon", "camp", "trail"][r.n % 3]) != "" or wilds.ways.point_out():
 				story.hud.gain("Marked on the map", Look.BONE, "map")
 		2:
 			await get_tree().create_timer(1.2, false).timeout

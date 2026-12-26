@@ -102,6 +102,8 @@ static func clearings() -> Array:
 		out.append([s[0], s[1], 2.5])
 	for h: Array in Herbs.all():
 		out.append([h[0], h[1], 2.0])
+	for c: Array in Country.all():
+		out.append([c[0], c[1], Country.ROOM.get(c[2], 2.0)])
 	for q: Array in TRAILS:
 		for p: Array in q[1]:
 			out.append([p[0], p[1], 2.0])
@@ -148,8 +150,8 @@ static func know(key: String) -> void:
 		Game.state.known.append(key)
 
 
-## Everything on the map that he has seen or heard of: [x, z, icon, done, name].
-static func signs() -> Array:
+## Everything on the map that he has seen or heard of: [x, z, icon, done, name], and for what stands beside the roads its kind and size.
+static func signs(only_known := false) -> Array:
 	var out := []
 	for i in CAMPS.size():
 		if "camp%d" % i in Game.state.known:
@@ -172,12 +174,16 @@ static func signs() -> Array:
 		if "run%d" % i in Game.state.known:
 			var at := _start(i)
 			out.append([at.x, at.z, "sledge", false, RUNS[i][0]])
-	# Whoever has rung a bell has seen what lies round it
-	var rung: Array = Game.state.shrines.map(func(i: int) -> Vector2: return Vector2(bells[i][1], bells[i][3]))
 	for i in steads().size():
 		var s: Array = steads()[i]
-		if "stead%d" % i in Game.state.known or rung.any(func(b: Vector2) -> bool: return b.distance_to(Vector2(s[1], s[3])) < 2400.0):
-			out.append([s[1], s[3], STEADS[s[5]][0], found("stead%d" % i), s[0], s[5]])
+		if "stead%d" % i in Game.state.known or not only_known and Fog.seen(s[1], s[3]):
+			out.append([s[1], s[3], STEADS[s[5]][0], found("stead%d" % i), s[0], s[5], 9.5])
+	if only_known:
+		return out
+	for i in Country.all().size():
+		var c: Array = Country.all()[i]
+		if Fog.seen(c[0], c[1]):
+			out.append([c[0], c[1], Country.KINDS[c[2]][0], found("land%d" % i), Country.KINDS[c[2]][1], c[2], 7.0])
 	return out
 
 
@@ -215,6 +221,9 @@ func _physics_process(dt: float) -> void:
 	if _t > 0.0:
 		return
 	_t = 0.25
+	if story.inside == "" and player.global_position.y > -50.0 and not story.hud.in_cinema():
+		Fog.recall()
+		Fog.walk(player.global_position)
 	var out: bool = Game.state.mission >= 1 and story.inside == "" and not story.chasing and not story.quiet and player.global_position.y > -50.0
 	if not out or story.hud.in_cinema():
 		return
@@ -241,6 +250,7 @@ func _physics_process(dt: float) -> void:
 			_thing("herb%d" % i, h[0], h[1], 90.0, p, func(root: Node3D, spots: Array) -> void: Herbs.grow(root, spots, i, self))
 			if d < 45.0 * sight and not found("herb%d" % i):
 				_marks.append(["herb", Vector3(h[0], p.y, h[1]), 1e9])
+	Country.step(self, p, sight)
 	for i in HOLES.size():
 		var h: Array = HOLES[i]
 		_thing("hole%d" % i, h[0], h[1], 150.0, p, func(root: Node3D, spots: Array) -> void: spots.append(wilds.hole(Vector3(h[0], valley.terrain.ground(Vector3(h[0], 0, h[1])).y, h[1]), Vector3.RIGHT, root, h[2])))
@@ -790,7 +800,7 @@ func _wander(step: float, p: Vector3) -> void:
 		_row = WANDERERS[k]
 		_hailed = false
 		_who = Actor.make(story.main, "wanderer", o, atan2(p.x - o.x, p.z - o.z), "idle", _row[0])
-		_next = randf_range(110.0, 190.0)
+		_next = randf_range(75.0, 140.0)
 		return
 
 

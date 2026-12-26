@@ -643,7 +643,7 @@ func _bell_road() -> void:
 		await say("benedikt", "They do not trouble an old priest. There is so little left on me to eat.", "warm")
 		await say("matthias", "One of them spoke, Father. It asked for its daughter.")
 		await say("benedikt", "The Devil is a ventriloquist, my son. Do not answer him.")
-		await say("benedikt", "You will need silver before you face the drowned one. The old mine at Eisenau, in the north. It is a long road, so take the mare. The smith is waiting at its mouth.")
+		await say("benedikt", "You will need silver before you face the drowned one. There is an old digging in the north, beside the road to Obergmünd. Take the mare. The smith is waiting at its mouth.")
 		uncine()
 		mark(5)
 
@@ -682,7 +682,7 @@ func _silver() -> void:
 		var k := actor("korbinian", out(-466, -228), 0.4, "arms_folded")
 		lurk(0, ["runner", "reaver"])
 		lurk(2, ["reaver", "runner", "ringer"])
-		await go("Meet the smith at the silver mine of Eisenau", mouth, 9.0)
+		await go("Meet the smith at the old silver mine in the north", mouth, 9.0)
 		await clear()
 		cine()
 		stage(out(-468.6, -224.4), PI)

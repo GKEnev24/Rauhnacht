@@ -15,7 +15,7 @@ const KEYS := {"forward": KEY_W, "back": KEY_S, "left": KEY_A, "right": KEY_D, "
 const BUTTONS: Array[int] = [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE, MOUSE_BUTTON_XBUTTON1, MOUSE_BUTTON_XBUTTON2]
 
 ## Everything a playthrough remembers.
-const NEW_GAME := {"tale": 2, "hour": -1.0, "mission": 0, "step": 0, "waves": 0, "xp": 0, "points": 0, "level": 1, "skills": [], "ore": 0, "coins": 12, "goods": {}, "gear": ["axe"], "weapon": "axe", "body": "", "arms": "", "meal": {}, "drunk": 0.0, "purses": {}, "axe": 1, "abilities": [], "flasks": 3, "shrines": [], "camps": [], "names": [], "hunts": [], "chests": [], "flags": {}, "tasks": {}, "job": {}, "finds": [], "known": [], "records": {}, "pos": null, "inside": "", "ending": "", "time": 0.0, "deaths": 0}
+const NEW_GAME := {"tale": 2, "hour": -1.0, "mission": 0, "step": 0, "waves": 0, "xp": 0, "points": 0, "level": 1, "skills": [], "ore": 0, "coins": 12, "goods": {}, "gear": ["axe"], "weapon": "axe", "body": "", "arms": "", "meal": {}, "drunk": 0.0, "purses": {}, "axe": 1, "abilities": [], "flasks": 3, "shrines": [], "camps": [], "names": [], "hunts": [], "chests": [], "flags": {}, "tasks": {}, "job": {}, "finds": [], "known": [], "records": {}, "seen": "", "marks": [], "track": "", "paths": {}, "pos": null, "inside": "", "ending": "", "time": 0.0, "deaths": 0}
 
 var state := NEW_GAME.duplicate(true)
 var settings := {"quality": 2, "fullscreen": true, "vsync": true, "fps": 1, "master": 0.9, "music": 0.7, "sfx": 0.9, "voice": 1.0, "wind": 0.7, "sensitivity": 1.0, "invert_y": false, "subtitles": true, "subtitle_size": 1, "difficulty": 1, "shake": true}
@@ -214,6 +214,7 @@ func _input(e: InputEvent) -> void:
 
 func new_game() -> void:
 	state = NEW_GAME.duplicate(true)
+	Fog.read("")
 
 
 func flag(name: String) -> bool:
@@ -383,6 +384,7 @@ var _kept := {}
 
 
 func save() -> void:
+	state.seen = Fog.text()
 	_kept = state.duplicate(true)
 	if sandbox and save_path == SAVE:
 		return
@@ -416,6 +418,7 @@ func load_save() -> bool:
 		return false
 	state = d
 	_kept = d.duplicate(true)
+	Fog.read(state.seen)
 	return true
 
 
@@ -428,7 +431,7 @@ func _read_save() -> Dictionary:
 		return {}
 	var out := NEW_GAME.duplicate(true)
 	for k: String in out:
-		if k in ["waves", "tale", "hour", "coins", "goods", "gear", "weapon", "body", "arms", "meal", "drunk", "purses", "tasks", "job", "finds", "known", "records"] and not parsed.has(k):
+		if k in ["waves", "tale", "hour", "coins", "goods", "gear", "weapon", "body", "arms", "meal", "drunk", "purses", "tasks", "job", "finds", "known", "records", "seen", "marks", "track", "paths"] and not parsed.has(k):
 			continue # saved before 4.3
 		var v: Variant = parsed.get(k)
 		if k == "pos":
@@ -462,12 +465,16 @@ func _read_save() -> Dictionary:
 	for k: Variant in out.records.keys():
 		if not out.records[k] is float:
 			out.records.erase(k)
+	out.marks = out.marks.filter(func(m: Variant) -> bool: return m is Array and m.size() == 2 and m.all(func(v: Variant) -> bool: return v is float))
+	for id: Variant in out.paths.keys():
+		if not out.paths[id] is float:
+			out.paths.erase(id)
 	out.job = Jobs.sound(out.job, out.tasks.get("job"))
 	for id: Variant in out.tasks.keys():
 		if id is String and id == "job" and not out.job.is_empty():
 			continue
 		var known := Folk.TASKS.filter(func(q: Dictionary) -> bool: return q.id == id)
-		if known.is_empty() or not out.tasks[id] is float or out.tasks[id] >= known[0].steps.size():
+		if known.is_empty() or not out.tasks[id] is float or out.tasks[id] >= Folk.steps(known[0], out.paths).size():
 			out.tasks.erase(id)
 	for k: String in ["shrines", "camps", "names", "hunts", "chests"]:
 		out[k] = out[k].map(func(v: Variant) -> int: return int(v))

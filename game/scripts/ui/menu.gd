@@ -324,8 +324,9 @@ func fighting() -> void:
 	middle.call(sc, 1520.0)
 	# What the tree has unlocked stands with the rest
 	var own := Rules.SKILLS.keys().filter(func(id: String) -> bool: return Rules.SKILLS[id].size() > 4 and Game.has(id)).map(func(id: String) -> Array: return [id, Rules.SKILLS[id][1], Rules.SKILLS[id][4], Rules.SKILLS[id][2]])
-	sc.custom_minimum_size.y = minf(122.0 * ceilf((10 + own.size()) / 2.0), 740.0)
-	for q: Array in [["b1", "The Chain", ["light", "light", "light", "light"], "Four quick blows. The last is the hardest."], ["b3", "Parry and Strike Back", ["parry", "light"], "Parry just as the blow lands, then answer at once."]] + Rules.TECHNIQUES + own:
+	var taught := Rules.TECHNIQUES.filter(func(q: Array) -> bool: return Game.flag(q[0]))
+	sc.custom_minimum_size.y = minf(122.0 * ceilf((2 + taught.size() + own.size()) / 2.0), 740.0)
+	for q: Array in [["b1", "The Chain", ["light", "light", "light", "light"], "Four quick blows. The last is the hardest."], ["b3", "Parry and Strike Back", ["parry", "light"], "Parry just as the blow lands, then answer at once."]] + taught + own:
 		var row := HBoxContainer.new()
 		row.custom_minimum_size = Vector2(720, 96)
 		row.add_theme_constant_override("separation", 22)
@@ -477,7 +478,8 @@ func keys() -> void:
 				col.add_child(Look.label(q[0], 25, Look.BRASS, "caps"))
 				col.add_child(Look.rule())
 			elif q.size() == 2:
-				col.add_child(_key_row(q[0], Rules.ABILITIES[q[1]].name, q[1]))
+				var has: bool = q[1] in Game.state.abilities
+				col.add_child(_key_row(q[0], Rules.ABILITIES[q[1]].name if has else "A power still to come", q[1] if has else "lock"))
 			else:
 				col.add_child(_key_row(q[0], q[1], q[2]))
 	middle.call(Look.gap(18))
@@ -778,12 +780,10 @@ func _skill_node(id: String, own: bool, can: bool, r: float) -> Button:
 		b.draw_arc(m, r - 1.5, 0, TAU, 64, Look.BRASS if own or ready_ else (Color("8d8678") if can else Color("4a453d")), 4.0 if own else 2.5, true)
 		if own:
 			b.draw_arc(m, r - 7, 0, TAU, 64, Color(Look.BRASS, 0.45), 1.0, true)
-		Look.sign(b, id, m, r * 0.68, Color("f3dfb4") if own else (Look.BONE if can else Color("6f685c")))
-		if not own and not can:
-			var at := m + Vector2(r, r) * 0.70
-			b.draw_circle(at, 14, Color("0b0c0f"), true, -1, true)
-			b.draw_arc(at, 14, 0, TAU, 28, Color("4a453d"), 1.5, true)
-			Look.sign(b, "lock", at, 8.5, Color("8d8678")))
+		if own or can:
+			Look.sign(b, id, m, r * 0.68, Color("f3dfb4") if own else Look.BONE)
+		else:
+			Look.sign(b, "lock", m, r * 0.42, Color("6f685c")))
 	# One that can be learned now breathes; one just learned rings
 	if ready_ or id == _fresh:
 		var ring := Control.new()
@@ -808,6 +808,12 @@ func _skill_side(side: VBoxContainer, id: String, own: bool, can: bool) -> void:
 		side.remove_child(c)
 		c.queue_free()
 	var s: Array = Rules.SKILLS[id]
+	if not own and not can:
+		# What grows further up stays a surprise until the one before it is learned
+		_portrait(side, "lock", s[0], "Not yet known", Look.DIM)
+		side.add_child(Look.para("It shows itself when you have learned %s." % (Rules.SKILLS[Rules.needs(id)][1] if Game.has(Rules.needs(id)) or Rules.can_learn(Rules.needs(id)) else "what grows below it"), 28))
+		_experience(side)
+		return
 	_portrait(side, id, s[0], s[1], Color("f3dfb4") if own else (Look.BONE if can else Look.DIM))
 	side.add_child(Look.para(s[2], 28))
 	if s.size() > 4:
@@ -819,12 +825,14 @@ func _skill_side(side: VBoxContainer, id: String, own: bool, can: bool) -> void:
 	side.add_child(Look.gap(8))
 	if own:
 		side.add_child(_noted("done", "Learned", Look.BRASS))
-	elif not can:
-		side.add_child(_noted("lock", "Learn %s first." % Rules.SKILLS[Rules.needs(id)][1], Look.DIM))
 	elif Game.state.points < 1:
 		side.add_child(_noted("points", "You need a skill point. Fight, find and finish things to earn experience.", Look.DIM))
 	else:
 		side.add_child(Look.hint("interact" if Game.gamepad else "light", "Learn for one skill point", 23))
+	_experience(side)
+
+
+func _experience(side: VBoxContainer) -> void:
 	var push := Control.new()
 	push.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	side.add_child(push)
@@ -943,12 +951,33 @@ func _map(body: HBoxContainer) -> void:
 	chart.valley = valley
 	chart.player = player
 	chart.goal = get_tree().get_first_node_in_group("director").goal_on_map()
+	if story:
+		for q: Array in story.main.wilds.folk.seekers():
+			chart.seekers.append(q[1])
 	chart.tasks = Folk.open().map(func(q: Dictionary) -> Vector3: return story.main.wilds.folk.target(q)) if story else []
+	if story and player and player.global_position.y > -50.0:
+		chart.aim = Track.aim(story)
+		if chart.aim[0] != Vector3.INF and chart.aim[0].y > -50.0:
+			chart.way = Track.way(story, player.global_position, chart.aim[0])
 	chart.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	body.add_child(chart)
 	var side := _side(body)
 	side.add_child(Look.label("Kaltental", 42, Look.BONE, "caps"))
-	for k: Array in [["", Color.WHITE, "You"], ["story", Look.BLOOD, "Where the story leads"], ["bell", Chart.BELL, "Bell shrine"], ["quests", Chart.TASK, "A neighbour's task"], ["camp", Chart.CAMP, "Percht camp"], ["camp", Chart.CLEARED, "Where you have been"], ["house", Chart.PLACE, "Farm or cottage"], ["cross", Chart.PLACE, "Chapel"], ["ember", Chart.PLACE, "Travellers' fire"], ["pyre", Chart.CAMP, "Taken by the masked"]]:
+	side.add_child(Look.para("You have seen %s of the country. The rest is drawn as you go." % ("%.1f %%" % (Fog.share() * 100.0)), 22, Look.DIM, "italic"))
+	side.add_child(Look.hint("stow" if Game.gamepad else "heavy", "Put a mark on the map, or take it away", 22))
+	var own := VBoxContainer.new()
+	side.add_child(own)
+	var fill := func() -> void:
+		for c in own.get_children():
+			c.queue_free()
+		if not Game.state.marks.is_empty() and story:
+			_follow(own, "mark", 24)
+			_add(own, "back", "Take away all %d marks" % Game.state.marks.size() if Game.state.marks.size() > 1 else "Take the mark away", func() -> void:
+				Game.state.marks.clear()
+				chart._after_mark(), 24)
+	fill.call()
+	chart.marked.connect(fill)
+	for k: Array in [["", Color.WHITE, "You"], ["story", Look.BLOOD, "Where the story leads"], ["bell", Chart.BELL, "Bell shrine"], ["subtitles", Chart.TASK, "Somebody needs help"], ["quests", Chart.TASK, "A neighbour's task"], ["flag", Chart.MARK, "Your own mark"], ["camp", Chart.CAMP, "Percht camp"], ["camp", Chart.CLEARED, "Where you have been"], ["house", Chart.PLACE, "Farm or cottage"], ["cross", Chart.PLACE, "Chapel"], ["ember", Chart.PLACE, "Travellers' fire"], ["pyre", Chart.CAMP, "Taken by the masked"]]:
 		var h := HBoxContainer.new()
 		h.add_theme_constant_override("separation", 12)
 		var dot := Control.new()
@@ -1112,21 +1141,33 @@ func _quests(body: HBoxContainer) -> void:
 				s.add_child(Look.label("Next", 22, Look.BRASS, "caps"))
 				s.add_child(Look.para(now, 27, Look.BONE))
 			if story and story.hud.goal != Vector3.INF and story.hud.goal.y > -50.0:
-				s.add_child(_glimpse(story.hud.goal, "story", Look.BLOOD)), "story"])
+				s.add_child(_glimpse(story.hud.goal, "story", Look.BLOOD))
+			_follow(s, ""), "story"])
 	if m >= 1:
 		var given := Folk.open()
 		if not given.is_empty():
 			rows.append(["For the neighbours"])
 		for q: Dictionary in given:
-			var s_: Dictionary = q.steps[Folk.step_of(q.id)]
-			rows.append(["t_" + q.id, q.name, Folk.giver(q), Look.BONE, func(s: Control) -> void:
+			var s_: Dictionary = Folk.steps(q)[Folk.step_of(q.id)]
+			rows.append(["t_" + q.id, q.name, "Followed" if Game.state.track == "task:" + q.id else Folk.giver(q), Look.BONE, func(s: Control) -> void:
 				_page(s, "quests", "Task" if q.who != "" else "Paid work", q.name, s_.next + ".")
 				if q.has("till"):
 					s.add_child(Look.para(_hurry(q), 24, Look.DIM, "italic"))
 				if s_.has("bring"):
 					s.add_child(_measure(minf(Folk.carried(s_.bring) / float(s_.n), 1.0)))
 				if story:
-					s.add_child(_glimpse(story.main.wilds.folk.target(q), "quests", Color("8a6a2c"))), "quests"])
+					s.add_child(_glimpse(story.main.wilds.folk.target(q), "quests", Color("8a6a2c")))
+				_follow(s, "task:" + q.id), "quests"])
+		if not Folk.leads().is_empty():
+			rows.append(["Heard of"])
+		for q: Dictionary in Folk.leads():
+			var row: int = Folk.PEOPLE[q.who][0]
+			var where: String = valley.wide.plan.places[row][0] if row != Town.KALTENTAL else "Kaltental"
+			rows.append(["l_" + q.who, "%s in %s" % [Director.NAMES[q.who], where], "Followed" if Game.state.track == "talk:" + q.who else "", Look.BONE, func(s: Control) -> void:
+				_page(s, "subtitles", "Somebody told you", "%s in %s" % [Director.NAMES[q.who], where], "They are looking for somebody who can help. What it is about, they will tell you themselves.")
+				if story:
+					s.add_child(_glimpse(story.main.wilds.folk.home(q.who), "subtitles", Color("8a6a2c")))
+				_follow(s, "talk:" + q.who), "subtitles"])
 		rows.append(["In the valley"])
 		var land := valley.land
 		rows.append(["camps", "Percht camps", "%d of %d" % [Game.state.camps.size(), land.camps.size()], Look.BONE, func(s: Control) -> void:
@@ -1134,6 +1175,7 @@ func _quests(body: HBoxContainer) -> void:
 			var near := _nearest_camp()
 			if near >= 0:
 				s.add_child(_glimpse(Vector3(land.camps[near][1], 0, land.camps[near][3]), "camp", Color("c9432a")))
+				_follow(s, "camp")
 			for i in land.camps.size():
 				s.add_child(_tally(land.camps[i][0], i in Game.state.camps)), "camp"])
 		rows.append(["names", "Lost names", "%d of %d" % [Game.state.names.size(), Lore.NAMES.size()], Look.BONE, func(s: Control) -> void:
@@ -1151,6 +1193,7 @@ func _quests(body: HBoxContainer) -> void:
 			_page(s, "fir", "At home", "A tree for the house", "It wants eight things, and each of them is sold somewhere else." if Waysides.found("fir") else "There is a corner by the stove with nothing in it, and a young fir in the wood behind the house. Cut it, drag it home, and see what the country has to hang on it.")
 			if not Waysides.found("fir"):
 				s.add_child(_glimpse(Vector3(Yule.FIR.x, 0, Yule.FIR.y), "fir", Color("4f6b3a")))
+				_follow(s, "fir")
 			for id: String in Yule.TRIMS:
 				s.add_child(_tally("%s: %s" % [Rules.GOODS[id].name, Yule.seller(id)], Yule.hung(id))), "fir"])
 		rows.append(["smudge", "The smoking nights", "%d of %d" % [mini(Smudge.nights(), Nights.ALL.size()), Nights.ALL.size()], Look.BONE, func(s: Control) -> void:
@@ -1168,11 +1211,26 @@ func _quests(body: HBoxContainer) -> void:
 		rows.append(["Behind you"])
 		for q: Dictionary in Folk.finished():
 			rows.append(["t_" + q.id, q.name, Director.NAMES[q.who], Look.DIM, func(s: Control) -> void:
-				_page(s, "done", "Finished", q.name, q.late[1]), "done"])
+				_page(s, "done", "Finished", q.name, Folk.late(q)[1]), "done"])
 		for i in range(mini(m, Saga.MISSIONS.size()) - 1, -1, -1):
 			rows.append(["m%d" % i, Saga.MISSIONS[i][0], Saga.MISSIONS[i][1], Look.DIM, func(s: Control) -> void:
 				_page(s, "done", "Finished", Saga.MISSIONS[i][0], Lore.QUESTS[i][1]), "done"])
 	_book(body, "quests", rows)
+
+
+## Lets the compass follow this, or the story again.
+func _follow(side: Control, what: String, tall := 28) -> void:
+	if story == null:
+		return
+	var on: bool = Game.state.track == what
+	if on and what == "":
+		side.add_child(_noted("done", "The compass follows the story", Look.BRASS))
+		return
+	_add(side, "story" if on else "map", "Follow the story again" if on else ("Follow the mark" if what == "mark" else "Let the compass follow this"), func() -> void:
+		Game.state.track = "" if on else what
+		story.hud._steer_t = 0.0
+		story.main.wilds.save()
+		journal(TABS.find("Map" if what == "mark" else "Quests")), tall)
 
 
 ## What there is to find and to do outside the valley.
@@ -1226,6 +1284,7 @@ func _beyond(rows: Array) -> void:
 		if not Dog.ours():
 			_page(s, "paw", "Beyond the valley", "The dog by the grave", "West of the valley, on the road to Wolfsgrund, a dog has been sitting in a plague field since the autumn. He lets nobody near the smallest cross. They say he takes meat, if one goes slowly.")
 			s.add_child(_glimpse(Dog.grave(), "paw", Color("8a6a2c")))
+			_follow(s, "dog")
 			return
 		_page(s, "paw", "Your company", "Packan", "He walks at heel, leads you to what lies unfound beside the way, and growls when somebody waits ahead. When it comes to a fight he keeps out of it.")
 		if story:
@@ -1317,7 +1376,7 @@ func _glimpse(at: Vector3, id: String, wax: Color) -> Control:
 	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	pic.stretch_mode = TextureRect.STRETCH_SCALE
 	pic.custom_minimum_size = size
-	pic.material = Mats.shader("map")
+	pic.material = Mats.shader("map", {"seen": Fog.picture(), "veiled": 1.0, "part": Vector4(0, 0, 1, 1) if abroad else Chart.HEART})
 	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var over := Control.new()
 	over.mouse_filter = Control.MOUSE_FILTER_IGNORE

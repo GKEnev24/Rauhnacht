@@ -4,8 +4,10 @@ extends CanvasLayer
 ## top left objective, top middle compass or boss, top right gains, centre banners, lower middle prompt then subtitles,
 ## bottom left vitals, bottom right abilities.
 
-const PIP := {"herb": "juniper", "fir": "fir", "shrine": "bell", "camp": "camp", "hunt": "board", "name": "names", "cross": "cross", "seam": "ore", "chest": "chest", "trouble": "voice", "smith": "sfx", "talk": "subtitles", "hole": "fisher", "beast": "hunter", "task": "quests", "wagon": "letter", "trail": "paw", "rink": "stock", "butts": "target", "ride": "horseshoe", "run": "sledge", "bout": "fist", "gate": "horseshoe"}
-const MARK := {"herb": Color("9fb08a"), "fir": Color("a8c090"), "goal": Look.BLOOD, "shrine": Look.BRASS, "camp": Color("c9583a"), "hunt": Color("d8d2c4"), "name": Look.FROST, "cross": Look.BONE, "seam": Look.FROST, "chest": Look.BRASS, "trouble": Look.BLOOD, "smith": Look.BRASS, "talk": Look.BONE, "hole": Look.FROST, "beast": Color("c8a878"), "task": Color("e8d9a8"), "wagon": Look.BONE, "trail": Color("c8a878"), "rink": Look.FROST, "butts": Look.BRASS, "ride": Look.BRASS, "run": Look.FROST, "bout": Look.BRASS, "gate": Look.BRASS}
+const PIP := {"ask": "subtitles", "herb": "juniper", "fir": "fir", "shrine": "bell", "camp": "camp", "hunt": "board", "name": "names", "cross": "cross", "seam": "ore", "chest": "chest", "trouble": "voice", "smith": "sfx", "talk": "subtitles", "hole": "fisher", "beast": "hunter", "task": "quests", "wagon": "letter", "trail": "paw", "rink": "stock", "butts": "target", "ride": "horseshoe", "run": "sledge", "bout": "fist", "gate": "horseshoe",
+	"lantern": "lamp", "cache": "dig", "cart": "wheel", "snare": "snare", "robbers": "camp", "cairn": "cairn", "well": "spring", "logs": "log", "feeder": "hayrack", "view": "peak"}
+const MARK := {"ask": Color("f0d890"), "herb": Color("9fb08a"), "fir": Color("a8c090"), "goal": Look.BLOOD, "shrine": Look.BRASS, "camp": Color("c9583a"), "hunt": Color("d8d2c4"), "name": Look.FROST, "cross": Look.BONE, "seam": Look.FROST, "chest": Look.BRASS, "trouble": Look.BLOOD, "smith": Look.BRASS, "talk": Look.BONE, "hole": Look.FROST, "beast": Color("c8a878"), "task": Color("e8d9a8"), "wagon": Look.BONE, "trail": Color("c8a878"), "rink": Look.FROST, "butts": Look.BRASS, "ride": Look.BRASS, "run": Look.FROST, "bout": Look.BRASS, "gate": Look.BRASS,
+	"lantern": Color("e0b070"), "cache": Look.BRASS, "cart": Look.BONE, "snare": Color("c8a878"), "robbers": Color("c9583a"), "cairn": Look.BONE, "well": Look.FROST, "logs": Color("c8a878"), "feeder": Color("a8c090"), "view": Look.FROST}
 
 ## A choice is put to the player: whatever hurries must stop.
 signal asked
@@ -14,6 +16,15 @@ signal asked
 var skipping := 0.0
 var player: Player
 var goal := Vector3.INF
+## What the compass follows (see Track.aim), the end of the next stretch of the way there, and how far it is from there on.
+var aim := []
+var lead := Vector3.INF
+var _rest := 0.0
+var _way_to := Vector3.INF
+var _strayed := 0.0
+var _steer_t := 0.0
+var _follow := VBoxContainer.new()
+var _followed := ""
 var marks: Array = []
 var boss: Foe
 ## How close the Perchten are to seeing a man under the mask: 0 to 1, or below 0 when it does not matter.
@@ -79,6 +90,7 @@ func _ready() -> void:
 	_over.draw.connect(_draw_bars)
 	_place(_objective, Vector2(0, 0), Vector2(64, 46), Vector2(410, 200))
 	_objective.add_theme_constant_override("separation", 4)
+	_place(_follow, Vector2(0, 0), Vector2(64, 120), Vector2(410, 100))
 	_place(_was, Vector2(0, 0), Vector2(64, 46), Vector2(410, 200))
 	_place(_gains, Vector2(1, 0), Vector2(-424, 46), Vector2(360, 330))
 	_gains.add_theme_constant_override("separation", 6)
@@ -146,21 +158,68 @@ func watch(p: Player) -> void:
 			p.struck = Vector3.INF)
 	p.refused.connect(func(action: String) -> void: _refused[action] = 1.0)
 	p.sought.connect(func() -> void:
-		if goal != Vector3.INF:
-			p.look_toward(goal)
+		if lead != Vector3.INF:
+			p.look_toward(lead)
 			_sought = 1.0
 			_astray = minf(_astray, 0.0))
 	_ring = _reached()
 
 
+## The way is told in stretches: the mark stands at the end of the next one, and moves on when he has come there.
+func _steer(dt: float) -> void:
+	_steer_t -= dt
+	if _steer_t > 0.0 or player == null or not is_instance_valid(player):
+		return
+	_steer_t = 0.3
+	var story: Director = get_tree().get_first_node_in_group("director")
+	if story == null or story.main == null:
+		aim = [goal, "", "story", Color("e0402f")]
+		lead = goal
+		return
+	aim = Track.aim(story)
+	_show_followed(aim[1])
+	var to: Vector3 = aim[0]
+	var p := player.global_position
+	if to == Vector3.INF or to.y < -50.0 or p.y < -50.0 or story.inside != "" or story.chasing or maxf(absf(to.x), absf(to.z)) < Terrain.HALF and maxf(absf(p.x), absf(p.z)) < Terrain.HALF:
+		# Under a roof and in the valley he goes straight for it
+		lead = to
+		_way_to = Vector3.INF
+		_rest = 0.0
+		return
+	var d := Vector2(lead.x - p.x, lead.z - p.z).length()
+	if _way_to != Vector3.INF and to.distance_to(_way_to) < 40.0 and d < _strayed and (d > 32.0 or _rest <= 0.0):
+		if _rest <= 0.0:
+			lead = to
+		return
+	_way_to = to
+	var way := Track.way(story, p, to)
+	var end := Track.stage(way)
+	_rest = maxf(Track.length(way) - Vector2(end.x - p.x, end.y - p.z).length(), 0.0) if end != way[-1] else 0.0
+	lead = to if _rest <= 0.0 else story.valley.terrain.ground(Vector3(end.x, 0, end.y))
+	_strayed = Vector2(lead.x - p.x, lead.z - p.z).length() + 140.0
+
+
+## What he follows beside the story stands under it.
+func _show_followed(text: String) -> void:
+	if text == _followed:
+		return
+	_followed = text
+	for c in _follow.get_children():
+		c.queue_free()
+	if text != "":
+		var l := Look.para(text, 25, Color("e8d9a8"))
+		l.custom_minimum_size.x = 400
+		_follow.add_child(l)
+
+
 ## Whoever has wandered long without coming nearer is told once in a while how to find the way.
 func _guide(dt: float) -> void:
 	_sought = move_toward(_sought, 0.0, dt / 1.4)
-	if _vitals < 1.0 or goal == Vector3.INF or _calm < 1.0:
+	if _vitals < 1.0 or lead == Vector3.INF or _calm < 1.0:
 		return
-	var d := player.global_position.distance_to(goal)
-	if goal.distance_to(_aim) > 6.0 or d < _nearest - 5.0:
-		_aim = goal
+	var d := player.global_position.distance_to(lead)
+	if lead.distance_to(_aim) > 6.0 or d < _nearest - 5.0:
+		_aim = lead
 		_nearest = d
 		_astray = minf(_astray, 0.0)
 	_astray += dt
@@ -234,10 +293,11 @@ func _count(dt: float) -> void:
 
 
 func _process(dt: float) -> void:
+	_steer(dt)
 	_hurt = move_toward(_hurt, 0.0, dt * 1.6)
 	_bars = move_toward(_bars, 1.0 if _cine else 0.0, dt * 2.2)
 	_vitals = move_toward(_vitals, 0.0 if _cine else 1.0, dt * 3.0)
-	for c: Control in [_objective, _was, _gains, _prompt, _tip]:
+	for c: Control in [_objective, _follow, _was, _gains, _prompt, _tip]:
 		c.modulate.a = _vitals
 	if player and is_instance_valid(player):
 		_count(dt)
@@ -282,7 +342,7 @@ func _behind(r: Rect2, a: float, wide := 0.35, high := 0.9) -> void:
 
 
 func _behind_words() -> void:
-	for box: Control in [_objective, _prompt]:
+	for box: Control in [_objective, _follow, _prompt]:
 		for c: Control in box.get_children():
 			if not c.is_queued_for_deletion():
 				_behind(c.get_global_rect(), c.modulate.a * _vitals * (1.0 if box == _prompt else 0.8), 0.25, 0.8)
@@ -327,6 +387,9 @@ func _draw_play() -> void:
 		Look.sign(_paint, "done", Vector2(40, 67), 15.0, Color(Look.BRASS, a * minf(_tick * 3.0, 1.0)))
 	elif _task != "" and _objective.get_child_count() > 0:
 		Look.sign(_paint, "story", Vector2(40, 67), 15.0, Color(Color("e0402f"), a * _objective.get_child(-1).modulate.a))
+	if _followed != "":
+		_follow.position.y = 46.0 + maxf(_objective.get_combined_minimum_size().y, 30.0) + 18.0
+		Look.sign(_paint, aim[2], Vector2(40, _follow.position.y + 18.0), 14.0, Color(aim[3], a))
 	_draw_ring(Vector2(s.x - 100, 82), a * _earning())
 	_draw_blows(s / 2.0, a)
 	if player.state == "aim":
@@ -516,16 +579,27 @@ func _draw_compass(s: Vector2) -> void:
 		var v: Vector3 = m[1] - player.global_position
 		if v.length() < m[2]:
 			_pip(c, w, head, v, MARK[m[0]], PIP[m[0]], 9.0, a)
-	if goal != Vector3.INF:
-		var v := goal - player.global_position
-		_pip(c, w, head, v, Color("e0402f"), "story", 12.0, a, true)
+	# His own marks: the last one always, the others when he is near
+	for i in Game.state.marks.size():
+		var m: Array = Game.state.marks[i]
+		var v := Vector3(m[0], player.global_position.y, m[1]) - player.global_position
+		var last: bool = i == Game.state.marks.size() - 1
+		if (last or v.length() < 1200.0) and not (last and Game.state.track == "mark"):
+			_pip(c, w, head, v, Look.FROST, "flag", 9.0, a, last)
+	if goal != Vector3.INF and _followed != "":
+		_pip(c, w, head, goal - player.global_position, Color("e0402f"), "story", 9.0, a * 0.8)
+	if lead != Vector3.INF:
+		var v := lead - player.global_position
+		_pip(c, w, head, v, aim[3], aim[2], 12.0, a, true)
 		if _sought > 0.0:
 			var x := c.x - clampf(angle_difference(head, atan2(v.x, v.z)), -1.15, 1.15) / 1.2 * w / 2
-			_paint.draw_arc(Vector2(x, c.y + 26), 15.0 + 30.0 * (1.0 - _sought), 0, TAU, 48, Color(Color("e0402f"), _sought * a), 2.0, true)
+			_paint.draw_arc(Vector2(x, c.y + 26), 15.0 + 30.0 * (1.0 - _sought), 0, TAU, 48, Color(aim[3], _sought * a), 2.0, true)
 		if v.length() > 7.0:
 			var d := clampf(angle_difference(head, atan2(v.x, v.z)), -1.15, 1.15)
 			_behind(Rect2(c.x - d / 1.2 * w / 2 - 30, c.y + 42, 60, 22), a, 0.5, 0.6)
 			_text(Vector2(c.x - d / 1.2 * w / 2, c.y + 58), "%d m" % int(v.length()), 19, Color(Look.BONE, 0.85 * a), "text", 1)
+			if _rest > 0.0:
+				_text(Vector2(c.x - d / 1.2 * w / 2, c.y + 77), "%s km in all" % String.num((v.length() + _rest) / 1000.0, 1), 16, Color(Look.DIM, 0.85 * a), "text", 1)
 
 
 func _pip(c: Vector2, w: float, head: float, v: Vector3, color: Color, id: String, r: float, a: float, clamp_ := false) -> void:
@@ -542,9 +616,9 @@ func _draw_world(s: Vector2, a: float) -> void:
 	var cam := player.cam
 	if not cam.current:
 		return
-	if goal != Vector3.INF:
-		var p := goal + Vector3.UP * 2.1
-		var d := player.global_position.distance_to(goal)
+	if lead != Vector3.INF:
+		var p := lead + Vector3.UP * 2.1
+		var d := player.global_position.distance_to(lead)
 		if d > 7.0 and not cam.is_position_behind(p):
 			var q := cam.unproject_position(p)
 			if Rect2(480, 160, s.x - 960, s.y - 520).has_point(q):

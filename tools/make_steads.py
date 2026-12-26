@@ -1,12 +1,13 @@
 """What stands beside the roads between the places: farms, cottages, chapels, fires, woodcutters, diggings, graveyards, burnt farms, barricades, towers.
 
-Run after make_wide.py. Reads wide_h.bin, wide.json and land.json, writes game/assets/land/steads.json (what stands there)
+Run after make_wide.py; with --stages only the places of the story are written anew. Reads wide_h.bin, wide.json and land.json, writes game/assets/land/steads.json (what stands there)
 and stages.json (where the chapters of the story that leave Kaltental are played), and draws wide_map.jpg again, sharper and with everything on it.
 A row is [name, x, y, z, radius, kind, things, bell-less turn, [x, z] of what can be used there]; things are written as in wide.json.
 """
 import json
 import math
 import re
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -43,8 +44,8 @@ keep += [(p[1], p[3], p[4] + 170) for p in land["places"]]
 
 # ---- Chapters that leave the valley: where their scene lay when it was written, where it is played, how much room it needs, and the way there
 STAGES = {
-    "kennels": [(-420, 262), (48, 7632), 34, ["Unterau", "Salzbrück", "Grenzfeld"]], "crow": [(264, 354), (3024, 40), 34, ["Lindtal"]], "salt": [(556, -66), (448, 4744), 34, ["Unterau", "Salzbrück"]],
-    "moor": [(458, 358), (-928, -7088), 88, ["Obergmünd", "Eisenau", "Windisch"]], "mine": [(-470, -226), (-1940, -4208), 0, ["Obergmünd", "Eisenau"]], "march": [(0, 0), (0, 0), 0, ["Wolfsgrund", "Moosheim"]],
+    "kennels": [(-420, 262), (-812, 3116), 34, ["Unterau", "Moosheim"]], "crow": [(264, 354), (3024, 40), 34, ["Lindtal"]], "salt": [(556, -66), (448, 4744), 34, ["Unterau", "Salzbrück"]],
+    "moor": [(458, 358), (-928, -7088), 88, ["Obergmünd", "Eisenau", "Windisch"]], "mine": [(-470, -226), (526, -2025), 0, ["Obergmünd"]], "march": [(0, 0), (0, 0), 0, ["Wolfsgrund", "Moosheim"]],
 }
 places = {p[0]: (p[1], p[3]) for p in land["places"]}
 valley = json.loads((OUT / "land.json").read_text("utf8"))
@@ -88,6 +89,9 @@ for name, (frm, to, r, names) in STAGES.items():
     if name == "march":
         keep += [(*p, 90) for p in stages[name]["line"]]
 json.dump(stages, open(OUT / "stages.json", "w"), separators=(",", ":"))
+if "--stages" in sys.argv:
+    # The steads keep their places and numbers: old saves know them by those
+    sys.exit()
 keep = np.array(keep)
 
 # Things of a kind, seen from the road: across, back from the road, turned (0 faces the road); a size and a child for scanned things
