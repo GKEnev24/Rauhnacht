@@ -154,6 +154,21 @@ func _ready() -> void:
 		r.main = self
 		r.args = args
 		add_child(r)
+	if args.has("smudge"):
+		var r := Tests.Smoking.new()
+		r.main = self
+		r.args = args
+		add_child(r)
+	if args.has("roast"):
+		var r := Tests.Roasting.new()
+		r.main = self
+		r.args = args
+		add_child(r)
+	if args.has("flay"):
+		var r := Tests.Flaying.new()
+		r.main = self
+		r.args = args
+		add_child(r)
 	if args.has("yule"):
 		var r := Tests.Tannenbaum.new()
 		r.main = self

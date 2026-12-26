@@ -32,6 +32,7 @@ static func warm(parent: Node3D) -> void:
 	var at := Vector3(0, -400, 0)
 	blood(parent, at, Vector3.FORWARD)
 	chips(parent, at, Vector3.UP)
+	sear(parent, at, false)
 	sparks(parent, at)
 	snow(parent, at)
 	kick(parent, at, Vector3.FORWARD)
@@ -208,6 +209,23 @@ static func shed(parent: Node3D, at: Vector3, fine := 1.0) -> void:
 
 
 ## Powder thrown back by a running foot.
+## Fat in the fire: a small puff, blue as long as all is well and black after that.
+static func sear(parent: Node3D, at: Vector3, burnt: bool) -> void:
+	_burst(parent.get_tree().current_scene, at, "sear%s" % burnt, 7, 1.6, func(m: ParticleProcessMaterial, q: QuadMesh) -> void:
+		m.direction = Vector3.UP
+		m.spread = 16.0
+		m.initial_velocity_min = 0.25
+		m.initial_velocity_max = 0.6
+		m.gravity = Vector3(0.05, 0.2, 0.0)
+		m.angle_max = 360.0
+		m.scale_min = 0.5
+		m.scale_max = 1.2
+		var c := Color(0.06, 0.05, 0.05) if burnt else Color(0.52, 0.53, 0.56)
+		m.color_ramp = Mats.ramp([Color(c, 0.0), Color(c, 0.7 if burnt else 0.4), Color(c, 0.0)])
+		q.size = Vector2(0.34, 0.34)
+		q.material = Mats.shader("wisp"))
+
+
 static func kick(parent: Node3D, at: Vector3, dir: Vector3) -> void:
 	_burst(parent.get_tree().current_scene, at - dir * 0.1 + Vector3.UP * 0.05, "kick", 16, 0.45, func(m: ParticleProcessMaterial, q: QuadMesh) -> void:
 		m.direction = Vector3.UP

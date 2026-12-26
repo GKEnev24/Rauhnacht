@@ -78,6 +78,7 @@ The generated files are committed, so this is only needed after changing a scrip
     python tools/make_wide.py               the 10 by 30 km round the valley; cuts the passes into what make_land.py has just written, so run it once after each make_land.py
     python tools/make_towns.py              the two cities, and the streets of every place; after make_wide.py
     python tools/make_steads.py             what stands beside the roads, where the chapters outside the valley are played, and the map; after make_towns.py
+    python tools/make_herbs.py              where the winter herbs grow; after make_steads.py
     python tools/make_roads.py              the lie of the roads, for the ruts in them; after make_wide.py
     python tools/make_face.py               pores, creases, freckles and stubble for every face
     python tools/make_audio.py              music and sound effects
@@ -119,6 +120,9 @@ A line of dialogue is found by a hash of the speaker and the words. After changi
     godot --path game -- --sandbox --mission=6 --weather             each kind of weather by day and by night
     godot --path game -- --sandbox --mission=6 --deeds               the house with every trophy in it
     godot --path game -- --sandbox --mission=6 --works               a vein broken, a chest opened, a bell rung, a hand warmed: each with its own movement
+    godot --path game -- --sandbox --mission=6 --flay                a hind from both sides, a fox and a wolf skinned, a hare taken
+    godot --path game -- --sandbox --mission=6 --roast               meat and fish held over a fire by the road: raw, brown and burnt
+    godot --path game -- --sandbox --mission=6 --smudge              herbs gathered in eight places, then the house smoked on foot; --home for four places only
     godot --path game -- --sandbox --mission=6 --yule                the fir cut blow by blow, dragged home with the walking keys, set up and hung with all eight things
     godot --path game -- --sandbox --mission=8 --wanted              the six who are wanted: beaten, heard, handed over or let go; --at=5 for one
     godot --path game -- --sandbox --mission=6 --town --part=roofs   nobody's way leads through a house and nobody walks on one; --stops=1,8 for some places only

@@ -99,6 +99,7 @@ func _home() -> void:
 	_rooms_near.add_child(air)
 	_rooms_near.add_child(Deeds.new())
 	_rooms_near.add_child(Yule.new())
+	_rooms_near.add_child(Smudge.new())
 	_tops.clear()
 
 

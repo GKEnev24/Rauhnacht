@@ -62,7 +62,7 @@ func _ready() -> void:
 		_cord(i, at + CORD)
 		if i in Game.state.shrines:
 			_light(i)
-	story.spot(Valley.HOME + Vector3(1.6, 0, 1.0), "Lie down by the stove", town.lie_down, 1.7, func() -> bool: return not player.hauls and Game.state.mission >= 1 and not Game.flag("no_rest") and not story.busy and story.offer.is_empty() and story.alive_foes().is_empty())
+	story.spot(Valley.HOME + Vector3(1.6, 0, 1.0), "Lie down by the stove", town.lie_down, 1.7, func() -> bool: return not (player.hauls or player.bears) and Game.state.mission >= 1 and not Game.flag("no_rest") and not story.busy and story.offer.is_empty() and story.alive_foes().is_empty())
 	_seams()
 	_holes()
 	for i in Lore.CROSSES.size():
@@ -383,6 +383,7 @@ func save() -> void:
 
 func _light(i: int) -> void:
 	var s: Array = valley.land.shrines[i]
+	Roast.offer(story, Vector3(s[1], s[2] + 0.45, s[3]) + Vector3(0.9, 0, 0.9), ways._on_road)
 	Fire.make(self, Vector3(s[1], s[2] + 0.45, s[3]) + Vector3(0.9, 0, 0.9), 0.3, 2.4, 11.0)
 
 

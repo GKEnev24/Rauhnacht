@@ -2564,6 +2564,188 @@ class Works extends Towns:
 		_tell("%s with %s" % [name_, moves.keys()], await _until(func() -> bool: return p.state == "move" and p.control, 6.0))
 
 
+## Herbs gathered in the snow, and the house smoked with them on one of the twelve nights, on his own feet.
+class Smoking extends Towns:
+	func _ready() -> void:
+		add_child(lens)
+		await _wait(4.0)
+		p = main.player
+		p.control = true
+		p.immortal = true
+		main.wilds._patrol = 1e9
+		main.wilds._cry = 1e9
+		p.quarry._next = 1e9
+		Game.state.hour = 11.0
+		var story := main.story
+		for i: int in ([0, 1, 2, 3] if args.has("home") else [0, 1, 2, 3, 28, 29, 30, 31]):
+			var h: Array = Herbs.all()[i]
+			var kind: Array = Herbs.KINDS[int(h[2])]
+			var at: Vector3 = main.valley.terrain.ground(Vector3(h[0], 0, h[1]))
+			_to(at + Vector3(1.0, 0, 0.9))
+			var had := Game.count(kind[0])
+			var there: bool = await _until(func() -> bool: return story._spot.get("words", "") == kind[1], 9.0)
+			await _wait(1.0)
+			p.visible = false
+			await _view("herb_%d" % i, at + Vector3(0.75, 0.75, 0.95), at + Vector3.UP * (0.35 if h[2] < 2 else 0.18), 58)
+			p.visible = true
+			story.use_spot()
+			await _wait(1.6)
+			_tell("%s at %.0f %.0f" % [kind[0], h[0], h[1]], there and Game.count(kind[0]) == had + 2 and Waysides.found("herb%d" % i))
+		_tell("a woman buys them", Rules.fetches("xrose") > 0 and "herb" in Rules.SHOPS.hanne.takes)
+		var had_resin := Game.count("resin")
+		var home := Valley.HOME
+		p.global_position = home + Vector3(1.6, 0.1, 0.4)
+		_tell("not by day", await _until(func() -> bool: return story._spot.get("words", "") in ["Look at the smoking pan", "Lie down by the stove"], 5.0) and Nights.now() < 0)
+		Game.state.hour = 22.0
+		p.global_position = home + Smudge.PAN + Vector3(-0.1, 0.1, -0.7)
+		_tell("the pan waits", await _until(func() -> bool: return story._spot.get("words", "") == "Put the herbs on the coals", 6.0))
+		if story._spot.get("words", "") != "Put the herbs on the coals":
+			print("DUEL offered ", story._spot.get("words", "nothing"), " night ", Nights.now(), " smoked ", Smudge.smoked(), " missing ", Smudge.missing(), " offer ", story.offer, " busy ", story.busy, " spots ", story.spots.filter(func(q: Dictionary) -> bool: return "pan" in q.words or "coals" in q.words).map(func(q: Dictionary) -> Array: return [q.words, q.at, q.on.call()]), p.global_position)
+		p.visible = false
+		await _view("smudge_rest", home + Smudge.PAN + Vector3(-0.9, 0.9, -1.0), home + Smudge.PAN, 50)
+		p.visible = true
+		story.use_spot()
+		var s: Smudge = main.valley._rooms_near.get_children().filter(func(n: Node) -> bool: return n is Smudge)[0]
+		_tell("it burns in his hand", await _until(func() -> bool: return s._lit and p.state == "move", 4.0) and p.bears)
+		for i: int in [2, 3, 1, 0]:
+			await _go(home + Smudge.PLACES[i][0])
+			var ok: bool = await _until(func() -> bool: return story._spot.get("words", "") == Smudge.PLACES[i][2], 3.0)
+			if i == 1:
+				var f := p.global_position
+				await _view("smudge_carry", home + Vector3(-0.2, 1.5, -0.3), f + Vector3.UP * 1.15, 55)
+			story.use_spot()
+			await _wait(1.3)
+			var side := p.forward().cross(Vector3.UP)
+			await _view("smudge_%d" % i, p.global_position - p.forward() * 0.6 + side * (1.6 if i in [1, 2] else -1.6) + Vector3.UP * 1.6, p.global_position + p.forward() * 0.6 + Vector3.UP * 1.0, 65)
+			_tell(Smudge.PLACES[i][2], ok and await _until(func() -> bool: return s._done[i] and p.state == "move", 4.0))
+		await _go(home + Smudge.PAN + Vector3(-0.1, 0, -0.75))
+		_tell("back to the stove", await _until(func() -> bool: return story._spot.get("words", "") == "Set the pan down", 4.0))
+		story.use_spot()
+		_tell("smoked, and it does him good", await _until(func() -> bool: return Smudge.nights() == 1, 4.0) and Smudge.smoked() and Game.boon("guard") >= 0.06 and Game.count("resin") == had_resin - 1 and not p.bears)
+		await _wait(1.5)
+		main.menu.journal(2)
+		await _wait(0.6)
+		await _point(_button("The smoking nights"))
+		await _wait(0.4)
+		await _shot("smudge_book")
+		main.menu.close() if main.menu.has_method("close") else null
+		print("DUEL done")
+		get_tree().quit()
+
+	## On his own feet, by the key.
+	func _go(goal: Vector3) -> void:
+		var till := Time.get_ticks_msec() + 9000
+		Input.action_press("forward")
+		while Vector2(goal.x - p.global_position.x, goal.z - p.global_position.z).length() > 0.45 and Time.get_ticks_msec() < till:
+			p.yaw = atan2(-(goal.x - p.global_position.x), -(goal.z - p.global_position.z))
+			await get_tree().physics_frame
+		Input.action_release("forward")
+		await _wait(0.2)
+
+
+## Meat and fish over a fire by the road: taken off too soon, at the right moment and too late.
+class Roasting extends Towns:
+	func _ready() -> void:
+		add_child(lens)
+		await _wait(4.0)
+		p = main.player
+		p.control = true
+		p.immortal = true
+		main.wilds._patrol = 1e9
+		main.wilds._cry = 1e9
+		p.quarry._next = 1e9
+		Game.state.hour = 15.0
+		var s: Array = Waysides.steads().filter(func(q: Array) -> bool: return q[5] == "fire")[0]
+		var f := Vector3(s[1], 0, s[3])
+		_to(f + Vector3(sin(s[7] + 2.4), 0, cos(s[7] + 2.4)) * 1.75)
+		p.hp = p.max_hp
+		await _wait(2.0)
+		_tell("nothing to roast, nothing offered", not String(main.story._spot.get("words", "")).begins_with("Roast"))
+		for q: Array in [["venison", 0.35, "raw"], ["venison", 0.90, "brown"], ["char", 0.90, "fish"], ["hare", 9.0, "burnt"]]:
+			Game.state.goods = {q[0]: 1}
+			var there: bool = await _until(func() -> bool: return String(main.story._spot.get("words", "")).begins_with("Roast"), 6.0)
+			main.story.use_spot()
+			await _wait(0.3)
+			var r: Array = p.get_parent().get_children().filter(func(n: Node) -> bool: return n is Roast)
+			if not there or r.is_empty():
+				_tell("%s: a stick over the fire" % q[2], false)
+				continue
+			var stick: Roast = r[0]
+			var near := 9.0
+			var shots := [0.2, 0.55, 0.85, 1.2] if q[2] == "burnt" or q[2] == "brown" else [q[1] * 0.9]
+			var made: String = Rules.GOODS[q[0]].cooks
+			while is_instance_valid(stick) and stick.done < q[1]:
+				await get_tree().process_frame
+				if not is_instance_valid(stick):
+					break
+				near = minf(near, stick._turn.global_position.distance_to(main.valley.terrain.ground(f) + Vector3.UP * 0.62))
+				if not shots.is_empty() and stick.done > shots[0]:
+					var name_ := "roast_%s_%d" % [q[2], int(shots.pop_front() * 100)]
+					await _shot(name_)
+					var at := stick._turn.global_position
+					var side := p.forward().cross(Vector3.UP)
+					await _view(name_ + "_near", at - side * 0.7 - p.forward() * 0.55 + Vector3.UP * 0.3, at, 40)
+			for down: bool in [true, false]:
+				var e := InputEventAction.new()
+				e.action = "interact"
+				e.pressed = down
+				Input.parse_input_event(e)
+				await _wait(0.1)
+			await _wait(0.5)
+			var want: Array = {"raw": [1, 0], "brown": [0, 2], "fish": [0, 2], "burnt": [0, 0]}[q[2]]
+			_tell("%s: %d left, %d made, %.2f m from the flames" % [q[2], Game.count(q[0]), Game.count(made), near], [Game.count(q[0]), Game.count(made)] == want and near < 0.8 and p.control and p.state == "move" and not p.bears)
+		print("DUEL done")
+		get_tree().quit()
+
+
+## A hind, a fox and a wolf lose their hides under the knife, a hare is taken whole.
+class Flaying extends Chase:
+	func _ready() -> void:
+		add_child(lens)
+		await _wait(4.0)
+		p = main.player
+		p.control = true
+		p.immortal = true
+		main.wilds._patrol = 1e9
+		main.wilds._cry = 1e9
+		Game.state.hour = 13.0
+		var c := Vector3(112, 0, -444)
+		for q: Array in [["hind", 1.0], ["hind", -1.0], ["fox", 1.0], ["wolf", 1.0], ["hare", 1.0]]:
+			p.global_position = main.valley.terrain.ground(c) + Vector3.UP * 0.2
+			p.facing = 0.0
+			Game.state.goods = {}
+			await _wait(0.5)
+			var b := _herd([q[0]], 3.0)
+			p.quarry.struck(b.heart() + Vector3.UP * 2.0, b.heart() - Vector3.UP * 0.2, 9999.0)
+			await _wait(1.6)
+			var t := b.trunk()
+			var out := ((t - b.global_position) * Vector3(1, 0, 1)).normalized() * float(q[1])
+			p.global_position = main.valley.terrain.ground(t + out * 1.0) + Vector3.UP * 0.1
+			var there: bool = await _until(func() -> bool: return main.story._spot.get("words", "") == b.data.words, 5.0)
+			var name_ := "flay_%s%d" % [q[0], int(q[1])]
+			main.story.use_spot()
+			if q[0] == "hare":
+				_tell("hare: taken whole", there and await _until(func() -> bool: return Game.count("hare") == 1 and not is_instance_valid(b), 3.0))
+				continue
+			var near := 9.0
+			var seen := 0
+			var till := Time.get_ticks_msec() + 7000
+			while not b.skinned and Time.get_ticks_msec() < till:
+				await get_tree().process_frame
+				if b.flayed > 0.1:
+					near = minf(near, p.person.bone_position("hand_r").distance_to(t))
+				if b.flayed > [0.4, 0.8, 9.0][seen]:
+					seen += 1
+					var f := p.global_position
+					await _view(t + (f - t).rotated(Vector3.UP, 1.25).normalized() * (1.5 + b.data.tall) + Vector3.UP * 1.1, t.lerp(f, 0.4) + Vector3.UP * 0.3, name_ + "_%d" % seen, 52)
+			await _wait(1.0)
+			_tell("%s: hide off, his hand %.2f m from the body" % [q[0], near], there and b.skinned and absf(b.global_basis.y.y) < 0.5 and Game.state.goods.size() > 0 and near < 0.75 and p.state == "move" and p.control and is_instance_valid(p.weapon) and p.weapon.visible)
+			await _view(t + Vector3(1.5, 1.5, 1.5), t, name_ + "_end", 48)
+			_tell("%s: once only" % q[0], main.story._spot.get("words", "") != b.data.words)
+		print("DUEL done")
+		get_tree().quit()
+
+
 ## The tree for the house: cut, dragged home, set up and hung with eight things: --yule
 class Tannenbaum extends Towns:
 	func _ready() -> void:
@@ -3473,7 +3655,7 @@ class Outing extends Chase:
 					await _wait(1.0)
 					p.global_position = o.global_position + Vector3(0.9, 0.3, -0.9)
 					await _wait(0.5)
-					p.quarry._skin(o)
+					await p.quarry._skin(o)
 			_tell("its name is struck off", await _until(func() -> bool: return Waysides.found("trail%d" % i), 3.0))
 			for o: Beast in p.quarry.beasts.duplicate():
 				p.quarry._gone(o)
@@ -3878,7 +4060,7 @@ class Chase extends Duel:
 		await _wait(0.4)
 		_tell("it can be skinned", main.story._spot.get("words", "") == "Skin the deer")
 		var bolts := Game.count("bolt")
-		p.quarry._skin(b)
+		await p.quarry._skin(b)
 		await _wait(0.2)
 		_tell("a hide, two pieces of meat, and the bolt back", Game.count("hide") == 1 and Game.count("venison") == 2 and Game.count("bolt") == bolts + 1)
 		p.enter("move")

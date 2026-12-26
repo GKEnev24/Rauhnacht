@@ -748,6 +748,19 @@ def m_timber():
     fx("timber", mix(2.6, (0, creak, .55), (.12, crunch(.7, 45, 800, 4200, 34, 0), .35), (.45, whoosh(.75, 300, 2600, 46), .5), (1.08, drum(58, .6, .2), 1), (1.08, crunch(.7, 47, 500, 3600, 120, 70), .8), (1.30, crunch(.5, 48, 900, 5000, 30, 0), .3)), .15, 1.0, .85, 4800)
 
 
+def m_flay():
+    """A blade that goes along under a hide."""
+    rip = band(noise(.7, 61), 900, 5200) * (.25 + np.abs(band(noise(.7, 62), None, 38)) * 9).clip(0, 1.3) * env(int(.7 * SR), .10, .35)
+    fx("flay", rip * .5 + crunch(.7, 63, 300, 2200, 55, 120) * .35 * env(int(.7 * SR), .05, .4), .08, .4, .6, 5200)
+
+
+def m_sizzle():
+    """Fat that drips into the embers."""
+    n = noise(2.4, 51)
+    spit = crunch(2.4, 52, 1800, 9000, 150, 0)
+    fx("sizzle", (band(n, 2600, 9000) * (.35 + .65 * np.abs(band(noise(2.4, 53), None, 9)) * 12).clip(0, 1.4) * .22 + spit * .5) * env(int(2.4 * SR), .25, 1.1), .05, .5, .6, 8000)
+
+
 JOBS = {**{k[2:]: v for k, v in list(globals().items()) if k.startswith("m_")}, "effects": effects, "door": lambda: fx("door", mix(1.5, (0, stick(240, .1), .8), (.08, growl(.55, 95, 31, 10, (500, 1100)), .16), (.74, drum(92, .3, .5), 1), (.80, stick(430, .1), .5)), .2, .9, .7), "snip": lambda: fx("snip", mix(1.1, (0, snip(), 1), (.33, snip(.13, 3), .7)), .22, .9, .8, 6500)}
 
 

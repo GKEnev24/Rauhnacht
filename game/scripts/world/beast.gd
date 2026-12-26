@@ -39,6 +39,9 @@ var state := "graze"
 ## How frightened it is: at 0.4 it looks up, at 1 it runs.
 var fear := 0.0
 var bolts := 0
+## How far the hide has come off.
+var flayed := 0.0
+var skinned := false
 var _t := 0.0
 var _beat := 0.0
 var _pace := 0.0
@@ -116,6 +119,16 @@ func _say(what: String, v: float) -> void:
 	for m: GeometryInstance3D in [_skin, _fur]:
 		if m:
 			m.set_instance_shader_parameter(what, v)
+
+
+func flay(k: float) -> void:
+	flayed = k
+	_say("flayed", k)
+
+
+## The middle of the body, also when it lies on its side.
+func trunk() -> Vector3:
+	return global_position + global_basis.y.normalized() * data.tall * 0.8
 
 
 func alive() -> bool:

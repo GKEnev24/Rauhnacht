@@ -24,6 +24,7 @@ instance uniform float graze = 0.0;  // 0 head up, 1 down in the snow
 instance uniform float snow = 0.0;   // what has settled on the back
 instance uniform float sit = 0.0;    // 1: a dog that has sat down
 instance uniform float wag = 0.0;
+instance uniform float flayed = 0.0; // how far the hide has come off, from the haunch to the neck
 varying vec3 at;
 varying float shell;
 varying float near_face;
@@ -98,6 +99,14 @@ void fragment() {
 	float shin = max(paint.g, paint.b);
 	if (horn < 0.5 && shell > 0.01 && (shell > tall || length(f) > wide)) discard;
 	float clump = fbm(vec2(at.z * 7.0, at.y * 5.0 + at.x * 3.0));
+	// Head and feet keep theirs, and the edge of a cut is never straight
+	float cut = 0.0, rim = 0.0;
+	if (flayed > 0.0 && horn < 0.5) {
+		float way = at.z / size - mix(0.72, -neck.y / size - 0.10, flayed) + (clump - 0.5) * 0.16;
+		cut = smoothstep(-0.012, 0.012, way) * step(shin, 0.62 + 0.1 * clump) * (1.0 - step(0.3, near_face));
+		rim = cut * smoothstep(0.045, 0.015, way);
+		if (cut > 0.5 && shell > 0.01) discard;
+	}
 	float low = smoothstep(0.92, 0.72, q.y + 0.05 * clump) * (1.0 - smoothstep(0.02, 0.2, shin));
 	vec3 c = mix(back, belly, low * 0.8);
 	c *= 0.72 + 0.5 * clump;
@@ -138,18 +147,22 @@ void fragment() {
 		float rough = fbm(vec2(at.x * 60.0 + at.z * 45.0, at.y * 14.0));
 		c = mix(vec3(0.085, 0.055, 0.032), vec3(0.42, 0.34, 0.24), smoothstep(0.35, 0.8, rough) * 0.45 + smoothstep(2.35, 2.62, at.y) * 0.6);
 	}
-	float white_ = snow * smoothstep(0.72, 1.0, up) * 0.75 * smoothstep(0.55, 0.85, clump + shell * 0.30) * (1.0 - bare) * (1.0 - smoothstep(0.0, 0.25, near_face)); // breath keeps the face free of it
+	// Bare: dark muscle under a pale, wet skin
+	float grain = vnoise(vec2(at.z * 26.0 + at.y * 9.0, (at.y - at.x) * 150.0)), film = fbm(vec2(at.z * 11.0 + 5.0, at.y * 15.0 + at.x * 9.0));
+	c = mix(c, mix(mix(vec3(0.050, 0.006, 0.005), vec3(0.105, 0.014, 0.011), grain), vec3(0.26, 0.17, 0.14), max(smoothstep(0.55, 0.80, film) * 0.40, rim * 0.8)), cut);
+	float white_ = (1.0 - cut) * snow * smoothstep(0.72, 1.0, up) * 0.75 * smoothstep(0.55, 0.85, clump + shell * 0.30) * (1.0 - bare) * (1.0 - smoothstep(0.0, 0.25, near_face)); // breath keeps the face free of it
 	ALBEDO = mix(c, vec3(0.62, 0.66, 0.72), white_);
 	ROUGHNESS = mix(mix(mix(0.82, 0.55, horn), 0.34, nose), 0.06, ball);
 	SPECULAR = mix(0.35, 0.28, ball);
 	// The ball of the eye stands out of the flat skin
 	NORMAL = normalize(NORMAL + ball * (off.y * bend_y - off.z * bend_z) * 55.0);
-	RIM = 0.25 * (1.0 - bare);
+	ROUGHNESS = mix(ROUGHNESS, 0.30 + 0.25 * film, cut);
+	RIM = 0.25 * (1.0 - bare) * (1.0 - cut);
 	RIM_TINT = 0.7;
 	{
 		vec3 c_ = ALBEDO, slope_ = vec3(0.0), fire_ = EMISSION;
 		float rough_ = ROUGHNESS;
-		own(c_, rough_, slope_, fire_, at, vec2(at.x + at.z * 0.7, at.y + at.z * 0.4), clamp(1.6 + VERTEX.z * 0.30, 0.0, 1.0));
+		if (cut < 0.5) own(c_, rough_, slope_, fire_, at, vec2(at.x + at.z * 0.7, at.y + at.z * 0.4), clamp(1.6 + VERTEX.z * 0.30, 0.0, 1.0));
 		ALBEDO = max(c_, vec3(0.0));
 		ROUGHNESS = clamp(rough_, 0.04, 1.0);
 		EMISSION = fire_;

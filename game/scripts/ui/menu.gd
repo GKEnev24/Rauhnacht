@@ -1153,6 +1153,11 @@ func _quests(body: HBoxContainer) -> void:
 				s.add_child(_glimpse(Vector3(Yule.FIR.x, 0, Yule.FIR.y), "fir", Color("4f6b3a")))
 			for id: String in Yule.TRIMS:
 				s.add_child(_tally("%s: %s" % [Rules.GOODS[id].name, Yule.seller(id)], Yule.hung(id))), "fir"])
+		rows.append(["smudge", "The smoking nights", "%d of %d" % [mini(Smudge.nights(), Nights.ALL.size()), Nights.ALL.size()], Look.BONE, func(s: Control) -> void:
+			_page(s, "smudge", "At home", "The smoking nights", "In the twelve nights, between nine and six, a pan of coals is carried through the house. It takes one of each herb. They grow by the roads, out of the snow, and two or three women would buy them from you instead.")
+			for k: Array in Herbs.KINDS:
+				s.add_child(_tally("%s: %d" % [Rules.GOODS[k[0]].name, Game.count(k[0])], Game.count(k[0]) > 0))
+			s.add_child(_measure(minf(Smudge.nights() / float(Nights.ALL.size()), 1.0))), "smudge"])
 		rows.append(["bells", "Bell shrines", "%d of %d" % [Game.state.shrines.size(), land.shrines.size()], Look.BONE, func(s: Control) -> void:
 			_page(s, "bell", "Side quest", "Bell shrines", "Rest at each of the small bells, eight in the valley and one in every place beyond it. They fill your flasks, and you can travel between them on the map.")
 			for i in land.shrines.size():
@@ -1664,7 +1669,7 @@ static func effects(id: String) -> Array:
 			out.append(["r2", "Breath comes back %d%% %s" % [roundi(absf(n) * 100.0), "faster" if n > 0.0 else "slower"]])
 		else:
 			out.append([says[k][0], says[k][1] % roundi(n if k in ["hp", "breath"] else n * 100.0)])
-	if g.kind in ["food", "drink", "edge"]:
+	if g.kind in ["food", "drink", "edge", "smoke"]:
 		out.append(["y5", "Lasts %d minutes" % roundi(Rules.LASTS * (2.0 if Game.has("m3") else 1.0) / 60.0)])
 	if g.has("drunk"):
 		out.append(["ale", "Goes to your head" if g.drunk < 0.7 else "Goes straight to your head"])
@@ -1676,7 +1681,7 @@ static func effects(id: String) -> Array:
 func _good_page(side: Control, id: String, buying: bool) -> void:
 	var g: Dictionary = Rules.GOODS[id]
 	var gear: bool = g.kind in Rules.GEAR
-	var kind: String = {"weapon": "Weapon", "body": "Armor for the body", "arms": "Armor for the arms", "food": "Food", "drink": "Drink", "edge": "For the blade", "now": "Works at once", "tool": "Yours for good", "ammo": "For the crossbow", "meat": "Raw meat", "fish": "Fish", "pelt": "To sell", "trim": "For the tree at home"}[g.kind]
+	var kind: String = {"herb": "For the coals", "smoke": "In his coat", "weapon": "Weapon", "body": "Armor for the body", "arms": "Armor for the arms", "food": "Food", "drink": "Drink", "edge": "For the blade", "now": "Works at once", "tool": "Yours for good", "ammo": "For the crossbow", "meat": "Raw meat", "fish": "Fish", "pelt": "To sell", "trim": "For the tree at home"}[g.kind]
 	if gear:
 		for l: Label in [Look.label(kind, 22, Look.BRASS, "caps"), Look.para(g.name, 42, Look.BONE, "caps")]:
 			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1711,7 +1716,7 @@ func _good_page(side: Control, id: String, buying: bool) -> void:
 			b.disabled = on or _at_odds()
 		else:
 			_add(side, id, "Take it off" if on else "Put it on", func() -> void: _put_on(id), 28).disabled = _at_odds()
-	elif Game.count(id) > 0 and g.kind in ["meat", "fish", "pelt", "ammo", "trim"]:
+	elif Game.count(id) > 0 and g.kind in ["meat", "fish", "pelt", "ammo", "trim", "herb"]:
 		if buying:
 			side.add_child(_noted("inventory", "You carry %d" % Game.count(id), Look.DIM))
 		elif g.has("cooks"):

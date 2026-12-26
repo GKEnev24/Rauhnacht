@@ -2477,6 +2477,70 @@ def tapers(i):
         i.poly((x - 8, 54), (x + 8, 54), (x + 5, 60), (x - 5, 60))
 
 
+@icon
+def juniper(i):
+    i.line(*curve((14, 60), (28, 46), (44, 8)), w=3)
+    for t, side in ((.12, 1), (.24, -1), (.38, 1), (.52, -1), (.66, 1), (.80, -1)):
+        x, y = 14 + 30 * t + 4 * math.sin(math.pi * t), 60 - 52 * t
+        for k in range(3):
+            a = math.radians(-62 + side * (34 + 24 * k))
+            i.line((x + k * 2, y - k * 3), (x + k * 2 + math.cos(a) * 15, y - k * 3 + math.sin(a) * 15), w=2.6)
+    for x, y in ((30, 53), (12, 40), (43, 38), (21, 26), (51, 22)):
+        i.disc(x, y, 5.6)
+        i.line((x - 2, y - 1.5), (x + 1.5, y - 2.5), w=1.5, cut=True)
+
+
+@icon
+def mugwort(i):
+    for foot, top in (((29, 62), (14, 6)), ((32, 62), (33, 2)), ((35, 62), (52, 8))):
+        i.line(foot, top, w=2.6)
+        for k in range(7):
+            t = .38 + k * .095
+            x, y = foot[0] + (top[0] - foot[0]) * t, foot[1] + (top[1] - foot[1]) * t
+            s = 6.5 * (1.25 - t)
+            for e in (-1, 1):
+                i.line((x, y), (x + e * s * 1.4, y - s), w=1.8)
+                i.disc(x + e * s * 1.4, y - s, 2.3)
+    i.line((24, 52), (40, 52), w=3.2)
+
+
+@icon
+def xrose(i):
+    for k in range(5):
+        i.turned(k * 72, 32, 28)
+        i.poly(*curve((32, 28), (14, 14), (32, 1)), *curve((32, 1), (50, 14), (32, 28)))
+        i.line((32, 20), (32, 8), w=1.4, cut=True)
+    i.straight()
+    i.disc(32, 28, 7.5, cut=True)
+    i.disc(32, 28, 4.6)
+    i.line(*curve((32, 50), (33, 56), (29, 63)), w=3)
+    i.poly(*curve((30, 60), (40, 48), (56, 52)), *curve((56, 52), (48, 62), (30, 60)))
+
+
+@icon
+def resin(i):
+    i.poly((12, 2), (52, 2), (49, 34), (52, 62), (13, 62), (16, 32))
+    for x in (20, 44):
+        i.line((x, 6), (x + 1, 58), w=1.8, cut=True)
+    i.poly(*curve((26, 12), (32, 6), (38, 12)), *curve((38, 12), (37, 30), (41, 44)), *curve((41, 44), (39, 55), (32, 55)), *curve((32, 55), (24, 54), (24, 44)), *curve((24, 44), (28, 30), (26, 12)), cut=True)
+    i.poly(*curve((29, 15), (32, 11), (35, 15)), *curve((35, 15), (34, 32), (37, 44)), *curve((37, 44), (36, 51), (32, 51)), *curve((32, 51), (28, 50), (28, 44)), *curve((28, 44), (31, 32), (29, 15)))
+
+
+@icon
+def smudge(i):
+    i.poly(*curve((6, 42), (8, 56), (22, 57)), *curve((22, 57), (36, 56), (38, 42)))
+    i.line((36, 45), (62, 38), w=4)
+    i.line((4, 41), (40, 41), w=3)
+    for x, s in ((13, 1), (22, -1), (31, 1)):
+        i.line(*curve((x, 36), (x - 7 * s, 28), (x, 20)), *curve((x, 20), (x + 7 * s, 12), (x, 3)), w=2.8)
+
+
+@icon
+def smoke(i):
+    for x, s in ((16, 1), (32, -1), (48, 1)):
+        i.line(*curve((x, 61), (x - 13 * s, 46), (x, 32)), *curve((x, 32), (x + 13 * s, 18), (x, 3)), w=4.2)
+
+
 def finish(im, seed):
     """The knife rounds every corner a little and never runs quite straight."""
     rng = np.random.default_rng(seed)

@@ -45,7 +45,7 @@ const TRAILS := [
 ]
 ## Contests: x, z, facing.
 const RINKS := [[280.0, 129.0, -2.0], [-3150.0, 2100.0, 0.0], [1700.0, -6500.0, 3.14]]
-const BUTTS := [[-365.9, 2502.7, 2.8], [634.8, -2710.4, 0.2], [-3442.0, -174.7, 1.2]]
+const BUTTS := [[-365.9, 2502.7, 2.8], [574.8, -2710.9, -0.1], [-3442.0, -174.7, 1.2]]
 ## Rings for bare hands behind the inns: x, z, the side on which one climbs in. Who waits there is in Bout.MEN.
 const BOUTS := [[3285.4, 318.3, 2.484], [-271.6, 2520.6, -2.224], [670.7, -2676.2, 1.51], [925.7, 5159.9, -0.263]]
 ## Rides: name, road, the post where they begin.
@@ -100,6 +100,8 @@ static func clearings() -> Array:
 		out.append([w[0], w[1], 6.0])
 	for s: Array in SEAMS:
 		out.append([s[0], s[1], 2.5])
+	for h: Array in Herbs.all():
+		out.append([h[0], h[1], 2.0])
 	for q: Array in TRAILS:
 		for p: Array in q[1]:
 			out.append([p[0], p[1], 2.0])
@@ -232,6 +234,13 @@ func _physics_process(dt: float) -> void:
 			_thing("seam%d" % i, SEAMS[i][0], SEAMS[i][1], 130.0, p, _seam.bind(i))
 			if Game.has("s3") or Nights.on(5):
 				_marks.append(["seam", Vector3(SEAMS[i][0], p.y, SEAMS[i][1]), 600.0 if Nights.on(5) else 90.0])
+	for i in Herbs.all().size():
+		var h: Array = Herbs.all()[i]
+		var d := Vector2(h[0] - p.x, h[1] - p.z).length()
+		if d < 170.0:
+			_thing("herb%d" % i, h[0], h[1], 90.0, p, func(root: Node3D, spots: Array) -> void: Herbs.grow(root, spots, i, self))
+			if d < 45.0 * sight and not found("herb%d" % i):
+				_marks.append(["herb", Vector3(h[0], p.y, h[1]), 1e9])
 	for i in HOLES.size():
 		var h: Array = HOLES[i]
 		_thing("hole%d" % i, h[0], h[1], 150.0, p, func(root: Node3D, spots: Array) -> void: spots.append(wilds.hole(Vector3(h[0], valley.terrain.ground(Vector3(h[0], 0, h[1])).y, h[1]), Vector3.RIGHT, root, h[2])))
@@ -467,6 +476,7 @@ func _settle(root: Node3D, spots: Array, i: int) -> void:
 				player.hp = player.max_hp
 				Sound.play("name", -6.0)
 				story.hud.gain("Warm again", Color("e08a4a"), "ember"), 1.9, func() -> bool: return _on_road() and player.hp < player.max_hp - 1.0))
+			spots.append(Roast.offer(story, at(s[1], s[3]), _on_road))
 		"chapel":
 			spots.append(story.spot(use, words, func() -> void:
 				Game.state.finds.append(key)

@@ -12,7 +12,7 @@ const MADE := {
 	"brass": "trade back done fps fullscreen invert_y master music quit reload sensitivity shake voice vsync dodge m4 resume f1 n6 hunthorn house target cross", "leather": "fist bracers r7 buff r4 y1 ledger inventory s1 scavenger m2 r1 sneak", "cloth": "jack n1 n4 n7 n2",
 	"wood": "story w1 father marta nobody mill board g5 rod chest s5 y6 n0 n3 r8 camp h5 g2 credits stock sledge fir", "bone": "antlers b3 y2 hunter dice difficulty g1 n8 h1 h2 fang crown", "bread": "bread gingerbread root soup m3 straws",
 	"meat": "ham venison roast r2", "fish": "char trout whitefish burbot pike waller fried h6 perch grayling zander eel huchen", "glass": "flask r3 s4 refill schnapps wine ale m5 tea s3 beads", "ember": "pyre w3 w8 ember",
-	"frost": "nights winter frost w4 w9 y5 y3 f6 hour", "paper": "map quests xp half n5 quality road subtitles letter sheet roses wanted", "pelt": "hide fox hare wolf blackfox paw", "blood": "heart r6 r9 blood r5 apples", "stone": "ore whetstone f4 f2", "wax": "candle candles new tapers wafers",
+	"frost": "nights winter frost w4 w9 y5 y3 f6 hour", "paper": "map quests xp half n5 quality road subtitles letter sheet roses wanted", "pelt": "hide fox hare wolf blackfox paw", "blood": "heart r6 r9 blood r5 apples", "stone": "ore whetstone f4 f2", "wax": "candle candles new tapers wafers xrose",
 }
 static var _of := {}
 

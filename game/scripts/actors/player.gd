@@ -55,6 +55,11 @@ var hauls := false:
 	set(on):
 		hauls = on
 		person.haul(on)
+## Carries something before him that must not be spilled: at a walk, upright.
+var bears := false:
+	set(on):
+		bears = on
+		person.haul(on)
 ## A child, for as long as the story is hers.
 var small := false
 var _combo := 0
@@ -76,6 +81,8 @@ var _was_facing := 0.0
 var focus := Vector3.ZERO
 var _focus_on: Fighter
 var _cam_dist := 3.7
+## The camera comes down to him and stays this near while he sits at something; 0 for never mind.
+var nearby := 0.0
 var _cam_at := Vector3.ZERO
 ## The shoulder the camera looks over: 1 is the right one. It changes where a post or a wall leaves no room behind that shoulder.
 var _over := 1.0
@@ -803,7 +810,7 @@ func _run(dt: float) -> void:
 
 
 func _move(w: Vector3, dt: float) -> Vector3:
-	_sprint = not hushed and not hauls and (held("sprint") or _latched) and w.length() > 0.5 and state == "move"
+	_sprint = not (hushed or hauls or bears) and (held("sprint") or _latched) and w.length() > 0.5 and state == "move"
 	var speed := lerpf(RUN, STRIDE, smoothstep(1.5, 4.0, _stride)) if _sprint else JOG
 	if _sprint and _peace > 0.0 and Game.has("y1"):
 		speed *= 1.12
@@ -816,7 +823,7 @@ func _move(w: Vector3, dt: float) -> Vector3:
 		speed = 3.4
 	if small:
 		speed *= 0.72
-	if hauls:
+	if hauls or bears:
 		speed = minf(speed, WALK)
 	return _walk(w, w.length() * speed * (0.88 if lock and not _sprint else 1.0), dt)
 
@@ -1532,7 +1539,7 @@ func _camera(dt: float) -> void:
 		close = lock.size - 1.0
 	_focus_on = lock
 	# Head, lagging pivot, shoulder, lens: each step is swept, so the lens can never end up behind a wall
-	var head := global_position + Vector3.UP * (1.10 if small else (mount.high if state == "ride" and mount else 1.52))
+	var head := global_position + Vector3.UP * (1.10 if small or nearby > 0.0 else (mount.high if state == "ride" and mount else 1.52))
 	_cam_at = _sweep(head, _cam_at.lerp(head, 1.0 - exp(-15.0 * dt)))
 	var b := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch)
 	var want := (2.5 if small else (3.9 if _fighting() else 3.3)) + close * 5.0
@@ -1542,6 +1549,8 @@ func _camera(dt: float) -> void:
 		want = 1.5
 	elif state == "ride":
 		want = 5.2
+	if nearby > 0.0:
+		want = nearby
 	var wide := 0.72 if lock else 0.5
 	_over = move_toward(_over, _over_to, dt * 5.0)
 	var shoulder := _sweep(_cam_at, _cam_at + b.x * wide * _over)

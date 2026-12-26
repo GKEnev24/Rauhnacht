@@ -142,7 +142,13 @@ func drink() -> void:
 ## The right hand goes up over its shoulder and comes back, whatever the legs are doing. It is there after Shoulder.THERE seconds.
 func haul(on: bool) -> void:
 	_haul.on = on
+	_haul.to = Haul.BACK
 	_haul.at = skeleton.get_bone_global_pose(skeleton.find_bone("hand_l")).origin
+
+
+## Where the hand that carries something is held, from the shoulder.
+func offers(to: Vector3) -> void:
+	_haul.to = to
 
 
 ## Inside the fist, a little below the wrist.
@@ -674,7 +680,10 @@ class Shoulder extends SkeletonModifier3D:
 
 ## Pulls something along behind: the left arm is stretched back to the rope, whatever the legs do.
 class Haul extends SkeletonModifier3D:
+	const BACK := Vector3(0.10, -0.42, -0.30)
 	var on := false
+	## From the shoulder to where the hand is wanted.
+	var to := BACK
 	var at := Vector3(0.3, 0.9, -0.3)
 	var _k := 0.0
 
@@ -687,7 +696,7 @@ class Haul extends SkeletonModifier3D:
 		var hand := sk.find_bone("hand_l")
 		var joint := sk.get_bone_global_pose(arm).origin
 		var from := sk.get_bone_global_pose(hand).origin
-		at = Person.bend(sk, arm, sk.find_bone("lowerarm_l"), hand, from.lerp(joint + Vector3(0.10, -0.42, -0.30), smoothstep(0.0, 1.0, _k)), Vector3(0.6, -0.2, -0.7))
+		at = Person.bend(sk, arm, sk.find_bone("lowerarm_l"), hand, from.lerp(joint + to, smoothstep(0.0, 1.0, _k)), Vector3(0.6, -0.2, -0.7))
 
 
 ## Bends a leg or an arm so that its end comes to a point; returns where the end really got to.
