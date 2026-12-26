@@ -84,6 +84,7 @@ func _ready() -> void:
 
 
 func _process(dt: float) -> void:
+	_sing(dt)
 	_t -= dt
 	_new += dt
 	_quiet -= dt
@@ -200,6 +201,9 @@ func _muster(i: int) -> void:
 		r.off = rng.randf_range(-0.2, 0.2)
 		_goods(b, STALLS[k][2])
 		lodge.call(r)
+	_choir = {}
+	if i in Jobs.PLACES:
+		_place_choir(i)
 	for w: Array in _fires + all.map(func(r: Dictionary) -> Array: return r.post):
 		if not w.is_empty() and w[2] == "sit":
 			_wares.append(seat(self, w[0], w[1]))
@@ -217,6 +221,19 @@ func _muster(i: int) -> void:
 		if r.job == "watch":
 			r.off = 12.0
 		lodge.call(r)
+	if not _choir.is_empty():
+		# Two women and two men who have nothing else to do
+		for k in 4:
+			var man := k > 1
+			var free := all.filter(func(r: Dictionary) -> bool: return r.job == "about" and r.post.is_empty() and not r.has("sings") and KINDS.any(func(q: Array) -> bool: return q[0] == r.voice and q[2] == man))
+			var r: Dictionary = free[0] if not free.is_empty() else {}
+			if r.is_empty():
+				var kind: Array = KINDS[[2, 6, 0, 4][k]]
+				r = _body("sing%d" % k, _name(kind[0], rng), kind[0], kind[1][k % kind[1].size()], rng)
+				r.job = "about"
+				lodge.call(r)
+			r.off = 0.05 * k
+			r.sings = _choir.at[k]
 
 
 func _body(key: String, called: String, voice: String, model: String, rng: RandomNumberGenerator) -> Dictionary:
@@ -348,6 +365,65 @@ func _goods(b: Array, things: Array) -> void:
 		n.position.y -= low
 
 
+# ---- The singers ----
+
+var _choir := {}
+
+
+## Where four people can stand in a half circle by the fire, away from the notices, with nobody else in the way.
+func _place_choir(i: int) -> void:
+	var c := folk._hearth(i)
+	var mid := Jobs.clear(folk, i, [5.4, 6.4], Jobs.where(folk, i))
+	var face := atan2(c.x - mid.x, c.z - mid.z)
+	var at := []
+	for k in 4:
+		var a := face + (k - 1.5) * 0.42
+		var p := Vector3(mid.x, 0, mid.z) + Vector3(cos(face), 0, -sin(face)) * (k - 1.5) * 0.95 + Vector3(sin(face), 0, cos(face)) * (0.32 if k in [0, 3] else 0.0)
+		at.append([_g(p.x, p.z), face - (k - 1.5) * 0.24, "idle"])
+	_choir = {"at": at, "mid": mid, "heard": 0.0, "level": 0.0}
+	_fires = _fires.filter(func(w: Array) -> bool: return at.all(func(q: Array) -> bool: return q[0].distance_to(w[0]) > 1.7))
+	var s := Sound.emitter("carol", -60.0, 60.0)
+	s.unit_size = 7.0
+	add_child(s)
+	s.global_position = mid + Vector3.UP * 1.5
+	_wares.append(s)
+	_choir.sound = s
+
+
+## They sing while at least three of them stand there and nobody is fighting.
+func _sing(dt: float) -> void:
+	if _choir.is_empty() or not is_instance_valid(_choir.sound):
+		return
+	var there := all.filter(func(r: Dictionary) -> bool: return r.has("sings") and r.a != null and is_instance_valid(r.a) and r.want == "sing" and r.way.is_empty() and r.a.flat_to_point(r.sings[0]) < 0.6)
+	var on: bool = there.size() >= 3 and story.inside == "" and story.alive_foes().is_empty()
+	_choir.level = move_toward(_choir.level, 1.0 if on else 0.0, dt * 0.5)
+	var s: AudioStreamPlayer3D = _choir.sound
+	s.volume_db = linear_to_db(maxf(_choir.level * 0.8, 0.0001))
+	if not s.playing and _choir.level > 0.0:
+		s.play()
+	elif s.playing and _choir.level <= 0.0:
+		s.stop()
+	if _choir.level <= 0.0:
+		return
+	var t := s.get_playback_position()
+	for k in there.size():
+		var open := maxf(sin(t * 4.8 + k * 0.5), 0.0) * 0.5 + maxf(sin(t * 2.1 + k), 0.0) * 0.4
+		there[k].a.person.say({"viseme_O": open * 0.75 * _choir.level, "viseme_U": (1.0 - open) * 0.45 * _choir.level})
+	var key := "carol%d" % _place
+	if story.player.global_position.distance_to(_choir.mid) < 9.0 and on and not Waysides.found(key):
+		_choir.heard += dt
+		if _choir.heard > 12.0:
+			Game.state.finds.append(key)
+			var n := Waysides.count("carol")
+			Game.add_xp(40)
+			story.player.hp = minf(story.player.hp + story.player.max_hp * 0.5, story.player.max_hp)
+			story.hud.banner("Es ist ein Ros entsprungen", "%d of %d places still sing" % [n, Jobs.PLACES.size()], 4.5, Look.BRASS, "music", "A rose has sprung from a tender root, in the middle of the cold winter, when half the night was gone.")
+			if n == Jobs.PLACES.size():
+				Game.state.points += 1
+				story.hud.gain("A skill point", Look.BRASS, "points")
+			wilds.save()
+
+
 # ---- Their day ----
 
 ## Where somebody should be now: [a name for it, place, facing, pose]; no place means under their own roof, in bed or not.
@@ -355,6 +431,8 @@ func plan(r: Dictionary) -> Array:
 	var h := fposmod(hour() + r.off, 24.0)
 	if h < 6.3 or h >= 21.0:
 		return ["bed"]
+	if r.has("sings") and h >= 17.4 and h < 20.6:
+		return ["sing"] + r.sings
 	if r.job == "home":
 		return ["in"]
 	if not r.post.is_empty() and (h < 18.0 or Folk.PEOPLE.has(r.key) or r.shop != ""):

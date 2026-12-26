@@ -2337,6 +2337,15 @@ def paw(i):
     i.straight()
 
 
+@icon
+def photo(i):  # a small picture in its frame
+    i.poly((5, 11), (59, 11), (59, 53), (5, 53))
+    i.poly((10.5, 16.5), (53.5, 16.5), (53.5, 47.5), (10.5, 47.5), cut=True)
+    i.disc(43, 24, 3.8)
+    i.poly((12, 46), (26, 23), (35, 37), (40, 31), (52, 46))
+    i.poly((26, 23), (30.2, 29.6), (26.8, 32), (24, 30), (21.8, 30), cut=True)
+
+
 def finish(im, seed):
     """The knife rounds every corner a little and never runs quite straight."""
     rng = np.random.default_rng(seed)

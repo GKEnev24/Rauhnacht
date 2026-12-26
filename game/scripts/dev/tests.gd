@@ -2347,6 +2347,53 @@ class Notices extends Towns:
 		await _point(_button("Give it up"))
 		_tell("given up", Game.state.job.is_empty() and Folk.step_of("job") == -2)
 		m.close()
+		# A picture, by the keys
+		var press := func(code: int, secs := 0.0) -> void:
+			for down: bool in [true, false]:
+				var e: InputEvent = InputEventKey.new() if code > 0 else InputEventMouseButton.new()
+				if code > 0:
+					e.physical_keycode = code
+				else:
+					e.button_index = -code
+				e.pressed = down
+				Input.parse_input_event(e)
+				await _wait(maxf(secs, 0.1) if down else 0.1)
+		var eye := main.get_viewport().get_camera_3d()
+		p.yaw = 0.4
+		await _wait(0.5)
+		await press.call(KEY_P)
+		_tell("P opens the camera, and the world stands still", m.open == "photo" and get_tree().paused and not main.hud.visible)
+		if m.open == "photo":
+			var lens_: Camera3D = main.get_viewport().get_camera_3d()
+			var was := lens_.global_position
+			await press.call(KEY_A, 0.8)
+			await press.call(KEY_SPACE, 0.3)
+			_tell("it flies: %.1f m" % was.distance_to(lens_.global_position), was.distance_to(lens_.global_position) > 1.5)
+			await press.call(KEY_1, 0.8)
+			await _shot("photo_words")
+			await press.call(-MOUSE_BUTTON_LEFT)
+			await _wait(0.8)
+			var file: String = m._camera.last
+			var pic := Image.load_from_file(file) if FileAccess.file_exists(file) else null
+			_tell("a picture is kept: %s" % file.get_file(), pic != null and pic.get_width() >= 640 and pic.get_size() == get_viewport().get_texture().get_image().get_size())
+			if pic and args.has("shots"):
+				pic.save_jpg(args.shots + "photo_kept.jpg", 0.9)
+			if pic:
+				DirAccess.remove_absolute(file)
+			await press.call(KEY_ESCAPE)
+		_tell("and back to the game", m.open == "" and main.get_viewport().get_camera_3d() == eye and main.hud.visible and not get_tree().paused)
+		# The singers
+		Game.state.hour = 18.2
+		_to(stand + before.normalized() * 1.5)
+		var sung := func() -> bool: return Waysides.found("carol0")
+		_tell("they sing in the evening, and he hears a verse", await _until(sung, 70.0))
+		await _wait(0.5)
+		var mid: Vector3 = town._choir.mid
+		var out := (main.valley.terrain.ground(folk._hearth(i)) - mid).normalized()
+		p.visible = false
+		await _view("carol", mid + out * 4.2 + Vector3.UP * 1.7, mid + Vector3.UP * 1.2, 50)
+		await _view("carol_side", mid + out * 3.0 + out.cross(Vector3.UP) * 6.0 + Vector3.UP * 2.0, mid + Vector3.UP * 1.0, 50)
+		p.visible = true
 		# His own stove
 		Game.state.hour = 20.0
 		Game.state.mission = 5

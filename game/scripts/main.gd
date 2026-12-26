@@ -312,6 +312,9 @@ func _unhandled_input(e: InputEvent) -> void:
 			if e.is_action_pressed(Menu.TABS[i].to_lower()):
 				menu.journal(i)
 				return
+		if e.is_action_pressed("photo"):
+			get_viewport().set_input_as_handled()
+			menu.photo()
 
 
 func _notification(what: int) -> void:

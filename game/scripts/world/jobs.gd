@@ -202,25 +202,36 @@ static func drop(folk: Folk) -> void:
 ## Where it stands: near the fire, facing it, clear of houses and of those who stand about.
 static func where(folk: Folk, i: int) -> Vector3:
 	if not _boards.has(i):
-		var c := folk._hearth(i)
-		var best := c + Vector3(7, 0, 0)
-		var room := -INF
-		for far: float in [6.8, 8.0, 9.4]:
-			for k in 24:
-				var p := c + Vector3(sin(k * TAU / 24.0), 0, cos(k * TAU / 24.0)) * far
-				var free := 3.0
-				for b: Array in folk.places()[i][6]:
-					if b[0] != "fire":
-						var wide: float = maxf(Town.HOUSES[b[0]][0], Town.HOUSES[b[0]][1] * 0.6) if Town.HOUSES.has(b[0]) else 1.0
-						free = minf(free, Vector2(b[1] - p.x, b[2] - p.z).length() - wide - 1.2)
-				for l: Array in folk.places()[i][8]:
-					for q: Array in l:
-						free = minf(free, Vector2(q[0] - p.x, q[1] - p.z).length() - 1.2)
-				if free > room + 0.05:
-					room = free
-					best = p
-		_boards[i] = folk.wilds.valley.terrain.ground(best)
+		_boards[i] = clear(folk, i, [6.8, 8.0, 9.4])
 	return _boards[i]
+
+
+## The place with the most room round the fire, at one of these distances from it.
+static func clear(folk: Folk, i: int, fars: Array, not_by := Vector3.INF) -> Vector3:
+	var c := folk._hearth(i)
+	var best := c + Vector3(7, 0, 0)
+	var room := -INF
+	for far: float in fars:
+		for k in 24:
+			var p := c + Vector3(sin(k * TAU / 24.0), 0, cos(k * TAU / 24.0)) * far
+			var free := 3.0
+			if not_by != Vector3.INF:
+				free = minf(free, Vector2(not_by.x - p.x, not_by.z - p.z).length() - 4.5)
+			for who: String in Folk.PEOPLE:
+				if Folk.PEOPLE[who][0] == i:
+					var h := folk.home(who)
+					free = minf(free, Vector2(h.x - p.x, h.z - p.z).length() - 2.4)
+			for b: Array in folk.places()[i][6]:
+				if b[0] != "fire":
+					var wide: float = maxf(Town.HOUSES[b[0]][0], Town.HOUSES[b[0]][1] * 0.6) if Town.HOUSES.has(b[0]) else 1.0
+					free = minf(free, Vector2(b[1] - p.x, b[2] - p.z).length() - wide - 1.2)
+			for l: Array in folk.places()[i][8]:
+				for q: Array in l:
+					free = minf(free, Vector2(q[0] - p.x, q[1] - p.z).length() - 1.2)
+			if free > room + 0.05:
+				room = free
+				best = p
+	return folk.wilds.valley.terrain.ground(best)
 
 
 static func stand(folk: Folk, i: int) -> Node3D:

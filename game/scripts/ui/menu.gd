@@ -43,6 +43,7 @@ func _clear() -> void:
 
 func hide_all() -> void:
 	_clear()
+	_put_away()
 	visible = false
 	open = ""
 
@@ -72,6 +73,8 @@ func _show(what: String, dim := 0.86) -> void:
 
 func _unhandled_input(e: InputEvent) -> void:
 	if open == "":
+		return
+	if open == "photo" and not e.is_action_pressed("pause"):
 		return
 	if e.is_action_pressed("pause") or e.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
@@ -241,6 +244,7 @@ func pause() -> void:
 	for i in TABS.size():
 		_add(v, TABS[i].to_lower(), TABS[i], func() -> void: journal(i))
 	_add(v, "b6", "Fighting", fighting)
+	_add(v, "photo", "Take a picture", photo)
 	_add(v, "settings", "Settings", func() -> void: settings())
 	_add(v, "reload", "Reload checkpoint", func() -> void: retry.emit())
 	_add(v, "quit", "Quit to title", func() -> void: to_title.emit())
@@ -263,6 +267,35 @@ func pause() -> void:
 		cap.size_flags_horizontal = Control.SIZE_SHRINK_END
 		g.add_child(cap)
 		g.add_child(Look.label(k[1], 23))
+
+
+# ---- Pictures ----
+
+var _camera: Photo
+
+
+## Everything stands still, the words are gone, and the camera goes where he likes.
+func photo() -> void:
+	_show("photo", 0.0)
+	_camera = Photo.new()
+	_camera.menu = self
+	_camera.hud = story.hud
+	_camera.player = player
+	story.main.add_child(_camera)
+	var c := _camera.words()
+	c.anchor_top = 1.0
+	c.anchor_bottom = 1.0
+	c.anchor_right = 1.0
+	c.offset_top = -92
+	c.offset_bottom = -26
+	_root.add_child(c)
+	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+
+func _put_away() -> void:
+	if is_instance_valid(_camera):
+		_camera.queue_free()
+	_camera = null
 
 
 # ---- Fighting ----
@@ -409,7 +442,7 @@ func settings() -> void:
 
 const HANDS := [
 	[["Walking"], ["forward", "Forward", "go_up"], ["back", "Back", "go_down"], ["left", "Left", "go_left"], ["right", "Right", "go_right"], ["sprint", "Sprint", "r4"], ["sneak", "Walk softly", "sneak"], ["interact", "Use, talk, rest", "use"],
-		["Books"], ["map", "Map", "map"], ["skills", "Skills", "skills"], ["quests", "Quests", "quests"], ["inventory", "Inventory", "inventory"]],
+		["Books"], ["map", "Map", "map"], ["skills", "Skills", "skills"], ["quests", "Quests", "quests"], ["inventory", "Inventory", "inventory"], ["photo", "Take a picture", "photo"]],
 	[["Fighting"], ["light", "Light attack", "axe_1"], ["heavy", "Heavy attack", "b6"], ["dodge", "Dodge", "dodge"], ["parry", "Parry", "b2"], ["lock", "Lock on", "target"], ["heal", "Drink a flask", "flask"], ["aim", "Raise the crossbow", "crossbow"], ["stow", "Stow or draw the axe", "blade"],
 		["Powers"], ["ability_1", "chain"], ["ability_2", "ember"], ["ability_3", "frost"], ["ability_4", "hour"]]]
 
@@ -1151,6 +1184,11 @@ func _beyond(rows: Array) -> void:
 		_page(s, "board", "For coins", "Notice boards", "In the cities and villages a board stands near the fire. There is always work on it: a road to clear, something to carry, something for the pot. One piece at a time, and other notices every day.")
 		for n: int in Jobs.RANKS:
 			s.add_child(_tally("%d done: %s" % [n, Jobs.RANKS[n]], Jobs.done() >= n)), "board"])
+	rows.append(["carols", "Singers in the evening", "%d of %d" % [W.count("carol"), Jobs.PLACES.size()], Look.BONE, func(s: Control) -> void:
+		_page(s, "music", "Beyond the valley", "Singers in the evening", "When it gets dark, four of them meet by the fire and sing the old carol of the rose, in every place that still has four people who dare to. Go near and listen to the end of a verse.")
+		for i: int in Jobs.PLACES:
+			s.add_child(_tally(valley.wide.plan.places[i][0], W.found("carol%d" % i)))
+		s.add_child(Look.para("Whoever has heard them all has learned something that is on neither tree: a skill point.", 24, Look.DIM, "italic")), "music"])
 	rows.append(["wagons", "Lost wagons", "%d of %d" % [W.count("wagon"), W.WAGONS.size()], Look.BONE, func(s: Control) -> void:
 		_page(s, "letter", "Side quest", "Lost wagons", "Ten wagons never arrived. The baggage is still there, and so are the letters. A small lamp burns beside each of them, and nobody knows who fills it.")
 		s.add_child(_measure(W.count("wagon") / float(W.WAGONS.size()))), "letter"])
