@@ -1036,7 +1036,8 @@ func _book(body: HBoxContainer, page: String, rows: Array, tiles := false) -> vo
 			for c in side.get_children():
 				side.remove_child(c)
 				c.queue_free()
-			(q[4] as Callable).call(side))
+			(q[4] as Callable).call(side)
+			_pair(side))
 		# The pointer passes over other rows on its way to the page: only a click or the keys turn it.
 		# What is open already is done by a second click: bought, sold, eaten
 		b.set_meta("stays", true)
@@ -1184,6 +1185,13 @@ func _beyond(rows: Array) -> void:
 		_page(s, "board", "For coins", "Notice boards", "In the cities and villages a board stands near the fire. There is always work on it: a road to clear, something to carry, something for the pot. One piece at a time, and other notices every day.")
 		for n: int in Jobs.RANKS:
 			s.add_child(_tally("%d done: %s" % [n, Jobs.RANKS[n]], Jobs.done() >= n)), "board"])
+	rows.append(["nights", "The twelve nights", "%d of %d" % [mini(Nights.kept(), 12), 12], Look.BONE, func(s: Control) -> void:
+		_page(s, "nights", "Beyond the valley", "The twelve nights", "Between Christmas and Epiphany lie twelve nights that belong to no year. Each has a rule of its own, from nine in the evening until six. Whoever is still up and outdoors at midnight has kept it.")
+		var t := Nights.now()
+		if t >= 0:
+			s.add_child(Look.para("Tonight: " + Nights.ALL[t][3], 26, Look.FROST))
+		for i in Nights.ALL.size():
+			s.add_child(_tally(Nights.ALL[i][0], Nights.kept() > i)), "nights"])
 	rows.append(["carols", "Singers in the evening", "%d of %d" % [W.count("carol"), Jobs.PLACES.size()], Look.BONE, func(s: Control) -> void:
 		_page(s, "music", "Beyond the valley", "Singers in the evening", "When it gets dark, four of them meet by the fire and sing the old carol of the rose, in every place that still has four people who dare to. Go near and listen to the end of a verse.")
 		for i: int in Jobs.PLACES:
@@ -1305,8 +1313,30 @@ func _glimpse(at: Vector3, id: String, wax: Color) -> Control:
 	return pic
 
 
+## A long list of what is done and what is not goes into two columns, or it would run off the page.
+func _pair(side: Control) -> void:
+	var list := side.get_children().filter(func(c: Node) -> bool: return c.has_meta("tally") and not c.is_queued_for_deletion())
+	if list.size() < 10:
+		return
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 14)
+	grid.add_theme_constant_override("v_separation", 3 if list.size() > 20 else 7)
+	side.add_child(grid)
+	side.move_child(grid, list[0].get_index())
+	for h: HBoxContainer in list:
+		var l: Label = h.get_child(1)
+		l.add_theme_font_size_override("font_size", 21)
+		l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h.add_theme_constant_override("separation", 8)
+		h.reparent(grid)
+
+
 func _tally(words: String, done: bool) -> Control:
 	var h := HBoxContainer.new()
+	h.set_meta("tally", true)
 	h.add_theme_constant_override("separation", 14)
 	if done:
 		h.add_child(Look.pic("done", 24, Look.BRASS))

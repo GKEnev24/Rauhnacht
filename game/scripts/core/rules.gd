@@ -216,7 +216,7 @@ static func asks(id: String) -> int:
 
 ## Coins for something shot or caught.
 static func fetches(id: String) -> int:
-	return roundi(GOODS[id].sells * (1.5 if GOODS[id].kind == "fish" and Game.has("f5") else 1.0))
+	return roundi(GOODS[id].sells * (1.5 if GOODS[id].kind == "fish" and Game.has("f5") else 1.0) * (1.5 if Nights.on(7) else 1.0))
 
 
 ## Coins for a piece of silver ore.

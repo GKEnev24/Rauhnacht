@@ -106,6 +106,10 @@ func _ready() -> void:
 	mare.valley = valley
 	mare.visible = false
 	add_child(mare)
+	var nights := Nights.new()
+	nights.story = story
+	add_child(nights)
+	nights.name = "nights"
 	story.spot(mare, "Ride the mare", mare.mount, 2.4, func() -> bool: return mare.visible and not mare.ridden and not mare._coming and Mare.may(player))
 	dog = Dog.create(story, player, valley, wilds.ways)
 	add_child(dog)
@@ -132,6 +136,16 @@ func _ready() -> void:
 		add_child(r)
 	if args.has("sheets"):
 		var r := Tests.Drawn.new()
+		r.main = self
+		r.args = args
+		add_child(r)
+	if args.has("memory"):
+		var r := Tests.Load.new()
+		r.main = self
+		r.args = args
+		add_child(r)
+	if args.has("nights"):
+		var r := Tests.Twelve.new()
 		r.main = self
 		r.args = args
 		add_child(r)

@@ -457,9 +457,10 @@ func _all_dead(list: Array) -> bool:
 func _marks(p: Vector3) -> void:
 	var m := []
 	var sight := 2.0 if Game.has("y3") else 1.0
-	if Game.has("s3"):
+	if Game.has("s3") or Nights.on(5):
 		for id: int in _veins:
-			m.append(["seam", _veins[id], 90.0])
+			m.append(["seam", _veins[id], 400.0 if Nights.on(5) else 90.0])
+	if Game.has("s3"):
 		for i in valley.land.camps.size():
 			if not i in Game.state.chests:
 				var c: Array = valley.land.camps[i]
@@ -479,7 +480,7 @@ func _marks(p: Vector3) -> void:
 			m.append(["camp", Vector3(c[1], c[2], c[3]), 150.0])
 	for i in Lore.NAMES.size():
 		if not i in Game.state.names:
-			m.append(["name", Vector3(Lore.NAMES[i][2], p.y, Lore.NAMES[i][3]), 70.0 * sight])
+			m.append(["name", Vector3(Lore.NAMES[i][2], p.y, Lore.NAMES[i][3]), 70.0 * sight * (3.0 if Nights.on(6) else 1.0)])
 	if _live.has("trouble") and _called:
 		m.append(["trouble", story.cast["trouble"].global_position, 90.0])
 	for i in Lore.CROSSES.size():
@@ -557,7 +558,7 @@ func _roam(step: float, p: Vector3) -> void:
 	if Game.state.mission >= 2 and not story.busy and (_live.has("trouble") or not town and ways.contest == null and not player.fighting()):
 		_trouble(step, p)
 	if Game.state.mission >= 2 and not town and not story.busy and ways.contest == null and not player.fighting():
-		_patrol -= step
+		_patrol -= step * (0.0 if Nights.on(3) else (2.0 if Nights.on(4) else 1.0))
 		if _patrol <= 0.0:
 			_patrol = randf_range(80.0, 150.0)
 			if _live.has("patrol"):

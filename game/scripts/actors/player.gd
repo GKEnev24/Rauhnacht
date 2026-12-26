@@ -311,7 +311,7 @@ func slowly(k: float, sec: float) -> void:
 ## An enemy fell by his hand. The last of several, and every great one, falls slowly.
 func felled(great: bool) -> void:
 	_felled += 1
-	Game.add_coins(roundi((25 if great else randi_range(1, 3)) * (1.5 if Game.has("m2") else 1.0)))
+	Game.add_coins(roundi((25 if great else randi_range(1, 3)) * (1.5 if Game.has("m2") else 1.0) * (1.5 if Nights.on(2) else (2.0 if Nights.on(4) else 1.0))))
 	if Game.has("s1") and randf() < 0.2:
 		Game.add_ore(1)
 	if Game.has("s4") and flasks < full_flasks() and randf() < 0.15:

@@ -216,8 +216,8 @@ func _physics_process(dt: float) -> void:
 	for i in SEAMS.size():
 		if not 1000 + i in Game.state.chests:
 			_thing("seam%d" % i, SEAMS[i][0], SEAMS[i][1], 130.0, p, _seam.bind(i))
-			if Game.has("s3"):
-				_marks.append(["seam", Vector3(SEAMS[i][0], p.y, SEAMS[i][1]), 90.0])
+			if Game.has("s3") or Nights.on(5):
+				_marks.append(["seam", Vector3(SEAMS[i][0], p.y, SEAMS[i][1]), 600.0 if Nights.on(5) else 90.0])
 	for i in HOLES.size():
 		var h: Array = HOLES[i]
 		_thing("hole%d" % i, h[0], h[1], 150.0, p, func(root: Node3D, spots: Array) -> void: spots.append(wilds.hole(Vector3(h[0], valley.terrain.ground(Vector3(h[0], 0, h[1])).y, h[1]), Vector3.RIGHT, root, h[2])))
@@ -351,7 +351,7 @@ func _open(chest: Node3D, ore: int, coins: int, sheet := true) -> void:
 	Sound.play_at("chest", player, 0.0)
 	Fx.glow(player, chest.global_position + Vector3.UP, Look.BRASS, 3.0, 1.2)
 	Game.add_ore(ore * k)
-	Game.add_coins(coins * k)
+	Game.add_coins(roundi(coins * k * (1.5 if Nights.on(2) else 1.0)))
 	Game.add_xp(30)
 	if sheet:
 		Sheets.search(self)

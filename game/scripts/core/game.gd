@@ -240,6 +240,8 @@ func forge() -> bool:
 func add_xp(n: int) -> void:
 	if has("y2"):
 		n = ceili(n * 1.15)
+	if Nights.on(10):
+		n = ceili(n * 1.5)
 	state.xp += n
 	gained.emit("xp", n)
 	while state.xp >= xp_needed():

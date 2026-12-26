@@ -536,7 +536,7 @@ class Lamp extends Node3D:
 			for i in m.mesh.get_surface_count():
 				if m.mesh.surface_get_material(i).resource_name.ends_with("glass"):
 					m.set_surface_override_material(i, _glass)
-		Fire.make(self, Vector3.UP * 0.10, 0.07, 3.2, 9.0, true)
+		Fire.make(self, Vector3.UP * 0.10, 0.07, 1.7, 10.0, true)
 
 	func _process(dt: float) -> void:
 		_t += dt

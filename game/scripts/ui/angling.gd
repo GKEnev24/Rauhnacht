@@ -68,7 +68,7 @@ static func fight(depth: float, strain_: float, pull: float, reel: bool, dt: flo
 
 func _ready() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
-	_bite = randf_range(4.0, 11.0) * (0.5 if Game.has("f1") else 1.0)
+	_bite = randf_range(4.0, 11.0) * (0.5 if Game.has("f1") else 1.0) * (0.5 if Nights.on(1) else 1.0)
 	var m := MeshInstance3D.new()
 	var s := SphereMesh.new()
 	s.radius = 0.022

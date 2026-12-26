@@ -227,9 +227,10 @@ func apply_quality() -> void:
 	vp.positional_shadow_atlas_size = [1024, 2048, 4096, 4096][q]
 
 
-## Snow mirrors nothing: reflections are only worked out over ice and on the floors under a roof.
+## Snow mirrors nothing: reflections are only worked out over ice and on the floors under a roof, and only on Ultra. The first use
+## makes the engine compile every shader a second time, three gigabytes of memory; lamps and sky shine on wet stone without it.
 func _mirror() -> void:
-	env.ssr_enabled = Game.settings.quality >= 2 and (current == "lake" or current in INSIDE)
+	env.ssr_enabled = Game.settings.quality >= 3 and (current == "lake" or current in INSIDE)
 
 
 static func at_hour(hour: float) -> String:

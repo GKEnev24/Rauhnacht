@@ -45,5 +45,5 @@ void fragment() {
 	ROUGHNESS = mix(0.42 + 0.2 * grain, 0.85, hole);
 	SPECULAR = 0.45;
 	AO = 1.0 - hole * 0.6;
-	SSS_STRENGTH = 0.12 * (1.0 - hole);
+	BACKLIGHT = ALBEDO * 0.10 * (1.0 - hole);
 }

@@ -2338,6 +2338,15 @@ def paw(i):
 
 
 @icon
+def nights(i):  # the moon among twelve stars
+    i.disc(32, 32, 15.5)
+    i.disc(38.5, 28, 12.5, cut=True)
+    for n in range(12):
+        a = n * math.tau / 12
+        i.disc(32 + 25.5 * math.sin(a), 32 - 25.5 * math.cos(a), 3.1 if n % 3 else 4.3)
+
+
+@icon
 def sheet(i):  # a drawing with a cross on it
     i.poly((9, 8), (53, 5), (55, 56), (12, 59))
     i.line((17, 47), (24, 38), w=2.4, cut=True)

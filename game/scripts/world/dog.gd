@@ -362,6 +362,12 @@ func _unfound() -> Array:
 	return out
 
 
+## Leaves whatever he has found, and stays near for a while.
+func come() -> void:
+	_heading = Vector3.INF
+	_look = 25.0
+
+
 ## Has he the scent of something?
 func _sniff() -> void:
 	var all := _unfound()

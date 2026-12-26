@@ -443,6 +443,9 @@ func _sing(dt: float) -> void:
 ## Where somebody should be now: [a name for it, place, facing, pose]; no place means under their own roof, in bed or not.
 func plan(r: Dictionary) -> Array:
 	var h := fposmod(hour() + r.off, 24.0)
+	# In the night of the late fair nobody goes home before midnight
+	if h >= 18.0 and Nights.kept() % Nights.ALL.size() == 7:
+		h = maxf(h - 3.0, 18.0)
 	if h < 6.3 or h >= 21.0:
 		return ["bed"]
 	if r.has("sings") and h >= 17.4 and h < 20.6:

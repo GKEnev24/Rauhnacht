@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode sss_mode_skin, diffuse_burley;
+render_mode diffuse_burley;
 // Living skin in the cold. The photograph gives the broad colour; what is seen close (pores, creases, lip lines, veins, freckles,
 // stubble) comes from maps painted in millimetres on the common head by tools/make_face.py.
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic;
@@ -49,7 +49,9 @@ void fragment() {
 	ROUGHNESS = clamp(0.53 - oil * 0.12 - lips * 0.16 - lids * 0.08 + (0.5 - fine.b) * 0.5 + (tone.r - 0.45) * 0.2 + grime * 0.15, 0.25, 1.0);
 	ROUGHNESS = mix(1.0, ROUGHNESS, COLOR.a); // the scalp under the hair does not shine
 	SPECULAR = 0.42 * COLOR.a * mix(0.4, 1.0, shade) * clamp(pit, 0.4, 1.1);
-	SSS_STRENGTH = 0.22;
+	// Light that goes in on one side and comes out red round the corner. Done here and not on the screen: a single material with
+	// SSS_STRENGTH makes the engine compile every shader of the game twice, three gigabytes of memory for one soft shadow
+	BACKLIGHT = a * vec3(0.10, 0.034, 0.022) * shade;
 	AO = mix(0.35, 1.0, shade) * min(pit, 1.0);
 	AO_LIGHT_AFFECT = 0.35;
 }

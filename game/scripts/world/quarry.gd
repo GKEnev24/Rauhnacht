@@ -42,7 +42,7 @@ func _come() -> bool:
 		kinds = ["hind", "hind", "hind"].slice(randi() % 2)
 		if randf() < 0.4:
 			kinds.append("stag")
-	if _wolves < 0.0 and _wild_night():
+	if _wolves < 0.0 and _wild_night() and not Nights.on(3):
 		kinds = ["wolf", "wolf", "wolf"].slice(0 if Game.settings.difficulty > 0 else 1)
 		_wolves = randf_range(260.0, 480.0)
 	var small: bool = kinds[0] == "hare"

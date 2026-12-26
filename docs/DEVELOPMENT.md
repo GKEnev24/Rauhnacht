@@ -36,6 +36,7 @@ The mine, the ice cave and the abbey are far below the valley, at y = -300.
 - **Occlusion.** Hills, houses, the inn and the manor are occluders, so what stands behind them is not drawn. Distant shadows come from the terrain alone.
 - **Streaming.** People and the inside of the house are loaded in the background when the player comes near and given back when he leaves (`Person.expect`, `Person._forget`, `Mats.forget`, `Valley._process`).
 - `tests/gauge.tscn -- --sandbox --mission=1 --step=1` prints the milliseconds, triangles and memory of four places; `at=x,z,yaw` (several with `;`, and `room=mine` for an indoor place) measures one place of your choice, `parts` switches one thing off at a time, `textures` lists what is loaded.
+- No material may set `SSS_STRENGTH`, and screen-space reflections are for Ultra only. The first use of either makes the engine compile the second half of every shader in the game: 7.0 GB of memory in a town instead of 3.0, all of it held by the graphics driver, where Godot's own figures do not show it. Skin gets its soft edge from `BACKLIGHT`. `--memory` prints what the engine knows; compare it with the private bytes of the process.
 - Cut stone (`masonry`, `slab`) has no texture of its own: `blocks` in `surface.gdshaderinc` lays marble in courses. The skulls and bones in the crypt are MultiMeshes placed by `Director._dead`; they throw no shadow and end at 48 m, or they would be drawn through the walls.
 - `tests/ram.tscn` shows what each effect costs in memory.
 - Screen reflections run only over the lake and under a roof; soft shadow edges that widen with distance only on Ultra.
@@ -111,6 +112,8 @@ A line of dialogue is found by a hash of the speaker and the words. After changi
     godot --path game -- --sandbox --mission=6 --town --part=day     a city by day: walkers, stalls, greetings, answers, the stowed axe; --part=night: the way home, beds, a night's sleep; --part=bed; --part=home for Kaltental; --part=fort --place=6 for the tents; --place=8 for the other city
     godot --path game -- --sandbox --mission=6 --notices             notice boards, a kept picture, the singers, the bed by the stove; --all for every board
     godot --path game -- --sandbox --mission=6 --sheets              the clerk's drawings: found, dug up, in the book; --draw takes the pictures they are made from
+    godot --path game -- --sandbox --mission=6 --memory --place=1    memory of the engine and the card every five seconds, first in Kaltental, then in a town
+    godot --path game -- --sandbox --mission=6 --nights              the twelve nights in their order, and whether every page of the quest book fits the screen
     godot --path game -- --sandbox --mission=6 --dog                 the dog: found, fed, at heel, leading, warning, out of a fight, at home
     godot --path game -- --sandbox --mission=6 --town --part=tour --shots=a/  roadside places and villages, one picture after the other; --at= --kind= --far= --stops=
     godot --path game -- --sandbox --mission=6 --ways                camps, wagons, trails, wolves, waters, contests, rides, travellers; --part=wolf,ride for some

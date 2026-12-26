@@ -2290,6 +2290,111 @@ class Drawn extends Towns:
 		Game.leave()
 
 
+## What the memory is used for, every five seconds: --mission=6 --memory [--place=n]. The working set of the process has to be read from outside.
+class Load extends Towns:
+	func _ready() -> void:
+		p = null
+		for i in int(args.get("rounds", "9")):
+			if i == 3 and args.has("place"):
+				p = main.player
+				p.control = true
+				p.immortal = true
+				_to(main.valley.terrain.ground(main.wilds.folk._hearth(int(args.place))) + Vector3(5, 0, 7))
+			await _wait(5.0)
+			var m := func(k: int) -> float: return Performance.get_monitor(k)
+			print("MEMORY %2d s: engine %4.0f MB, card %4.0f (textures %4.0f, meshes %4.0f), nodes %d, resources %d, pipelines %d canvas %d mesh %d surface %d draw %d special" % [i * 5 + 5, OS.get_static_memory_usage() / 1e6,
+				m.call(Performance.RENDER_VIDEO_MEM_USED) / 1e6, m.call(Performance.RENDER_TEXTURE_MEM_USED) / 1e6, m.call(Performance.RENDER_BUFFER_MEM_USED) / 1e6, m.call(Performance.OBJECT_NODE_COUNT), m.call(Performance.OBJECT_RESOURCE_COUNT),
+				m.call(Performance.PIPELINE_COMPILATIONS_CANVAS), m.call(Performance.PIPELINE_COMPILATIONS_MESH), m.call(Performance.PIPELINE_COMPILATIONS_SURFACE), m.call(Performance.PIPELINE_COMPILATIONS_DRAW), m.call(Performance.PIPELINE_COMPILATIONS_SPECIALIZATION)])
+		Game.leave()
+
+
+## The twelve nights: --mission=6 --nights [--shots=dir/]. Each comes in its turn, holds its rule, and is kept at midnight.
+class Twelve extends Towns:
+	func _ready() -> void:
+		add_child(lens)
+		await _wait(5.0)
+		p = main.player
+		p.control = true
+		p.immortal = true
+		main.wilds._patrol = 1e9
+		main.wilds._cry = 1e9
+		p.quarry._next = 1e9
+		Game.state.finds.append(Dog.KEY)
+		Game.state.hour = 12.0
+		_to(Vector3(-1500, 0, 80))
+		await _wait(3.0)
+		_tell("by day there is none", Nights.now() == -1)
+		var points: int = Game.state.points
+		var level: int = Game.state.level
+		for i in 12:
+			Game.state.hour = 24.0 * i + 21.2
+			await _wait(1.2)
+			var n := Nights.now()
+			if i == 0:
+				_tell("the first is announced", main.get_node("nights")._told == 0)
+				await _shot("night_first")
+			var right := false
+			match i:
+				0, 1, 2, 4, 5, 6, 8, 9, 11:
+					right = true
+				3:
+					main.wilds._patrol = 0.5
+					await _wait(1.5)
+					right = is_equal_approx(main.wilds._patrol, 0.5)
+					main.wilds._patrol = 1e9
+				7:
+					right = Rules.fetches("hide") > Rules.GOODS.hide.sells and main.wilds.town.plan({"off": 0.0, "job": "about", "post": [], "n": 3, "key": "x", "shop": ""})[0] != "bed"
+				10:
+					var xp: int = Game.state.xp
+					var lv: int = Game.state.level
+					Game.add_xp(10)
+					right = Game.state.level > lv or Game.state.xp - xp >= 15
+			Game.state.hour = 24.0 * i + 23.99
+			var kept := await _until(func() -> bool: return Nights.kept() == i + 1, 6.0)
+			var same := Nights.now() == n
+			if i == 0:
+				_tell("the dog is near: %s, %.0f m" % [main.dog.visible, main.dog.global_position.distance_to(p.global_position)], main.dog.visible)
+				await _wait(4.5)
+				_tell("the dog speaks", await _until(func() -> bool: return main.story._barking, 8.0))
+				await _wait(1.0)
+				await _shot("night_voice")
+			Game.state.hour = 24.0 * (i + 1) + 7.0
+			await _wait(0.7)
+			_tell("%s: its turn, its rule, kept at midnight, over in the morning" % Nights.ALL[i][0], n == i and right and kept and same and Nights.now() == -1)
+		_tell("twelve kept: %d skill points" % (Game.state.points - points - (Game.state.level - level)), Game.state.points - points - (Game.state.level - level) == 2)
+		main.menu._entry["quests"] = "nights"
+		main.menu.journal(Menu.TABS.find("Quests"))
+		await _wait(0.6)
+		await _shot("nights_page")
+		# With everything known, no page is longer than the book
+		for i in 12:
+			Waysides.know("camp%d" % i)
+		for i in Sheets.ALL.size():
+			Game.state.finds.append("sheet%d" % i)
+		Game.set_flag("board")
+		main.menu.journal(Menu.TABS.find("Quests"))
+		await _wait(0.5)
+		var long := []
+		var rows: Array = main.menu._root.find_children("*", "Button", true, false).filter(func(b: Node) -> bool: return b.has_meta("stays"))
+		var tall := 0.0
+		for k in rows.size():
+			rows[k].grab_focus()
+			await get_tree().process_frame
+			await get_tree().process_frame
+			var foot := 0.0
+			for l: Control in main.menu._root.find_children("*", "Label", true, false):
+				if l.is_visible_in_tree() and l.get_global_rect().position.x > rows[k].get_global_rect().end.x:
+					foot = maxf(foot, l.get_global_rect().end.y)
+			tall = maxf(tall, foot)
+			if foot > 1080.0 - 40.0:
+				long.append(rows[k].text)
+			if rows[k].text in ["Bell shrines", "Singers in the evening"]:
+				await _shot("page_" + rows[k].text.get_slice(" ", 0))
+		_tell("%d pages of the quest book fit the screen, the longest ends at %.0f: %s" % [rows.size(), tall, long], rows.size() > 15 and long.is_empty())
+		main.menu.close()
+		Game.leave()
+
+
 ## The dog: --mission=6 --dog [--shots=dir/]. He sits by the grave, takes meat, comes along, leads, warns, keeps out of a fight, waits at home.
 class Hound extends Towns:
 	func _ready() -> void:
