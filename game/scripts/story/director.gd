@@ -307,6 +307,9 @@ func _near_spot(p: Vector3) -> void:
 			if d < s.r - (100.0 if s.get("story", false) else 0.0) and d < near and (not s.has("on") or s.on.call()):
 				best = s
 				near = d
+	# Nothing is offered to a man whose hands are busy
+	if player.state == "cast":
+		best = {}
 	var prey := best.is_empty() and player.unaware_near() != null
 	if best != _spot or prey != _prey:
 		_spot = best
