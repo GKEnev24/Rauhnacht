@@ -156,7 +156,7 @@ static func build(root: Node3D, spots: Array, i: int, ways: Waysides) -> void:
 					Sound.play_at("clack", p, 0.0, 0.7)
 					wagon.create_tween().tween_property(wagon, "transform", level, 0.5).set_trans(Tween.TRANS_BACK)
 				ways.story.bark(row[2][0], row[2][1], "A carter")
-				Game.add_coins(18)
+				Game.add_coins(9)
 				Game.add_xp(35)
 				ways.wilds.save(), 3.0, once))
 		"snare":
@@ -257,7 +257,7 @@ static func _first(ways: Waysides, kind: String) -> void:
 ## What lies in a hoard: coins always, and something with them.
 static func _find(rng: RandomNumberGenerator, rich: float) -> void:
 	Game.add_xp(15)
-	Game.add_coins(roundi(rng.randi_range(6, 14) * rich))
+	Game.add_coins(roundi(rng.randi_range(3, 7) * rich))
 	match rng.randi() % 6:
 		0: Game.add_ore(2)
 		1: Game.add_goods("schnapps", 1)

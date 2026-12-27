@@ -200,8 +200,8 @@ static func free_ahead(who: Node3D, way: Vector3, reach: float, wide: float, up:
 	q.exclude = skip
 	var from := who.global_position
 	var to := from + way * reach
-	to.y = maxf(from.y - reach * 0.6, land.height(to.x, to.z)) + up
-	from.y = maxf(from.y, land.height(from.x, from.z)) + up
+	to.y = maxf(from.y - reach * 0.6, land.ground(to).y) + up
+	from.y = maxf(from.y, land.ground(from).y) + up
 	q.transform.origin = from
 	var space := who.get_world_3d().direct_space_state
 	# Already in something: nothing would ever let it out again

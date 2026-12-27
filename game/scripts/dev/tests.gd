@@ -1304,7 +1304,7 @@ class Trade extends Duel:
 		var kept: Dictionary = Game.state.duplicate(true)
 		Game.state.gear = ["axe"]
 		Game.state.goods = {}
-		Game.state.coins = 17
+		Game.state.coins = 60
 		Game.state.ore = 23
 		m.shop("st_arms")
 		await _wait(0.5)
@@ -1328,7 +1328,7 @@ class Trade extends Duel:
 		_tell("a click on a row only opens it", Game.count("gingerbread") == 0)
 		await _wait(0.3)
 		await _point(_button(Rules.GOODS.gingerbread.name))
-		_tell("a second click buys it: %d" % Game.count("gingerbread"), Game.count("gingerbread") == 1 and Game.state.coins == 5)
+		_tell("a second click buys it: %d" % Game.count("gingerbread"), Game.count("gingerbread") == 1 and Game.state.coins == 3)
 		Game.state = kept
 		m.shop("ottilie")
 		await _wait(0.3)
@@ -1341,20 +1341,26 @@ class Trade extends Duel:
 		Game.settings.difficulty = 1
 		var m := main.menu
 		# The purse
-		Game.state.coins = 40
-		_tell("what costs too much is not sold", not Game.buy("plate") and Game.state.coins == 40 and not Game.owns("plate"))
-		_tell("a jack for 60 is too dear, bracers for 40 are not", not Game.buy("jack") and Game.buy("bracers") and Game.state.coins == 0)
-		Game.state.coins = 1000
+		Game.state.coins = 80
+		_tell("what costs too much is not sold", not Game.buy("plate") and Game.state.coins == 80 and not Game.owns("plate"))
+		_tell("a jack for 110 is too dear, bracers for 80 are not", not Game.buy("jack") and Game.buy("bracers") and Game.state.coins == 0)
+		Game.state.coins = 2000
 		for id: String in ["estoc", "mace", "hammer", "jack", "buff", "plate", "vambraces"]:
 			Game.buy(id)
-		_tell("nobody buys the same coat twice", not Game.buy("buff") and Game.state.coins == 1000 - 110 - 130 - 170 - 60 - 130 - 260 - 110)
+		_tell("nobody buys the same coat twice", not Game.buy("buff") and Game.state.coins == 2000 - 220 - 260 - 340 - 110 - 260 - 520 - 220)
 		Game.state.ore = 7
 		var had: int = Game.state.coins
 		Game.sell_ore(5)
-		_tell("silver becomes coins", Game.state.ore == 2 and Game.state.coins == had + 15)
+		_tell("silver becomes coins", Game.state.ore == 2 and Game.state.coins == had + 10)
 		had = Game.state.coins
-		p.felled(false)
-		_tell("the fallen carry coins", Game.state.coins > had)
+		for n in 200:
+			p.felled(false)
+		_tell("two hundred of the fallen carry a few coins: %d" % (Game.state.coins - had), Game.state.coins - had > 70 and Game.state.coins - had < 180)
+		# For the road
+		var blank := Fog.share()
+		Game.state.coins = 270
+		_tell("the drovers' map uncovers every village", Game.buy("map") and Fog.share() > blank and Waysides.bells.all(func(q: Array) -> bool: return Fog.seen(q[1], q[3])))
+		_tell("horseshoes, bought once", Game.buy("horseshoe") and Game.owns("horseshoe") and Game.state.coins == 0)
 		# Armor
 		var sore := func() -> float:
 			p.hp = p.max_hp
@@ -1434,7 +1440,7 @@ class Trade extends Duel:
 		_tell("everything wears off", Game.state.meal.is_empty() and p.max_hp == full and is_equal_approx(p.power(), axe))
 		# The skills of the merchant and the wayfarer
 		Game.state.skills = ["m1", "m2", "m3", "m4", "m5", "m6", "s6", "y2", "y4"]
-		_tell("a haggler pays a tenth less", Rules.asks("plate") == 234 and Rules.pays() == 4)
+		_tell("a haggler pays a tenth less", Rules.asks("plate") == 468 and Rules.pays() == 3)
 		Game.state.xp = 0
 		Game.add_xp(20)
 		_tell("open ears learn more", Game.state.xp == 23)
@@ -1462,7 +1468,7 @@ class Trade extends Duel:
 		# The shops
 		Game.state.gear = ["axe", "jack"]
 		Game.state.body = "jack"
-		Game.state.coins = 150
+		Game.state.coins = 280
 		p.refresh()
 		for who: String in Rules.SHOPS:
 			m.shop(who)
@@ -3313,16 +3319,19 @@ class Explorer extends Chase:
 	func _house() -> void:
 		var h := Valley.HOME
 		Game.state.home = {}
-		Game.state.coins = 400
+		Game.state.coins = 700
 		_to(h + Homestead.PLACE)
 		await _wait(1.5)
 		_tell("he can see to it: %s" % main.story._spot.get("words", ""), main.story._spot.get("words", "") == "See to the house")
 		for id: String in Homestead.WORKS:
 			Homestead.build(id)
-		_tell("all of it built, %d coins left" % Game.state.coins, Game.state.coins == 400 - 315)
+		_tell("all of it built, %d coins left" % Game.state.coins, Game.state.coins == 700 - 570)
 		Homestead.slept()
 		Homestead.slept()
-		_tell("two nights: %s" % Homestead.ready_(), Homestead.ready_() == {"bread": 4, "ham": 1, "bolt": 4, "tea": 2, "coins": 16})
+		_tell("lying down again at once is no second night", is_equal_approx(Game.state.home.days, 1.0))
+		Game.state.home["slept"] = Game.state.time - Homestead.WAKE
+		Homestead.slept()
+		_tell("two nights: %s" % Homestead.ready_(), Homestead.ready_() == {"bread": 4, "ham": 1, "bolt": 4, "tea": 2, "coins": 6})
 		_tell("rested", Homestead.rested())
 		await _wait(3.0)
 		Game.add_goods("hare", 2)
@@ -3331,7 +3340,7 @@ class Explorer extends Chase:
 		await _shot("home_page")
 		main.menu.close()
 		Homestead.take()
-		_tell("taken: %d coins, %d bolts" % [Game.state.coins, Game.count("bolt")], Game.state.coins == 85 + 16 and Homestead.ready_().is_empty())
+		_tell("taken: %d coins, %d bolts" % [Game.state.coins, Game.count("bolt")], Game.state.coins == 130 + 6 and Homestead.ready_().is_empty())
 		await _view(h + Vector3(-2.0, 2.1, -2.6), h + Vector3(-4.2, 0.7, -0.4), "home_west", 72)
 		await _view(h + Vector3(3.9, 2.1, -1.2), h + Vector3(2.5, 0.3, -3.0), "home_east", 72)
 		await _view(h + Vector3(-9.5, 2.4, -3.5), h + Vector3(-5.0, 0.8, 0.6), "home_bench", 50)
@@ -5335,6 +5344,26 @@ class Chase extends Duel:
 		q._next = 1e9
 		return h[0]
 
+	## The same flight many times over: whoever is chased gets away, whatever stands behind him.
+	func _flights(c: Vector3) -> void:
+		var short := []
+		for i in 24:
+			p.global_position = c + Vector3.UP * 0.2
+			p.facing = i * TAU / 24.0
+			await _wait(0.1)
+			var b := _herd(["hind", "hind"], 12.0)
+			b._bolt_off()
+			b.herd[-1]._bolt_off()
+			var was := b.global_position.distance_to(p.global_position)
+			var trace := []
+			for n in 10:
+				await _wait(0.15)
+				trace.append((b.global_position - p.global_position).snapped(Vector3.ONE * 0.1))
+			if b.global_position.distance_to(p.global_position) < was + 5.0:
+				short.append(i)
+				print("FLIGHT %d from %.0f m: %s" % [i, was, trace])
+		_tell("they get away in every direction, but for %s" % [short], short.is_empty())
+
 	func _face(at: Vector3) -> void:
 		for i in 12:
 			var d := at - p.cam.global_position
@@ -5359,6 +5388,19 @@ class Chase extends Duel:
 				f.queue_free()
 		var land := main.valley
 		var c: Vector3 = main.wilds._holes_at[1].lerp(Vector3(330, 0.03, 20), 0.25)
+		if args.has("flights"):
+			await _flights(c)
+			# The horse stands on the ice, too, and not on the bottom of the lake
+			var m := main.mare
+			m.dress()
+			m.visible = true
+			m.global_position = land.terrain.ground(c)
+			_tell("the bottom lies %.2f m under the ice, the hooves %.2f m over it" % [m.global_position.y - land.terrain.height(c.x, c.z), m.body.ground.call(c.x, c.z) - m.global_position.y], absf(m.body.ground.call(c.x, c.z) - m.global_position.y) < 0.01)
+			await _wait(1.0)
+			await _view(m.global_position + Vector3(3.6, 1.3, 1.0), m.global_position + Vector3.UP * 0.8, "mare_ice", 50.0)
+			_tell("done", true)
+			get_tree().quit()
+			return
 		p.global_position = c + Vector3.UP * 0.2
 		p.facing = 0.0
 		p.yaw = PI
@@ -5580,7 +5622,7 @@ class Chase extends Duel:
 		_tell("raw meat becomes a meal, and the meal can be eaten", Game.count("venison") == 1 and Game.count("roast") == 1 and p.consume("roast") and Game.boon("hp") >= 35.0)
 		var had: int = Game.state.coins
 		Game.sell("hide")
-		_tell("a hide becomes 9 coins", Game.state.coins == had + 9 and Game.count("hide") == 0)
+		_tell("a hide becomes 5 coins", Game.state.coins == had + 5 and Game.count("hide") == 0)
 		Game.state.goods = {"venison": 2, "pike": 1, "fox": 1, "antlers": 1, "bolt": 4}
 		for who: String in ["ottilie", "peddler"]:
 			main.menu.shop(who)

@@ -346,7 +346,7 @@ func _camp(i: int, p: Vector3) -> void:
 		Sound.play("victory", -4.0)
 		Game.add_xp(80)
 		Game.add_ore(3)
-		Game.add_coins(20)
+		Game.add_coins(10)
 		if c[3].any(func(k: String) -> bool: return k.begins_with("chief")):
 			Game.state.points += 1
 			story.hud.gain("Their chief is dead. A skill point", Look.BRASS, "points")
@@ -383,7 +383,7 @@ func _pitch(root: Node3D, spots: Array, i: int) -> void:
 			story.hud.gain("The camp still has teeth.", Look.DIM, "camp")
 			return
 		Game.state.finds.append(key)
-		_open(chest, 4, 25), 2.2, func() -> bool: return not found(key) and _on_road()))
+		_open(chest, 4, 12), 2.2, func() -> bool: return not found(key) and _on_road()))
 
 
 ## The lid goes back on its hinges; on one that was emptied before, it is back already.
@@ -518,7 +518,7 @@ func _settle(root: Node3D, spots: Array, i: int) -> void:
 					story.hud.gain("Not while they are watching.", Look.DIM, "lock")
 					return
 				Game.state.finds.append(key)
-				_open(chest, 2, 15), 2.3, once))
+				_open(chest, 2, 7), 2.3, once))
 
 
 ## They say their piece; the first time there is something to go with it, and word of what lies near.
@@ -558,7 +558,7 @@ func _wagon(root: Node3D, spots: Array, i: int) -> void:
 		Fire.make(root, l + Vector3.UP * 0.18, 0.12, 1.6, 9.0)
 	spots.append(story.spot(box, "Look through the baggage", func() -> void:
 		Game.state.finds.append("wagon%d" % i)
-		_open(chest, 2, 18)
+		_open(chest, 2, 8)
 		if i % 3 == 2:
 			Game.add_goods("bolt", 4)
 		elif i % 3 == 1:

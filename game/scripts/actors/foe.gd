@@ -55,6 +55,9 @@ var _taunt := 4.0
 var _last_go := -20.0
 var _way := Vector3.INF
 var _way_t := 0.0
+var _aside := Vector3.ZERO
+var _aside_t := 0.0
+var _stuck_for := 0.0
 var _pinned := 0.0
 var _suffered := 0.0
 var _firm := 0.0
@@ -203,7 +206,21 @@ func _physics_process(raw: float) -> void:
 					_way = Paths.toward(global_position, at)
 					if Paths.open(at) and Paths.reaches(global_position, terrain.ground(at)):
 						break
-			want = _steer(_way - global_position) * 2.7
+			# Caught on something that the map of the ground does not know: a few steps wherever there is room, and then on
+			_stuck_for = _stuck_for + dt if (global_position - _last).length() < 0.6 * dt else 0.0
+			_last = global_position
+			_aside_t -= dt
+			if _stuck_for > 0.4:
+				_stuck_for = 0.0
+				_aside_t = 1.2
+				var room := -1.0
+				for n in 12:
+					var o := Vector3.RIGHT.rotated(Vector3.UP, n * TAU / 12.0 + randf() * 0.5)
+					var r := minf(Paths.free_ahead(self, o, 4.0, radius, 0.5, terrain), Paths.free_ahead(self, o, 4.0, radius, 1.2, terrain)) + randf()
+					if r > room:
+						room = r
+						_aside = o
+			want = _aside * 2.7 if _aside_t > 0.0 else _steer(_way - global_position) * 2.7
 			turn_to(global_position + want, 4.0, dt)
 			person.go("jog_f", 2.7, 0.3)
 		"gone":
@@ -1578,6 +1595,8 @@ func _give_in() -> void:
 
 func go_free() -> void:
 	_way_t = 0.0
+	_aside_t = 0.0
+	_stuck_for = 0.0
 	enter("leave")
 
 

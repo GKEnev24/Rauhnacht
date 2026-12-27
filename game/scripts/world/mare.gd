@@ -38,7 +38,7 @@ var _had := false
 
 
 func _ready() -> void:
-	body = Steed.make(valley.terrain.height)
+	body = Steed.make(func(x: float, z: float) -> float: return valley.terrain.ground(Vector3(x, 0, z)).y)
 	body.trod.connect(_trod)
 	add_child(body)
 	dress()
@@ -199,7 +199,7 @@ func _steer(want: float) -> float:
 ## A gallop costs wind, deep snow more of it than a road; a trot gives it back.
 func _breathe(dt: float, road: float) -> void:
 	if _speed > CANTER + 0.8:
-		wind -= dt / (lerpf(28.0, 62.0, road) * horse.wind) * (0.75 if Game.has("y1") else 1.0)
+		wind -= dt / (lerpf(28.0, 62.0, road) * horse.wind * (1.33 if Game.owns("horseshoe") else 1.0)) * (0.75 if Game.has("y1") else 1.0)
 		if _pushed > 3.0:
 			hint.emit("dodge", "Leap over what lies in the way")
 	else:

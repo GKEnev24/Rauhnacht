@@ -6,15 +6,17 @@ extends Node3D
 const PLACE := Vector3(1.75, 0.0, -1.1)
 ## id: [name, coins, icon, what it is, what it does, [what it gives in a day, how many]]
 const WORKS := {
-	"bed": ["A Bed of His Own", 45, "hour", "Next to Liesl's, and longer. Fifteen years by the stove are enough for any back.", "Whoever sleeps at home is rested, and learns a quarter more for the next half an hour", []],
-	"larder": ["A Full Larder", 60, "ham", "Two barrels, a rope of onions, and a farmer in Kaltental who owes him something.", "Two loaves with cheese and half a ham every day", [["bread", 2], ["ham", 0.5]]],
-	"bench": ["A Workbench", 70, "whetstone", "Under the eaves, where the light is good. Everything on it is where his hand expects it.", "Two crossbow bolts every day, and an edge on the axe whenever he likes", [["bolt", 2]]],
-	"herbs": ["An Herb Shelf", 50, "tea", "Hanne has written on every jar what is in it, and what happens to people who take too much.", "One thyme tea every day, and full flasks whenever he likes", [["tea", 1]]],
-	"yard": ["A Wood Yard", 90, "log", "He fells it, and a neighbour's lad drives it down to the village. Half of the valley is freezing.", "Eight coins every day", [["coins", 8]]],
+	"bed": ["A Bed of His Own", 80, "hour", "Next to Liesl's, and longer. Fifteen years by the stove are enough for any back.", "Whoever sleeps at home is rested, and learns a quarter more for the next half an hour", []],
+	"larder": ["A Full Larder", 110, "ham", "Two barrels, a rope of onions, and a farmer in Kaltental who owes him something.", "Two loaves with cheese and half a ham every day", [["bread", 2], ["ham", 0.5]]],
+	"bench": ["A Workbench", 130, "whetstone", "Under the eaves, where the light is good. Everything on it is where his hand expects it.", "Two crossbow bolts every day, and an edge on the axe whenever he likes", [["bolt", 2]]],
+	"herbs": ["An Herb Shelf", 90, "tea", "Hanne has written on every jar what is in it, and what happens to people who take too much.", "One thyme tea every day, and full flasks whenever he likes", [["tea", 1]]],
+	"yard": ["A Wood Yard", 160, "log", "He fells it, and a neighbour's lad drives it down to the village. Half of the valley is freezing.", "Three coins every day", [["coins", 3]]],
 }
-## So many days gather and no more. A day is this long to somebody who never sleeps, and a night in a bed is one, too.
+## So many days gather and no more. A day is this long to somebody who never sleeps. A night in a bed is one, too, but not when he
+## lies down again straight after getting up.
 const MOST := 5.0
 const DAY := 1200.0
+const WAKE := 600.0
 
 var wilds: Wilds
 var _built := ""
@@ -71,7 +73,9 @@ static func build(id: String) -> bool:
 
 
 static func slept() -> void:
-	pass_days(1.0)
+	if Game.state.time >= float(Game.state.home.get("slept", -WAKE)) + WAKE:
+		pass_days(1.0)
+		Game.state.home["slept"] = Game.state.time
 	if has("bed"):
 		Game.state.home["rested"] = Game.state.time + 1800.0
 

@@ -69,6 +69,12 @@ static func reveal(x: float, z: float, r: float) -> void:
 		_tex.update(s)
 
 
+## The map that the peddler sells: every village, and nothing between them.
+static func charted() -> void:
+	for q: Array in Waysides.bells:
+		reveal(q[1], q[3], WALK)
+
+
 static func walk(p: Vector3) -> void:
 	var here := Vector2(p.x, p.z)
 	if _last.distance_to(here) > 24.0:

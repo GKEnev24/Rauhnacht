@@ -264,6 +264,8 @@ func add_ore(n: int) -> void:
 
 
 func add_coins(n: int) -> void:
+	if n == 0:
+		return
 	state.coins += n
 	gained.emit("coins", n)
 
@@ -287,6 +289,8 @@ func buy(id: String) -> bool:
 	state.coins -= Rules.asks(id)
 	if g.kind in Rules.KEPT:
 		state.gear.append(id)
+		if id == "map":
+			Fog.charted()
 	elif g.has("ore"):
 		add_ore(g.ore)
 	else:

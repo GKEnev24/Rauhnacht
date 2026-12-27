@@ -494,7 +494,7 @@ func _settle() -> void:
 	var name_: String = MEN[which][0].get_slice(",", 0)
 	if _won_:
 		var pays := _pays("boutpaid%d" % which)
-		Game.add_coins(STAKE * (3 if pays else 1))
+		Game.add_coins(STAKE * (2 if pays else 1))
 		Game.add_xp(40)
 		Sound.play("victory", -6.0)
 		hud.banner("Won", "%s is counted out" % name_, 3.6, Look.BRASS, "fist")

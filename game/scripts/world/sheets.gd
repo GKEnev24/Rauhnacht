@@ -98,7 +98,7 @@ static func _dig(root: Node3D, mid: Vector3, ways: Waysides, i: int) -> void:
 	t.tween_property(chest, "position:y", mid.y - 0.08, 0.7).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	await t.finished
 	p.control = true
-	ways._open(chest, 2 + i / 2, 35 + 12 * i, false)
+	ways._open(chest, 2 + i / 2, 18 + 6 * i, false)
 	Game.add_xp(40)
 	var last := done() == ALL.size()
 	if last:

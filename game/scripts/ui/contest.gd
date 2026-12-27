@@ -7,7 +7,7 @@ signal over
 
 const STAKE := 10
 ## How often in one chapter a place pays more than it takes.
-const PAID := 3
+const PAID := 1
 
 var player: Player
 var ways: Waysides
@@ -57,7 +57,7 @@ func _won(kind: String, all: int) -> void:
 	if Waysides.found(key):
 		return
 	Game.state.finds.append(key)
-	Game.add_coins(25)
+	Game.add_coins(12)
 	if Waysides.count(kind) == all:
 		Game.state.points += 1
 		ways.story.hud.gain("Won everywhere. A skill point", Look.BRASS, "points")
@@ -534,7 +534,7 @@ class Stock extends Contest:
 		var hud := ways.story.hud
 		if score[0] > score[1]:
 			var pays := _pays("rinkpaid%d" % which)
-			Game.add_coins(STAKE * (3 if pays else 1))
+			Game.add_coins(STAKE * (2 if pays else 1))
 			Game.add_xp(30)
 			Sound.play("victory", -6.0)
 			hud.banner("%d to %d" % score, "You win", 3.4, Look.BRASS, "stock")
@@ -592,7 +592,7 @@ class Match extends Contest:
 	const R := 0.46
 	const HIGH := 1.35
 	const SHOTS := 5
-	const PRIZES := [[45, "Third prize", 1.5], [70, "Second prize", 2.5], [95, "The crown", 4.0]]
+	const PRIZES := [[45, "Third prize", 1.3], [70, "Second prize", 1.7], [95, "The crown", 2.5]]
 
 	var here := Vector3.ZERO
 	var dir := Vector3.ZERO
@@ -823,7 +823,7 @@ class Ride extends Contest:
 				var medal := "%s%d%d" % ["medal" if kind == "ride" else kind + "_medal", which, i]
 				if not Waysides.found(medal):
 					Game.state.finds.append(medal)
-					Game.add_coins([45, 25, 15][i])
+					Game.add_coins([22, 12, 8][i])
 					Game.add_xp([60, 40, 25][i])
 			if rank <= 1:
 				_won(kind, _all())

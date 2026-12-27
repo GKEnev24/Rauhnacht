@@ -6,7 +6,7 @@ extends Control
 ## An answer: a button on the side counts from 0, a place on the table from 100.
 signal picked(what: int)
 
-const PURSE := 60
+const PURSE := 30
 const DIE := 0.034
 ## Which side of a die is up when it is turned like this (see die.gdshader).
 const UP := {1: Vector3.UP, 6: Vector3.DOWN, 2: Vector3.RIGHT, 5: Vector3.LEFT, 3: Vector3.BACK, 4: Vector3.FORWARD}
@@ -354,7 +354,7 @@ func unplace() -> void:
 ## What the other side can still lose before the next chapter.
 func purse() -> int:
 	var p: Array = Game.state.purses.get(who, [-1, PURSE])
-	return int(p[1]) if int(p[0]) == Game.state.mission else (150 if Game.has("g3") else PURSE)
+	return int(p[1]) if int(p[0]) == Game.state.mission else (75 if Game.has("g3") else PURSE)
 
 
 func _pay(n: int) -> void:

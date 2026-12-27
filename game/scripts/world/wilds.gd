@@ -389,7 +389,7 @@ func _chest(i: int, chest: Node3D) -> void:
 	Sound.play_at("chest", player, 0.0)
 	Fx.glow(player, chest.global_position + Vector3.UP, Look.BRASS, 3.0, 1.2)
 	Game.add_ore(6 if Game.has("s5") else 3)
-	Game.add_coins(30 if Game.has("s5") else 15)
+	Game.add_coins(14 if Game.has("s5") else 7)
 	Game.add_xp(30)
 	save()
 
@@ -523,7 +523,7 @@ func _physics_process(dt: float) -> void:
 			Sound.play("victory", -4.0)
 			Game.add_xp(60)
 			Game.add_ore(2)
-			Game.add_coins(12)
+			Game.add_coins(6)
 			save()
 		elif _live.has(key) and d < 70.0 and _camp != i and not i in Game.state.camps:
 			_camp = i
@@ -543,7 +543,7 @@ func _physics_process(dt: float) -> void:
 				Sound.play("victory", -2.0)
 				Game.state.points += 1
 				Game.add_ore(5)
-				Game.add_coins(30)
+				Game.add_coins(15)
 				save()
 	_roam(step, p)
 

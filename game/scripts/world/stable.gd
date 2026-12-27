@@ -5,20 +5,20 @@ extends Node3D
 
 ## pace: the gallop, wind: how long it lasts, leap: how hard she takes off, each against the smith's bay. look: the uniforms of mare.gdshaderinc.
 const HORSES := {
-	"trude": {"name": "Old Trude", "kind": "Dun", "price": 40, "pace": 0.86, "wind": 0.75, "leap": 0.92, "text": "Twenty-two years old, and nothing surprises her any more. She gets there. She has never said when.",
+	"trude": {"name": "Old Trude", "kind": "Dun", "price": 70, "pace": 0.86, "wind": 0.75, "leap": 0.92, "text": "Twenty-two years old, and nothing surprises her any more. She gets there. She has never said when.",
 		"look": {"coat": Color(0.50, 0.41, 0.30), "dark": Color(0.30, 0.25, 0.21), "low": 0.55, "blaze": 0.0}},
-	"vroni": {"name": "Vroni", "kind": "Bay", "price": 85, "pace": 1.0, "wind": 1.0, "leap": 1.0, "text": "She stood in Korbinian's yard until he needed the money for coal. A good, honest animal, and she knows every road in the valley.", "look": {}},
-	"bless": {"name": "Bless", "kind": "Chestnut pinto", "price": 120, "pace": 1.0, "wind": 1.3, "leap": 1.0, "text": "A miller's horse, brown and white like a cow, as the miller used to say. She can go all day, and she would rather.",
+	"vroni": {"name": "Vroni", "kind": "Bay", "price": 150, "pace": 1.0, "wind": 1.0, "leap": 1.0, "text": "She stood in Korbinian's yard until he needed the money for coal. A good, honest animal, and she knows every road in the valley.", "look": {}},
+	"bless": {"name": "Bless", "kind": "Chestnut pinto", "price": 210, "pace": 1.0, "wind": 1.3, "leap": 1.0, "text": "A miller's horse, brown and white like a cow, as the miller used to say. She can go all day, and she would rather.",
 		"look": {"coat": Color(0.50, 0.30, 0.19), "dark": Color(0.36, 0.20, 0.13), "low": 0.2, "blaze": 1.5, "pinto": 0.52, "seed": 3.0, "socks": 0.52}},
-	"distel": {"name": "Distel", "kind": "Dun pinto", "price": 150, "pace": 1.03, "wind": 1.05, "leap": 1.10, "text": "Her name means thistle. She was sold three times because no fence would hold her. This is the fourth fence.",
+	"distel": {"name": "Distel", "kind": "Dun pinto", "price": 260, "pace": 1.03, "wind": 1.05, "leap": 1.10, "text": "Her name means thistle. She was sold three times because no fence would hold her. This is the fourth fence.",
 		"look": {"coat": Color(0.68, 0.56, 0.38), "dark": Color(0.17, 0.14, 0.12), "low": 0.9, "blaze": 0.8, "pinto": 0.42, "seed": 11.0, "socks": 0.44}},
-	"kirsch": {"name": "Kirsch", "kind": "Bay pinto", "price": 180, "pace": 1.06, "wind": 1.15, "leap": 1.0, "text": "An officer won her at cards, and lost her the same way. She does not take it personally.",
+	"kirsch": {"name": "Kirsch", "kind": "Bay pinto", "price": 320, "pace": 1.06, "wind": 1.15, "leap": 1.0, "text": "An officer won her at cards, and lost her the same way. She does not take it personally.",
 		"look": {"coat": Color(0.52, 0.33, 0.22), "pinto": 0.47, "seed": 23.0, "socks": 0.50}},
-	"wolke": {"name": "Wolke", "kind": "Grey pinto", "price": 220, "pace": 1.05, "wind": 1.5, "leap": 1.0, "text": "A cloud on four legs. The snow does not tire her, and in a blizzard you should hold on to the reins, for you will not find her again.",
+	"wolke": {"name": "Wolke", "kind": "Grey pinto", "price": 390, "pace": 1.05, "wind": 1.5, "leap": 1.0, "text": "A cloud on four legs. The snow does not tire her, and in a blizzard you should hold on to the reins, for you will not find her again.",
 		"look": {"coat": Color(0.52, 0.53, 0.55), "dark": Color(0.24, 0.24, 0.26), "low": 0.7, "blaze": 1.2, "pinto": 0.44, "seed": 37.0, "socks": 0.40, "dapple": 1.0}},
-	"elster": {"name": "Elster", "kind": "Black pinto", "price": 270, "pace": 1.10, "wind": 1.2, "leap": 1.08, "text": "Black and white like the bird that steals spoons. She steals gloves.",
+	"elster": {"name": "Elster", "kind": "Black pinto", "price": 480, "pace": 1.10, "wind": 1.2, "leap": 1.08, "text": "Black and white like the bird that steals spoons. She steals gloves.",
 		"look": {"coat": Color(0.13, 0.115, 0.11), "dark": Color(0.09, 0.08, 0.08), "blaze": 1.4, "pinto": 0.50, "seed": 52.0, "socks": 0.55}},
-	"rabe": {"name": "Rabe", "kind": "Black", "price": 350, "pace": 1.15, "wind": 1.3, "leap": 1.08, "text": "She came out of the forest on the first of the twelve nights, saddled, with nobody on her. The dealer has asked everywhere. He has stopped asking.",
+	"rabe": {"name": "Rabe", "kind": "Black", "price": 650, "pace": 1.15, "wind": 1.3, "leap": 1.08, "text": "She came out of the forest on the first of the twelve nights, saddled, with nobody on her. The dealer has asked everywhere. He has stopped asking.",
 		"look": {"coat": Color(0.095, 0.085, 0.085), "dark": Color(0.07, 0.065, 0.065), "blaze": 0.0, "sock": 0.0}},
 }
 ## Which place of wide.json (or Kaltental): the middle of the rail, and which way the horses look, which is towards the road.
