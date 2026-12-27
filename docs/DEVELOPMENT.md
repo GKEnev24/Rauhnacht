@@ -98,7 +98,7 @@ The generated files are committed, so this is only needed after changing a scrip
     blender -b -P tools/blender/weapons.py
     python tools/make_boards.py             the boards and tables of the games for coins
     blender -b -P tools/blender/animals.py  crows, the hare, deer, the fox, the wolf
-    blender -b -P tools/blender/steed.py    the mare and the horses of the Wild Hunt, with bones, hair and harness; -- <folder> look for pictures
+    blender -b -P tools/blender/steed.py    the mare and the horses of the Wild Hunt: naminoff's body and saddlery on bones measured from it, with mane and tail; -- <folder> look for pictures
     python tools/make_horse.py              the drawings in the ice cave
 
 `people.py` dresses a MakeHuman body; `dress.py` grows the hair, brows and beards strand by strand, drapes shawls, winds scarves and ties aprons, tucks each layer of clothing under the next, and bakes the shade between them into the vertex colours. Materials whose name ends in `_in` are under a roof and get no snow.

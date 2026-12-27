@@ -1,7 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled, depth_draw_opaque;
 // The horses of the Wild Hunt: mane and tail torn by the wind, the hide going to smoke at the back. Bones move them (steed.gd); where a
-// point lies on the standing horse is in UV = (forward, up) and UV2 = (across, along a hair).
+// point lies on the standing horse is in UV2 = (forward, up) and CUSTOM0 = (across, along a hair).
 #include "common.gdshaderinc"
 uniform int part = 0; // 0 hide, 1 mane and tail
 uniform vec3 coat : source_color = vec3(0.030, 0.032, 0.038);
@@ -14,7 +14,7 @@ varying float loose;
 varying float shade;
 
 void vertex() {
-	at = vec3(UV2.x, 1.0 - UV.y, -UV.x);
+	at = vec3(CUSTOM0.x, 1.0 - UV2.y, -UV2.x);
 	loose = part == 1 ? COLOR.r : 0.0;
 	shade = COLOR.a;
 	float wave = sin(beat * 1.0 + at.y * 7.0 + at.x * 21.0) * 0.5 + sin(TIME * 7.3 + at.y * 11.0) * 0.5;
@@ -30,7 +30,7 @@ void fragment() {
 	ALBEDO = mix(coat, vec3(0.10, 0.11, 0.13), loose * 0.35) * (0.55 + 0.75 * hair) * shade * (1.0 + rib * 0.4);
 	float rim = pow(1.0 - clamp(abs(dot(NORMAL, VIEW)), 0.0, 1.0), 2.6);
 	// Eyes and breath burn cold
-	float eye = smoothstep(0.022, 0.012, length(vec2(at.z + 1.112, at.y - 1.878))) * step(0.05, abs(at.x)) * float(part == 0);
+	float eye = smoothstep(0.022, 0.012, length(vec2(at.z + 1.237, at.y - 1.876))) * step(0.05, abs(at.x)) * float(part == 0);
 	EMISSION = cold * (rim * 0.10 * shade + eye * 9.0) + cold * fade * 0.12;
 	ROUGHNESS = mix(0.52, 0.82, hair);
 	SPECULAR = 0.45;

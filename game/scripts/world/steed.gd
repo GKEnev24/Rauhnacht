@@ -14,10 +14,12 @@ const FALLS := [[0.0, 0.50, 0.22, 0.72], [0.0, 0.50, 0.50, 1.00], [0.0, 0.30, 0.
 const GAITS := [[0.60, 1.00, 0.42, 0.10, 0.85], [0.37, 1.50, 0.26, 0.17, 1.25], [0.29, 1.80, 0.21, 0.24, 1.55], [0.18, 2.00, 0.27, 0.32, 1.85]]
 const LEGS := [["thigh_l", "gaskin_l", "hock_l", "hpast_l", "hhoof_l"], ["thigh_r", "gaskin_r", "hock_r", "hpast_r", "hhoof_r"], ["arm_l", "fore_l", "shin_l", "past_l", "hoof_l"], ["arm_r", "fore_r", "shin_r", "past_r", "hoof_r"]]
 ## Where the rider belongs, on the horse at rest: his hips, the tread of the stirrup on the left, the ring of the bit on the left, his hand.
-const HIPS := Vector3(0, 1.655, -0.075)
-const TREAD := Vector3(0.385, 0.812, 0.060)
-const BIT := Vector3(0.046, 1.542, 1.301)
-const HAND := Vector3(0.075, 1.80, 0.26)
+const HIPS := Vector3(0, 1.710, 0.000)
+const TREAD := Vector3(0.379, 0.850, 0.038)
+const BIT := Vector3(0.080, 1.590, 1.350)
+const HAND := Vector3(0.075, 1.855, 0.33)
+## The painted textures of each piece: colour, then shadow and roughness, then relief.
+const PAINT := {"hide": "hide", "cloth": "hide", "saddle": "saddle", "straps": "straps"}
 const NECK := ["neck_1", "neck_2", "neck_3", "neck_4", "head"]
 
 ## The height of the ground at (x, z).
@@ -39,6 +41,7 @@ var bridled := true
 var held: Array = []
 
 static var _scene: PackedScene
+static var _paint := {}
 var sk: Skeleton3D
 var meshes: Array[MeshInstance3D] = []
 var _id := {}
@@ -81,11 +84,13 @@ static func make(ground_: Callable, ghost := false, look := {}) -> Steed:
 		s.meshes.append(m)
 		if ghost:
 			m.material_override = Mats.shader("horse", {"part": 0 if n == "hide" else 1})
-		elif n == "hide":
-			m.set_surface_override_material(0, Mats.shader("mare_hide", {"part": 0}))
-			m.set_surface_override_material(1, Mats.shader("mare_eye"))
-		else:
-			m.material_override = Mats.shader("mare_" + n, {"part": 1 if n == "hair" else 2})
+		elif n != "hair":
+			for i in m.mesh.get_surface_count():
+				var what := m.mesh.surface_get_material(i).resource_name
+				if what == "eyes":
+					m.set_surface_override_material(i, Mats.shader("mare_eye"))
+				elif what != "hide":
+					m.set_surface_override_material(i, Mats.shader("mare_tack", {"part": 2}.merged(_painted(what))))
 	for b in s.sk.get_bone_count():
 		var n := s.sk.get_bone_name(b)
 		s._id[n] = b
@@ -98,12 +103,19 @@ static func make(ground_: Callable, ghost := false, look := {}) -> Steed:
 		s.wear(look)
 		s._reins = MeshInstance3D.new()
 		s._reins.mesh = ImmediateMesh.new()
-		s._reins.material_override = Mats.shader("mare_tack", {"part": 2})
+		s._reins.material_override = Mats.shader("mare_tack", {"part": 3})
 		s._reins.layers = 2
 		s.add_child(s._reins)
 		s._breath = Fx.breath()
 		s.add_child(s._breath)
 	return s
+
+
+static func _painted(what: String) -> Dictionary:
+	if not _paint.has(what):
+		var file := "res://assets/animals/steed_" + String(PAINT[what])
+		_paint[what] = {"paint_c": load(file + "_c.jpg"), "paint_orm": load(file + "_orm.png"), "paint_n": load(file + "_n.png")}
+	return _paint[what]
 
 
 ## Lengths and angles of a leg as it stands: angles from straight down, forward positive.
@@ -155,7 +167,7 @@ func go(dt: float) -> void:
 	if _reins:
 		_draw_reins()
 		_lung += dt * (0.28 if speed < 2.0 else speed / round_ if gait > 1.5 else 0.7)
-		_breath.global_transform = Transform3D(here.basis * (_r.head as Basis) * Basis(Vector3.RIGHT, 0.7), point("head", Vector3(0, 1.545, 1.40)))
+		_breath.global_transform = Transform3D(here.basis * (_r.head as Basis) * Basis(Vector3.RIGHT, 0.7), point("head", Vector3(0, 1.600, 1.46)))
 		_breath.emitting = Person.icy and fposmod(_lung, 1.0) < 0.40
 
 
@@ -398,7 +410,7 @@ func wear(look: Dictionary) -> void:
 	for m in meshes:
 		var n := String(m.name)
 		if n == "hide":
-			m.set_surface_override_material(0, Mats.shader("mare_hide", {"part": 0}.merged(look)))
+			m.set_surface_override_material(0, Mats.shader("mare_hide", {"part": 0}.merged(_painted("hide")).merged(look)))
 		elif n == "hair":
 			m.material_override = Mats.shader("mare_hair", {"part": 1}.merged(look))
 
@@ -416,21 +428,20 @@ func _draw_reins() -> void:
 	for i in 2:
 		var s := 1.0 if i == 0 else -1.0
 		var a := inv * point("head", BIT * Vector3(s, 1, 1))
-		var b: Vector3 = held[i] if held.size() == 2 else inv * point("chest", Vector3(0.05 * s, 1.725, 0.17))
+		var b: Vector3 = held[i] if held.size() == 2 else inv * point("chest", Vector3(0.05 * s, 1.690, 0.40))
 		var slack := 0.05 if held.size() == 2 else 0.16
 		var out: Array[Vector3] = []
 		for n in 13:
 			var t := n / 12.0
 			var bow := sin(PI * t)
 			# Round the neck, not through it
-			out.append(a.lerp(b, t) + Vector3(s * bow * 0.105, -bow * slack, 0))
+			out.append(a.lerp(b, t) + Vector3(s * bow * (0.105 if held.size() == 2 else 0.150), -bow * slack, 0))
 		for n in 12:
 			var up := Vector3(0, 0.011, 0)
 			var q: Array[Vector3] = [out[n] + up, out[n + 1] + up, out[n + 1] - up, out[n] - up]
 			for k: int in [0, 1, 2, 0, 2, 3]:
 				im.surface_set_normal(Vector3(s, 0, 0))
 				im.surface_set_color(Color(0.5, 0, 0, 1))
-				im.surface_set_uv(Vector2(q[k].z, 1.0 - q[k].y))
-				im.surface_set_uv2(Vector2(q[k].x, 1.0))
+				im.surface_set_uv2(Vector2(q[k].z, 1.0 - q[k].y))
 				im.surface_add_vertex(q[k])
 	im.surface_end()
