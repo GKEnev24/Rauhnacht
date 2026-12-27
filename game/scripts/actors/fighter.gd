@@ -313,7 +313,7 @@ func footsteps(dt: float, speed: float, terrain: Terrain) -> void:
 		_step -= 1.0
 		var side := 1.0 if int(Time.get_ticks_msec() / 300) % 2 else -1.0
 		var r := person.global_basis.x.normalized() * 0.14 * side
-		if terrain and global_position.y > -50.0:
+		if terrain and surface() != "step_stone":
 			terrain.press(global_position + r, 0.075 * size, 0.8, forward(), 1.7)
 			if speed > 4.0 and surface() == "step_snow":
 				Fx.kick(self, global_position + r, forward())
@@ -321,7 +321,7 @@ func footsteps(dt: float, speed: float, terrain: Terrain) -> void:
 
 
 func surface() -> String:
-	if global_position.y < -50.0:
+	if global_position.y < -50.0 or Rooms.under_roof(global_position):
 		return "step_stone"
 	var land: Terrain = get("terrain")
 	if land and land.on_ice(global_position):

@@ -2082,19 +2082,20 @@ class Towns extends Folks:
 		var town: Town = main.wilds.town
 		await _until(func() -> bool: return town._place == Town.KALTENTAL, 5.0)
 		for k: int in [4, 1]:
-			_to(Town.door_of(town._rows[k]))
-			_tell("the door opens", await _until(func() -> bool: return not town._door.is_empty(), 4.0))
-			await town.enter(k)
-			await _wait(1.0)
-			_tell("%d of Kaltental lie in bed here" % town._in.beds.size(), town._in.beds.size() == Story.LODGING.values().filter(func(h: int) -> bool: return h == k).size())
-			var o: Vector3 = Director.ROOMS.lodge + Vector3.UP * 0.48
-			await _view("home_in_%d" % k, o + Vector3(1.2, 2.1, 1.2), o + Vector3(-2.4, 0.5, -2.2))
-			for r: Dictionary in town._in.beds.filter(func(q: Dictionary) -> bool: return Folk.PEOPLE.has(q.key)):
+			var o := await _go_into(k)
+			var there := town._lodged.filter(func(r: Dictionary) -> bool: return r.house == k and r.has("cover"))
+			_tell("%d of Kaltental lie in bed here" % there.size(), there.size() == Story.LODGING.values().filter(func(h: int) -> bool: return h == k).size())
+			var h: MeshInstance3D = o.node
+			for r: Dictionary in there.filter(func(q: Dictionary) -> bool: return Folk.PEOPLE.has(q.key)):
 				var own: Actor = story.cast[r.key]
-				var spot: Array = town._in.spots.filter(func(s: Dictionary) -> bool: return s.words == "Wake %s" % r.name)
+				var by: Vector3 = Rooms.beside(o.kind, r.bed)
 				Game.autoplay = 0
-				p.global_position = o + Vector3(town.BEDS[r.bed].x, 0.1, 1.2)
-				spot[0].what.call()
+				p.global_position = h.global_transform * (by + Vector3(0.6, 0.1, 0))
+				await _view("home_in_%d" % k, h.global_transform * (by + Vector3(1.6, 1.7, -1.0)), h.global_transform * (Rooms.bed(o.kind, r.bed)[0] + Vector3.UP * 0.6))
+				var on: Actor = r.a
+				var middle := on.global_position
+				_tell("the key wakes %s" % r.name, String(r.spot.get("words", "")).begins_with("Wake"))
+				r.spot.what.call()
 				await _wait(0.5)
 				while main.hud.in_cinema() or not story.offer.is_empty():
 					story._skip = true
@@ -2102,14 +2103,13 @@ class Towns extends Folks:
 				var far := 0.0
 				for t in 16:
 					await _wait(0.5)
-					far = maxf(far, r.a.flat_to_point(o) if is_instance_valid(r.a) and r.a.visible else 99.0)
-				_tell("%s, woken and spoken to, stays in the room: %.1f m from its middle at most" % [r.name, far], far < 4.6)
-				_tell("and the village still has its own %s" % r.name, story.cast[r.key] == own and own != r.a)
+					far = maxf(far, on.flat_to_point(middle) if is_instance_valid(on) and on.visible else 99.0)
+				_tell("%s, woken and spoken to, stays in the room: %.1f m at most" % [r.name, far], far < 4.6)
+				_tell("and the village still has its own %s" % r.name, story.cast[r.key] == own and own != on)
 				await _shot("woken_" + r.key)
 			Game.autoplay = -1
-			await town.leave()
+			_to(Town.door_of(town._rows[k]))
 			await _wait(0.6)
-		_tell("and back in the village: %.1f m from the door" % p.global_position.distance_to(Town.door_of(town._rows[1])), story.inside == "" and p.global_position.distance_to(Town.door_of(town._rows[1])) < 2.0)
 		story.cine(true, true)
 		_tell("a scene finds all of them awake", up.call() == who.size())
 		story.uncine()
@@ -2136,26 +2136,36 @@ class Towns extends Folks:
 			if r.a == null and town.plan(r)[0] == "bed":
 				n[r.house] = n.get(r.house, 0) + 1
 		var full: int = n.keys().reduce(func(a: int, b: int) -> int: return b if n[b] > n[a] else a)
-		_to(Town.door_of(row[6][full]))
-		_tell("there is a door to open", await _until(func() -> bool: return not town._door.is_empty(), 4.0))
-		await town.enter(full)
-		await _wait(1.0)
+		var o := await _go_into(full)
+		var h: MeshInstance3D = o.node
 		await _shot("in")
-		var o: Vector3 = Director.ROOMS.lodge + Vector3.UP * 0.48
-		_tell("%d lie in bed behind it" % town._in.beds.size(), town._in.beds.size() == n[full])
-		_tell("and he stands on the floor: %.2f" % (p.global_position.y - o.y), absf(p.global_position.y - o.y) < 0.12)
-		for r: Dictionary in town._in.beds:
-			var hips: Vector3 = r.a.person.bone_position("pelvis")
-			var head: Vector3 = r.a.person.bone_position("head")
-			var bed: Vector3 = o + Town.BEDS[r.bed]
-			_tell("%s lies in it: hips %.2f m beside the middle, %.2f high, head %.2f" % [r.name, Vector2(hips.x - bed.x, hips.z - bed.z).length(), hips.y - o.y, head.y - o.y], Vector2(hips.x - bed.x, hips.z - bed.z).length() < 0.25 and head.z < hips.z and absf(head.y - hips.y) < 0.3)
-			await _view("bed_%d" % r.bed, bed + Vector3(0.7, 1.9, 1.0), bed + Vector3(0, 0.6, -0.25), 60)
-			print("TOWN wears ", r.model, " ", r.a.person.find_children("*", "MeshInstance3D", true, false).filter(func(m: MeshInstance3D) -> bool: return m.visible).map(func(m: MeshInstance3D) -> String: return m.name))
-		await _view("lodge_a", o + Vector3(3.9, 2.0, 2.9), o + Vector3(-2, 0.6, -2))
-		await _view("lodge_b", o + Vector3(-3.8, 2.0, 2.4), o + Vector3(2.4, 0.6, -0.4))
-		await town.leave()
+		var there := town.all.filter(func(r: Dictionary) -> bool: return r.house == full and r.has("cover"))
+		_tell("%d lie in bed behind the door, of %d" % [there.size(), n[full]], there.size() == n[full])
+		for r: Dictionary in there:
+			var b := Rooms.bed(o.kind, r.bed)
+			var back := h.global_transform.affine_inverse()
+			var hips: Vector3 = back * r.a.person.bone_position("pelvis") - b[0]
+			var head: Vector3 = back * r.a.person.bone_position("head") - b[0]
+			_tell("%s lies in it: hips %.2f m beside the middle, %.2f high, head %.2f" % [r.name, Vector2(hips.x, hips.z).length(), hips.y, head.y], Vector2(hips.x, hips.z).length() < 0.25 and (head.z < hips.z) == (b[1] == 0.0) and absf(head.y - 0.8) < 0.3)
+			await _view("bed_%d" % r.bed, h.global_transform * (b[0] + Vector3(0.7, 1.6, -1.0 if b[1] != 0.0 else 1.0)), h.global_transform * (b[0] + Vector3.UP * 0.6), 60)
+		_to(Town.door_of(row[6][full]))
 		await _wait(1.0)
-		_tell("outside again", story.inside == "" and p.global_position.distance_to(Town.door_of(row[6][full])) < 3.0)
+		_tell("outside again", Rooms.it.within == null)
+
+	## Stands him in the hall of a house, and waits until it is furnished and peopled.
+	func _go_into(k: int) -> Dictionary:
+		var town: Town = main.wilds.town
+		var b: Array = town._rows[k]
+		_to(Town.door_of(b))
+		if not await _until(func() -> bool: return not Rooms.it.found(b[1], b[2]).is_empty(), 12.0):
+			_tell("%s %d is furnished" % [b[0], k], false)
+			return {}
+		var o := Rooms.it.found(b[1], b[2])
+		p.global_position = o.node.global_transform * (Rooms.way(o.kind, Vector3.ZERO)[1] + Vector3.UP * 0.1)
+		p.velocity = Vector3.ZERO
+		await _wait(1.5)
+		_tell("%s %d: he stands on its floor, under its roof" % [b[0], k], Rooms.it.within == o.node and absf((o.node.global_transform.affine_inverse() * p.global_position).y - Rooms.GROUND) < 0.12)
+		return o
 
 	static func ascii(s: String) -> String:
 		return s.to_ascii_buffer().get_string_from_ascii()
@@ -4125,7 +4135,340 @@ class Walls extends Towns:
 		get_tree().quit()
 
 
+## The houses from within: --indoors [--part=ground,walk,rooms,people]
+class Indoors extends Towns:
+	static var kept := Vector3.INF
+
+	func _part(name_: String) -> bool:
+		return not args.has("part") or name_ in args.part.split(",")
+
+	func _ready() -> void:
+		process_mode = Node.PROCESS_MODE_ALWAYS
+		add_child(lens)
+		await _wait(3.0)
+		p = main.player
+		p.control = true
+		p.immortal = true
+		main.wilds._patrol = 1e9
+		main.wilds._cry = 1e9
+		p.quarry._next = 1e9
+		main.wilds.town._quiet = 1e9
+		for name_: String in ["ground", "walk", "people", "far", "save"]:
+			if _part(name_):
+				await call("_do_" + name_)
+		Game.leave()
+
+	## A house of every kind near the middle of a city, as its place among the rows.
+	func _kinds(town: Town) -> Dictionary:
+		var out := {}
+		for k in town._rows.size():
+			var kind: String = town._rows[k][0]
+			if Rooms.HIGH.has(kind) and not out.has(kind) and (town._clear(Town.door_of(town._rows[k])) or kind == "inn"):
+				out[kind] = k
+		return out
+
+	## He runs towards a place in a house, or walks.
+	func _run_to(h: Node3D, to: Vector3, most := 5.0) -> bool:
+		var at := h.global_transform * to
+		var ok := await _until(func() -> bool:
+			var d := at - p.global_position
+			p.yaw = atan2(-d.x, -d.z)
+			p.bot = {"sprint": false, "move": Vector2(0, -1)}
+			return Vector2(d.x, d.z).length() < 0.35, most)
+		p.bot = {"move": Vector2.ZERO}
+		return ok
+
+	## In by the door on his own feet, up the stairs, to a bed, and out again, with a picture of every room.
+	func _do_walk() -> void:
+		var town: Town = main.wilds.town
+		var i := int(args.get("place", "1"))
+		_hour(float(args.get("hour", "18")))
+		_to(main.valley.terrain.ground(main.wilds.folk._hearth(i)) + Vector3(5, 0, 7))
+		await _until(func() -> bool: return town._place == i, 10.0)
+		var kinds := _kinds(town)
+		for kind: String in kinds:
+			if args.has("kind") and not kind in args.kind.split(","):
+				continue
+			var b: Array = town._rows[kinds[kind]]
+			_to(Town.door_of(b))
+			var t0 := Time.get_ticks_msec()
+			_tell("%s is furnished" % kind, await _until(func() -> bool: return not Rooms.it.found(b[1], b[2]).is_empty(), 12.0))
+			var o := Rooms.it.found(b[1], b[2])
+			if o.is_empty():
+				continue
+			print("ROOMS %s after %d ms" % [kind, Time.get_ticks_msec() - t0])
+			var h: MeshInstance3D = o.node
+			var s := Rooms.half(kind)
+			var x := Valley.door_x(s.x * 2.0)
+			var T := h.global_transform
+			var leaf: MeshInstance3D = h.get_node("leaf")
+			p.global_position = main.valley.terrain.ground(T * Vector3(x, 0, s.y + 5.0)) + Vector3.UP * 0.6
+			await _wait(1.6)
+			_tell("%s: the door is shut while nobody is at it" % kind, leaf.get_meta("ajar") == 0.0)
+			p.visible = false
+			await _view(kind + "_front", T * Vector3(x + 1.0, 2.6, s.y + 7.5), T * Vector3(0, 2.6, 0), 66)
+			await _view(kind + "_window", T * Vector3(-s.x * 0.5, 1.9, s.y + 1.7), T * Vector3(-s.x * 0.3, 1.5, 0), 62)
+			p.visible = true
+			p.cam.make_current()
+			var stair := Rooms.way(kind, Rooms.beside(kind, 0))
+			var went := await _run_to(h, stair[0])
+			_tell("%s: the door swings open" % kind, went and await _until(func() -> bool: return leaf.get_meta("ajar") > 0.9, 1.5))
+			await _shot(kind + "_door")
+			_tell("%s: he walks in" % kind, await _run_to(h, stair[1]) and await _until(func() -> bool: return Rooms.it.within == h, 1.0))
+			await _shot(kind + "_hall")
+			_tell("%s: it shuts behind him" % kind, await _until(func() -> bool: return leaf.get_meta("ajar") == 0.0, 4.0))
+			p.visible = false
+			await _view(kind + "_a", T * Vector3(s.x - 0.5, 2.3, s.y - 0.5), T * Vector3(-s.x * 0.5, 0.9, -s.y * 0.4), 78)
+			await _view(kind + "_b", T * Vector3(-s.x + 0.5, 2.3, s.y - 0.5), T * Vector3(s.x * 0.5, 0.9, -s.y * 0.5), 78)
+			await _view(kind + "_out", T * Vector3(x * 0.3, 2.0, -0.2), T * Vector3(-s.x * 0.45, 1.6, s.y), 70)
+			p.visible = true
+			p.cam.make_current()
+			var all_there := true
+			for q: Vector3 in stair.slice(2):
+				if not await _run_to(h, q):
+					all_there = false
+					print("ROOMS %s stuck before %s at %s" % [kind, q, T.affine_inverse() * p.global_position])
+					break
+			var y := (T.affine_inverse() * p.global_position).y
+			_tell("%s: up to the bed on his own feet, at %.2f m" % [kind, y], all_there and absf(y - Rooms.level(kind, Rooms.floors(kind) - 1)) < 0.15)
+			if Rooms.floors(kind) == 2:
+				await _shot(kind + "_up")
+				p.visible = false
+				var f := Rooms.level(kind, 1)
+				await _view(kind + "_c", T * Vector3(s.x - 0.5, f + 2.0, -s.y + 0.5), T * Vector3(-s.x * 0.4, f + 0.6, s.y * 0.5), 78)
+				await _view(kind + "_d", T * Vector3(-s.x + 0.5, f + 2.0, s.y - 0.4), T * Vector3(s.x * 0.2, f + 0.4, -s.y), 78)
+				p.visible = true
+				p.cam.make_current()
+			var back := stair.duplicate()
+			back.reverse()
+			var home := true
+			for q: Vector3 in back.slice(1):
+				home = home and await _run_to(h, q)
+			_tell("%s: and out again" % kind, home and await _until(func() -> bool: return Rooms.it.within == null, 1.0))
+
+	## People go home through their doors in the evening, lie down, and come out again in the morning.
+	func _do_people() -> void:
+		var town: Town = main.wilds.town
+		var i := int(args.get("place", "0"))
+		_hour(20.0)
+		_to(main.valley.terrain.ground(main.wilds.folk._hearth(i)) + Vector3(5, 0, 7))
+		await _until(func() -> bool: return town._place == i, 10.0)
+		var n := {}
+		for r: Dictionary in town.all:
+			if r.house >= 0 and town._rows[r.house][0] != "tent":
+				n[r.house] = n.get(r.house, 0) + 1
+		var full: int = n.keys().reduce(func(a: int, b: int) -> int: return b if n[b] > n[a] or n[b] == n[a] and Rooms.floors(town._rows[b][0]) > Rooms.floors(town._rows[a][0]) else a)
+		var those := town.all.filter(func(r: Dictionary) -> bool: return r.house == full)
+		for r: Dictionary in those:
+			r.job = "home"
+		_to(Town.door_of(town._rows[full]))
+		await _wait(6.0)
+		var o := await _go_into(full)
+		var h: MeshInstance3D = o.node
+		await _until(func() -> bool: return those.all(func(r: Dictionary) -> bool: return r.has("room")), 30.0)
+		for r: Dictionary in those:
+			if not r.has("room"):
+				print("ROOMS %s not in: actor %s want %s way %d at %s" % [r.key, r.a != null, r.want, r.way.size(), Rooms.it.within.global_transform.affine_inverse() * r.a.global_position if r.a else Vector3.ZERO])
+		_tell("%d of %d are up and at home, the others on their way" % [those.filter(func(r: Dictionary) -> bool: return r.has("room")).size(), those.size()], those.all(func(r: Dictionary) -> bool: return r.has("room") or not r.way.is_empty()))
+		await _wait(1.0)
+		await _shot("home_up")
+		var low := func(r: Dictionary) -> float: return (h.global_transform.affine_inverse() * r.a.global_position).y
+		for r: Dictionary in those:
+			r.off = 0.0
+		_hour(21.1)
+		await _wait(4.0)
+		await _shot("home_to_bed")
+		_tell("all of them climb to their beds and lie down", await _until(func() -> bool: return those.all(func(r: Dictionary) -> bool: return r.has("cover")), 25.0))
+		var b: Array = Rooms.bed(o.kind, those[0].bed)
+		await _view("home_bed", h.global_transform * (b[0] + Vector3(1.5, 1.7, -1.4 if b[1] != 0.0 else 1.4)), h.global_transform * (b[0] + Vector3.UP * 0.6), 66)
+		p.cam.make_current()
+		for r: Dictionary in those:
+			r.job = "about"
+		_hour(7.0)
+		await _wait(5.0)
+		await _shot("home_morning")
+		_tell("in the morning they go out by the door", await _until(func() -> bool: return those.all(func(r: Dictionary) -> bool: return not r.has("room") and (r.a == null or r.a.global_position.distance_to(h.global_position) > Rooms.half(o.kind).y)), 40.0))
+		for r: Dictionary in those:
+			if r.a:
+				print("ROOMS ", ascii(r.name), " now ", h.global_transform.affine_inverse() * r.a.global_position, " wants ", r.want)
+		await _shot("home_gone")
+
+	## What it costs to have them furnished.
+	func _do_far() -> void:
+		var town: Town = main.wilds.town
+		_hour(18.0)
+		_to(main.valley.terrain.ground(main.wilds.folk._hearth(1)) + Vector3(5, 0, 7))
+		await _until(func() -> bool: return town._place == 1, 10.0)
+		var k: int = _kinds(town)["house_a"]
+		_to(Town.door_of(town._rows[k]))
+		p.yaw = town._rows[k][3]
+		await _wait(6.0)
+		RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
+		for on: bool in [true, false, true]:
+			Rooms.it.set_process(on)
+			if not on:
+				for id: int in Rooms.it.open.keys():
+					Rooms.it._strip(id)
+			await _wait(4.0)
+			var ms := 0.0
+			for t in 90:
+				await get_tree().process_frame
+				ms += RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid())
+			print("ROOMS furnished %s: %d open, %.2f ms a picture on the card, %d draw calls, %.0f MB" % [on, Rooms.it.open.size(), ms / 90.0, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED) / 1048576.0])
+
+	## No house stands so that the hillside comes up through its floor.
+	## Saved beside the bed on the upper floor, and there again when the game is loaded.
+	func _do_save() -> void:
+		if kept == Vector3.INF:
+			var town: Town = main.wilds.town
+			_to(main.valley.terrain.ground(main.wilds.folk._hearth(0)) + Vector3(5, 0, 7))
+			await _until(func() -> bool: return town._place == 0, 10.0)
+			var k: int = _kinds(town).house_a
+			_to(Town.door_of(town._rows[k]))
+			await _wait(4.0)
+			var o := await _go_into(k)
+			p.global_position = o.node.global_transform * (Rooms.beside("house_a", 0) + Vector3.UP * 0.2)
+			await _wait(1.5)
+			kept = p.global_position
+			Game.state.pos = [kept.x, kept.y, kept.z]
+			main._rebuild()
+			await _wait(1000.0)
+		await _wait(4.0)
+		_tell("loaded upstairs: %.2f m from where it was saved, %.2f m lower" % [p.global_position.distance_to(kept), kept.y - p.global_position.y], p.global_position.distance_to(kept) < 0.5 and Rooms.it.within != null)
+
+	func _do_ground() -> void:
+		var land := main.valley.terrain
+		var rows := []
+		for b: Array in main.valley.land.buildings:
+			if Town.HOUSES.has(b[0]) and b[0] != "tent":
+				rows.append(["K", b[0], b[1], b[3], b[4], b[2] if b[0] != "farm" else Valley.HOME.y - 0.5])
+		for q: Array in main.valley.wide.plan.places:
+			for b: Array in q[6]:
+				if Town.HOUSES.has(b[0]) and b[0] != "tent":
+					rows.append([ascii(q[0]), b[0], b[1], b[2], b[3], NAN])
+		var bad := 0
+		var most := -9.0
+		for r: Array in rows:
+			var size: Array = Town.HOUSES[r[1]]
+			var t := Transform3D(Basis(Vector3.UP, r[4]), Vector3(r[2], 0, r[3]))
+			var y: float = r[5]
+			if is_nan(y):
+				y = land.height(r[2], r[3])
+				for s: float in [-1.0, 0.0, 1.0]:
+					var o := t * Vector3(Valley.door_x(size[1]) + s, 0, size[0] + 1.7)
+					y = maxf(y, land.height(o.x, o.z) - 0.05)
+				for x: float in [-1.0, -0.5, 0.0, 0.5, 1.0]:
+					for z: float in [-1.0, -0.5, 0.0, 0.5, 1.0]:
+						var o := t * Vector3(x * size[1] / 2.0, 0, z * size[0])
+						y = maxf(y, land.height(o.x, o.z) - Rooms.GROUND + 0.10)
+			var high := -INF
+			for i in 13:
+				for k in 13:
+					var o := t * Vector3((i / 6.0 - 1.0) * size[1] / 2.0, 0, (k / 6.0 - 1.0) * size[0])
+					high = maxf(high, land.height(o.x, o.z) - y - 0.5)
+			most = maxf(most, high)
+			if high > -0.03:
+				bad += 1
+				print("GROUND %s %s at %.0f, %.0f: %.2f m above the floor" % [r[0], r[1], r[2], r[3], high])
+		_tell("%d houses, %d with ground over the floor, at most %.2f m" % [rows.size(), bad, most], bad == 0)
+
+
 ## Every kind of weather over one village, by day and by night: --weather
+## Light, mirrors and what grows: pictures by hour and place, and what each of them costs.
+class Sheen extends Towns:
+	var _out := []
+
+	func _ready() -> void:
+		process_mode = Node.PROCESS_MODE_ALWAYS
+		add_child(lens)
+		await _wait(3.0)
+		p = main.player
+		p.control = true
+		p.immortal = true
+		main.wilds._patrol = 1e9
+		main.wilds._cry = 1e9
+		main.wilds.town._quiet = 1e9
+		var land: Terrain = main.valley.terrain
+		var mid := Vector3(330, 0, 20)
+		# The first dry ground west and south of the middle of the lake
+		var shore := func(way: Vector3) -> Vector3:
+			for i in range(30, 260):
+				if land.height(mid.x + way.x * i, mid.z + way.z * i) > 0.35:
+					return land.ground(mid + way * i)
+			return mid
+		var a: Vector3 = shore.call(Vector3(-1, 0, 0.1).normalized())
+		var b: Vector3 = shore.call(Vector3(0.2, 0, 1).normalized())
+		var part: String = args.get("part", "ice,woods,walls,cost")
+		if args.has("ultra"):
+			Game.settings.quality = 3
+			main.air.apply_quality()
+			Game.settings_changed.emit()
+		if args.has("blind"):
+			for m: Node in main.find_children("*", "Mirror", false, false):
+				m.queue_free()
+		if part == "stay":
+			_hour(23.0)
+			_to(a)
+			await _view("stay", a + Vector3(6, 1.7, 0), mid + Vector3(0, 3, 0), 62)
+			lens.make_current()
+			await _wait(8.0)
+			OS.execute("powershell", ["-NoProfile", "-Command", "(Get-Process -Id %d).PrivateMemorySize64 / 1MB" % OS.get_process_id()], _out)
+			print("SHEEN %s%s: %s MB in the whole process, %d MB on the card" % ["ultra" if args.has("ultra") else "high", " without a mirror" if args.has("blind") else "", str(_out[0]).strip_edges(), Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0])
+			Game.leave()
+			return
+		for h: Array in [[7.4, "morning"], [12.0, "noon"], [23.0, "night"]]:
+			_hour(h[0])
+			main.air.current = ""
+			main.air.set_mood(Atmosphere.at_hour(h[0]) if part != "cost" else "night", 0.0)
+			if "ice" in part:
+				_to(a)
+				await _wait(3.0)
+				await _view("ice_a_" + h[1], a + Vector3(6, 1.7, 0), mid + Vector3(0, 3, 0), 62)
+				await _view("ice_b_" + h[1], mid + Vector3(-30, 1.4, 0), b + Vector3(0, 6, 0), 55)
+			if "woods" in part:
+				var road := Waysides.road(0)
+				var w: Vector3 = land.ground(Vector3(road[60][0] + 14.0, 0, road[60][1] + 9.0))
+				_to(w)
+				await _wait(3.0)
+				var sun: Vector3 = main.air._dir * Vector3(1, 0, 1)
+				await _view("woods_" + h[1], w + Vector3.UP * 1.8, w + sun.normalized() * 20.0 + Vector3.UP * 4.5, 65)
+				await _view("open_" + h[1], w + Vector3.UP * 1.8, w - sun.normalized() * 20.0 + Vector3.UP * 0.5, 65)
+			if "walls" in part and h[1] != "noon":
+				var row: Array = main.valley.wide.plan.places[1][6].filter(func(r: Array) -> bool: return r[0] == "house_b")[0]
+				var d := Town.door_of(row)
+				_to(d)
+				await _wait(6.0)
+				var out := Vector3(sin(row[3]), 0, cos(row[3]))
+				await _view("wall_" + h[1], d + out * 1.0 + out.cross(Vector3.UP) * 3.0 + Vector3.UP * 1.5, d - out * 1.4 + Vector3.UP * 1.0, 60)
+				await _view("beam_" + h[1], d + out * 9.0 + Vector3.UP * 1.8, d - out + Vector3.UP * 1.8, 60)
+		if "cost" in part:
+			_hour(23.0)
+			_to(a)
+			lens.fov = 62
+			lens.look_at_from_position(a + Vector3(6, 1.7, 0), mid + Vector3(0, 3, 0))
+			lens.make_current()
+			await _wait(3.0)
+			var glass: Mirror = main.find_children("*", "Mirror", false, false)[0]
+			var growth: Growth = main.find_children("*", "Growth", false, false)[0]
+			RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
+			RenderingServer.viewport_set_measure_render_time(glass._view.get_viewport_rid(), true)
+			for what: String in ["all", "no grass", "no lights", "no mist", "no mirror", "all"]:
+				growth._grass.visible = what != "no grass"
+				growth._stray.amount_ratio = 0.0 if what == "no lights" else 1.0
+				growth._mist.visible = what != "no mist"
+				glass.set_process(what != "no mirror")
+				glass._view.render_target_update_mode = SubViewport.UPDATE_DISABLED if what == "no mirror" else SubViewport.UPDATE_ALWAYS
+				await _wait(1.5)
+				var t := 0.0
+				var u := 0.0
+				for i in 60:
+					await get_tree().process_frame
+					t += RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()) / 60.0
+					u += RenderingServer.viewport_get_measured_render_time_gpu(glass._view.get_viewport_rid()) / 60.0
+				print("SHEEN %s: %.2f ms and %.2f ms for the mirror, %d draw calls, %d MB" % [what, t, u if what != "no mirror" else 0.0, Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0])
+		Game.leave()
+
+
 class Skies extends Towns:
 	func _ready() -> void:
 		add_child(lens)
@@ -4493,17 +4836,15 @@ class Seats extends Towns:
 		var most: Array = full.keys()
 		most.sort_custom(func(a: int, b: int) -> bool: return full[a] > full[b])
 		for house: int in most.slice(0, 2):
-			await town.enter(house)
-			await _wait(1.0)
+			var o := await _go_into(house)
 			await _check("room of %d" % full[house], "room%d" % k)
-			await _view("room%d" % k, Director.ROOMS.lodge + Vector3(-1.6, 2.1, 3.0), Director.ROOMS.lodge + Vector3(1.6, 1.0, 0.4), 62)
 			for a: Node in get_tree().get_nodes_in_group("actors"):
 				if a is Actor and a.rest == "sit":
 					a.look(p.global_position)
 			await _wait(0.8)
 			await _check("room, spoken to", "roomsaid%d" % k)
 			k += 1
-			await town.leave()
+			_to(Town.door_of(town._rows[house]))
 			await _wait(1.0)
 
 	func _scenes() -> void:

@@ -168,11 +168,20 @@ class Kit:
                             r_ = .006 + L * .017
                             self.lathe((p.x, p.y, p.z - L), [(0, 0), (r_ * .32, L * .28), (r_ * .5, L * .5), (r_ * .85, L * .8), (r_ * 1.7, L)], "ice_clear", 6)
 
-    def gable(self, w, d, z, rise, t, m, x):
+    def gable(self, w, d, z, rise, t, m, x, hole=None):
+        """hole: a window in its middle, (width, bottom, height)."""
         hd = d / 2
+        parts = [[(-hd, 0), (hd, 0), (0, rise)]]
+        if hole:
+            hw, a, b = hole[0] / 2, hole[1], hole[1] + hole[2]
+            at = lambda h: hd * (1 - h / rise)
+            parts = [[(-hd, 0), (hd, 0), (at(a), a), (-at(a), a)], [(-at(a), a), (-hw, a), (-hw, b), (-at(b), b)], [(hw, a), (at(a), a), (at(b), b), (hw, b)], [(-at(b), b), (at(b), b), (0, rise)]]
+            for p, q in (((-hw, a), (hw, a)), ((hw, a), (hw, b)), ((hw, b), (-hw, b)), ((-hw, b), (-hw, a))):
+                self.poly([(x - t / 2, p[0], z + p[1]), (x + t / 2, p[0], z + p[1]), (x + t / 2, q[0], z + q[1]), (x - t / 2, q[0], z + q[1])], m)
         for s in (x - t / 2, x + t / 2):
-            f = [(s, -hd, z), (s, hd, z), (s, 0, z + rise)]
-            self.poly(f if s > x else f[::-1], m)
+            for f in parts:
+                f = [(s, y, z + h) for y, h in f]
+                self.poly(f if s > x else f[::-1], m)
 
     def chimney(self, x, y, z0, z1, s=.75):
         self.box((x, y, (z0 + z1) / 2), (s, s, z1 - z0), "stone")
@@ -214,14 +223,36 @@ class Kit:
         return o
 
 
-def house(name, w, d, h1, h2, rise, base="stone", upper="siding", balcony=False, open_door=False, lit=.6, roof="shake", inside=False):
+# How high the lower floor lies, and how wide the stairs along the back wall are with the room they need. The stairs begin a metre from the
+# corner on the left and climb to the right; game/scripts/world/rooms.gd furnishes round them.
+FLOOR, STAIR = .45, 1.0
+
+
+def climb(w, d, h1):
+    """Where the stairs begin and end, how high they lead, and the line along which the upper floor is open over them."""
+    up = h1 + .03
+    x0 = -w / 2 + 1.17
+    return x0, x0 + up * 1.15, up, d / 2 - .17 - STAIR
+
+
+def windows(a, b, i, level):
+    """How far along a side of a house its windows are, and which of them is the door."""
+    L = math.dist(a, b)
+    n = max(1, int(L / 2.7))
+    for j in range(n):
+        door = i == 0 and level == 0 and j == n // 2
+        if door or i % 2 == 0 or level == 1 or j == 0:
+            yield (j + .5) * L / n, door
+
+
+def house(name, w, d, h1, h2, rise, base="stone", upper="siding", balcony=False, lit=.6, roof="shake"):
     k = Kit(name)
     t = .34
     X, Y = w / 2, d / 2
-    fl = .45
+    fl = FLOOR
     sides = [((-X, -Y), (X, -Y), 0), ((X, -Y), (X, Y), math.pi / 2), ((X, Y), (-X, Y), math.pi), ((-X, Y), (-X, -Y), -math.pi / 2)]
     k.box((0, 0, fl / 2 - 1.2), (w + .5, d + .5, fl + 2.4), "stone")
-    k.box((0, 0, fl + .02), (w - .1, d - .1, .06), "plank_in" if open_door else "plank")
+    k.box((0, 0, fl + .02), (w - .1, d - .1, .06), "plank_in")
     for i, (a, b, rot) in enumerate(sides):
         L = math.dist(a, b)
         dirv = np.array([(b[0] - a[0]) / L, (b[1] - a[1]) / L])
@@ -229,19 +260,14 @@ def house(name, w, d, h1, h2, rise, base="stone", upper="siding", balcony=False,
             if z1 - z0 < .5:
                 continue
             holes = []
-            n = max(1, int(L / 2.7))
-            for j in range(n):
-                c = (j + .5) * L / n
-                if i == 0 and level == 0 and j == n // 2:
+            for c, door in windows(a, b, i, level):
+                if door:
                     holes.append((c, 0, 1.1, 2.12))
                     p = np.array(a) + dirv * c
-                    if open_door:
-                        k.frame((*p, z0), rot, 1.1, 2.1)
-                    else:
-                        k.door((*p, z0), rot, 1.05, 2.1)
+                    k.frame((*p, z0), rot, 1.1, 2.1)
                     k.box((p[0], p[1] - .8, fl - .12), (1.8, 1.0, .22), "stone")
                     k.box((p[0], p[1] - 1.3, fl - .32), (2.0, .7, .24), "stone")
-                elif i % 2 == 0 or level == 1 or j == 0:
+                else:
                     holes.append((c, .92, .85, 1.0))
                     p = np.array(a) + dirv * c
                     k.window((*p, z0 + .92), rot, .85, 1.0, rng.random() < lit)
@@ -251,15 +277,20 @@ def house(name, w, d, h1, h2, rise, base="stone", upper="siding", balcony=False,
     if h2 > .5:
         for a, b, rot in sides:
             k.beam((*a, fl + h1), (*b, fl + h1), .3)
-        k.box((0, 0, fl + h1), (w - .2, d - .2, .16), "plank_old")
+        # The upper floor is open over the stairs
+        x0, x1, _, edge = climb(w, d, h1)
+        x0 -= .1
+        for a, b in (((-X + .1, -Y + .1), (X - .1, edge)), ((-X + .1, edge), (x0, Y - .1)), ((x1, edge), (X - .1, Y - .1))):
+            k.box(((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, fl + h1), (b[0] - a[0], b[1] - a[1], .16), "plank_in")
         for x in np.linspace(-X + .8, X - .8, max(2, int(w / 1.6))):
-            k.beam((x, -Y + .1, fl + h1 - .16), (x, Y - .1, fl + h1 - .16), .18)
+            k.beam((x, -Y + .1, fl + h1 - .16), (x, edge - .06 if x0 - .1 < x < x1 + .1 else Y - .1, fl + h1 - .16), .18, "beam_in")
+        k.beam((-X + .1, edge - .02, fl + h1 - .16), (X - .1, edge - .02, fl + h1 - .16), .20, "beam_in")
     z = fl + h1 + h2
     for x in (-X, X):
-        k.gable(w, d, z, rise, t, upper if h2 > .5 else "siding", x)
+        k.gable(w, d, z, rise, t, upper if h2 > .5 else "siding", x, (.6, .5, .7) if x > 0 else None)
         k.beam((x * 1.02, -Y, z), (x * 1.02, Y, z), .22)
         k.beam((x * 1.02, 0, z), (x * 1.02, 0, z + rise), .2)
-    k.window((X + t / 2 - .06, 0, z + .5), math.pi / 2, .6, .7, rng.random() < lit, False)
+    k.window((X, 0, z + .5), math.pi / 2, .6, .7, rng.random() < lit, False)
     if balcony:
         zb = fl + h1
         for x in np.linspace(-X, X, 5):
@@ -281,7 +312,7 @@ house("house_c", 9.5, 7, 2.7, 2.5, 3.0, "stone", "plaster", True, lit=.4).done()
 house("house_d", 7, 7.5, 2.6, 2.3, 2.9, "plaster", "siding", False, lit=.3).done()
 house("inn", 13, 9, 3.0, 2.7, 3.6, "plaster", "siding", True, lit=.95).done()
 house("manor", 15, 10, 3.6, 3.4, 4.2, "stone", "stone", True, lit=.8, roof="slate").done()
-k = house("farm", 9, 7, 2.7, 0, 3.2, "plaster", "siding", open_door=True, lit=0)
+k = house("farm", 9, 7, 2.7, 0, 3.2, "plaster", "siding", lit=0)
 # Whatever ends in _in is under a roof: no snow lies on it
 k.box((0, 0, 3.17), (8.7, 6.7, .12), "plank_old_in")
 for x in (-3, -1, 1, 3):
@@ -1636,13 +1667,80 @@ for i in range(m):
     k.poly([a + Vector((0, -.17, .012)), b + Vector((0, -.17, .012)), b + Vector((0, .02, .014)), a + Vector((0, .02, .014))], "linen_in", True)
 k.done()
 
-# What every house in the towns looks like within: one room under a low ceiling, a wall across a corner of it, and its door shut
-k = house("lodge", 9, 7, 2.7, 0, 3.2, "plaster", "siding", open_door=True, lit=0)
-k.box((0, 0, 3.17), (8.7, 6.7, .12), "plank_old_in")
-for x in (-3, -1, 1, 3):
-    k.beam((x, -3.4, 3.02), (x, 3.4, 3.02), .2, "beam_in")
-n_ = max(1, int(9 / 2.7))
-k.door((-4.5 + (n_ // 2 + .5) * 9 / n_, -3.5, .45), math.pi, 1.05, 2.1)
+# What stands fast inside the houses: the stack of the chimney, the stairs with their rail, the boards under the windows, ties under the
+# roof, and a wall where a floor is large enough for two rooms. The steps are apart, for one walks up a slope and not up them.
+def within(name, w, d, h1, h2, rise, wall=None, stack=True):
+    k, X, Y, fl = Kit(name + "_in"), w / 2, d / 2, FLOOR
+    sides = [((-X, -Y), (X, -Y), 0), ((X, -Y), (X, Y), math.pi / 2), ((X, Y), (-X, Y), math.pi), ((-X, Y), (-X, -Y), -math.pi / 2)]
+    for i, (a, b, rot) in enumerate(sides):
+        for level, z0 in enumerate((fl, fl + h1)[: 2 if h2 else 1]):
+            for c, door in windows(a, b, i, level):
+                p = Vector((*a, z0)).lerp(Vector((*b, z0)), c / math.dist(a, b))
+                r = Matrix.Translation(p) @ Matrix.Rotation(rot, 4, "Z")
+                if door:
+                    continue
+                k.box(r @ Vector((0, .15, .935)), (1.02, .20, .045), "beam_in", rot)
+                for q in (-1, 1):
+                    k.box(r @ Vector((q * .47, .185, 1.42)), (.10, .05, 1.0), "beam_in", rot)
+                k.box(r @ Vector((0, .185, 1.97)), (1.10, .06, .12), "beam_in", rot)
+    top = fl + h1 + h2
+    if stack:
+        k.box((X * .45, Y * .35, (fl + top + rise * .55) / 2), (.74, .74, top + rise * .55 - fl), "stone_in", bevel=.02)
+        k.box((X * .45, Y * .35, fl + .12), (.90, .90, .24), "stone_in", bevel=.03)
+        for x in np.linspace(-X, X, max(3, int(w / 2.6)) + 1)[1:-1]:
+            if abs(x - X * .45) > .5:
+                k.beam((x, -Y + .1, top - .02), (x, Y - .1, top - .02), .17, "beam_in")
+                k.beam((x, 0, top), (x, 0, top + rise - .12), .13, "beam_in")
+    if wall is not None:
+        z = fl + h1 + .08
+        k.wall((wall, -Y + .16), (wall, Y - .16), z, top + .04, .12, "siding_in", [(d - .32 - 2.05, 0, 1.0, 2.05)])
+        for q in (-1, 1):
+            k.box((wall, Y - .16 - 2.05 + q * .55, z + 1.03), (.18, .10, 2.06), "beam_in")
+        k.box((wall, Y - .16 - 2.05, z + 2.11), (.18, 1.20, .12), "beam_in")
+    if h2:
+        x0, x1, up, edge = climb(w, d, h1)
+        z = fl + h1 + .08
+        # The rail round the opening
+        posts = [(x0 - .14, Y - .24), (x0 - .14, edge - .05)] + [(x, edge - .05) for x in np.linspace(x0 - .14, x1, max(3, round((x1 - x0) / 1.1)) + 1)[1:]]
+        for x, y in posts:
+            k.beam((x, y, z), (x, y, z + .98), .08, "beam_in")
+        for h, s in ((.94, .09), (.48, .05)):
+            for a, b in ((posts[0], posts[1]), (posts[1], posts[-1])):
+                k.beam((*a, z + h), (*b, z + h), s, "beam_in")
+        # and down the open side of the stairs
+        y = edge + .03
+        for q in (0, 1):
+            k.beam((x0 + q * (x1 - x0 - .3) + .1, y, fl + .05 + q * (up - .25)), (x0 + q * (x1 - x0 - .3) + .1, y, fl + 1.05 + q * (up - .25)), .08, "beam_in")
+        k.beam((x0 + .1, y, fl + 1.0), (x1 - .2, y, fl + 1.0 + up - .25), .08, "beam_in")
+        k.done()
+        k = Kit(name + "_steps")
+        n = round(up / .2)
+        w_, y = STAIR - .1, Y - .17 - (STAIR - .1) / 2
+        for i in range(n):
+            f = (i + 1) / n
+            k.box((x0 + (i + .5) / n * (x1 - x0), y, fl + .05 + f * up - .025), ((x1 - x0) / n + .04, w_, .05), "plank_in")
+        for q in (-1, 1):
+            k.beam((x0 + .02, y + q * (w_ / 2 - .03), fl + .04), (x1, y + q * (w_ / 2 - .03), fl - .02 + up), .06, "beam_in", .26)
+    k.done()
+
+
+for name_, w_, d_, h1_, h2_, rise_, wall_ in (("house_a", 8, 6.5, 2.6, 2.4, 2.6, None), ("house_b", 6.5, 6, 2.5, 0, 2.7, None), ("house_c", 9.5, 7, 2.7, 2.5, 3.0, None), ("house_d", 7, 7.5, 2.6, 2.3, 2.9, None),
+        ("inn", 13, 9, 3.0, 2.7, 3.6, 0), ("manor", 15, 10, 3.6, 3.4, 4.2, .9)):
+    within(name_, w_, d_, h1_, h2_, rise_, wall_)
+within("farm", 9, 7, 2.7, 0, 3.2, stack=False)
+
+# The leaf of a house door: it hangs at its origin and lies towards -x, shut; the street is on the side of -y
+k = Kit("leaf")
+for i in range(5):
+    k.box((-.105 - i * .207, 0, 1.015), (.203, .055, 2.03), "plank_in", bevel=.006)
+for z in (.32, 1.70):
+    k.box((-.50, .042, z), (.92, .035, .13), "beam_in", bevel=.006)
+    for y in (-.034, .065):
+        k.box((-.42, y, z), (.80, .014, .055), "iron")
+k.beam((-.10, .042, .38), (-.90, .042, 1.62), .11, "beam_in", .035)
+for y in (-.045, .075):
+    k.box((-.93, y, 1.0), (.05, .02, .20), "iron")
+    k.box((-.93, y * 1.7, 1.0), (.025, .04, .13), "iron", bevel=.008)
 k.done()
 
 for o in bpy.context.scene.objects:

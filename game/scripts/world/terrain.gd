@@ -52,7 +52,7 @@ func _ready() -> void:
 	_far = far.get_data().to_float32_array()
 	_trail = Image.create(TRAIL, TRAIL, false, Image.FORMAT_R8)
 	_trail_tex = ImageTexture.create_from_image(_trail)
-	material = Mats.shader("terrain", land.merged({"trail_tex": _trail_tex, "snow_c": Mats.tex("snow"), "snow_n": Mats.tex("snow", "n")}))
+	material = Mats.shader("terrain", land.merged({"trail_tex": _trail_tex, "snow_c": Mats.tex("snow"), "snow_n": Mats.tex("snow", "n"), "snow_r": Mats.tex("snow", "r")}))
 	for n: String in ["mud", "needles", "patchy", "cobble"]:
 		for k: String in ["c", "n", "r"]:
 			material.set_shader_parameter("%s_%s" % [n, k], Mats.tex(n, k))

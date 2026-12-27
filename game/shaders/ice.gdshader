@@ -6,6 +6,9 @@ uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap_anisotropic, re
 uniform sampler2D snow_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 #include "land.gdshaderinc"
 uniform vec4 cracks[12]; // x, z, radius, age
+uniform sampler2D mirror_tex : hint_default_black, filter_linear, repeat_disable; // the country seen from under the ice, left and right swapped (mirror.gd)
+uniform float mirrored = 0.0;
+uniform float night = 0.0;
 varying vec3 wpos;
 void vertex() { wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 float flakes(vec2 w) { return (vnoise(w * 3.1) * 0.55 + vnoise(w * 8.3 + 3.0) * 0.30 + vnoise(w * 21.0 + 5.0) * 0.15 - 0.5) * 0.20; }
@@ -55,4 +58,26 @@ void fragment() {
 	float lip = smoothstep(-0.02, 0.0, lie) * (1.0 - smoothstep(0.0, 0.06, lie)) * close * (1.0 - hole);
 	if (lip > 0.0) o -= clamp(vec2(flakes(w + vec2(0.02, 0.0)) - flake, flakes(w + vec2(0.0, 0.02)) - flake) * 50.0, -0.9, 0.9) * lip;
 	NORMAL = normalize((VIEW_MATRIX * vec4(o.x, 1.0, o.y, 0.0)).xyz);
+	float bare = 1.0 - dust;
+	if (mirrored > 0.0 && bare > 0.01) {
+		// The bare ice shows what stands over it: sharp at its foot, drawn out along the line of sight by whatever is rough
+		vec2 at = vec2(1.0 - SCREEN_UV.x, SCREEN_UV.y) + vec2(-o.x, o.y) * 0.035;
+		float blur = ROUGHNESS * 0.055, turn = hash12(FRAGCOORD.xy) - 0.5;
+		vec3 back = vec3(0.0);
+		for (int i = 0; i < 6; i++) {
+			float k = (float(i) + turn) / 5.0 - 0.5;
+			back += min(textureLod(mirror_tex, clamp(at + vec2(k * k * sign(k) * 0.35, k) * blur, 0.001, 0.999), 0.0).rgb, vec3(6.0));
+		}
+		float graze = pow(1.0 - clamp(dot(normalize(mix(NORMAL, (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz, 0.7)), VIEW), 0.0, 1.0), 5.0);
+		EMISSION = back / 6.0 * (0.05 + 0.95 * graze) * (1.0 - 0.55 * ROUGHNESS) * bare * mirrored;
+		SPECULAR *= mix(1.0, 0.12, bare * mirrored);
+	}
+	if (night > 0.0 && bare > 0.01) {
+		// Something burns blue in the depth of the ice when it is dark: veins that swell and sink, and never where one stands
+		vec2 low = w - view.xz / max(view.y, 0.15) * 1.1;
+		float vein = abs(fbm(low * 0.16 + 3.0) - 0.5) + abs(fbm(low * 0.55) - 0.5) * 0.35;
+		float swell = smoothstep(0.42, 0.68, fbm(low * 0.035 + vec2(TIME * 0.018, 8.0)));
+		vec3 cold = vec3(0.015, 0.12, 0.62) * exp(-vein * vein * 900.0) + vec3(0.004, 0.030, 0.13) * exp(-vein * 14.0);
+		EMISSION += cold * swell * night * bare * (0.6 + 0.8 * b.b) * smoothstep(1.5, 6.0, length(VERTEX));
+	}
 }

@@ -195,6 +195,7 @@ func freeze(at: Vector3, size: Vector2) -> MeshInstance3D:
 	p.subdivide_width = 8
 	m.mesh = p
 	m.position = at
+	m.add_to_group("ice")
 	m.material_override = Mats.shader("ice", Terrain.land.merged({"albedo_tex": Mats.tex("ice"), "normal_tex": Mats.tex("ice", "n"), "snow_n": Mats.tex("snow", "n")}))
 	add_child(m)
 	var b := StaticBody3D.new()
@@ -437,6 +438,11 @@ func build(b: Array, parent: Node3D = self, base := false) -> void:
 		for s: float in [-1.0, 0.0, 1.0]:
 			var p := m.transform * Vector3(door_x(size[1]) + s, 0.0, size[0] + 1.7)
 			m.position.y = maxf(m.position.y, terrain.height(p.x, p.z) - 0.05)
+		# Nor does the hillside behind it come up through the floor
+		for x: float in [-1.0, -0.5, 0.0, 0.5, 1.0]:
+			for z: float in [-1.0, -0.5, 0.0, 0.5, 1.0]:
+				var p := m.transform * Vector3(x * size[1] / 2.0, 0.0, z * size[0])
+				m.position.y = maxf(m.position.y, terrain.height(p.x, p.z) - Rooms.GROUND + 0.10)
 		var low := 0.0
 		for x: float in [-1.0, -0.5, 0.0, 0.5, 1.0]:
 			for z: float in [-1.0, 0.0, 1.0]:
@@ -454,6 +460,7 @@ func build(b: Array, parent: Node3D = self, base := false) -> void:
 		m.position.y -= _gap(m.transform, m.mesh.get_aabb())
 	Mats.solid(m)
 	if Town.HOUSES.has(b[0]) and b[0] != "tent":
+		Rooms.hang(m, b[0])
 		_stoop(m, Town.HOUSES[b[0]])
 	# Nobody sees through a house: what stands behind the walls need not be drawn
 	if b[0] in ["house_a", "house_b", "house_c", "house_d", "inn", "manor"]:

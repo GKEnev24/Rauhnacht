@@ -14,7 +14,6 @@ const MOODS := {
 	"ice_cave": {"zenith": Color("000000"), "horizon": Color("04121c"), "stars": 0.0, "cloud": 1.0, "moon": 0.00, "moon_c": Color("a8c0f0"), "ambient": Color("6a9ecf"), "ambient_e": 0.84, "fog": Color("102b40"), "fog_d": 0.010, "vol": 0.015, "snow": 0.05, "gust": 0.0, "sat": 0.88},
 	"nave": {"zenith": Color("000000"), "horizon": Color("060404"), "stars": 0.0, "cloud": 1.0, "moon": 0.00, "moon_c": Color("a8c0f0"), "ambient": Color("677186"), "ambient_e": 0.94, "fog": Color("1b120e"), "fog_d": 0.006, "vol": 0.011, "snow": 0.0, "gust": 0.0, "sat": 0.94},
 	"burrow": {"zenith": Color("000000"), "horizon": Color("060403"), "stars": 0.0, "cloud": 1.0, "moon": 0.00, "moon_c": Color("ffd0a0"), "ambient": Color("78849b"), "ambient_e": 0.81, "fog": Color("181009"), "fog_d": 0.010, "vol": 0.012, "snow": 0.0, "gust": 0.0, "sat": 0.88},
-	"lodge": {"zenith": Color("000000"), "horizon": Color("060403"), "stars": 0.0, "cloud": 1.0, "moon": 0.00, "moon_c": Color("ffd0a0"), "ambient": Color("8a7258"), "ambient_e": 0.62, "fog": Color("181009"), "fog_d": 0.002, "vol": 0.004, "snow": 0.0, "gust": 0.0, "sat": 0.88},
 	"crypt": {"zenith": Color("000000"), "horizon": Color("030303"), "stars": 0.0, "cloud": 1.0, "moon": 0.00, "moon_c": Color("a8c0f0"), "ambient": Color("7d8d7a"), "ambient_e": 1.22, "fog": Color("0d110d"), "fog_d": 0.016, "vol": 0.017, "snow": 0.0, "gust": 0.0, "sat": 0.80},
 	"salt": {"zenith": Color("000000"), "horizon": Color("060404"), "stars": 0.0, "cloud": 1.0, "moon": 0.00, "moon_c": Color("ffd0c0"), "ambient": Color("7d849e"), "ambient_e": 0.94, "fog": Color("1c1412"), "fog_d": 0.012, "vol": 0.013, "snow": 0.0, "gust": 0.0, "sat": 0.82},
 	"city": {"zenith": Color("120a0a"), "horizon": Color("bd4d1f"), "stars": 0.0, "cloud": 1.0, "moon": 1.42, "moon_c": Color("f09058"), "ambient": Color("6a5e67"), "ambient_e": 1.42, "fog": Color("763920"), "fog_d": 0.006, "vol": 0.011, "snow": 0.6, "gust": 0.35, "sat": 0.86},
@@ -33,7 +32,7 @@ const MOODS := {
 }
 ## What the sky does through a day: from this hour on, this mood. The weather of the day changes some of them.
 const HOURS := [[0.0, "night"], [6.5, "morning"], [8.5, "day"], [14.0, "gold"], [16.5, "dusk"], [18.5, "night"]]
-const INSIDE := ["cave", "ice_cave", "nave", "crypt", "salt", "burrow", "lodge"]
+const INSIDE := ["cave", "ice_cave", "nave", "crypt", "salt", "burrow"]
 ## The skies that belong to an hour and not to a chapter.
 const BY_HOUR := ["night", "morning", "day", "flurry", "gold", "dusk", "snowfall", "mist", "haze", "frosty"]
 ## The weather of each day, in turn, and what it makes of the hours. A night belongs to the day before it until morning comes.
@@ -79,6 +78,12 @@ var _streaks := GPUParticles3D.new()
 var _time := 0.0
 var _peaks := MeshInstance3D.new()
 var _lens := ColorRect.new()
+## Colour grading: what black, dark, middle, light and white become. The dark takes the colour of the sky, the light that of sun and moon.
+const GREYS := [0.0, 0.22, 0.5, 0.80, 1.0]
+var _grade := GradientTexture1D.new()
+## How dark it is outside, for whatever shines by itself; and how thick the mist lies in the hollows
+var night := 0.0
+var mist := 0.0
 
 
 func _ready() -> void:
@@ -109,10 +114,14 @@ func _ready() -> void:
 	env.fog_aerial_perspective = 0.25
 	env.volumetric_fog_length = 80.0
 	env.volumetric_fog_gi_inject = 0.0
-	env.volumetric_fog_anisotropy = 0.45
+	env.volumetric_fog_anisotropy = 0.55
 	env.volumetric_fog_albedo = Color(0.62, 0.66, 0.74)
 	env.adjustment_enabled = true
 	env.adjustment_contrast = 1.10
+	_grade.gradient = Gradient.new()
+	_grade.gradient.offsets = GREYS
+	_grade.width = 256
+	env.adjustment_color_correction = _grade
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
@@ -231,6 +240,7 @@ func apply_quality() -> void:
 	_mirror()
 	env.ssr_max_steps = 40
 	env.volumetric_fog_enabled = q >= 1
+	RenderingServer.environment_set_volumetric_fog_volume_size([64, 64, 96, 128][q], [64, 64, 80, 96][q])
 	_moon.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if q >= 2 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	# Shadows that grow softer with distance cost a search at every pixel; below Ultra all are equally soft
 	_moon.light_angular_distance = 0.5 if q >= 3 else 0.0
@@ -247,10 +257,10 @@ func apply_quality() -> void:
 	vp.positional_shadow_atlas_size = [1024, 2048, 4096, 4096][q]
 
 
-## Snow mirrors nothing: reflections are only worked out over ice and on the floors under a roof, and only on Ultra. The first use
+## Snow mirrors nothing, and ice has a mirror of its own (mirror.gd): these are only worked out on the floors under a roof, on Ultra. The first use
 ## makes the engine compile every shader a second time, three gigabytes of memory; lamps and sky shine on wet stone without it.
 func _mirror() -> void:
-	env.ssr_enabled = Game.settings.quality >= 3 and (current == "lake" or current in INSIDE)
+	env.ssr_enabled = Game.settings.quality >= 3 and current in INSIDE
 
 
 static func at_hour(hour: float) -> String:
@@ -293,7 +303,29 @@ func set_mood(name: String, seconds := 6.0) -> void:
 	_bounce.basis = Basis.looking_at(Vector3(0.25, 1, 0.3) if _moon.visible else Vector3(0.35, -1, -0.45), Vector3.RIGHT)
 	_near.visible = not _moon.visible
 	_flakes.emitting = not name in INSIDE
-	Person.icy = not name in ["burrow", "salt", "lodge"]
+	Person.icy = not name in ["burrow", "salt"]
+
+
+## Houses close by, under whose roofs it does not snow, and whether the player is in one of them: there the wind is far away.
+func roofs(houses: Array, indoors: bool) -> void:
+	_roofed = indoors
+	var into := []
+	var size := []
+	for h: Node3D in houses.slice(0, 8):
+		var kind: String = h.get_meta("kind")
+		var s := Rooms.half(kind)
+		into.append(Projection(h.global_transform.affine_inverse()))
+		size.append(Vector4(s.x, Rooms.GROUND + Rooms.HIGH[kind][1], s.y, Rooms.HIGH[kind][2]))
+	for f: GPUParticles3D in [_flakes, _streaks]:
+		var m: ShaderMaterial = f.draw_pass_1.material
+		m.set_shader_parameter("roofed", into.size())
+		if not into.is_empty():
+			m.set_shader_parameter("roofs", into)
+			m.set_shader_parameter("halls", size)
+
+
+var _roofed := false
+var _hush := 0.0
 
 
 func _blend(k: float) -> void:
@@ -317,6 +349,14 @@ func _blend(k: float) -> void:
 	env.volumetric_fog_density = _now.vol
 	_lens.material.set_shader_parameter("frost", smoothstep(0.6, 1.0, _now.gust))
 	env.adjustment_saturation = _now.sat
+	_graded(_now.ambient.lerp(_now.zenith, 0.35), _now.moon_c)
+	night = (1.0 - smoothstep(0.0, 0.5, _now.day)) * (1.0 if _moon.visible else 0.0)
+	# Thickest while the sun is low, thin at noon, and gone in a wind
+	mist = lerpf(0.045, 0.022 if _dir.y < 0.3 else 0.006, _now.day) * (1.0 - smoothstep(0.2, 0.7, _now.gust))
+	# Light one can see: the sun through trees and mist, softer the higher it stands
+	_moon.light_volumetric_fog_energy = lerpf(1.1, 0.95 if _dir.y < 0.3 else 1.1, _now.day)
+	for m: MeshInstance3D in get_tree().get_nodes_in_group("ice"):
+		m.material_override.set_shader_parameter("night", night)
 	_moon.light_energy = _now.moon * (1.0 if _dir_from == _dir_to else absf(2.0 * k - 1.0))
 	_moon.light_color = _now.moon_c
 	# A low sun would burn a hole into wet stone
@@ -327,12 +367,26 @@ func _blend(k: float) -> void:
 	_bounce.light_color = _now.moon_c.lerp(_now.ambient, 0.5)
 
 
+func _graded(dark: Color, light: Color) -> void:
+	# Only the colour of the two, not how bright they are
+	var pure := func(c: Color, much: float) -> Vector3:
+		var v := Vector3(c.r, c.g, c.b) / maxf(c.get_luminance(), 0.01)
+		return Vector3.ONE.lerp(v.clampf(0.5, 1.7), much)
+	var low: Vector3 = pure.call(dark, 0.20)
+	var high: Vector3 = pure.call(light, 0.13)
+	var c := PackedColorArray()
+	for g: float in GREYS:
+		var v: Vector3 = Vector3.ONE * g * low.lerp(high, smoothstep(0.15, 0.75, g))
+		c.append(Color(v.x, v.y, v.z).lerp(Color(g, g, g), smoothstep(0.8, 1.0, g)))
+	_grade.gradient.colors = c
+
+
 func _process(delta: float) -> void:
 	if _t < 1.0:
 		_t = minf(_t + delta / _dur, 1.0)
 		_blend(smoothstep(0.0, 1.0, _t))
 	flash = move_toward(flash, 0.0, delta * 2.5)
-	env.tonemap_exposure = (lerpf(1.62, 1.3, _now.day) if _moon.visible else 1.9) + flash
+	env.tonemap_exposure = (lerpf(1.62, 1.14, _now.day) if _moon.visible else 1.9) + flash
 	_time += delta
 	# Wind comes in gusts that everything in the open feels together
 	var gust := 0.72 + 0.28 * sin(_time * 0.37) * sin(_time * 0.21 + 1.3) + 0.22 * maxf(sin(_time * 0.83) * sin(_time * 0.17), 0.0)
@@ -368,6 +422,8 @@ func _process(delta: float) -> void:
 	_streaks.emitting = _now.gust > 0.55
 	_streaks.amount_ratio = clampf((_now.gust - 0.5) * 2.0, 0.02, 1.0) * low
 	var swell := 0.8 + 0.2 * sin(_time * 0.4) * sin(_time * 0.23 + 1.0)
+	_hush = move_toward(_hush, 1.0 if _roofed else 0.0, delta * 1.5)
+	swell *= 1.0 - 0.7 * _hush
 	Sound.layer("loop_wind", (0.03 + _now.gust * 0.13) * swell if not current in INSIDE else 0.0)
 	Sound.layer("loop_blizzard", maxf(_now.gust - 0.4, 0.0) * 0.36 * swell)
 	Sound.layer("loop_cave", 0.35 if current in INSIDE else 0.0)

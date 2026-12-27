@@ -65,6 +65,17 @@ func _ready() -> void:
 	player = Player.new()
 	player.terrain = valley.terrain
 	valley.wide.player = player
+	var glass := Mirror.new()
+	glass.air = air
+	add_child(glass)
+	var growth := Growth.new()
+	growth.air = air
+	add_child(growth)
+	var rooms := Rooms.new()
+	rooms.player = player
+	rooms.valley = valley
+	rooms.air = air
+	add_child(rooms)
 	player.add_to_group("player")
 	add_child(player)
 	var paths := Paths.new()
@@ -205,6 +216,16 @@ func _ready() -> void:
 		r.main = self
 		r.args = args
 		add_child(r)
+	if args.has("sheen"):
+		var r := Tests.Sheen.new()
+		r.main = self
+		r.args = args
+		add_child(r)
+	if args.has("indoors"):
+		var r := Tests.Indoors.new()
+		r.main = self
+		r.args = args
+		add_child(r)
 	if args.has("seats"):
 		var r := Tests.Seats.new()
 		r.main = self
@@ -310,6 +331,10 @@ func _ready() -> void:
 ## Puts the player where the save says.
 func _place() -> void:
 	var p: Variant = Game.state.pos
+	# Until version 5.1 all houses shared one room under the ground
+	if Game.state.inside == "lodge":
+		Game.state.inside = ""
+		p = null
 	if p == null:
 		story.stage(story.g(41, 586), 0.0)
 		return

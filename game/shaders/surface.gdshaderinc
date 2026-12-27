@@ -12,6 +12,7 @@ uniform float metal_map = 0.0;
 uniform float rough = 1.0;
 uniform float normal_depth = 1.0;
 uniform float snow = 0.0;
+uniform float relief = 0.0; // how deep the joints lie, in metres: near by the stones stand out of the wall
 uniform float wall = 0.0; // 1 for old masonry and plaster
 uniform float worn = 0.0; // 1 for paved ground: trodden, stained, wet in the hollows
 uniform vec2 blocks = vec2(0.0); // length and height in metres of cut stones laid in courses
@@ -50,6 +51,19 @@ void fragment() {
 		lip = sign(f - 0.5) * (1.0 - smoothstep(vec2(0.006), vec2(0.028), e)) * seen * vec2(1.0, 1.0);
 		each = 0.72 + 0.50 * hash12(id + 17.3);
 		uv += vec2(hash12(id), hash12(id + 5.1)) * 7.0;
+	}
+	if (relief > 0.0 && VERTEX.z > -11.0) {
+		// The eye goes down into the picture of heights until it meets a stone
+		vec3 v = vec3(dot(VIEW, TANGENT), -dot(VIEW, BINORMAL), dot(VIEW, NORMAL));
+		vec2 go = -v.xy / max(v.z, 0.25) * relief * uv_scale * smoothstep(11.0, 6.0, -VERTEX.z) / 10.0;
+		float deep = 0.0, was = 0.0, now = 1.0 - textureGrad(orm_tex, uv, dx, dy).b;
+		for (int i = 0; i < 10 && deep < now; i++) {
+			was = now - deep;
+			uv += go;
+			deep += 0.1;
+			now = 1.0 - textureGrad(orm_tex, uv, dx, dy).b;
+		}
+		if (deep > 0.0) uv -= go * clamp((deep - now) / max(deep - now + was, 0.001), 0.0, 1.0);
 	}
 	vec3 a = textureGrad(albedo_tex, uv, dx, dy).rgb * tint.rgb * each;
 	vec3 orm = textureGrad(orm_tex, uv, dx, dy).rgb;

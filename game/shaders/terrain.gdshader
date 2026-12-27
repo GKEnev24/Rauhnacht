@@ -5,6 +5,7 @@ shader_type spatial;
 uniform sampler2D trail_tex : filter_linear, repeat_enable;
 uniform sampler2D snow_c : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D snow_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D snow_r : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D rock_c : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D rock_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D rock_r : filter_linear_mipmap_anisotropic, repeat_enable;
@@ -113,7 +114,8 @@ void fragment() {
 	vec3 sa = mix(vec3(0.48, 0.52, 0.59), vec3(0.74, 0.76, 0.79), clamp(grain * 1.5 - 0.28 + (n1 - 0.5) * 0.45 + (n0 - 0.5) * 0.4, 0.0, 1.0));
 	vec3 n = normalize(gn + dn + vec3(s1.x * 0.55 * (1.0 - far) + s2.x * 0.45 + rip * 0.06, 0.0, s1.y * 0.55 * (1.0 - far) + s2.y * 0.45 + rip * 0.045));
 	vec3 alb = sa;
-	float rough_ = mix(0.62, 0.78, grain), ao = 1.0, bare = 0.0;
+	vec3 sr = texture(snow_r, w * 0.43).rgb;
+	float rough_ = mix(0.50, 0.80, clamp(grain * 0.4 + sr.g * 0.6, 0.0, 1.0)), ao = mix(1.0, sr.r, 0.7 * (1.0 - far)), bare = 0.0;
 
 	// Under the trees and in wind-scoured places the ground shows between the snow
 	float thin = m.g * 0.62 + smoothstep(0.56, 0.74, n0 * 0.5 + n1 * 0.5) * 0.45;

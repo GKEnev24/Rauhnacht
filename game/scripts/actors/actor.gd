@@ -21,6 +21,8 @@ var rounds: Array = []
 var _leg := 0
 var _stay := 0.0
 var _step := 0.0
+## Within a house the way is known, corner by corner.
+var straight := false
 ## What to do on arrival: [facing, pose]. And a way broken off because a scene began: [goal, speed, facing, pose].
 var _then: Array = []
 var _held: Array = []
@@ -240,7 +242,7 @@ func _physics_process(dt: float) -> void:
 			_way_t -= dt
 			if _way_t <= 0.0:
 				_way_t = 0.4
-				_way = Paths.toward(global_position, _goal)
+				_way = _goal if straight else Paths.toward(global_position, _goal)
 			var to := (_way - global_position) * Vector3(1, 0, 1)
 			if to.length() < 0.2:
 				to = d
@@ -319,9 +321,10 @@ func _tread(by: float) -> void:
 	var p := Paths.it.player if Paths.it else null
 	if p == null or p.global_position.distance_to(global_position) > 28.0:
 		return
-	if p.terrain and global_position.y > -50.0:
+	var out := global_position.y > -50.0 and not Rooms.under_roof(global_position)
+	if p.terrain and out:
 		p.terrain.press(global_position + global_basis.x.normalized() * 0.11 * _leg_side, 0.07, 0.75, global_basis.z, 1.7)
-	Sound.play_at("step_%s_%d" % ["snow" if global_position.y > -50.0 else "stone", randi() % 4], self, -15.0, randf_range(0.9, 1.1), 18.0)
+	Sound.play_at("step_%s_%d" % ["snow" if out else "stone", randi() % 4], self, -15.0, randf_range(0.9, 1.1), 18.0)
 
 
 var _leg_side := 1.0

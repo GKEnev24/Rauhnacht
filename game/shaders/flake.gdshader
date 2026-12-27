@@ -2,6 +2,10 @@ shader_type spatial;
 render_mode blend_mix, depth_draw_never, cull_disabled, shadows_disabled, specular_disabled;
 // Falling snow. Light goes through a flake from every side, so it turns gold as it passes a torch, and it blinks as it tumbles.
 uniform float tall = 0.0; // 1 for the streaks of a storm, which lie along their flight
+// The roofs near by, under which none falls: out of the world into the house, half its size and the height of its walls, and that of its roof
+uniform int roofed = 0;
+uniform mat4 roofs[8];
+uniform vec4 halls[8];
 varying flat float own;
 varying flat float near;
 
@@ -12,6 +16,12 @@ void vertex() {
 	vec3 up = tall > 0.5 ? normalize(MODEL_MATRIX[1].xyz) : INV_VIEW_MATRIX[1].xyz;
 	vec3 side = tall > 0.5 ? normalize(cross(up, to_eye)) : INV_VIEW_MATRIX[0].xyz;
 	float s = length(MODEL_MATRIX[0].xyz);
+	for (int i = 0; i < roofed; i++) {
+		vec3 q = (roofs[i] * vec4(at, 1.0)).xyz;
+		if (abs(q.x) < halls[i].x && abs(q.z) < halls[i].z && q.y < halls[i].y + (1.0 - abs(q.z) / halls[i].z) * halls[i].w) {
+			s = 0.0;
+		}
+	}
 	VERTEX = (VIEW_MATRIX * vec4(at + (side * VERTEX.x + up * VERTEX.y) * s, 1.0)).xyz;
 	NORMAL = vec3(0.0, 0.0, 1.0);
 	POSITION = PROJECTION_MATRIX * vec4(VERTEX, 1.0);

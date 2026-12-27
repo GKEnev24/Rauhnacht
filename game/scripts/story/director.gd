@@ -11,8 +11,8 @@ const FACE := {
 	"warm": {"mouthSmileLeft": 0.5, "mouthSmileRight": 0.5, "browInnerUp": 0.2},
 	"": {},
 }
-const ROOMS := {"mine": Vector3(-1200, -300, 0), "lair": Vector3(0, -300, 0), "nave": Vector3(1200, -300, 0), "burrow": Vector3(-2400, -300, 0), "salt": Vector3(-3600, -300, 0), "crypt": Vector3(2400, -300, 0), "city": Vector3(3600, -300, 0), "hall": Vector3(4800, -300, 0), "lodge": Vector3(6000, -300, 0)}
-const AIR := {"mine": "cave", "lair": "ice_cave", "nave": "nave", "burrow": "burrow", "salt": "salt", "crypt": "crypt", "city": "city", "hall": "nave", "lodge": "lodge"}
+const ROOMS := {"mine": Vector3(-1200, -300, 0), "lair": Vector3(0, -300, 0), "nave": Vector3(1200, -300, 0), "burrow": Vector3(-2400, -300, 0), "salt": Vector3(-3600, -300, 0), "crypt": Vector3(2400, -300, 0), "city": Vector3(3600, -300, 0), "hall": Vector3(4800, -300, 0)}
+const AIR := {"mine": "cave", "lair": "ice_cave", "nave": "nave", "burrow": "burrow", "salt": "salt", "crypt": "crypt", "city": "city", "hall": "nave"}
 
 var main: Main
 var valley: Valley
@@ -172,14 +172,12 @@ func weather() -> String:
 
 ## An hour lasts a minute and a half by day and half as long by night. Under a roof and in scenes the clock stands still.
 func _pass_time(dt: float) -> void:
-	if hud.in_cinema() or inside != "" and inside != "lodge" or player == null:
+	if hud.in_cinema() or inside != "" or player == null:
 		return
 	if Game.state.hour < 0.0:
 		Game.state.hour = 16.5
 	var h := fposmod(Game.state.hour, 24.0)
 	Game.state.hour += dt / (90.0 if h > 6.5 and h < 17.0 else 45.0)
-	if inside != "":
-		return
 	# In the morning he looks up once, also after a night in a bed
 	var day := int(Game.state.hour / 24.0)
 	if h > 6.6 and h < 10.0 and day != _looked and Atmosphere.today() in Atmosphere.SAID and Game.state.mission >= 1 and not player.fighting():
@@ -200,10 +198,10 @@ var _looked := -1
 
 ## Whether the player is out in the country, where the chapters of Kaltental do not reach.
 func abroad() -> bool:
-	if player == null or inside != "" and inside != "lodge" or player.global_position.y < -50.0 and inside == "":
+	if player == null or inside != "" or player.global_position.y < -50.0:
 		return false
 	var p := Vector2(player.global_position.x, player.global_position.z)
-	return inside == "lodge" or maxf(absf(p.x), absf(p.y)) > 950.0 and (_afar == Vector2.INF or p.distance_to(_afar) > 700.0)
+	return maxf(absf(p.x), absf(p.y)) > 950.0 and (_afar == Vector2.INF or p.distance_to(_afar) > 700.0)
 
 
 # ---- Answers ----

@@ -39,7 +39,13 @@ The mine, the ice cave and the abbey are far below the valley, at y = -300.
 - No material may set `SSS_STRENGTH`, and screen-space reflections are for Ultra only. The first use of either makes the engine compile the second half of every shader in the game: 7.0 GB of memory in a town instead of 3.0, all of it held by the graphics driver, where Godot's own figures do not show it. Skin gets its soft edge from `BACKLIGHT`. `--memory` prints what the engine knows; compare it with the private bytes of the process.
 - Cut stone (`masonry`, `slab`) has no texture of its own: `blocks` in `surface.gdshaderinc` lays marble in courses. The skulls and bones in the crypt are MultiMeshes placed by `Director._dead`; they throw no shadow and end at 48 m, or they would be drawn through the walls.
 - `tests/ram.tscn` shows what each effect costs in memory.
-- Screen reflections run only on Ultra, over the lake and under a roof; soft shadow edges that widen with distance only on Ultra.
+- **Houses one can enter.** `tools/blender/buildings.py` makes the shell, `<kind>_in` (stack, inner boards, ties, dividing wall), `<kind>_steps` and the door leaf. `Rooms` furnishes the nearest two to four of them within 22 m and strips them again at 34 m; the instance uniform `clear` turns the painted glow of their windows into glass. Three furnished houses cost 1.3 ms at 1280 x 720 on an RTX 5060 Ti.
+- **Mirror.** `Mirror` draws the country a second time from under the nearest sheet of ice in the picture, at half size on Ultra and a third on High, without small growth and lamp shadows. It is off while no ice is in the picture. 1.4 ms.
+- **Growth on the card.** `sow.gdshader` and `stray.gdshader` are particle shaders without any motion of their own: each particle owns one square of the ground round the eye and works out from the number of that square whether something stands in it. Nothing is stored and nothing crosses to the card but the place of the eye. 0.5 ms for 32,400 tufts.
+- **Mist** is a `FogVolume` that follows the eye and reads the height of the ground (`mist.gdshader`).
+- **Colour grading** is a gradient made from the mood of the sky (`Atmosphere._graded`): dark parts take the colour of the sky, light ones that of sun or moon.
+- **Relief.** Field stone, paving and cut stone are stepped through in depth within 11 m (`relief` in `surface.gdshaderinc`), read from the height in the blue of their `_r` picture.
+- Screen reflections run only on Ultra and under a roof; soft shadow edges that widen with distance only on Ultra.
 
 Use `terrain.ground()` for where feet stand: it knows the ice of the lake. `terrain.height()` is the bare ground, the lake's bed included.
 
@@ -79,7 +85,7 @@ The generated files are committed, so this is only needed after changing a scrip
     python tools/make_towns.py              the two cities, and the streets of every place; after make_wide.py
     python tools/make_steads.py             what stands beside the roads, where the chapters outside the valley are played, and the map; after make_towns.py
     python tools/make_steads.py --stages    only where the chapters are played; the steads keep their numbers, which saves rely on
-    python tools/clear_roads.py             sets whatever stands in a road down beside it, on the map too; last of all, --check only tells
+    python tools/clear_roads.py             sets whatever stands in a road or before a door down beside it, on the map too; last of all, --check only tells
     python tools/draw_map.py                the map of the valley, in the same hand as the country round it; clear_roads.py runs it when it has moved something
     python tools/make_country.py            the 934 small things beside and between the roads; after make_steads.py
     python tools/make_herbs.py              where the winter herbs grow; after make_steads.py
@@ -142,6 +148,8 @@ A line of dialogue is found by a hash of the speaker and the words. After changi
     godot --path game -- --sandbox --mission=6 --pen                  those who fight from afar stay inside the ground of a fight
     godot --path game -- --sandbox --mission=6 --steps                how far the planted feet slide in every gait, and how soon he stands
     godot --path game -- --sandbox --mission=6 --town --part=sit      whoever sits, from the side; needs --shots=a/
+    godot --path game -- --sandbox --mission=6 --indoors            the floor of every house over the ground, through doors and up the stairs of each kind, people at home, what it costs; --part=ground,walk,people,far,save, --place=14, --kind=farm, --hour=12
+    godot --path game -- --sandbox --mission=6 --sheen              ice, woods and walls by morning, noon and night, and what mirror, grass, lights and mist cost; --part=ice,woods,walls,cost
     godot --path game -- --sandbox --mission=6 --seats               measures what is under everyone who sits, in every place, in rooms and in scenes; --part=towns, rooms, story or poses, --every for a picture of each
     godot --path game -- --sandbox --mission=6 --chase --looks=wolf  one kind of animal, whole and its head from three sides; needs --shots=a/
     godot --path game -- --sandbox --mission=6 --wild                shrines, camps, hunts, names, silver

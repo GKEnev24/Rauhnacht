@@ -98,8 +98,8 @@ func _bedtime(dt: float) -> void:
 			continue
 		var a: Actor = cast[who]
 		var b: Array = valley.land.buildings[LODGING[who]]
-		var out: float = Town.HOUSES[b[0]][0] + 1.6
-		var door := g(b[1] + sin(b[4]) * out, b[3] + cos(b[4]) * out)
+		var at := Town.door_of([b[0], b[1], b[3], b[4]])
+		var door := g(at.x, at.z)
 		if not _abed.has(who):
 			# One after another, and nobody who is just being spoken to
 			if player.flat_to(a) < 3.0 or randf() < 0.5 and Paths.seen(a.global_position):

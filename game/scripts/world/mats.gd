@@ -67,6 +67,10 @@ static func surface(name: String, snow := 0.0) -> Material:
 			m = shader("window")
 		"glass":
 			m = shader("glass")
+		"pane_lit":
+			m = shader("pane_lit")
+		"pane":
+			m = shader("pane")
 		"void":
 			m = shader("dark")
 		"coals", "coals_cold":
@@ -100,7 +104,7 @@ static func surface(name: String, snow := 0.0) -> Material:
 			m = shader(name, {"albedo_tex": tex("ice"), "normal_tex": tex("rock", "n"), "orm_tex": tex("ice", "r"), "floor_tex": tex("snow"), "tint": Color(0.72, 0.86, 1.0), "floor_tint": Color(0.40, 0.47, 0.56), "rough": 0.75, "scale": 0.13, "glow": Color(0.03, 0.12, 0.22), "deep": 1.0})
 		_:
 			var s: Array = SURFACES.get(name, SURFACES["rock"])
-			m = shader("surf_" + (name if SURFACES.has(name) else "rock"), {"albedo_tex": tex(s[0]), "normal_tex": tex(s[0], "n"), "orm_tex": tex(s[0], "r"), "snow_n": tex("snow", "n"), "tint": s[2], "uv_scale": 1.0 / s[1], "metal": s[3] if s.size() > 3 else 0.0, "snow": snow if name != "snow" else 0.0, "worn": 1.0 if name in ["flag", "paving", "slab"] else 0.0, "rough": {"ashlar": 11.0, "masonry": 12.0, "slab": 5.5}.get(name, 1.0), "blocks": {"masonry": Vector2(0.95, 0.42), "slab": Vector2(1.15, 0.80)}.get(name, Vector2.ZERO), "wall": {"stone": 1.0, "plaster": 0.6, "slate": 0.5, "masonry": 0.7, "vault": 0.6}.get(name, 0.0)})
+			m = shader("surf_" + (name if SURFACES.has(name) else "rock"), {"albedo_tex": tex(s[0]), "normal_tex": tex(s[0], "n"), "orm_tex": tex(s[0], "r"), "snow_n": tex("snow", "n"), "tint": s[2], "uv_scale": 1.0 / s[1], "metal": s[3] if s.size() > 3 else 0.0, "snow": snow if name != "snow" else 0.0, "worn": 1.0 if name in ["flag", "paving", "slab"] else 0.0, "rough": {"ashlar": 11.0, "masonry": 12.0, "slab": 5.5}.get(name, 1.0), "blocks": {"masonry": Vector2(0.95, 0.42), "slab": Vector2(1.15, 0.80)}.get(name, Vector2.ZERO), "relief": {"stone": 0.05, "paving": 0.03, "flag": 0.02, "slab": 0.02, "masonry": 0.02}.get(name, 0.0), "wall": {"stone": 1.0, "plaster": 0.6, "slate": 0.5, "masonry": 0.7, "vault": 0.6}.get(name, 0.0)})
 	_cache[key] = m
 	return m
 

@@ -47,7 +47,6 @@ const REPLY := {"good": ["matthias", "Good day to you."], "eve": ["matthias", "G
 ## How many of them stand in the street at once, and how far off, for each quality of the picture.
 const CROWD: Array[int] = [10, 14, 19, 24]
 const SIGHT: Array[float] = [46.0, 54.0, 62.0, 70.0]
-const BEDS := [Vector3(-3.55, 0, -2.25), Vector3(-1.95, 0, -2.25), Vector3(3.6, 0, -2.25), Vector3(2.05, 0, -2.25)]
 
 var story: Director
 var wilds: Wilds
@@ -74,11 +73,7 @@ var _met := {}
 var _declined := {}
 ## When a village next says who needs help.
 var _told := {}
-var _door := {}
 var _notices := {}
-var _room: Node3D
-var _in := {}
-var _came: Array = []
 var _wares: Array[Node3D] = []
 
 
@@ -114,16 +109,18 @@ func _process(dt: float) -> void:
 	if _place < 0:
 		return
 	_live(p)
-	_open(p)
+	_indoors()
 	_meet(p)
 
 
 # ---- Who lives here ----
 
 func _leave() -> void:
-	for r: Dictionary in all:
+	for r: Dictionary in all + _lodged:
 		_away(r)
 	all = []
+	_lodged = []
+	_guest = -1
 	for r: Dictionary in _kin:
 		story.spots.erase(r.spot)
 		folk.gone(r.key)
@@ -131,9 +128,6 @@ func _leave() -> void:
 	for w in _wares:
 		w.queue_free()
 	_wares.clear()
-	if not _door.is_empty():
-		story.spots.erase(_door)
-		_door = {}
 	story.spots.erase(_notices)
 	_place = -1
 
@@ -151,7 +145,7 @@ func _lodgers(k: int) -> Array:
 	var out := []
 	for who: String in Story.LODGING:
 		if Story.LODGING[who] == k and s._abed.get(who, false) and s.here(who):
-			out.append({"key": who, "name": Director.NAMES[who], "voice": who, "model": who, "n": who.hash() % 997, "shop": "", "a": null, "want": "", "house": k, "bed": out.size(), "abed": true})
+			out.append({"key": who, "name": Director.NAMES[who], "voice": who, "model": who, "n": who.hash() % 997, "shop": "", "a": null, "house": k, "bed": out.size(), "abed": true, "want": "", "way": [], "end": [], "spot": {}, "pace": 1.4, "lane": Vector2.ZERO})
 	return out
 
 
@@ -595,6 +589,9 @@ func _live(p: Vector3) -> void:
 				continue
 			if story.offer.get("a") == r.a or r.has("hails"):
 				continue
+			if r.has("room"):
+				_dwell(r, w[0])
+				continue
 			if r.has("cover"):
 				if w[0] == "bed":
 					continue
@@ -609,6 +606,10 @@ func _live(p: Vector3) -> void:
 			elif housed and r.way.is_empty() and r.a.flat_to_point(r.door) < 1.6:
 				if _camps(r):
 					_lie_down(r)
+					continue
+				var o := _house(r)
+				if not o.is_empty():
+					_come_in(r, o)
 					continue
 				# Home: the door opens and shuts
 				Sound.play_at("door", r.a, -12.0, 1.0, 18.0)
@@ -672,6 +673,12 @@ func _lie_down(r: Dictionary) -> void:
 func _get_up(r: Dictionary) -> void:
 	r.cover.queue_free()
 	r.erase("cover")
+	if r.has("room"):
+		var o: Dictionary = Rooms.it.open[r.room]
+		stand(r.a, o.node.global_transform * Rooms.beside(o.kind, mini(r.bed, 3)), o.node.global_rotation.y + Rooms.bed(o.kind, mini(r.bed, 3))[1] + PI)
+		r.woken = true
+		_say_hail(r)
+		return
 	stand(r.a, r.door, _rows[r.house][3])
 	r.want = ""
 
@@ -721,6 +728,8 @@ func _embody(r: Dictionary, at: Vector3, face: float, pose: String) -> void:
 
 func _away(r: Dictionary) -> void:
 	r.way = []
+	for k: String in ["room", "woken", "sat", "spot_in"]:
+		r.erase(k)
 	if r.a == null:
 		return
 	story.spots.erase(r.spot)
@@ -850,10 +859,16 @@ func _step(r: Dictionary) -> void:
 func _physics_process(_dt: float) -> void:
 	if story == null or story.hud.in_cinema() or story.inside != "":
 		return
-	for r: Dictionary in all:
+	for r: Dictionary in all + _lodged:
 		if r.a == null or not is_instance_valid(r.a) or r.way.is_empty() or story.offer.get("a") == r.a:
 			continue
 		var a: Actor = r.a
+		if r.has("room"):
+			# Between bedposts and banisters no corner is cut
+			if a.flat_to_point(r.way[0]) < 0.25 or a._goal == Vector3.INF:
+				r.way.pop_front()
+				_step(r)
+			continue
 		# On to the next corner before this one is quite reached, so that nobody halts at every step
 		if a.flat_to_point(r.way[0]) < (1.1 if r.way.size() > 1 else 0.2) or a._goal == Vector3.INF:
 			if a._goal == Vector3.INF and a.flat_to_point(r.way[0]) > 1.2 and not r.get("held", false):
@@ -878,6 +893,9 @@ func _meet(p: Vector3) -> void:
 		_reach(r)
 	for r: Dictionary in all + _kin:
 		if r.a == null or not r.a.visible or r.has("cover"):
+			continue
+		# Nobody greets through a wall
+		if (r.house if r.has("room") else -1) != _guest:
 			continue
 		var d: float = p.distance_to(r.a.global_position)
 		var task := folk.asks(r.key)
@@ -1041,141 +1059,195 @@ func _heard(r: Dictionary) -> void:
 
 # ---- Under their roof ----
 
-## The nearest door can be opened.
-func _open(p: Vector3) -> void:
-	var best := -1
-	var least := 5.0
+## Peoples the houses that are furnished, and says good night to whoever comes into a room where somebody sleeps.
+func _indoors() -> void:
+	var here := {}
+	for o: Dictionary in Rooms.it.open.values():
+		var k := _row_of(o)
+		if k < 0 or not o.ready:
+			continue
+		here[k] = o
+		if _rows[k][0] == "inn" and not o.has("rent"):
+			var b := Rooms.bed("inn", 3)
+			o.rent = story.spot(o.node.global_transform * (b[0] + Vector3(0, 0.4, -0.9)), "Take a bed. Four coins", _rest.bind(4), 1.5, func() -> bool: return story.offer.is_empty() and not story.busy)
+			_rents.append(o)
+		if _place == KALTENTAL:
+			for r: Dictionary in _lodgers(k):
+				if _lodged.all(func(l: Dictionary) -> bool: return l.key != r.key):
+					_lodged.append(r)
+		for r: Dictionary in all + _lodged:
+			if r.house == k and r.a == null and _bound(r) in ["bed", "in"] and _known(r):
+				_settle(r, o)
+	for o: Dictionary in _rents.duplicate():
+		if not is_instance_valid(o.root) or not Rooms.it.open.values().has(o):
+			story.spots.erase(o.rent)
+			_rents.erase(o)
+	for r: Dictionary in _lodged.duplicate():
+		if r.has("room"):
+			_dwell(r, _bound(r))
+		if r.a == null:
+			_lodged.erase(r)
+	var at := _row_of({"node": Rooms.it.within}) if Rooms.it.within else -1
+	if at != _guest:
+		_guest = at
+		# Whom he has woken goes back to bed when he has gone
+		for r: Dictionary in all + _lodged:
+			if r.house != at:
+				r.erase("woken")
+		for r: Dictionary in all + _lodged:
+			if at >= 0 and r.house == at and r.has("room") and r.has("cover"):
+				var line := _line(r, "bed")
+				if not line.is_empty():
+					story.bark(line[0], line[1], r.name)
+				break
+
+
+## Kaltental's own who lie in their beds: the story moves them, these are their likenesses.
+var _lodged: Array = []
+var _rents: Array = []
+## The house he is in, as its place among the rows.
+var _guest := -1
+
+
+func _row_of(o: Dictionary) -> int:
+	if not is_instance_valid(o.node):
+		return -1
+	var p: Vector3 = o.node.global_position
 	for k in _rows.size():
-		var b: Array = _rows[k]
-		if HOUSES.has(b[0]) and b[0] != "tent" and absf(b[1] - p.x) < 9.0 and absf(b[2] - p.z) < 9.0:
-			var d := p.distance_to(door_of(b))
-			if d < least:
-				least = d
-				best = k
-	if best < 0:
-		if not _door.is_empty():
-			story.spots.erase(_door)
-			_door = {}
+		if absf(_rows[k][1] - p.x) < 0.2 and absf(_rows[k][2] - p.z) < 0.2 and HOUSES.has(_rows[k][0]) and _rows[k][0] != "tent":
+			return k
+	return -1
+
+
+## Where somebody should be: their plan, or for Kaltental's own whether the story has sent them to bed.
+func _bound(r: Dictionary) -> String:
+	if r.has("abed"):
+		return "bed" if (story as Story)._abed.get(r.key, false) else "out"
+	return plan(r)[0]
+
+
+## The furnished house somebody lives in, or {}.
+func _house(r: Dictionary) -> Dictionary:
+	return Rooms.it.found(_rows[r.house][1], _rows[r.house][2]) if r.house >= 0 else {}
+
+
+## Somebody is at home when the house is furnished. Who comes only later comes in by the door.
+func _settle(r: Dictionary, o: Dictionary) -> void:
+	var w := _bound(r)
+	var h: MeshInstance3D = o.node
+	var late: bool = o.age > 2.0 and (Rooms.it.within == h or story.player.global_position.distance_to(h.global_position) < 11.0)
+	var from: Vector3 = Rooms.way(o.kind, Vector3.ZERO)[0]
+	if late and Paths.seen(h.global_transform * from, 30.0):
 		return
-	var at := door_of(_rows[best])
-	if _door.is_empty() or _door.at != at:
-		story.spots.erase(_door)
-		_door = story.spot(at, "Go into the inn" if _rows[best][0] == "inn" else "Go in", enter.bind(best), 1.9, func() -> bool: return not story.busy and not story.player.small and story.offer.is_empty() and not story.chasing)
-
-
-func enter(k: int) -> void:
-	var b: Array = _rows[k]
-	_came = [door_of(b), b[3], story.air.current]
-	story.player.control = false
-	Sound.play("door", -6.0)
-	await story.fade_out(0.35)
-	for r: Dictionary in all:
-		_away(r)
-	# Nobody steps into the street again while the room is being built
-	_t = 3.0
-	await story.into("lodge", 0.0, 2.15, PI)
-	_furnish(k)
-	story.player.control = true
-	await story.fade_in(0.5)
-	if not _in.beds.is_empty() and _in.beds[0].a:
-		var r: Dictionary = _in.beds[0]
-		var line := _line(r, "bed")
-		if not line.is_empty():
-			story.bark(line[0], line[1], r.name)
-
-
-func leave() -> void:
-	story.player.control = false
-	Sound.play("door", -6.0)
-	await story.fade_out(0.3)
-	for s: Dictionary in _in.get("spots", []):
-		story.spots.erase(s)
-	for r: Dictionary in _in.get("beds", []) + _in.get("up", []):
-		if r.a and is_instance_valid(r.a):
-			if Folk.PEOPLE.has(r.key):
-				folk.gone(r.key)
-			r.a.queue_free()
-		r.a = null
-	_in = {}
-	if _room:
-		_room.queue_free()
-		_room = null
-	story.out_to(_came[0], _came[1], story.weather())
-	story.player.control = true
-	_t = 0.0
-	await get_tree().physics_frame
-	await story.fade_in(0.5)
-
-
-## Where those are who are at home and up: two on the stools before the table, turned to the room, the others by the stove and the window.
-const IN := [[Vector3(1.55, 0, 0.55), -1.0, "sit"], [Vector3(1.55, 0, 1.65), -1.75, "sit"], [Vector3(0.95, 0, -1.75), -0.5, "arms_folded"], [Vector3(-2.6, 0, 1.3), 1.3, "idle"]]
-
-## One room for every house: what stands in it depends on whose it is, and who is in it on the hour.
-func _furnish(k: int) -> void:
-	var b: Array = _rows[k]
-	var inn: bool = b[0] == "inn"
-	var o: Vector3 = Director.ROOMS.lodge + Vector3.UP * 0.48
-	_room = Node3D.new()
-	add_child(_room)
-	_in = {"beds": [], "up": [], "spots": []}
-	var v := wilds.valley
-	for q: Array in [["scandinavian_masonry_heater", 0.05, -2.8, 0.0, 1.0], ["WoodenTable_01", 2.7, 0.9, PI / 2, 1.36], ["painted_wooden_bench", 3.75, 0.9, -PI / 2, 1.05],
-			["GothicCommode_01", -4.0, 1.0, PI / 2, 0.85], [["wine_barrel_01", "spinning_wheel_01", "wooden_barrels_01"][1 if not inn and k % 2 else 0], -3.4, 2.5, 0.8, 1.0], ["wicker_basket_01", 1.0, -2.9, 0.4, 1.0], ["wooden_bucket_01", -1.0, 2.9, 0.7, 1.0]]:
-		v.place(q[0], o + Vector3(q[1], 0, q[2]), q[3], q[4], -1, 0.0, true, _room)
-	for q: Array in [["wooden_bowl_01", 2.6, 0.5, 1.0], ["wooden_bowl_01", 2.75, 1.3, 1.0], ["jug_01", 2.95, 1.05, 1.0], ["wooden_candlestick", 2.65, 0.9, 1.0], ["brass_pot_01", -4.0, 0.8, 0.9], ["wooden_cutting_board", 2.9, 0.4, 1.0]]:
-		v._put_on(q[0], o + Vector3(q[1], 0, q[2]), q[3], 2.6, _room)
-	v._tops.clear()
-	for q: Array in IN.slice(0, 2):
-		seat(_room, o + q[0] + SEAT.rotated(Vector3.UP, q[1]), q[1])
-	var hide := Mats.building("hide", 0.0)
-	hide.position = o + Vector3(0.2, 0, 0.3)
-	_room.add_child(hide)
-	for q: Array in [[Vector3(0.05, 0.8, -1.9), 2.6, 8.0], [Vector3(2.65, 1.5, 0.9), 1.1, 6.0]]:
-		var l := OmniLight3D.new()
-		l.light_color = Color("ff9a4c")
-		l.light_energy = q[1]
-		l.omni_range = q[2]
-		l.light_size = 0.2
-		l.light_specular = 0.2
-		l.shadow_enabled = q[1] > 2.0
-		_room.add_child(l)
-		l.position = o + q[0]
-	var home: Array = all.filter(func(r: Dictionary) -> bool: return r.house == k) if _place != KALTENTAL else _lodgers(k)
-	var taken := []
-	for r: Dictionary in home:
-		var w: String = "bed" if r.has("abed") else plan(r)[0]
-		taken.append(r.bed)
-		if w == "bed":
-			_tuck_in(r, o)
-		elif w == "in":
-			var q: Array = IN[mini(_in.up.size(), IN.size() - 1)]
-			var a := Actor.make(story.main, r.key, o + q[0], q[1], q[2], r.model)
-			r.a = a
-			_in.up.append(r)
-			_in.spots.append(story.spot(a, "Speak with %s" % r.name, func() -> void: _talk(r), 2.0, func() -> bool: return is_instance_valid(a) and story.offer.is_empty()))
-	for i in BEDS.size():
-		if inn or i in taken or i < 2:
-			v.bed(_room, o + BEDS[i], 0.0)
-	if inn:
-		_in.spots.append(story.spot(o + BEDS[3] + Vector3(0, 0.4, 0.6), "Take a bed. Four coins", _rest.bind(4), 1.8, func() -> bool: return story.offer.is_empty()))
-	_in.spots.append(story.spot(o + Vector3(0, 0, 2.9), "Go out", leave, 1.3))
-
-
-func _tuck_in(r: Dictionary, o: Vector3) -> void:
-	var at: Vector3 = o + BEDS[r.bed]
-	var a := Actor.make(story.main, r.key, at, 0.0, "idle", r.model)
-	r.a = a
-	lay(a, at)
-	var cover := Mats.building("cover", 0.0)
-	cover.position = at + Vector3.UP * 0.58
-	_room.add_child(cover)
-	_in.beds.append(r)
+	r.a = Actor.make(story.main, r.key, h.global_transform * from, h.global_rotation.y + PI, "idle", r.model)
 	if Folk.PEOPLE.has(r.key):
-		folk.arrived(r.key, a)
-		_in.spots.append(story.spot(a, "Wake %s" % r.name, func() -> void:
-			stand(a, at + Vector3(0, 0, 1.9), PI)
-			cover.visible = false
-			folk._talk(r.key), 2.6, func() -> bool: return is_instance_valid(a) and story.offer.is_empty()))
+		folk.arrived(r.key, r.a)
+	_come_in(r, o)
+	if not late:
+		var end: Vector3 = r.way.back()
+		r.way = []
+		r.a.put(end, h.global_rotation.y + PI, "idle")
+		_dwell(r, w)
+
+
+## Through the door and to where they belong at this hour.
+func _come_in(r: Dictionary, o: Dictionary) -> void:
+	r.room = o.node.get_instance_id()
+	r.a.straight = true
+	_say_hail(r)
+	_go_in(r, o, _bound(r))
+
+
+func _go_in(r: Dictionary, o: Dictionary, w: String) -> void:
+	var h: MeshInstance3D = o.node
+	var from: Vector3 = h.global_transform.affine_inverse() * r.a.global_position
+	r.want = w
+	var to := Rooms.beside(o.kind, mini(r.bed, 3))
+	if w != "bed":
+		var taken := (all + _lodged).filter(func(q: Dictionary) -> bool: return not is_same(q, r) and q.get("room", 0) == r.room and q.want == "in").map(func(q: Dictionary) -> int: return q.get("spot_in", -1))
+		r.spot_in = range(4).filter(func(i: int) -> bool: return not i in taken).front() if taken.size() < 4 else 3
+		to = Rooms.spots(o.kind)[r.spot_in][0]
+	r.way = _within(o.kind, from, to).map(func(q: Vector3) -> Vector3: return h.global_transform * q)
+	r.end = []
+	_step(r)
+
+
+## From one place in a house to another: back towards the door as far as the two ways differ, and on from there.
+static func _within(kind: String, from: Vector3, to: Vector3) -> Array:
+	var on := Rooms.way(kind, to)
+	if from.z > Rooms.half(kind).y:
+		return on
+	var back := Rooms.way(kind, from)
+	var m := 0
+	while m < back.size() - 1 and m < on.size() - 1 and back[m].is_equal_approx(on[m]):
+		m += 1
+	var out := back.slice(m, -1)
+	out.reverse()
+	return out + on.slice(m if m == on.size() - 1 and out.is_empty() else m - 1)
+
+
+## Whoever is within: goes to bed, gets up, goes out.
+func _dwell(r: Dictionary, w: String) -> void:
+	var o: Dictionary = Rooms.it.open.get(r.room, {})
+	if o.is_empty() or not is_instance_valid(o.node) or not is_instance_valid(r.a):
+		_away(r)
+		return
+	if story.offer.get("a") == r.a or story.busy:
+		return
+	var h: MeshInstance3D = o.node
+	if r.want == w and r.way.is_empty():
+		if w == "bed" and not r.has("cover") and not r.has("woken"):
+			var b := Rooms.bed(o.kind, mini(r.bed, 3))
+			var turn: float = h.global_rotation.y + b[1]
+			lay(r.a, h.global_transform * (b[0] as Vector3), turn)
+			r.cover = Mats.building("cover", 0.0)
+			add_child(r.cover)
+			r.cover.global_position = h.global_transform * ((b[0] as Vector3) + Vector3.UP * 0.58)
+			r.cover.rotation.y = turn
+			_say_hail(r)
+		elif w == "in" and r.a.rest == "idle" and r.a._goal == Vector3.INF and not r.has("sat"):
+			var q: Array = Rooms.spots(o.kind)[r.spot_in]
+			r.sat = true
+			r.a.put(h.global_transform * (q[0] as Vector3), h.global_rotation.y + q[1], q[2])
+		elif w == "out":
+			_away(r)
+		return
+	if r.want == w:
+		return
+	if r.has("cover"):
+		_get_up(r)
+	r.erase("sat")
+	r.erase("woken")
+	if w in ["bed", "in"]:
+		_go_in(r, o, w)
+	elif r.want != "out":
+		r.want = "out"
+		var out := Rooms.way(o.kind, h.global_transform.affine_inverse() * r.a.global_position)
+		out.reverse()
+		r.way = out.slice(1).map(func(q: Vector3) -> Vector3: return h.global_transform * q)
+		r.end = []
+		_step(r)
+	elif r.way.is_empty():
+		# On the steps before the door: from here on they go by the streets
+		r.erase("room")
+		r.a.straight = false
+		r.want = ""
+		if r.has("abed"):
+			_away(r)
+		else:
+			_say_hail(r)
+
+
+## What the key offers when he stands before them.
+func _say_hail(r: Dictionary) -> void:
+	story.spots.erase(r.spot)
+	r.spot = {}
+	var a: Actor = r.a
+	var asleep_: bool = r.has("cover")
+	if asleep_ and not Folk.PEOPLE.has(r.key):
+		return
+	var words: String = "Wake %s" % r.name if asleep_ else ("Speak with %s" % r.name if r.shop == "" else "Talk and trade with %s" % r.name)
+	r.spot = story.spot(a, words, func() -> void: _talk(r), 2.3, func() -> bool: return is_instance_valid(a) and not story.busy and not story.player.small and story.offer.is_empty())
 
 
 ## What hangs over the chair at night.

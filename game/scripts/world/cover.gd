@@ -138,6 +138,7 @@ func _grow(c: Vector2i) -> void:
 			mm.set_instance_transform(i, out[key][i])
 		var n := MultiMeshInstance3D.new()
 		n.multimesh = mm
+		n.layers = Mirror.SMALL
 		n.visibility_range_end = KINDS[key[0]][2] + CELL
 		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if key[0] == "fern_02" and Game.settings.quality >= 2 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(n)

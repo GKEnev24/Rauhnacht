@@ -1,24 +1,16 @@
-shader_type spatial;
-render_mode unshaded, blend_mix, cull_disabled, depth_draw_never, shadows_disabled;
-// The edge of a fight: low ground mist, torn by the wind.
+shader_type fog;
+// Mist that lies on the ground, thicker in the hollows and over ice, and drifts. Sun, moon and lamps fall through it.
 #include "common.gdshaderinc"
-uniform vec4 tint;
-uniform sampler2D depth_tex : hint_depth_texture, filter_nearest;
-varying vec3 wpos;
+#include "land.gdshaderinc"
+uniform float thick = 0.0;
 
-void vertex() {
-	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-}
-
-void fragment() {
-	// round the ring in metres, so nothing is stretched
-	vec2 u = vec2((wpos.x + wpos.z) * 0.32 + (wpos.x - wpos.z) * 0.21, wpos.y * 0.55 - TIME * 0.12);
-	vec2 bend = vec2(fbm(u * 0.7 + TIME * 0.05), fbm(u * 0.7 + 19.0 - TIME * 0.04)) * 2.2;
-	float k = fbm(u + bend);
-	float high = 1.0 - UV.y;
-	float z = texture(depth_tex, SCREEN_UV).r;
-	vec4 back = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, z, 1.0);
-	float soft = clamp((VERTEX.z - back.z / back.w) * 0.7, 0.0, 1.0);
-	ALBEDO = tint.rgb;
-	ALPHA = clamp(tint.a * 2.4 * smoothstep(0.32, 0.75, k) * pow(1.0 - high, 1.6) * soft * smoothstep(1.0, 4.0, -VERTEX.z), 0.0, 0.6);
+void fog() {
+	vec2 w = WORLD_POSITION.xz;
+	float over = WORLD_POSITION.y - max(height(w), 0.0);
+	vec2 p = w + vec2(TIME * 0.35, TIME * 0.18);
+	float bank = smoothstep(0.34, 0.72, fbm(p * 0.045 + 3.0) * 0.65 + fbm(p * 0.16 + over * 0.2) * 0.35);
+	float damp = 0.55 + 0.9 * ways(w).b;
+	vec2 rim = abs(UVW.xz - 0.5) * 2.0;
+	DENSITY = thick * bank * damp * exp(-max(over, 0.0) / 1.7) * smoothstep(1.0, 0.75, max(rim.x, rim.y)) * step(-1.5, over);
+	ALBEDO = vec3(0.80, 0.86, 0.96);
 }

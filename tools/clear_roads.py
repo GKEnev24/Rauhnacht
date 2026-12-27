@@ -1,4 +1,4 @@
-"""Nothing people have built stands in a road.
+"""Nothing people have built stands in a road, and nothing stands before a door.
 
 Run last, after make_steads.py. Measures every building, stall, well, fire and lamp in land.json and wide.json against the middle of
 every road and street, and sets whatever stands in the way down on the nearest free ground, looking the way it did. With --check it only
@@ -89,6 +89,45 @@ def clear(rows, tree, trees, level, taken, only):
     return moved
 
 
+# Half the depth and the width of the houses one can go into (town.gd), and how far to the side a thing reaches that leans on their wall
+DOORS = {"house_a": (3.25, 8.0), "house_b": (3.0, 6.5), "house_c": (3.5, 9.5), "house_d": (3.75, 7.0), "inn": (4.5, 13.0), "manor": (5.0, 15.0), "farm": (3.5, 9.0)}
+SIDE = {"woodpile": 1.4, "wooden_crate_02": .6}
+
+
+def doorsteps(rows, only):
+    """rows: [name, x, z, turn, setter]. What stands on the way to a door moves along the wall, or round the corner of the house."""
+    moved = []
+    for house in [o for o in rows if o[0] in DOORS]:
+        deep, wide = DOORS[house[0]]
+        n = max(1, int(wide / 2.7))
+        door = (n // 2 + .5) * wide / n - wide / 2
+        c, s = math.cos(house[3]), math.sin(house[3])
+        inner = lambda o: ((o[1] - house[1]) * c - (o[2] - house[2]) * s, (o[1] - house[1]) * s + (o[2] - house[2]) * c)
+        outer = lambda u, v: (house[1] + u * c + v * s, house[2] - u * s + v * c)
+        for i, o in enumerate(rows):
+            half = SIDE.get(o[0], .45)
+            if o[0] in SIZE and o[0] not in ("woodpile", "wooden_barrels_01") or math.dist(o[1:3], house[1:3]) > 14:
+                continue
+            u, v = inner(o)
+            if abs(u - door) > .85 + half or not deep - .2 < v < deep + 2.8:
+                continue
+            if only:
+                moved.append((o[0], o[1], o[2], None, None))
+                continue
+            front = [(t, deep + .75, 0) for t in np.arange(-wide / 2 + half, wide / 2 - half + .01, .1) if abs(t - door) > .9 + half]
+            spots = sorted(front, key=lambda q: abs(q[0] - u)) + [(q * (wide / 2 + .75), t, math.pi / 2) for q in (1, -1) for t in np.arange(deep - half - .3, -deep + half, -.2)]
+            for a, b, turn in spots:
+                x, z = outer(a, b)
+                if all(q is o or q is house or cKDTree(floor(q[0], q[1], q[2], q[3])).query([[x, z], *[outer(a + (k if not turn else 0), b + (k if turn else 0)) for k in (-half, half)]])[0].min() > .5 for q in rows if math.dist(q[1:3], (x, z)) < 22):
+                    rows[i] = [o[0], x, z, o[3] + turn, o[4]]
+                    o[4](round(x, 2), round(z, 2), round(o[3] + turn, 3))
+                    moved.append((o[0], o[1], o[2], round(x, 2), round(z, 2)))
+                    break
+            else:
+                sys.exit(f"no room for {o[0]} at {o[1]}, {o[2]}")
+    return moved
+
+
 def main():
     only = "--check" in sys.argv
     land, wide = (json.loads((LAND / f).read_text("utf8")) for f in ("land.json", "wide.json"))
@@ -106,7 +145,9 @@ def main():
 
     def stand(row, x="", z=3):
         """Sets a row of land.json down: its height goes with it, and the bell of a shrine too."""
-        def put(a, b):
+        def put(a, b, turn=None):
+            if turn is not None:
+                row[4] = turn
             for s in land["shrines"]:
                 if row[0] == "shrine" and (s[1], s[3]) == (row[1], row[3]):
                     s[1], s[2], s[3] = a, round(float(near_(np.array(a), np.array(b))), 2), b
@@ -115,6 +156,7 @@ def main():
         return put
     # The square of Kaltental and the fires of the camps are places, not roads through them
     rows = [[b[0], b[1], b[3], b[4], stand(b)] for b in land["buildings"] + land["props"]]
+    moved += [("Kaltental", *m) for m in doorsteps(rows, only)]
     moved += [("Kaltental", *m) for m in clear(rows, cKDTree(np.vstack(roads)), trees, near_, taken, only)]
     for p in wide["places"]:
         # The last two of a city are the ways between the stalls of its market (make_towns.py), and no streets
@@ -123,13 +165,15 @@ def main():
         tree = cKDTree(np.vstack([r for r in roads + streets if np.hypot(*(r - (p[1], p[3])).T).min() < p[4] + 40]))
 
         def put_in(row):
-            def put(a, b):
-                row[1], row[2] = a, b
+            def put(a, b, turn=None):
+                row[1], row[2], row[3] = a, b, row[3] if turn is None else turn
             return put
-        moved += [(p[0], *m) for m in clear([[b[0], b[1], b[2], b[3], put_in(b)] for b in p[6]], tree, None, far_, taken, only)]
+        rows = [[b[0], b[1], b[2], b[3], put_in(b)] for b in p[6]]
+        moved += [(p[0], *m) for m in doorsteps(rows, only)]
+        moved += [(p[0], *m) for m in clear(rows, tree, None, far_, taken, only)]
     for place, name, x, z, a, b in moved:
-        print(place.encode("ascii", "replace").decode(), name, (round(x, 1), round(z, 1)), "stands in a road" if a is None else f"-> ({a}, {b}), {math.dist((x, z), (a, b)):.1f} m")
-    print(len(moved), "in a road" if only else "moved")
+        print(place.encode("ascii", "replace").decode(), name, (round(x, 1), round(z, 1)), "stands in the way" if a is None else f"-> ({a}, {b}), {math.dist((x, z), (a, b)):.1f} m")
+    print(len(moved), "in the way" if only else "moved")
     if not only:
         (LAND / "land.json").write_text(json.dumps(land), "utf8")
         (LAND / "wide.json").write_text(json.dumps(wide, ensure_ascii=True, separators=(",", ":")), "utf8")
