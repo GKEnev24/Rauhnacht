@@ -15,7 +15,7 @@ const KEYS := {"forward": KEY_W, "back": KEY_S, "left": KEY_A, "right": KEY_D, "
 const BUTTONS: Array[int] = [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE, MOUSE_BUTTON_XBUTTON1, MOUSE_BUTTON_XBUTTON2]
 
 ## Everything a playthrough remembers.
-const NEW_GAME := {"tale": 2, "hour": -1.0, "mission": 0, "step": 0, "waves": 0, "xp": 0, "points": 0, "level": 1, "skills": [], "ore": 0, "coins": 12, "goods": {}, "gear": ["axe"], "weapon": "axe", "body": "", "arms": "", "meal": {}, "drunk": 0.0, "purses": {}, "axe": 1, "abilities": [], "flasks": 3, "shrines": [], "camps": [], "names": [], "hunts": [], "chests": [], "flags": {}, "tasks": {}, "job": {}, "finds": [], "known": [], "records": {}, "seen": "", "marks": [], "track": "", "paths": {}, "home": {}, "stable": [], "steed": "", "pos": null, "inside": "", "ending": "", "time": 0.0, "deaths": 0}
+const NEW_GAME := {"tale": 2, "hour": -1.0, "mission": 0, "step": 0, "waves": 0, "xp": 0, "points": 0, "level": 1, "skills": [], "ore": 0, "coins": 12, "goods": {}, "gear": ["axe"], "weapon": "axe", "body": "", "arms": "", "meal": {}, "drunk": 0.0, "purses": {}, "axe": 1, "abilities": [], "flasks": 3, "shrines": [], "camps": [], "names": [], "hunts": [], "chests": [], "flags": {}, "tasks": {}, "job": {}, "finds": [], "known": [], "records": {}, "seen": "", "marks": [], "track": "", "paths": {}, "home": {}, "stable": [], "steed": "", "dog_coat": 0, "pos": null, "inside": "", "ending": "", "time": 0.0, "deaths": 0}
 
 var state := NEW_GAME.duplicate(true)
 var settings := {"quality": 2, "fullscreen": true, "vsync": true, "fps": 1, "master": 0.9, "music": 0.7, "sfx": 0.9, "voice": 1.0, "wind": 0.7, "sensitivity": 1.0, "invert_y": false, "subtitles": true, "subtitle_size": 1, "difficulty": 1, "shake": true, "minimap": true}
@@ -448,7 +448,7 @@ func _read_save() -> Dictionary:
 		return {}
 	var out := NEW_GAME.duplicate(true)
 	for k: String in out:
-		if k in ["waves", "tale", "hour", "coins", "goods", "gear", "weapon", "body", "arms", "meal", "drunk", "purses", "tasks", "job", "finds", "known", "records", "seen", "marks", "track", "paths", "home", "stable", "steed"] and not parsed.has(k):
+		if k in ["waves", "tale", "hour", "coins", "goods", "gear", "weapon", "body", "arms", "meal", "drunk", "purses", "tasks", "job", "finds", "known", "records", "seen", "marks", "track", "paths", "home", "stable", "steed", "dog_coat"] and not parsed.has(k):
 			continue # saved before 4.3
 		var v: Variant = parsed.get(k)
 		if k == "pos":

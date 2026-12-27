@@ -13,6 +13,7 @@ const AWAY := 15.0
 const WONDER := [["matthias", "You are waiting for somebody who is not coming back. I know how that is."], ["matthias", "He is nothing but ribs. Meat would do more for him than words."]]
 
 var story: Director
+var body: Paws
 var ways: Waysides
 var _heading := Vector3.INF
 var _goal_key := ""
@@ -44,10 +45,68 @@ static func create(s: Director, p: Player, v: Valley, w: Waysides) -> Dog:
 
 func _ready() -> void:
 	super()
-	_say("snow", 0.0)
 	story.spot(self, "Pat the dog", _pat, 1.9, func() -> bool: return ours() and visible and _speed < 0.4 and Mare.may(player))
 	story.spot(self, "Share your meat with the dog", _share, 2.6, func() -> bool: return not ours() and visible and _meat() != "" and Mare.may(player))
 	story.spot(self, "Look at the dog", _wonder, 2.6, func() -> bool: return not ours() and visible and _meat() == "" and Mare.may(player))
+
+
+func _embody() -> void:
+	body = Paws.bred(footing, coat())
+	body.top_level = true
+	add_child(body)
+	body.trod.connect(func(at: Vector3, force: float) -> void:
+		valley.terrain.press(at, 0.062, 0.60, _dir, 1.25)
+		if force > 0.8 and _speed > 4.0:
+			Fx.kick(get_parent(), at, _dir))
+
+
+## How high he stands: a dog sinks in less deep than a man, so on snow that nobody has trodden he goes a little above the ground beneath it.
+func footing(x: float, z: float) -> float:
+	var land := valley.terrain
+	var g := land.ground(Vector3(x, 0, z))
+	return g.y if land.on_ice(g) else g.y + 0.050 * (1.0 - smoothstep(0.12, 0.5, land.ways(x, z).r))
+
+
+static func coat() -> int:
+	return clampi(int(Game.state.dog_coat), 0, Paws.COATS.size() - 1)
+
+
+## Another coat, one of Paws.COATS.
+func dress(i: int) -> void:
+	Game.state.dog_coat = i
+	body.dress(i)
+	ways.wilds.save()
+
+
+## His paws leave the prints, each where it comes down.
+func _track(_before: float) -> void:
+	pass
+
+
+## The body goes by itself; it only has to know where to and how fast.
+func _step(dt: float) -> void:
+	var from := global_position
+	var was := _dir
+	super(dt)
+	var yaw := atan2(-global_basis.z.x, -global_basis.z.z)
+	if _set or from.distance_to(global_position) > 1.5:
+		_set = false
+		body.stand()
+	body.global_transform = Transform3D(Basis(Vector3.UP, yaw), global_position)
+	body.speed = Dog._flat(global_position - from).length() / dt if dt > 0.0 else 0.0
+	body.turning = lerpf(body.turning, _flat(was).signed_angle_to(_flat(_dir), Vector3.UP) / maxf(dt, 0.001), 1.0 - exp(-8.0 * dt))
+	body.sit = _sat
+	body.graze = smoothstep(0.0, 1.0, _graze)
+	body.wag = move_toward(body.wag, _wag if _wag > 0.05 else 0.0, dt * 2.5)
+	body.shy = move_toward(body.shy, 1.0 if _danger != Vector3.INF and player.fighting() else 0.0, dt * 3.0)
+	var near := _flat(player.global_position - global_position).length() < 6.0
+	body.heed = _danger if _danger != Vector3.INF and ours() else (player.global_position + Vector3.UP * 1.6 if near else Vector3.INF)
+	var eye := get_viewport().get_camera_3d()
+	body.thin(eye.global_position.distance_to(global_position) if eye else 0.0)
+	body.go(dt)
+
+
+var _set := true
 
 
 static func ours() -> bool:
@@ -109,6 +168,8 @@ func _faced() -> void:
 
 func _bark(what: String, db: float) -> void:
 	Sound.play_at(what, self, db, randf_range(0.95, 1.06), 90.0)
+	if what != "whine":
+		body.bark()
 
 
 ## Sent home, or called from there.
@@ -330,8 +391,6 @@ func _walk(to: Vector3, want: float, dt: float) -> void:
 func _pose(sit: float, down: float, dt: float) -> void:
 	_sat = move_toward(_sat, sit if _speed < 0.2 else 0.0, dt * (1.4 if sit > 0.5 else 3.5))
 	_graze = move_toward(_graze, down, dt * 2.2)
-	_say("sit", smoothstep(0.0, 1.0, _sat))
-	_say("wag", _wag)
 
 
 ## Keeps out of it, but says what he thinks.

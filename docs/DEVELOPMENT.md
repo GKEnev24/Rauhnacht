@@ -105,6 +105,7 @@ The generated files are committed, so this is only needed after changing a scrip
     python tools/make_boards.py             the boards and tables of the games for coins
     blender -b -P tools/blender/animals.py  crows, the hare, deer, the fox, the wolf
     blender -b -P tools/blender/steed.py    the mare and the horses of the Wild Hunt: naminoff's body and saddlery on bones measured from it, with mane and tail; -- <folder> look for pictures
+    blender -b -P tools/blender/dog.py      the dog: the scanned shepherd straightened, on bones of the horse's names, with hair in layers; -- <folder> look for pictures
     python tools/make_horse.py              the drawings in the ice cave
 
 `people.py` dresses a MakeHuman body; `dress.py` grows the hair, brows and beards strand by strand, drapes shawls, winds scarves and ties aprons, tucks each layer of clothing under the next, and bakes the shade between them into the vertex colours. Materials whose name ends in `_in` are under a roof and get no snow.
@@ -141,6 +142,7 @@ A line of dialogue is found by a hash of the speaker and the words. After changi
     godot --path game -- --sandbox --mission=6 --town --part=stand   everybody in every place at three hours of the day: feet on the ground, nobody in a wall or in somebody else, and every door above the snow
     godot --path game -- --sandbox --mission=6 --explore --part=ways,crash,call,ride   down every road with the real walls; at a gallop into houses, and where the horse goes then; the horse called round a house; along the roads at a gallop (--near=1,3 or --far=0)
     godot --path game -- --sandbox --mission=6 --explore --part=ghosts,herds   whether anybody who walks, or any animal in flight, is ever inside something solid; --place=1 for one place
+    godot --path game -- --sandbox --mission=6 --kennel --poses --coats   the dog's body by itself in every pose, gait and coat; needs --shots=a/
     godot --path game -- --sandbox --mission=6 --dog                 the dog: found, fed, at heel, leading, warning, out of a fight, at home
     godot --path game -- --sandbox --mission=6 --town --part=tour --shots=a/  roadside places and villages, one picture after the other; --at= --kind= --far= --stops=
     godot --path game -- --sandbox --mission=6 --explore --part=people,drive,house,enter   conversations and marks, the wagon (--stops=all), the house, how enemies come

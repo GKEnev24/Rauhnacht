@@ -96,6 +96,7 @@ const CREDITS := [
 	["h", "Built with", 26], ["p", "Godot Engine and Blender", 30],
 	["h", "Bodies, faces and clothes", 26], ["p", "MakeHuman and MPFB2, with clothes, hair and horns by\nculturalibre, Donitz, Elvaerwyn, grinsegold, MaciekG, MargaretToigo, Mika Suominen, Mindfront, punkduck, RehmanPolanski, sohh.\nCC-BY 4.0 and CC0, changed for this game. The full list is in THIRD_PARTY.md beside the source code", 26],
 	["h", "The horse and her saddle", 26], ["p", "after Armored Horse by naminoff on Sketchfab, CC-BY 4.0, changed", 28],
+	["h", "The dog", 26], ["p", "after Dog rigged by Nyilonelycompany on Sketchfab, CC-BY 4.0, changed", 28],
 	["h", "Scanned props and surfaces", 26], ["p", "Poly Haven and ambientCG", 30],
 	["h", "Movement", 26], ["p", "Quaternius, Universal Animation Library, reworked and extended", 28],
 	["h", "Voices", 26], ["p", "Qwen3-TTS, one designed voice for each character", 28],

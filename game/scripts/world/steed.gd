@@ -42,6 +42,13 @@ var held: Array = []
 
 static var _scene: PackedScene
 static var _paint := {}
+## Smaller animals go by the same rule on tables of their own (paws.gd). size: their legs beside a horse's; toe: how far the tip of the
+## foot lies before its last joint; paces: the speeds between which they change from each gait to the next.
+var size := 1.0
+var toe := 0.078
+var falls := FALLS
+var gaits := GAITS
+var paces := [2.1, 2.9, 5.4, 6.8, 9.0, 11.0]
 var sk: Skeleton3D
 var meshes: Array[MeshInstance3D] = []
 var _id := {}
@@ -91,14 +98,7 @@ static func make(ground_: Callable, ghost := false, look := {}) -> Steed:
 					m.set_surface_override_material(i, Mats.shader("mare_eye"))
 				elif what != "hide":
 					m.set_surface_override_material(i, Mats.shader("mare_tack", {"part": 2}.merged(_painted(what))))
-	for b in s.sk.get_bone_count():
-		var n := s.sk.get_bone_name(b)
-		s._id[n] = b
-		s._rest[n] = s.sk.get_bone_global_rest(b)
-		s._at[n] = s._rest[n].origin
-		s._r[n] = Basis.IDENTITY
-	for i in 4:
-		s._legs.append(s._measure(i))
+	s._bones()
 	if not ghost:
 		s.wear(look)
 		s._reins = MeshInstance3D.new()
@@ -109,6 +109,17 @@ static func make(ground_: Callable, ghost := false, look := {}) -> Steed:
 		s._breath = Fx.breath()
 		s.add_child(s._breath)
 	return s
+
+
+func _bones() -> void:
+	for b in sk.get_bone_count():
+		var n := sk.get_bone_name(b)
+		_id[n] = b
+		_rest[n] = sk.get_bone_global_rest(b)
+		_at[n] = _rest[n].origin
+		_r[n] = Basis.IDENTITY
+	for i in 4:
+		_legs.append(_measure(i))
 
 
 static func _painted(what: String) -> Dictionary:
@@ -128,8 +139,8 @@ func _measure(i: int) -> Dictionary:
 		long.append(Vector2(d.y, d.z).length())
 		turn.append(atan2(d.z, -d.y))
 	var hoof: Vector3 = _rest[names[4]].origin
-	var toe := Vector3(hoof.x, 0.0, hoof.z + 0.078)
-	return {"fore": i >= 2, "names": names, "long": long, "turn": turn, "toe": toe, "off": toe - hoof, "down": true, "s": 0.0, "from": toe, "at": Vector3.ZERO, "lift": 0.0, "tip": 0.0, "ago": 1.0}
+	var tip := Vector3(hoof.x, 0.0, hoof.z + toe)
+	return {"fore": i >= 2, "names": names, "long": long, "turn": turn, "toe": tip, "off": tip - hoof, "down": true, "s": 0.0, "from": tip, "at": Vector3.ZERO, "lift": 0.0, "tip": 0.0, "ago": 1.0}
 
 
 ## Set down somewhere else: all four feet under her at once.
@@ -143,13 +154,13 @@ func _place(p: Vector3) -> Vector3:
 
 func _mix(column: int, g: float) -> float:
 	var i := mini(int(g), 2)
-	return lerpf(GAITS[i][column], GAITS[i + 1][column], g - i)
+	return lerpf(gaits[i][column], gaits[i + 1][column], g - i)
 
 
 func go(dt: float) -> void:
 	dt = minf(dt, 0.05)
 	_t += dt
-	var want := smoothstep(2.1, 2.9, speed) + smoothstep(5.4, 6.8, speed) + smoothstep(9.0, 11.0, speed)
+	var want := smoothstep(paces[0], paces[1], speed) + smoothstep(paces[2], paces[3], speed) + smoothstep(paces[4], paces[5], speed)
 	gait = move_toward(gait, want, dt * 2.4)
 	var moving := smoothstep(0.05, 1.2, speed)
 	var duty := _mix(0, gait)
@@ -166,35 +177,40 @@ func go(dt: float) -> void:
 	_write()
 	if _reins:
 		_draw_reins()
-		_lung += dt * (0.28 if speed < 2.0 else speed / round_ if gait > 1.5 else 0.7)
-		_breath.global_transform = Transform3D(here.basis * (_r.head as Basis) * Basis(Vector3.RIGHT, 0.7), point("head", Vector3(0, 1.600, 1.46)))
-		_breath.emitting = Person.icy and fposmod(_lung, 1.0) < 0.40
+	if _breath:
+		_breathe(dt, here, round_)
+
+
+func _breathe(dt: float, here: Transform3D, round_: float) -> void:
+	_lung += dt * (0.28 if speed < 2.0 else speed / round_ if gait > 1.5 else 0.7)
+	_breath.global_transform = Transform3D(here.basis * (_r.head as Basis) * Basis(Vector3.RIGHT, 0.7), point("head", Vector3(0, 1.600, 1.46)))
+	_breath.emitting = Person.icy and fposmod(_lung, 1.0) < 0.40
 
 
 ## How the ground lies under her: she stands along it, and her feet reach the rest.
 func _ground_lie(dt: float, here: Transform3D) -> void:
-	var f := here.basis.z * 0.62
+	var f := here.basis.z * 0.62 * size
 	var a: float = ground.call(here.origin.x + f.x, here.origin.z + f.z)
 	var b: float = ground.call(here.origin.x - f.x, here.origin.z - f.z)
 	var k := 1.0 if _new else 1.0 - exp(-11.0 * dt)
 	_leap = move_toward(_leap, 1.0 if air else 0.0, dt * (6.0 if air else 3.5))
-	_pitch = lerpf(_pitch, clampf(rise * 0.075, -0.30, 0.34) if air else clampf(atan2(a - b, 1.24), -0.6, 0.6) * 0.88, k)
-	_down = lerpf(_down, 0.0 if air else clampf(minf((a + b) * 0.5, minf(a, b) + 0.14) - here.origin.y, -0.6, 0.6), k)
+	_pitch = lerpf(_pitch, clampf(rise * 0.075, -0.30, 0.34) if air else clampf(atan2(a - b, 1.24 * size), -0.6, 0.6) * 0.88, k)
+	_down = lerpf(_down, 0.0 if air else clampf(minf((a + b) * 0.5, minf(a, b) + 0.14 * size) - here.origin.y, -0.6, 0.6), k)
 	_roll = lerpf(_roll, clampf(-turning * speed * 0.012, -0.20, 0.20), 1.0 - exp(-5.0 * dt))
 
 
 func _feet(dt: float, here: Transform3D, inv: Transform3D, duty: float, round_: float, step: float) -> void:
-	var travel := minf(duty * round_, 1.06)
+	var travel := minf(duty * round_, 1.06 * size)
 	var still := speed < 0.12
 	var busy := false
 	for l in _legs:
 		busy = busy or not l.down
 	for i in 4:
 		var l := _legs[i]
-		var toe: Vector3 = l.toe
+		var mark: Vector3 = l.toe
 		if _new:
 			l.down = true
-			l.at = _place(here * toe)
+			l.at = _place(here * mark)
 			l.ago = 1.0
 		l.ago = minf(l.ago + dt * 5.0, 1.0)
 		var phase := fposmod(beat - _fall(i), 1.0)
@@ -204,10 +220,10 @@ func _feet(dt: float, here: Transform3D, inv: Transform3D, duty: float, round_: 
 			if air:
 				go_ = true
 			elif still:
-				go_ = not busy and Vector2(p.x - toe.x, p.z - toe.z).length() > 0.07
+				go_ = not busy and Vector2(p.x - mark.x, p.z - mark.z).length() > 0.07 * size
 			else:
 				go_ = phase > duty and (1.0 - phase) > 0.25 * (1.0 - duty)
-			if go_ or absf(p.z - toe.z) > 0.92 or absf(p.x - toe.x) > 0.42:
+			if go_ or absf(p.z - mark.z) > 0.92 * size or absf(p.x - mark.x) > 0.42 * size:
 				l.down = false
 				l.s = 0.0
 				l.from = p
@@ -218,7 +234,7 @@ func _feet(dt: float, here: Transform3D, inv: Transform3D, duty: float, round_: 
 			l.lift = 0.0
 			continue
 		if air:
-			var to: Vector3 = toe + (Vector3(0, 0.50, 0.20) if l.fore else Vector3(0, 0.34, -0.30 + 0.45 * smoothstep(1.0, -2.0, rise)))
+			var to: Vector3 = mark + (Vector3(0, 0.50, 0.20) if l.fore else Vector3(0, 0.34, -0.30 + 0.45 * smoothstep(1.0, -2.0, rise)))
 			var now: Vector3 = inv * (l.at as Vector3)
 			l.at = here * now.lerp(to, 1.0 - exp(-10.0 * dt))
 			l.tip = lerpf(l.tip, 1.1 if l.fore else 0.7, 1.0 - exp(-9.0 * dt))
@@ -229,11 +245,11 @@ func _feet(dt: float, here: Transform3D, inv: Transform3D, duty: float, round_: 
 		var ds: float = dt / 0.34 if still else (step * (1.0 - l.s) / maxf(1.0 - phase, 0.02) if phase > duty else dt / 0.10)
 		l.s = minf(l.s + maxf(ds, dt * 0.6), 1.0)
 		var s: float = l.s
-		var land := toe + Vector3(0, 0, 0.0 if still else travel * 0.5 + (0.11 if l.fore else 0.05))
+		var land := mark + Vector3(0, 0, 0.0 if still else travel * 0.5 + (0.11 if l.fore else 0.05) * size)
 		var from: Vector3 = l.from
 		var way := smoothstep(0.0, 1.0, s) * 0.75 + s * 0.25
 		var p := here * Vector3(lerpf(from.x, land.x, way), 0.0, lerpf(from.z, land.z, way))
-		var high := (0.05 if still else _mix(3, gait) * (1.0 if l.fore else 0.8)) * sin(PI * pow(s, 0.85))
+		var high := (0.05 * size if still else _mix(3, gait) * (1.0 if l.fore else 0.8)) * sin(PI * pow(s, 0.85))
 		l.at = _place(p) + Vector3.UP * high
 		l.lift = sin(PI * pow(s, 0.80))
 		# Off with the toe pointing down and back, down flat with the heel a little first
@@ -251,7 +267,7 @@ func _feet(dt: float, here: Transform3D, inv: Transform3D, duty: float, round_: 
 
 func _fall(i: int) -> float:
 	var g := mini(int(gait), 2)
-	return lerpf(FALLS[g][i], FALLS[g + 1][i], gait - g)
+	return lerpf(falls[g][i], falls[g + 1][i], gait - g)
 
 
 ## Turns a bone, on top of what the bone before it did.
@@ -315,21 +331,21 @@ func _body(moving: float, here: Transform3D) -> void:
 ## The joints of one leg between the body and where its toe is.
 func _leg(l: Dictionary, inv: Transform3D) -> void:
 	var names: Array = l.names
-	var toe: Vector3 = inv * (l.at as Vector3)
+	var mark: Vector3 = inv * (l.at as Vector3)
 	var home: Vector3 = l.toe
 	var top: Vector3
 	if l.fore:
 		# The shoulder blade glides on the ribs and gives the leg half of its reach
 		var blade: String = "blade_" + (names[0] as String).right(1)
-		_bend(blade, "chest", _nod(-clampf((toe.z - home.z) * 0.34 + l.lift * 0.05, -0.24, 0.30)))
+		_bend(blade, "chest", _nod(-clampf((mark.z - home.z) * 0.34 / size + l.lift * 0.05, -0.24, 0.30)))
 		top = _at[blade] + (_r[blade] as Basis) * ((_rest[names[0]] as Transform3D).origin - (_rest[blade] as Transform3D).origin)
 	else:
 		top = _at.pelvis + (_r.pelvis as Basis) * ((_rest[names[0]] as Transform3D).origin - (_rest.pelvis as Transform3D).origin)
 	var turn: Array = l.turn
 	var long: Array = l.long
 	var tip: float = l.tip - (_pitch * (1.0 - l.lift))
-	var press: float = (1.0 - l.lift) * sin(clampf(l.ago, 0.0, 1.0) * PI) * 0.10 + (0.16 * clampf(gait, 0.0, 1.5) / 1.5 * smoothstep(0.35, 0.0, absf(toe.z - home.z)) if l.down else 0.0)
-	var hoof := toe - _nod(tip) * (l.off as Vector3)
+	var press: float = (1.0 - l.lift) * sin(clampf(l.ago, 0.0, 1.0) * PI) * 0.10 + (0.16 * clampf(gait, 0.0, 1.5) / 1.5 * smoothstep(0.35 * size, 0.0, absf(mark.z - home.z)) if l.down else 0.0)
+	var hoof := mark - _nod(tip) * (l.off as Vector3)
 	var past: float = turn[3] + press - l.tip * 0.85
 	var fetlock: Vector3 = hoof - Vector3(0, -cos(past), sin(past)) * float(long[3])
 	var d: Vector3 = fetlock - top
@@ -349,9 +365,12 @@ func _leg(l: Dictionary, inv: Transform3D) -> void:
 	var across := Vector2(d.x, d.y)
 	var spin := atan2(d.z, across.length()) - atan2(have.y, have.x)
 	var lat := Basis(Vector3.BACK, atan2(d.x, -d.y))
+	for k in 3:
+		angles[k] += spin
+	_crouch(l, angles, Vector2(across.length(), d.z))
 	var p := top
 	for k in 3:
-		var o: float = angles[k] + spin
+		var o: float = angles[k]
 		_at[names[k]] = p
 		_r[names[k]] = lat * _nod(-(o - turn[k]))
 		p += lat * Vector3(0, -cos(o), sin(o)) * long[k]
@@ -359,6 +378,11 @@ func _leg(l: Dictionary, inv: Transform3D) -> void:
 	_r[names[3]] = _nod(-(past - turn[3]))
 	_at[names[4]] = p + Vector3(0, -cos(past), sin(past)) * long[3]
 	_r[names[4]] = _nod(tip)
+
+
+## A last word on the angles of a leg, whose end is to: (down, forward) from its top.
+func _crouch(_l: Dictionary, _angles: Array, _to: Vector2) -> void:
+	pass
 
 
 ## f: how far the joints that work together are bent; fold: what the knee does beyond that while the hoof is in the air.

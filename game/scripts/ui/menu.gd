@@ -1306,7 +1306,23 @@ func _beyond(rows: Array) -> void:
 		if story:
 			_add(s, "back" if not Dog.at_home() else "paw", "Send him home" if not Dog.at_home() else "Call him", func() -> void:
 				story.main.dog.send(not Dog.at_home())
-				journal(TABS.find("Quests")), 28), "paw"])
+				journal(TABS.find("Quests")), 28)
+			s.add_child(Look.gap(6))
+			var pic := TextureRect.new()
+			pic.texture = load("res://assets/animals/coats/%d.jpg" % Dog.coat())
+			pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+			pic.custom_minimum_size = Vector2(584, 230)
+			s.add_child(pic)
+			s.add_child(Look.para(Paws.COATS[Dog.coat()][1] + ".", 25, Look.DIM))
+			var g := GridContainer.new()
+			g.columns = 2
+			g.add_theme_constant_override("h_separation", 40)
+			s.add_child(g)
+			for i in Paws.COATS.size():
+				_add(g, "done" if i == Dog.coat() else "paw", Paws.COATS[i][0], func() -> void:
+					story.main.dog.dress(i)
+					journal(TABS.find("Quests")), 25), "paw"])
 	rows.append(["wagons", "Lost wagons", "%d of %d" % [W.count("wagon"), W.WAGONS.size()], Look.BONE, func(s: Control) -> void:
 		_page(s, "letter", "Side quest", "Lost wagons", "Ten wagons never arrived. The baggage is still there, and so are the letters. A small lamp burns beside each of them, and nobody knows who fills it.")
 		s.add_child(_measure(W.count("wagon") / float(W.WAGONS.size()))), "letter"])

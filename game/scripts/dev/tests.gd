@@ -2454,6 +2454,8 @@ class Explorer extends Chase:
 			await _finish()
 		if part.contains("pipe"):
 			await _pipe()
+		if part.contains("stroll"):
+			await _stroll()
 		if part.contains("film"):
 			await _film()
 		if part.contains("crash"):
@@ -2480,6 +2482,51 @@ class Explorer extends Chase:
 			await _horse()
 		print("DUEL done")
 		Game.leave()
+
+	## Fifteen seconds of going for a walk, seen as the player sees it: --part=stroll [--road=3 or --street=0 --leg=40 --hour=10.5 --jog=8]; for --write-movie.
+	func _stroll() -> void:
+		Game.state.hour = float(args.get("hour", 10.5))
+		if not Dog.ours():
+			Game.state.finds.append(Dog.KEY)
+		p.quarry._next = 1e9
+		var road: Array = main.valley.wide.plan.roads[int(args.get("road", 3))]
+		if args.has("street"):
+			road = []
+			for part: Array in main.valley.wide.plan.places[int(args.street)][8]:
+				road.append_array(part)
+		var k := int(args.get("leg", 40))
+		_to(Vector3(road[k][0], 0, road[k][1]))
+		k += 1
+		var way := func(i: int) -> Vector2: return Vector2(road[i][0] - p.global_position.x, road[i][1] - p.global_position.z)
+		p.yaw = way.call(k).angle_to(Vector2(0, 1)) + PI
+		p.facing = p.yaw + PI
+		p.pitch = -0.10
+		await _wait(5.0)
+		main.dog.global_position = main.valley.terrain.ground(p.global_position - p.forward() * 1.2 + p.forward().cross(Vector3.UP) * -1.4)
+		main.dog._dir = p.forward()
+		main.dog._look = 60.0
+		main.dog.visible = true
+		await _wait(1.0)
+		print("FILM ", Engine.get_frames_drawn())
+		var secs := 0.0
+		while secs < 16.0 and k < road.size() - 1:
+			var d: Vector2 = way.call(k)
+			if d.length() < 3.5:
+				k += 1
+				continue
+			# He looks about him while he goes; the way stays the way
+			var about := 0.75 * sin(clampf((secs - 5.0) / 6.0, 0.0, 1.0) * TAU) + 0.35 * smoothstep(0.0, 2.0, secs) * smoothstep(5.0, 3.0, secs)
+			var to := atan2(d.x, d.y) + PI
+			p.yaw = lerp_angle(p.yaw, to + about, 0.05)
+			p.pitch = lerpf(p.pitch, -0.10 + 0.05 * sin(secs * 0.7), 0.05)
+			var m := Vector2(0, -1).rotated(angle_difference(to, p.yaw))
+			p.bot = {"on": true, "sprint": secs > float(args.get("jog", 8)), "move": m * (0.55 if secs < 1.0 else 1.0)}
+			if args.has("shots") and int(secs * 60.0) % 180 == 60:
+				await _shot("stroll_%02d" % int(secs))
+			await get_tree().physics_frame
+			secs += get_physics_process_delta_time()
+		print("DUEL strolled %.0f s, dog %.1f m off" % [secs, main.dog.global_position.distance_to(p.global_position)])
+		p.bot = {"on": true, "move": Vector2.ZERO}
 
 	## No horse, the dealers, one bought, and all the coats.
 	func _stable() -> void:
@@ -5082,6 +5129,72 @@ class Twelve extends Towns:
 		Game.leave()
 
 
+## The dog's body by itself, in every pose and coat: --mission=6 --kennel [--poses] [--coats] --shots=dir/.
+class Kennel extends Towns:
+	func _ready() -> void:
+		add_child(lens)
+		await _wait(2.0)
+		p = main.player
+		p.control = true
+		p.immortal = true
+		p.quarry._next = 1e9
+		Game.state.hour = 11.0
+		main.story.air.set_mood("day", 0.1)
+		var g: Vector3 = main.valley.terrain.ground(Dog.grave() + Vector3(8, 0, 6))
+		_to(g + Vector3(0, 0, -9))
+		p.visible = false
+		await _wait(2.0)
+		var b := Paws.bred(main.dog.footing)
+		main.add_child(b)
+		b.global_position = g
+		b.set_process(false)
+		if args.has("poses"):
+			for q: Array in [["stand", 0.0, 0, 0, 0], ["sit", 0.0, 1, 0, 0], ["sitwag", 0.0, 1, 0, 1], ["nose", 0.0, 0, 1, 0], ["wag", 0.0, 0, 0, 1], ["walk", 1.2, 0, 0, 0], ["trot", 3.0, 0, 0, 0], ["canter", 5.6, 0, 0, 0], ["gallop", 9.0, 0, 0, 0]]:
+				b.sit = q[2]
+				b.graze = q[3]
+				b.wag = q[4]
+				b.heed = Vector3.INF
+				b.speed = q[1]
+				b.global_position = g
+				b.stand()
+				var worst := 0.0
+				for i in 150:
+					b.global_position += Vector3(0, 0, q[1] / 60.0)
+					b.global_position.y = main.valley.terrain.height(b.global_position.x, b.global_position.z)
+					b.go(1.0 / 60.0)
+					for l in b._legs.filter(func(o: Dictionary) -> bool: return o.down and i > 40):
+						worst = maxf(worst, (b._at[l.names[4]] as Vector3 + (b._r[l.names[4]] as Basis) * (l.off as Vector3)).distance_to(b.global_transform.affine_inverse() * (l.at as Vector3)))
+				print("DUEL %s: paws %.3f m from where they belong at worst" % [q[0], worst])
+				for i in (4 if q[1] > 0.0 else 2):
+					for n in (8 if q[1] > 0.0 else 1):
+						b.global_position += Vector3(0, 0, q[1] / 60.0)
+						b.go(1.0 / 60.0)
+					var c: Vector3 = b.global_position + Vector3.UP * 0.42
+					await _view("%s_%d" % [q[0], i], c + (Vector3(2.6, 0.25, 0.1) if q[1] > 0.0 or i == 0 else Vector3(1.0, 0.35, 2.1)), c, 36)
+			b.speed = 0.0
+			b.stand()
+			b.pant = 1.0
+			for i in 100:
+				b.go(1.0 / 60.0)
+		b.global_position = g
+		b.stand()
+		b.sit = 0.0
+		b.graze = 0.0
+		b.wag = 0.0
+		for i in (Paws.COATS.size() if args.has("coats") else 1):
+			b.dress(i)
+			var f: Vector3 = b.point("head", Vector3(0, 0.71, 0.55))
+			b.heed = f + Vector3(0.5, 0.2, 2.0)
+			for n in 60:
+				b.go(1.0 / 60.0)
+			f = b.point("head", Vector3(0, 0.71, 0.55))
+			await _view("coat_%d" % i, g + Vector3(1.75, 0.75, 1.35), g + Vector3(0, 0.40, 0), 36)
+			await _view("card_%d" % i, g + Vector3(1.35, 0.70, 1.55), g + Vector3(0, 0.46, 0.05), 34)
+			await _view("face_%d" % i, f + Vector3(0.36, 0.10, 0.62), f, 30)
+		print("DUEL done")
+		Game.leave()
+
+
 ## The dog: --mission=6 --dog [--shots=dir/]. He sits by the grave, takes meat, comes along, leads, warns, keeps out of a fight, waits at home.
 class Hound extends Towns:
 	func _ready() -> void:
@@ -5143,6 +5256,7 @@ class Hound extends Towns:
 		p.bot = {"on": true, "move": Vector2.ZERO}
 		_tell("at heel: %.1f m on average, %.1f at most" % [sum / maxf(n, 1), far], n > 100 and sum / n < 3.5 and far < 9.0)
 		var low := absf(dog.global_position.y - main.valley.terrain.height(dog.global_position.x, dog.global_position.z))
+		_tell("the body is where he is: %.2f" % dog.body.global_position.distance_to(dog.global_position), dog.body.global_position.distance_to(dog.global_position) < 0.05)
 		_tell("on the ground: %.2f" % low, low < 0.05)
 		# He leads to a wagon that lies 45 metres off
 		for i in Waysides.WAGONS.size():
@@ -5187,6 +5301,26 @@ class Hound extends Towns:
 		c = dog.global_position + Vector3.UP * 0.6
 		await _view("dog_home", c + Vector3(2.5, 1.2, -5.0), c + Vector3.UP * 0.5, 55)
 		p.visible = true
+		# Another coat, chosen with the pointer
+		main.menu._entry["quests"] = "dog"
+		main.menu.journal(Menu.TABS.find("Quests"))
+		await _wait(0.6)
+		for b: Button in main.menu._root.find_children("*", "Button", true, false):
+			if b.text.strip_edges() == Paws.COATS[3][0]:
+				for down: bool in [true, false]:
+					var e := InputEventMouseButton.new()
+					e.button_index = MOUSE_BUTTON_LEFT
+					e.pressed = down
+					e.position = b.get_viewport().get_screen_transform() * (b.get_global_transform_with_canvas() * (b.size / 2))
+					e.global_position = e.position
+					Input.parse_input_event(e)
+					await _wait(0.1)
+				break
+		await _wait(0.6)
+		await _shot("dog_page")
+		_tell("he wears the coat that was clicked: %d" % Dog.coat(), Dog.coat() == 3 and dog.body.coat == 3)
+		main.menu.close()
+		await _wait(0.5)
 		dog.send(false)
 		_tell("and comes when he is called", await _until(func() -> bool: return dog.visible and dog.global_position.distance_to(p.global_position) < 5.0, 12.0))
 		Game.leave()

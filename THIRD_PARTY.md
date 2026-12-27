@@ -34,6 +34,10 @@ The characters start from [MakeHuman](http://www.makehumancommunity.org/) base m
 
 [Armored Horse](https://sketchfab.com/3d-models/armored-horse-98c3f1c40a6b422dba76bf5403e0a3d8) by [naminoff](https://sketchfab.com/naminoff), [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/): the body, the saddle, the cloth and the straps, with their textures. Changed here: scaled, the armour, rosettes and reins taken off, the belly smoothed, the stirrups moved outwards, a new skeleton and skinning, new eyes, mane and tail, and coats of our own over the texture. The file as it was downloaded is in [tools/blender/horse](tools/blender/horse).
 
+## The dog
+
+[Dog rigged](https://sketchfab.com/3d-models/c421cc55801544d1b40d30478fb9d88f) by Nyilonelycompany, [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/): the scanned body of a German shepherd, its texture and the places of its joints. Changed here: straightened, one half mirrored, fewer triangles, joints merged under names of our own, new eyes, hair in layers, and seven more coats painted over the texture. The file as it was downloaded is in [tools/blender/dog](tools/blender/dog).
+
 ## Movement
 
 [Universal Animation Library 1 and 2](https://quaternius.com) by Quaternius, CC0, retargeted, retimed and extended with new animations.
