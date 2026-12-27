@@ -10,7 +10,7 @@ func _ready() -> void:
 	add_child(paths)
 	var who := Player.new()
 	paths.set_physics_process(false)
-	for kind: String in ["house_a", "house_b", "house_c", "house_d", "manor", "inn", "church", "barn", "chapel"]:
+	for kind: String in ["house_a", "house_b", "house_c", "house_d", "manor", "inn", "church", "farm", "smithy"]:
 		if Mats.building(kind) == null:
 			continue
 		for turn: float in [0.0, PI / 2.0]:

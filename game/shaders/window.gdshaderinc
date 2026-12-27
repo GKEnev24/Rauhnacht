@@ -3,6 +3,8 @@
 #include "common.gdshaderinc"
 varying vec3 wpos;
 varying vec3 wn;
+// How much light there is behind the windows at this hour: 1 in the evening
+global uniform float hearths;
 #ifdef CLEAR
 instance uniform float clear = 0.0;
 #endif
@@ -32,7 +34,7 @@ void fragment() {
 	float who = smoothstep(0.34, 0.16, abs(mod(p.x + bend.x * 0.08, 8.0) - 4.0 - walk));
 	float deep = pow(clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0), 0.5);
 	vec3 warm = mix(vec3(1.0, 0.36, 0.09), vec3(1.0, 0.62, 0.26), clamp(glow * fire, 0.0, 1.0));
-	EMISSION = warm * glow * fire * (1.0 - 0.62 * who) * mix(0.75, 1.15, askew) * mix(2.5, 1.35, frost) * mix(0.6, 1.0, deep);
+	EMISSION = warm * glow * fire * (1.0 - 0.62 * who) * mix(0.75, 1.15, askew) * mix(2.5, 1.35, frost) * mix(0.6, 1.0, deep) * hearths;
 	ALBEDO = mix(vec3(0.05, 0.03, 0.02), vec3(0.42, 0.44, 0.48), frost);
 	ROUGHNESS = mix(0.12, 0.85, frost);
 	NORMAL = normalize(NORMAL + vec3(bend * 0.25, 0.0));

@@ -61,6 +61,9 @@ func _physics_process(dt: float) -> void:
 	var to := (player.global_position - global_position) * Vector3(1, 0, 1)
 	var gap := to.length()
 	if state in ["graze", "look"]:
+		if Rooms.sheltered():
+			_go(0.0, dt)
+			return
 		# They have heard him long ago. They come and look
 		_dir = _dir.slerp(to.normalized(), 1.0 - exp(-3.0 * dt)).normalized() if _dir.dot(to.normalized()) > -0.95 else _dir.rotated(Vector3.UP, dt)
 		_howl -= dt
@@ -72,7 +75,7 @@ func _physics_process(dt: float) -> void:
 			Sound.play_at("snarl", self, -4.0, randf_range(0.9, 1.05))
 			_rouse()
 		return
-	if not player.alive() or player.global_position.y < -50.0 or _fire_near() or gap > 70.0:
+	if not player.alive() or player.global_position.y < -50.0 or Rooms.sheltered() or _fire_near() or gap > 70.0:
 		state = ""
 		for o: Wolf in _pack():
 			o.state = "flee"

@@ -31,6 +31,8 @@ static func create(s: Director, p: Player, v: Valley, w: Waysides) -> Dog:
 	var d := Dog.new()
 	d.kind = "dog"
 	d.data = KINDS.dog
+	# He finds his own way and does not shy from walls as grazing animals do
+	d.state = "heel"
 	d.hp = d.data.hp
 	d.story = s
 	d.player = p
@@ -156,9 +158,41 @@ func _physics_process(dt: float) -> void:
 		return
 	var gap := _flat(player.global_position - global_position).length()
 	if not visible or gap > 70.0:
-		_come_back()
+		if not Rooms.sheltered():
+			_come_back()
 		return
+	if Rooms.sheltered():
+		_wait_outside(dt)
+		return
+	_halted = 0.0
 	_heel(dt, gap)
+
+
+## Seconds without getting any nearer to the door.
+var _halted := 0.0
+var _nearest := INF
+
+
+## He does not come into people's houses: beside the steps he sits and waits, or as near to them as there is room.
+func _wait_outside(dt: float) -> void:
+	var h: MeshInstance3D = Rooms.it.within
+	var half := Rooms.half(h.get_meta("kind"))
+	var door := Valley.door_x(half.x * 2.0)
+	var at := h.global_transform * Vector3(door + 1.9, 0.0, half.y + 2.3)
+	if not Paths.open(at):
+		at = h.global_transform * Vector3(door - 1.9, 0.0, half.y + 2.3)
+	var far := _flat(at - global_position).length()
+	_heading = Vector3.INF
+	if _halted == 0.0 or far < _nearest - 0.1:
+		_nearest = far
+		_halted = 0.0
+	_halted += dt
+	var there := far <= 0.5 or _halted > 1.5
+	_walk(at, 0.0 if there else clampf(far * 1.8, 1.1, 5.0), dt)
+	if there:
+		_turn(_flat(h.global_basis.z), dt, 2.0)
+	_pose(1.0 if there else 0.0, 0.0, dt)
+	_step(dt)
 
 
 static func _flat(v: Vector3) -> Vector3:

@@ -344,8 +344,13 @@ func _bar(at: Vector2, w: float, h: float, k: float, color: Color, ghost := -1.0
 		_paint.draw_rect(Rect2(at, Vector2(f, maxf(h * 0.22, 1.0))), Color(1, 1, 1, 0.14 * a))
 
 
+## How far the shade along the upper edge reaches down.
+const BROW := 170.0
+
+
 ## Darkens the picture softly behind something that must be read.
 func _behind(r: Rect2, a: float, wide := 0.35, high := 0.9) -> void:
+	a *= lerpf(0.25, 1.0, smoothstep(0.5, 1.25, r.end.y / BROW))
 	if a > 0.01 and r.size.x > 1.0:
 		_paint.draw_texture_rect(Look.soft(), r.grow_individual(r.size.x * wide, r.size.y * high, r.size.x * wide, r.size.y * high), false, Color(1, 1, 1, a))
 
@@ -387,6 +392,7 @@ func _text(at: Vector2, s: String, size: int, color: Color, kind := "text", alig
 
 
 func _draw_play() -> void:
+	_paint.draw_texture_rect(Look.brow(), Rect2(0, 0, _paint.size.x, BROW), false, Color(1, 1, 1, _vitals))
 	_behind_words()
 	if player == null or not is_instance_valid(player) or _vitals <= 0.01:
 		return

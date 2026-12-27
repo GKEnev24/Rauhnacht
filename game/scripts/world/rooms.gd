@@ -37,6 +37,7 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	if it == self:
 		it = null
+		RenderingServer.global_shader_parameter_set("hearths", 1.0)
 
 
 # ---- Where things are ----
@@ -133,6 +134,11 @@ static func under_roof(p: Vector3) -> bool:
 	return it != null and it.at(p) != null
 
 
+## Whether Matthias himself is in a house: then nothing lies in wait for him, comes to his whistle or snows on him.
+static func sheltered() -> bool:
+	return it != null and it.within != null and is_instance_valid(it.within)
+
+
 ## What is known of the furnished house at that place, or {}.
 func found(x: float, z: float) -> Dictionary:
 	for o: Dictionary in open.values():
@@ -213,6 +219,11 @@ func _process(dt: float) -> void:
 		return
 	_t = 0.12
 	var p := player.global_position
+	# From afar the painted windows show what one finds behind them: candles in the evening, the stove at night, little by day
+	var hour := Town.hour() if Game.state.hour >= 0.0 else 18.0
+	var glow := 0.5 if hour >= 21.6 or hour < 6.0 else (1.0 if hour >= 15.5 or hour < 8.5 else 0.15)
+	_glow = glow if _glow < 0.0 else move_toward(_glow, glow, 0.02)
+	RenderingServer.global_shader_parameter_set("hearths", _glow)
 	var near := []
 	_close = []
 	for h: Node3D in get_tree().get_nodes_in_group("houses"):
@@ -248,6 +259,7 @@ func _process(dt: float) -> void:
 
 
 var _here := false
+var _glow := -1.0
 
 
 func _strip(id: int) -> void:
@@ -404,7 +416,8 @@ func _lamps(o: Dictionary) -> void:
 		l.light_volumetric_fog_energy = 1.6
 		l.light_energy = 0.0
 		l.shadow_enabled = true
-		l.omni_shadow_mode = OmniLight3D.SHADOW_DUAL_PARABOLOID
+		# The cheaper kind bends long walls; from the stove, which reaches furthest, light came through at their foot
+		l.omni_shadow_mode = OmniLight3D.SHADOW_CUBE if q[3] else OmniLight3D.SHADOW_DUAL_PARABOLOID
 		l.distance_fade_enabled = true
 		l.distance_fade_begin = 26.0
 		l.distance_fade_shadow = 13.0

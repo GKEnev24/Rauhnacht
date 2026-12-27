@@ -101,6 +101,21 @@ static func soft() -> Texture2D:
 	return _f["soft"]
 
 
+## The same for all that stands along the upper edge: one even shade instead of a patch behind every word.
+static func brow() -> Texture2D:
+	if not _f.has("brow"):
+		var t := GradientTexture2D.new()
+		t.width = 4
+		t.height = 128
+		t.fill_from = Vector2(0, 0)
+		t.fill_to = Vector2(0, 1)
+		t.gradient = Gradient.new()
+		t.gradient.offsets = PackedFloat32Array([0.0, 0.4, 0.75, 1.0])
+		t.gradient.colors = PackedColorArray([Color(0, 0, 0, 0.62), Color(0, 0, 0, 0.42), Color(0, 0, 0, 0.12), Color(0, 0, 0, 0.0)])
+		_f["brow"] = t
+	return _f["brow"]
+
+
 ## The light on a chosen line: strong at its beginning and gone at its end, or strongest in the middle.
 static func glow(center := false) -> StyleBoxTexture:
 	var s := StyleBoxTexture.new()

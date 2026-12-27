@@ -148,8 +148,8 @@ A line of dialogue is found by a hash of the speaker and the words. After changi
     godot --path game -- --sandbox --mission=6 --pen                  those who fight from afar stay inside the ground of a fight
     godot --path game -- --sandbox --mission=6 --steps                how far the planted feet slide in every gait, and how soon he stands
     godot --path game -- --sandbox --mission=6 --town --part=sit      whoever sits, from the side; needs --shots=a/
-    godot --path game -- --sandbox --mission=6 --indoors            the floor of every house over the ground, through doors and up the stairs of each kind, people at home, what it costs; --part=ground,walk,people,far,save, --place=14, --kind=farm, --hour=12
-    godot --path game -- --sandbox --mission=6 --sheen              ice, woods and walls by morning, noon and night, and what mirror, grass, lights and mist cost; --part=ice,woods,walls,cost
+    godot --path game -- --sandbox --mission=6 --indoors            the floor of every house over the ground, through doors and up the stairs of each kind, people at home, what it costs; --part=ground,walk,people,far,shelter,blows,seep,save, --place=14, --kind=farm, --hour=12
+    godot --path game -- --sandbox --mission=6 --sheen              ice, woods and walls by morning, noon and night, and what mirror, grass, lights and mist cost; --part=ice,woods,walls,cost; --part=tour [--level=0..3] [--place=1,3] [--hours=12,20] shows what he sees in many places
     godot --path game -- --sandbox --mission=6 --seats               measures what is under everyone who sits, in every place, in rooms and in scenes; --part=towns, rooms, story or poses, --every for a picture of each
     godot --path game -- --sandbox --mission=6 --chase --looks=wolf  one kind of animal, whole and its head from three sides; needs --shots=a/
     godot --path game -- --sandbox --mission=6 --wild                shrines, camps, hunts, names, silver

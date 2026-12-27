@@ -51,7 +51,7 @@ func dress() -> void:
 
 ## Whether the ground and the hour allow it.
 static func may(p: Player) -> bool:
-	return Game.state.mission >= 1 and p.control and p.alive() and not (p.small or p.unarmed or p.run_only or p.hushed) and p.global_position.y > -50.0 and not p.fighting()
+	return Game.state.mission >= 1 and p.control and p.alive() and not (p.small or p.unarmed or p.run_only or p.hushed) and p.global_position.y > -50.0 and not Rooms.sheltered() and not p.fighting()
 
 
 ## She comes out of the trees at a gallop, or is simply there when nobody can see where she comes from.

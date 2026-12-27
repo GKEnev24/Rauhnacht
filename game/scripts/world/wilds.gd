@@ -674,7 +674,7 @@ func _trouble(step: float, p: Vector3) -> void:
 
 
 func _roam(step: float, p: Vector3) -> void:
-	var town := Vector2(p.x, p.z - 300).length() < 110
+	var town := Vector2(p.x, p.z - 300).length() < 110 or Rooms.sheltered()
 	if Game.state.mission >= 2 and not story.busy and (_live.has("trouble") or not town and ways.contest == null and not player.fighting()):
 		_trouble(step, p)
 	if Game.state.mission >= 2 and not town and not story.busy and ways.contest == null and not player.fighting():

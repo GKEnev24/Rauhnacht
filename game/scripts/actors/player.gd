@@ -238,7 +238,7 @@ const SLUNG_AT := Vector3(0.02, 0.0, -0.19)
 
 ## What the night leaves on him: snow that gathers and is shaken off, blood that dries. And where he looks.
 func _wear(dt: float, pace: float) -> void:
-	var open_ := global_position.y > -50.0 and Person.icy
+	var open_ := global_position.y > -50.0 and Person.icy and not Rooms.sheltered()
 	person.settled = clampf(person.settled + dt * (0.008 * (1.0 if open_ else -4.0) - (0.25 if state in ["roll", "knockdown"] else 0.0) - (0.01 if pace > 6.0 else 0.0)), 0.0, 1.0)
 	person.gore = maxf(person.gore - dt * 0.002, 0.0)
 	if is_instance_valid(lock):
@@ -1373,7 +1373,7 @@ func _second_tree(at: Vector3, met: Array) -> Fighter:
 
 
 func _around(r: float) -> Array:
-	return get_tree().get_nodes_in_group("fighters").filter(func(f: Fighter) -> bool: return f.team != team and f.alive() and flat_to(f) < r + f.radius and absf(f.global_position.y - global_position.y) < 3.0)
+	return get_tree().get_nodes_in_group("fighters").filter(func(f: Fighter) -> bool: return f.team != team and f.alive() and flat_to(f) < r + f.radius and absf(f.global_position.y - global_position.y) < 3.0 and not walled(f))
 
 
 func _frost_line() -> void:

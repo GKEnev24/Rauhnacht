@@ -67,7 +67,7 @@ func _process(_dt: float) -> void:
 	_stray.process_material.set_shader_parameter("eye", p)
 	_stray.visible = air.night > 0.05
 	_stray.draw_pass_1.surface_get_material(0).set_shader_parameter("night", air.night)
-	_mist.material.set_shader_parameter("thick", air.mist)
+	_mist.material.set_shader_parameter("thick", air.mist * (1.0 - air._hush))
 
 
 ## Seven bent blades out of one root.

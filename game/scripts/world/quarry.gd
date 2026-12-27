@@ -16,7 +16,7 @@ func _physics_process(dt: float) -> void:
 		var far := b.global_position.distance_to(player.global_position)
 		if far > (75.0 if b.kind == "hare" else 130.0):
 			_gone(b)
-	if player.global_position.y < -100.0 or story.hud.in_cinema():
+	if player.global_position.y < -100.0 or Rooms.sheltered() or story.hud.in_cinema():
 		return
 	_next -= dt
 	_wolves -= dt

@@ -196,10 +196,19 @@ func on_strike_window() -> void:
 		var f := o as Fighter
 		if f == self or f.team == team or not f.alive() or _struck.has(f):
 			continue
-		if in_reach(f, move.get("reach", 2.0), move.get("arc", 100.0)) or (move.has("ring") and flat_to(f) < move.ring + f.radius and absf(f.global_position.y - global_position.y) < 1.2):
+		if (in_reach(f, move.get("reach", 2.0), move.get("arc", 100.0)) or move.has("ring") and flat_to(f) < move.ring + f.radius and absf(f.global_position.y - global_position.y) < 1.2) and not walled(f):
 			_struck[f] = true
 			person.gore = minf(person.gore + 0.008, 0.6)
 			land(f)
+
+
+## Whether the wall of a house stands between them. An open door lets a blow through.
+func walled(f: Fighter) -> bool:
+	if not Rooms.under_roof(global_position) and not Rooms.under_roof(f.global_position):
+		return false
+	# Below the windows, which are holes in the wall
+	var low := Vector3.DOWN * 0.45
+	return not get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(center() + low, f.center() + low, 1)).is_empty()
 
 
 func in_reach(f: Fighter, reach: float, arc: float) -> bool:

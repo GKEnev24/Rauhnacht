@@ -16,6 +16,7 @@ var target: Fighter
 var awake := false
 ## Only for those without eyes: how long since they last heard whom they hunt, where that was, and a sound that draws them away.
 var _lost := 0.0
+var _shut := 0.0
 var _heard := Vector3.INF
 var _drawn := Vector3.INF
 var _drawn_t := 0.0
@@ -409,12 +410,21 @@ func _look() -> void:
 		var pace := Vector2(target.velocity.x, target.velocity.z).length()
 		var soft := pace < 2.6
 		var heard := 1.2 if soft else (5.0 if pace < 5.6 else 9.0)
-		if near < heard or near < sight * (0.6 if soft else 1.0) and a < 1.25 and _sees():
+		if near < heard and not Rooms.sheltered() or near < sight * (0.6 if soft else 1.0) and a < 1.25 and _sees():
 			_doubt(0.25 / lerpf(0.35, 1.5, clampf(near / sight, 0.0, 1.0)) * (0.6 if soft else 1.0))
 		else:
 			_alarm = maxf(_alarm - 0.06, 0.0)
 	elif near > 60.0 and not boss():
 		awake = false
+	elif not boss() and target is Player and Rooms.sheltered() and not Rooms.under_roof(global_position) and not _sees():
+		# He is behind a door that has closed: after a while they give him up
+		_shut += 0.25
+		if _shut > 7.0:
+			_shut = 0.0
+			_alarm = 0.0
+			awake = false
+	else:
+		_shut = 0.0
 
 
 func wake() -> void:
@@ -1092,7 +1102,7 @@ func _charge(dt: float) -> Vector3:
 		turn_to(target.global_position, 1.2, dt)
 	for o: Node in get_tree().get_nodes_in_group("fighters"):
 		var f := o as Fighter
-		if f.team != team and f.alive() and not _struck.has(f) and flat_to(f) < radius + f.radius + 0.7:
+		if f.team != team and f.alive() and not _struck.has(f) and flat_to(f) < radius + f.radius + 0.7 and not walled(f):
 			_struck[f] = true
 			_deal(f, move.dmg, move)
 	var wall: bool = is_on_wall() and run > 0.2

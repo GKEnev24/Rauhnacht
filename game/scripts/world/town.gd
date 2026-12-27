@@ -895,12 +895,12 @@ func _meet(p: Vector3) -> void:
 		if r.a == null or not r.a.visible or r.has("cover"):
 			continue
 		# Nobody greets through a wall
-		if (r.house if r.has("room") else -1) != _guest:
+		if (r.house if r.has("room") else -1) != _guest or r.has("room") and absf(p.y - r.a.global_position.y) > 1.5:
 			continue
 		var d: float = p.distance_to(r.a.global_position)
 		var task := folk.asks(r.key)
 		if not task.is_empty() and Time.get_ticks_msec() > _declined.get(r.key, 0) and _quiet <= 0.0:
-			if d < 13.0 and d > 2.6 and not r.has("hails") and (Folk.STAY.has(r.key) == false):
+			if d < 13.0 and d > 2.6 and not r.has("hails") and not r.has("room") and (Folk.STAY.has(r.key) == false):
 				r.hails = true
 				r.a.watch = pl
 			if r.has("hails") and d > 2.4:
@@ -910,10 +910,11 @@ func _meet(p: Vector3) -> void:
 					r.want = ""
 				else:
 					r.a.walk(p + (r.a.global_position - p).normalized() * 1.9, 2.0 if d > 6.0 else 1.5)
-			elif d < (5.5 if Folk.STAY.has(r.key) else 3.4):
+			elif d < (5.5 if Folk.STAY.has(r.key) or r.has("room") else 3.4):
 				_quiet = 12.0
 				r.erase("hails")
-				r.want = ""
+				if not r.has("room"):
+					r.want = ""
 				_hail(r, task)
 				return
 		elif d < 3.3 and _quiet <= 0.0 and Time.get_ticks_msec() > _met.get(r.key, 0):
@@ -973,7 +974,12 @@ func _hail(r: Dictionary, task: Dictionary) -> void:
 ## Back to what they were doing.
 func _let_go(r: Dictionary) -> void:
 	r.erase("hails")
-	r.want = ""
+	if r.has("room"):
+		# In a house they go on from the corner they had come to
+		if not r.way.is_empty() and is_instance_valid(r.a):
+			_step(r)
+	else:
+		r.want = ""
 	if r.a and is_instance_valid(r.a):
 		r.a.watch = null
 		if r in _kin:

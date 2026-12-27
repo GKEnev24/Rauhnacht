@@ -339,15 +339,12 @@ func _blend(k: float) -> void:
 	_sky.set_shader_parameter("moon_dir", _dir)
 	_sky.set_shader_parameter("light_c", _now.moon_c)
 	_moon.basis = Basis.looking_at(-_dir, Vector3.UP)
-	env.ambient_light_color = _now.ambient
-	env.ambient_light_energy = _now.ambient_e
 	Fire.sun = _now.day
 	env.fog_light_color = _now.fog
 	# Haze thickens with distance but never swallows the mountains on a clear night
 	env.fog_density = clampf(0.50 + _now.fog_d * 110.0, 0.0, 1.0)
 	env.fog_depth_end = 6.0 / _now.fog_d
 	env.volumetric_fog_density = _now.vol
-	_lens.material.set_shader_parameter("frost", smoothstep(0.6, 1.0, _now.gust))
 	env.adjustment_saturation = _now.sat
 	_graded(_now.ambient.lerp(_now.zenith, 0.35), _now.moon_c)
 	night = (1.0 - smoothstep(0.0, 0.5, _now.day)) * (1.0 if _moon.visible else 0.0)
@@ -361,7 +358,6 @@ func _blend(k: float) -> void:
 	_moon.light_color = _now.moon_c
 	# A low sun would burn a hole into wet stone
 	_moon.light_specular = lerpf(0.22, 0.05, _now.day)
-	_bounce.light_energy = _now.moon * 0.34 if _moon.visible else 0.75
 	_near.light_color = Color(_now.ambient).lerp(Color(1.0, 0.85, 0.7), 0.4)
 	_near.light_energy = 2.9
 	_bounce.light_color = _now.moon_c.lerp(_now.ambient, 0.5)
@@ -423,6 +419,12 @@ func _process(delta: float) -> void:
 	_streaks.amount_ratio = clampf((_now.gust - 0.5) * 2.0, 0.02, 1.0) * low
 	var swell := 0.8 + 0.2 * sin(_time * 0.4) * sin(_time * 0.23 + 1.0)
 	_hush = move_toward(_hush, 1.0 if _roofed else 0.0, delta * 1.5)
+	_lens.material.set_shader_parameter("frost", smoothstep(0.6, 1.0, _now.gust) * (1.0 - _hush))
+	# What the snow throws up and the blue of the sky do not come through floors and roofs
+	_bounce.light_energy = (_now.moon * 0.34 if _moon.visible else 0.75) * (1.0 - 0.85 * _hush)
+	var grey: float = (_now.ambient as Color).get_luminance()
+	env.ambient_light_color = (_now.ambient as Color).lerp(Color(grey * 1.06, grey, grey * 0.92), 0.8 * _hush)
+	env.ambient_light_energy = _now.ambient_e * (1.0 - 0.45 * _hush)
 	swell *= 1.0 - 0.7 * _hush
 	Sound.layer("loop_wind", (0.03 + _now.gust * 0.13) * swell if not current in INSIDE else 0.0)
 	Sound.layer("loop_blizzard", maxf(_now.gust - 0.4, 0.0) * 0.36 * swell)

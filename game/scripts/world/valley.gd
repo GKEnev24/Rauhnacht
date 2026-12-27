@@ -34,7 +34,12 @@ func _ready() -> void:
 	ice = freeze(Vector3(330, 0.02, 20), Vector2(440, 440))
 	_forest()
 	_rocks()
-	add_child(Cover.new(terrain, land.buildings))
+	var houses: Array = land.buildings.duplicate()
+	for s: Array in wide.sites:
+		for b: Array in s[6]:
+			if Town.HOUSES.has(b[0]) or b[0] in ["church", "smithy"]:
+				houses.append([b[0], b[1], 0.0, b[2], b[3]])
+	add_child(Cover.new(terrain, houses))
 	for b: Array in land.buildings:
 		build(b)
 	for p: Array in land.props:

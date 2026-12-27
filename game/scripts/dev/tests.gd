@@ -2628,8 +2628,11 @@ class Explorer extends Chase:
 				var mid := Vector3(b[1], 0, b[3])
 				var from := mid + f * 26.0
 				var free := true
-				for k in 34:
-					if _meets(mid + f * (9.5 + k * 0.5), 1.2, 0.7) != "":
+				# As far as the wall, or she rightly stops before something low that stands in the yard
+				var wall: float = Town.HOUSES[b[0]][0] if side == 0.0 else Town.HOUSES[b[0]][1] / 2.0
+				for k in 60:
+					var r := wall + 1.0 + k * 0.5
+					if r < 26.5 and _meets(mid + f * r, 1.2, 0.7) != "":
 						free = false
 				if not free:
 					continue
@@ -4153,7 +4156,7 @@ class Indoors extends Towns:
 		main.wilds._cry = 1e9
 		p.quarry._next = 1e9
 		main.wilds.town._quiet = 1e9
-		for name_: String in ["ground", "walk", "people", "far", "save"]:
+		for name_: String in ["ground", "walk", "people", "far", "shelter", "blows", "seep", "save"]:
 			if _part(name_):
 				await call("_do_" + name_)
 		Game.leave()
@@ -4316,7 +4319,90 @@ class Indoors extends Towns:
 				ms += RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid())
 			print("ROOMS furnished %s: %d open, %.2f ms a picture on the card, %d draw calls, %.0f MB" % [on, Rooms.it.open.size(), ms / 90.0, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED) / 1048576.0])
 
-	## No house stands so that the hillside comes up through its floor.
+	## While he is under somebody's roof nothing breaks out of the snow, no horse comes to his whistle, the wolves give up and the dog waits by the door.
+	func _do_shelter() -> void:
+		var town: Town = main.wilds.town
+		_hour(11.0)
+		Game.state.finds.append(Dog.KEY)
+		_to(main.valley.terrain.ground(main.wilds.folk._hearth(0)) + Vector3(5, 0, 7))
+		await _until(func() -> bool: return town._place == 0, 10.0)
+		var k: int = _kinds(town).house_a
+		_to(Town.door_of(town._rows[k]))
+		await _until(func() -> bool: return main.dog.visible, 8.0)
+		await _wait(3.0)
+		_tell("outside he may whistle", Mare.may(p))
+		var o := await _go_into(k)
+		var h: MeshInstance3D = o.node
+		main.wilds._patrol = 0.0
+		p.quarry._next = 0.0
+		var pack: Array = p.quarry.settle(["wolf", "wolf"], main.valley.terrain.ground(h.global_transform * Vector3(0, 0, 14.0)))
+		for w: Wolf in pack:
+			w.state = "ring"
+		await _wait(9.0)
+		var d := Dog._flat(main.dog.global_position - p.global_position)
+		var q: Vector3 = h.global_transform.affine_inverse() * main.dog.global_position
+		var s := Rooms.half("house_a")
+		_tell("inside he may not", Rooms.sheltered() and not Mare.may(p))
+		_tell("no patrol came", not main.wilds._live.has("patrol"))
+		_tell("the wolves gave up", pack.size() > 0 and pack.all(func(w: Variant) -> bool: return not is_instance_valid(w) or w.state == "flee" or w.state == "look" and w.global_position.distance_to(p.global_position) > 40.0))
+		_tell("the dog waits outside, %.1f m off at %s, sits %.1f" % [d.length(), q, main.dog._sat], main.dog.visible and (absf(q.x) > s.x or absf(q.z) > s.y) and q.length() < 9.0 and main.dog._sat > 0.9)
+		await _view("shelter_dog", main.dog.global_position + h.global_basis.z * 3.0 + Vector3.UP * 1.5, main.dog.global_position + Vector3.UP * 0.4, 60)
+		await _view("shelter_beams", h.global_transform * Vector3(0, Rooms.level("house_a", 1) + 1.7, 0), h.global_transform * Vector3(-s.x, Rooms.level("house_a", 1) + 2.0, -s.y), 80)
+		p.cam.make_current()
+
+	## No blow goes through the wall of a house, and an open door stops none.
+	func _do_blows() -> void:
+		var town: Town = main.wilds.town
+		_hour(11.0)
+		_to(main.valley.terrain.ground(main.wilds.folk._hearth(0)) + Vector3(5, 0, 7))
+		await _until(func() -> bool: return town._place == 0, 10.0)
+		var o := await _go_into(_kinds(town).house_a)
+		var T: Transform3D = o.node.global_transform
+		var s := Rooms.half("house_a")
+		var x := Valley.door_x(s.x * 2.0)
+		var f := Foe.spawn(main.story.main, "runner", T * Vector3(-s.x * 0.5, 0.2, s.y + 0.6), 0.0)
+		f.terrain = main.valley.terrain
+		f.set_physics_process(false)
+		p.immortal = true
+		for q: Array in [["wall", -s.x * 0.5, true], ["door", x, false]]:
+			f.global_position = T * Vector3(q[1], 0.5, s.y + 0.6)
+			p.global_position = T * Vector3(q[1], Rooms.GROUND + 0.05, s.y - 0.7)
+			await _wait(1.2)
+			var gap := p.flat_to(f)
+			_tell("%s: %.1f m between them, the way is %s" % [q[0], gap, "shut" if p.walled(f) else "open"], gap < 2.2 and p.walled(f) == q[2] and f.walled(p) == q[2])
+		f.global_position = main.valley.terrain.ground(T * Vector3(-s.x * 0.5, 0, s.y + 3.0)) + Vector3.UP * 0.2
+		p.global_position = T * Vector3(-1.0, Rooms.GROUND + 0.1, -s.y + 1.4)
+		f.set_physics_process(true)
+		await _wait(1.0)
+		f.awake = true
+		var hp := p.hp
+		await _wait(5.0)
+		_tell("it does not reach him through the wall", f.awake and p.hp == hp)
+		_tell("and gives him up", await _until(func() -> bool: return not f.awake, 9.0))
+		await _wait(3.0)
+		_tell("nor does it start again", not f.awake)
+		f.queue_free()
+
+	## The snow beside a wall, with the lamps behind it as they are, without them, and without soft shadows: no light comes through.
+	func _do_seep() -> void:
+		var town: Town = main.wilds.town
+		_hour(11.0)
+		_to(main.valley.terrain.ground(main.wilds.folk._hearth(0)) + Vector3(5, 0, 7))
+		await _until(func() -> bool: return town._place == 0, 10.0)
+		var o := await _go_into(_kinds(town).house_a)
+		var h: MeshInstance3D = o.node
+		var spot := h.global_transform * Vector3(3.8, 0.2, 4.2)
+		var eye := h.global_transform * Vector3(4.6, 1.8, 7.6)
+		for hour: float in [11.0, 22.5]:
+			_hour(hour)
+			await _wait(3.0)
+			for how: String in ["as", "none"]:
+				for q: Array in o.lamps:
+					q[0].light_cull_mask = 0 if how == "none" else 0xFFFFF
+				await _wait(0.4)
+				await _view("seep_%d_%s" % [hour, how], eye, spot, 60)
+		p.cam.make_current()
+
 	## Saved beside the bed on the upper floor, and there again when the game is loaded.
 	func _do_save() -> void:
 		if kept == Vector3.INF:
@@ -4336,6 +4422,7 @@ class Indoors extends Towns:
 		await _wait(4.0)
 		_tell("loaded upstairs: %.2f m from where it was saved, %.2f m lower" % [p.global_position.distance_to(kept), kept.y - p.global_position.y], p.global_position.distance_to(kept) < 0.5 and Rooms.it.within != null)
 
+	## No house stands so that the hillside comes up through its floor.
 	func _do_ground() -> void:
 		var land := main.valley.terrain
 		var rows := []
@@ -4403,6 +4490,25 @@ class Sheen extends Towns:
 			Game.settings.quality = 3
 			main.air.apply_quality()
 			Game.settings_changed.emit()
+		if args.has("level"):
+			Game.settings.quality = int(args.level)
+			main.air.apply_quality()
+			Game.settings_changed.emit()
+		# What he himself sees in many places, at one setting of the graphics
+		if part == "tour":
+			for i: int in Array(args.get("place", "1,3,4,6,9,10,13,15").split(",")).map(func(n: String) -> int: return int(n)):
+				var c := main.valley.terrain.ground(main.wilds.folk._hearth(i))
+				for h: float in Array(args.get("hours", "12,18.2,23.5").split(",")).map(func(n: String) -> float: return float(n)):
+					_hour(h)
+					var off := Vector3(9, 0, 15).rotated(Vector3.UP, i * 1.3 + h)
+					_to(c + off)
+					p.yaw = atan2(off.x, off.z)
+					p.pitch = -0.08
+					p.facing = p.yaw + PI
+					await _wait(4.0 if h < 13.0 else 2.4)
+					await _shot("tour%d_%d_%d" % [i, h, Game.settings.quality])
+			Game.leave()
+			return
 		if args.has("blind"):
 			for m: Node in main.find_children("*", "Mirror", false, false):
 				m.queue_free()
