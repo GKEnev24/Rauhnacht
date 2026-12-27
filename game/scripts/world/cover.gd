@@ -101,7 +101,7 @@ func _grow(c: Vector2i) -> void:
 		var m := terrain.ways(q.x, q.y)
 		var y := terrain.height(q.x, q.y)
 		var slope := Vector2(terrain.height(q.x + 0.7, q.y) - terrain.height(q.x - 0.7, q.y), terrain.height(q.x, q.y + 0.7) - terrain.height(q.x, q.y - 0.7)).length() / 1.4
-		if y < 0.25 or m.b > 0.6 or slope > 0.75 or m.r > 0.55:
+		if y < 0.25 or m.b > 0.6 or slope > 0.75 or m.r > 0.55 or terrain.depth(Vector3(q.x, y, q.y)) > 0.0:
 			continue
 		var kind := "grass_01"
 		var roll := rng.randf()

@@ -2,6 +2,7 @@ shader_type spatial;
 // The valley: a camera-following grid lifted by the height map, dressed in snow, rock, mud and forest floor.
 #include "common.gdshaderinc"
 #include "land.gdshaderinc"
+#include "falls.gdshaderinc"
 uniform sampler2D trail_tex : filter_linear, repeat_enable;
 uniform sampler2D snow_c : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D snow_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -21,6 +22,8 @@ uniform sampler2D patchy_r : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D cobble_c : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D cobble_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D cobble_r : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D gravel_c : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D gravel_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float cell = 0.5;
 uniform vec3 eye;
 uniform float scorch = 0.0;
@@ -66,9 +69,17 @@ void vertex() {
 	float h = height(w);
 	float near = smoothstep(30.0, 22.0, distance(w, CAMERA_POSITION_WORLD.xz));
 	vec3 m = ways(w);
-	h += (cover(w, m) + (near > 0.0 ? relief(w) * near : 0.0)) * (1.0 - min(trodden(w) * 1.15, 1.0) * near);
+	float dry = 1.0 - washed(w, h, 0.0);
+	h += dry * (cover(w, m) + (near > 0.0 ? relief(w) * near : 0.0)) * (1.0 - min(trodden(w) * 1.15, 1.0) * near);
 	VERTEX = vec3(p.x * cell, h, p.y * cell);
 	wpos = vec3(w.x, h, w.y);
+}
+
+// Light that the ripples gather and let fall on the bed: bright threads that part, meet and wander
+float caustics(vec2 p) {
+	p += (vec2(vnoise(p * 1.1 + TIME * 0.35), vnoise(p * 1.1 + 40.0 - TIME * 0.31)) - 0.5) * 0.9;
+	float a = 1.0 - abs(vnoise(p * 2.3 + vec2(TIME * 0.42, 0.0)) * 2.0 - 1.0), b = 1.0 - abs(vnoise(p * 2.9 + vec2(17.0, -TIME * 0.38)) * 2.0 - 1.0);
+	return pow(a, 7.0) * 0.8 + pow(b, 7.0) * 0.6 + pow(a * b, 3.0) * 1.2;
 }
 
 // The masks have one sample a metre: read between them on a curve, so no squares show
@@ -226,6 +237,29 @@ void fragment() {
 		n = normalize(mix(n, normalize(mix(rn, gn + (rn - gn) * 0.35, ledge)), rk));
 		ao = mix(ao, mix(rr.r * rb.r, 1.0, ledge), rk);
 		bare = max(bare, rk * (1.0 - ledge));
+	}
+
+	// The bed of the brook, and what the spray has washed clean and glazed
+	float bed = height(w), wash = washed(w, bed, n2 - 0.5);
+	vec2 fall = along(w);
+	float spray = max(exp(-length((fall - vec2(2.0, 0.0)) / vec2(9.0, 10.0))) * step(bed, 34.0), exp(-length((fall + vec2(10.0, 0.0)) / vec2(6.0, 6.0)))) * step(abs(fall.y), 30.0) * step(-24.0, fall.x) * step(fall.x, 40.0);
+	if (spray > 0.05) {
+		float glaze = smoothstep(0.22, 0.50, spray + (n1 - 0.5) * 0.3);
+		// On a wall the ice hangs in runs, on the flat it lies in sheets
+		vec2 hang = vec2(fall.y + fall.x * 0.4, wpos.y * 0.16);
+		float rime = mix(n2 * 0.6 + n1 * 0.4, fbm(hang * 0.9) * 0.6 + fbm(hang * vec2(3.1, 2.2) + 7.0) * 0.4, smoothstep(0.3, 0.6, steep));
+		alb = mix(alb, mix(alb * 0.46, vec3(0.40, 0.50, 0.56), smoothstep(0.52, 0.68, rime) * 0.75), glaze * 0.85);
+		rough_ = mix(rough_, 0.16, glaze * 0.8);
+	}
+	if (wash > 0.0) {
+		vec3 gc = mix(texture(gravel_c, w * 0.42).rgb, texture(gravel_c, w.yx * 0.13 + 0.3).rgb, 0.35), pn = texture(gravel_n, w * 0.42).xyz * 2.0 - 1.0;
+		float under = fall.x < -13.0 ? 0.3 : (fall.x < -1.0 ? waters.x : mix(waters.y, waters.z, smoothstep(20.0, 52.0, fall.x))) - bed;
+		vec3 stones = mix(vec3(dot(gc, vec3(0.33))), gc, 0.6) * vec3(0.36, 0.37, 0.34) * (0.6 + 0.7 * n1);
+		stones *= 1.0 + 2.3 * caustics(w * 1.15) * smoothstep(0.02, 0.30, under) * (1.0 - 0.6 * smoothstep(0.5, 1.4, under));
+		alb = mix(alb, stones, wash);
+		rough_ = mix(rough_, 0.30, wash);
+		n = normalize(mix(n, normalize(gn + vec3(pn.x, 0.0, pn.y) * 0.9), wash));
+		bare = max(bare, wash);
 	}
 
 	// Footprints and drag marks around the player

@@ -15,6 +15,7 @@ var carter := Carter.new()
 var stable := Stable.new()
 var smuggler := Smuggler.new()
 var homestead := Homestead.new()
+var falls := Falls.new()
 var _live := {}
 var _t := 0.0
 var _patrol := 60.0
@@ -54,6 +55,8 @@ func _ready() -> void:
 	add_child(smuggler)
 	homestead.wilds = self
 	add_child(homestead)
+	falls.wilds = self
+	add_child(falls)
 	story.spot(Valley.HOME + Homestead.PLACE, "See to the house", func() -> void: story.main.menu.home(), 1.3, func() -> bool: return not (player.hauls or player.bears or player.small or player.unarmed) and Game.state.mission >= 1 and not story.busy and story.offer.is_empty() and story.alive_foes().is_empty())
 	for i in Lore.NAMES.size():
 		if not i in Game.state.names:

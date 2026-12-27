@@ -166,6 +166,8 @@ static func signs(only_known := false) -> Array:
 		for i in q[1].size():
 			if "%s%d" % [q[0], i] in Game.state.known:
 				out.append([q[1][i][0], q[1][i][1], q[2], false, q[3]])
+	if Falls.KEY in Game.state.known:
+		out.append([Falls.AT.x, Falls.AT.y, "spring", found(Falls.KEY), "The Veil"])
 	for i in RIDES.size():
 		if "ride%d" % i in Game.state.known:
 			var at := _post(i)

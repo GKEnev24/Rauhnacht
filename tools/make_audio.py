@@ -528,6 +528,13 @@ def effects():
     for i in range(4):
         fx(f"step_snow_{i}", crunch(.30, i, 900, 4800, 70, 90), peak=.55)
         fx(f"step_stone_{i}", mix(.25, (0, stick(230 + 30 * i, .2, i), 1), (.012, crunch(.12, i + 9, 1500, 7000, 14, 200), .35)), .25, .8, .5)
+        rr = np.random.default_rng(140 + i)
+        plop = np.zeros((int(.5 * SR),))
+        for _ in range(7):
+            j = int(rr.uniform(.01, .30) * SR)
+            b = np.sin(TAU * np.cumsum(rr.uniform(260, 900) * (1 + 1.4 * T(.09) / .09)) / SR) * np.exp(-T(.09) * 42) * rr.uniform(.25, .8)
+            plop[j:j + len(b)] += b[:len(plop) - j]
+        fx(f"step_water_{i}", mix(.6, (0, band(noise(.32, 150 + i), 500, 5200) * env(int(.32 * SR), .02, .26), .55), (0, plop, .5)), .12, .8, .5)
         fx(f"step_ice_{i}", mix(.4, (0, crunch(.2, i + 5, 2200, 9000, 26, 260), .8), (.01, clang(1900 + i * 260, .3, i, 24), .12)), .2, 1.2, .5)
     fx("swing", whoosh(.30, 420, 3400, 1), peak=.6)
     fx("swing_big", mix(.6, (0, whoosh(.5, 170, 1700, 2), 1), (.05, whoosh(.4, 90, 420, 3), .9)), .1, .8, .75)
@@ -621,6 +628,9 @@ def effects():
         i = int(r.uniform(0, 24.5) * SR)
         d = np.sin(TAU * np.cumsum(r.uniform(900, 2100) * (1 + .5 * np.exp(-T(.25) * 60))) / SR) * np.exp(-T(.25) * 30) * r.uniform(.1, .5)
         drip[i:i + len(d)] += d[:, None] * np.array([r.uniform(.3, 1), r.uniform(.3, 1)])
+    # Water that falls: a broad roar with its weight low down, and the hiss of what is torn off
+    pour = (.75 + .25 * np.sin(TAU * .9 * tt) * np.sin(TAU * .23 * tt + 1) * np.sin(TAU * 2.3 * tt + 2))[:, None]
+    loop("loop_falls", st(55, 240, 120) * .9 + st(240, 1300, 122) * .8 * pour + st(1300, 6500, 124) * .42 * (1.5 - pour), n, .6)
     loop("loop_cave", st(40, 160, 98) * .5 + reverb(drip, 3, .8, 5000)[:26 * SR], n, .6)
 
 

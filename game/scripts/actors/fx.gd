@@ -287,6 +287,20 @@ static func kick(parent: Node3D, at: Vector3, dir: Vector3) -> void:
 		q.material = Mats.shader("clod_powder"))
 
 
+## A foot set down in water.
+static func splash(parent: Node3D, at: Vector3, speed: float) -> void:
+	_burst(parent.get_tree().current_scene, at, "splash", 26, 0.6, func(m: ParticleProcessMaterial, q: QuadMesh) -> void:
+		m.direction = Vector3.UP
+		m.spread = 38.0
+		m.initial_velocity_min = 0.7 + speed * 0.12
+		m.initial_velocity_max = 1.6 + speed * 0.35
+		m.scale_min = 0.4
+		m.scale_max = 1.4
+		m.color_ramp = Mats.ramp([Color(0.62, 0.68, 0.72, 0.9), Color(0.62, 0.68, 0.72, 0.0)])
+		q.size = Vector2(0.026, 0.026)
+		q.material = Mats.shader("clod_powder"))
+
+
 static func glow(parent: Node3D, at: Vector3, color: Color, energy: float, life: float, reach := 8.0) -> void:
 	var l := OmniLight3D.new()
 	l.light_color = color

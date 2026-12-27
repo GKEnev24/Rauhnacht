@@ -53,8 +53,8 @@ func _ready() -> void:
 	_trail = Image.create(TRAIL, TRAIL, false, Image.FORMAT_R8)
 	_trail_tex = ImageTexture.create_from_image(_trail)
 	material = Mats.shader("terrain", land.merged({"trail_tex": _trail_tex, "snow_c": Mats.tex("snow"), "snow_n": Mats.tex("snow", "n"), "snow_r": Mats.tex("snow", "r")}))
-	for n: String in ["mud", "needles", "patchy", "cobble"]:
-		for k: String in ["c", "n", "r"]:
+	for n: String in ["mud", "needles", "patchy", "cobble", "gravel"]:
+		for k: String in ["c", "n", "r"] if n != "gravel" else ["c", "n"]:
 			material.set_shader_parameter("%s_%s" % [n, k], Mats.tex(n, k))
 	for k: String in ["c", "n", "r"]:
 		material.set_shader_parameter("rock_" + k, Mats.tex("cliff", k))
@@ -229,6 +229,11 @@ func ground(p: Vector3) -> Vector3:
 		if Vector2((p.x - l[0]) / l[2], (p.z - l[1]) / l[3]).length() < 1.0:
 			return Vector3(p.x, maxf(y, l[4] + 0.03), p.z)
 	return Vector3(p.x, y, p.z)
+
+
+## How deep one stands in running water.
+func depth(p: Vector3) -> float:
+	return maxf(Falls.level(self, p) - height(p.x, p.z), 0.0) if Falls.near(p) else 0.0
 
 
 ## Whether these feet stand on ice.

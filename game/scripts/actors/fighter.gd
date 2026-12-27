@@ -322,9 +322,12 @@ func footsteps(dt: float, speed: float, terrain: Terrain) -> void:
 		_step -= 1.0
 		var side := 1.0 if int(Time.get_ticks_msec() / 300) % 2 else -1.0
 		var r := person.global_basis.x.normalized() * 0.14 * side
+		var land_depth := terrain.depth(global_position) if terrain else 0.0
 		if terrain and surface() != "step_stone":
 			terrain.press(global_position + r, 0.075 * size, 0.8, forward(), 1.7)
-			if speed > 4.0 and surface() == "step_snow":
+			if surface() == "step_water":
+				Fx.splash(self, global_position + r + Vector3.UP * land_depth, speed)
+			elif speed > 4.0 and surface() == "step_snow":
 				Fx.kick(self, global_position + r, forward())
 		Sound.play_at("%s_%d" % [surface(), randi() % 4], self, -13.0 if team == 0 else -10.0, randf_range(0.9, 1.1), 24.0)
 
@@ -335,4 +338,6 @@ func surface() -> String:
 	var land: Terrain = get("terrain")
 	if land and land.on_ice(global_position):
 		return "step_ice"
+	if land and land.depth(global_position) > 0.06:
+		return "step_water"
 	return "step_snow"

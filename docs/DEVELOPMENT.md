@@ -87,6 +87,7 @@ The generated files are committed, so this is only needed after changing a scrip
     python tools/make_steads.py --stages    only where the chapters are played; the steads keep their numbers, which saves rely on
     python tools/clear_roads.py             sets whatever stands in a road or before a door down beside it, on the map too; last of all, --check only tells
     python tools/draw_map.py                the map of the valley, in the same hand as the country round it; clear_roads.py runs it when it has moved something
+    python tools/make_falls.py              cuts the gorge of the waterfall into the bank above the lake; once, on fresh land from make_land.py, before draw_map.py
     python tools/make_country.py            the 934 small things beside and between the roads; after make_steads.py
     python tools/make_herbs.py              where the winter herbs grow; after make_steads.py
     python tools/make_roads.py              the lie of the roads, for the ruts in them; after make_wide.py
@@ -143,6 +144,7 @@ A line of dialogue is found by a hash of the speaker and the words. After changi
     godot --path game -- --sandbox --mission=6 --explore --part=ways,crash,call,ride   down every road with the real walls; at a gallop into houses, and where the horse goes then; the horse called round a house; along the roads at a gallop (--near=1,3 or --far=0)
     godot --path game -- --sandbox --mission=6 --explore --part=ghosts,herds   whether anybody who walks, or any animal in flight, is ever inside something solid; --place=1 for one place
     godot --path game -- --sandbox --mission=6 --kennel --poses --coats   the dog's body by itself in every pose, gait and coat; needs --shots=a/
+    godot --path game -- --sandbox --mission=6 --veil              the waterfall from ten places, waded through, what lies behind it, and what it costs the graphics card; --night, --still, --film
     godot --path game -- --sandbox --mission=6 --dog                 the dog: found, fed, at heel, leading, warning, out of a fight, at home
     godot --path game -- --sandbox --mission=6 --town --part=tour --shots=a/  roadside places and villages, one picture after the other; --at= --kind= --far= --stops=
     godot --path game -- --sandbox --mission=6 --explore --part=people,drive,house,enter   conversations and marks, the wagon (--stops=all), the house, how enemies come

@@ -231,6 +231,11 @@ func _ready() -> void:
 		r.main = self
 		r.args = args
 		add_child(r)
+	if args.has("veil"):
+		var r := Tests.Veil.new()
+		r.main = self
+		r.args = args
+		add_child(r)
 	if args.has("kennel"):
 		var r := Tests.Kennel.new()
 		r.main = self

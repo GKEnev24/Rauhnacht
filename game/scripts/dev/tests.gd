@@ -1123,11 +1123,13 @@ class Hands extends Node:
 		await _wait(0.4)
 		var goal := p.global_position + Vector3(60, 0, 5)
 		hud.objective("Somewhere", goal)
+		await _wait(0.2)
 		p.yaw = 2.0
 		p.toggle_lock()
 		await _wait(1.0)
-		var d := goal - p.global_position
-		_tell("with no enemy near, the key looks toward the goal", p.lock == null and absf(angle_difference(p.yaw, atan2(-d.x, -d.z))) < 0.1)
+		# The compass leads in stretches: he looks to the end of the next one
+		var d := hud.lead - p.global_position
+		_tell("with no enemy near, the key looks along the way to the goal, %.0f m on" % d.length(), hud.lead != Vector3.INF and p.lock == null and absf(angle_difference(p.yaw, atan2(-d.x, -d.z))) < 0.1)
 		p.yaw = 0.0
 		var foes: Array[Foe] = []
 		for x: float in [-4.0, 0.0, 4.0]:
@@ -5129,6 +5131,105 @@ class Twelve extends Towns:
 		Game.leave()
 
 
+## The waterfall: --mission=6 --veil [--night] [--still] [--film] --shots=dir/. Seen from everywhere, waded through, and what lies behind it. --still: only pictures.
+class Veil extends Towns:
+	func _ready() -> void:
+		add_child(lens)
+		await _wait(2.0)
+		p = main.player
+		p.control = true
+		p.immortal = true
+		p.quarry._next = 1e9
+		main.wilds._patrol = 1e9
+		main.wilds._cry = 1e9
+		Game.state.hour = 22.0 if args.has("night") else float(args.get("hour", 12.5))
+		main.story.air.set_mood("night" if args.has("night") else "day", 0.1)
+		var land: Terrain = main.valley.terrain
+		var on := func(t: float, s: float, up: float) -> Vector3:
+			var q := Falls.at(t, s)
+			return land.ground(q) + Vector3.UP * up
+		_to(on.call(40.0, 2.0, 0.0))
+		await _wait(3.0)
+		_tell("he has heard of it", Falls.KEY in Game.state.known)
+		p.visible = false
+		for q: Array in [["lake", on.call(150, 24, 3.0), Falls.at(0, 0, 32), 50], ["mouth", on.call(43, 2, 1.7), Falls.at(0, 0, 14), 70], ["pool", on.call(19.5, -6, 1.7), Falls.at(3, 0, 2.6), 65], ["bed", on.call(16, 7.5, 1.7), Falls.at(11, 1, 0.2), 50],
+			["brook", on.call(31, -3, 1.7), Falls.at(24, 0, 0.4), 60], ["behind", on.call(1.6, 4.4, 1.5), Falls.at(4.5, -4, 2.2), 75], ["ledge", on.call(-7, 6.4, 2.2), Falls.at(-13, 0, 46), 75], ["edge", on.call(-22, 5, 1.8), Falls.at(-14, 0, 68), 65],
+			["ice", on.call(7, 9.5, 1.7), Falls.at(-1, 6, 8), 60], ["chest", on.call(4.4, 1.2, 1.5), Falls.at(1.9, -1.2, 1.3), 60]]:
+			await _view(q[0], q[1], q[2], q[3])
+		# What it costs the graphics card, seen from the pool
+		var rid := get_viewport().get_viewport_rid()
+		RenderingServer.viewport_set_measure_render_time(rid, true)
+		lens.look_at_from_position(on.call(19.5, -6, 1.7), Falls.at(3, 0, 2.6))
+		lens.make_current()
+		for there: bool in [true, false, true, false]:
+			main.wilds.falls.process_mode = Node.PROCESS_MODE_DISABLED
+			main.wilds.falls.visible = there
+			await _wait(1.0)
+			var ms := 0.0
+			for i in 60:
+				await get_tree().process_frame
+				ms += RenderingServer.viewport_get_measured_render_time_gpu(rid) / 60.0
+			print("DUEL card: %.2f ms %s" % [ms, "with the water" if there else "without"])
+		main.wilds.falls.process_mode = Node.PROCESS_MODE_INHERIT
+		p.cam.make_current()
+		p.visible = true
+		if args.has("still"):
+			Game.leave()
+			return
+		if args.has("film"):
+			main.hud.offset = Vector2(9999, 0)
+			p.visible = false
+			lens.fov = 62
+			lens.make_current()
+			print("FILM ", Engine.get_frames_drawn())
+			var from: Array = [on.call(52, 0, 1.9), on.call(36, -3, 1.7), on.call(21, -5.5, 1.5), on.call(12, -9.4, 1.9), on.call(4, -7.6, 1.7)]
+			var to: Array = [Falls.at(0, 0, 26), Falls.at(0, 0, 14), Falls.at(6, 0, 2.5), Falls.at(6, 2, 0.8), Falls.at(4, 3, 2.6)]
+			var secs := 0.0
+			while secs < 15.0:
+				var k := secs / 15.0 * 3.999
+				var i := int(k)
+				var f := k - i
+				var mid := func(a: Array) -> Vector3: return (a[i] as Vector3).cubic_interpolate(a[i + 1], a[maxi(i - 1, 0)], a[mini(i + 2, 4)], f)
+				lens.look_at_from_position(mid.call(from), mid.call(to))
+				await get_tree().process_frame
+				secs += get_process_delta_time()
+			Game.leave()
+			return
+		# Up from the lake along the bank, through the pool, behind the water
+		var deep := 0.0
+		var wet := 0
+		var stuck := 0
+		for q: Vector2 in [Vector2(48, -3), Vector2(36, -3.5), Vector2(24, -4.5), Vector2(12, 0), Vector2(6, 7.5), Vector2(2.2, 3.4), Vector2(2.4, 0.6)]:
+			var to := Falls.at(q.x, q.y)
+			var left := 9.0
+			while left > 0.0 and Vector2(to.x - p.global_position.x, to.z - p.global_position.z).length() > 0.9:
+				var d := Vector2(to.x - p.global_position.x, to.z - p.global_position.z)
+				p.yaw = lerp_angle(p.yaw, atan2(d.x, d.y) + PI, 0.2)
+				p.bot = {"on": true, "sprint": false, "move": Vector2(0, -1)}
+				await get_tree().physics_frame
+				left -= get_physics_process_delta_time()
+				deep = maxf(deep, land.depth(p.global_position))
+				wet += int(p.surface() == "step_water")
+			if left <= 0.0:
+				stuck += 1
+				print("STUCK before %s at %s" % [q, Falls.along(p.global_position)])
+			if q == Vector2(12, 0):
+				await _shot("wade")
+		p.bot = {"on": true, "move": Vector2.ZERO}
+		_tell("he can walk in, through the pool and behind the water", stuck == 0)
+		_tell("the pool is waded: %.2f m deep at most, %d steps in water" % [deep, wet], deep > 0.4 and deep < 1.3 and wet > 60)
+		_to(land.ground(Falls.at(Falls.CHEST.x + 1.3, Falls.CHEST.y + 0.4)))
+		await _wait(0.8)
+		await _shot("inside")
+		_tell("the chest can be opened: %s" % main.story._spot.get("words", "nothing"), main.story._spot.get("words", "") == "Open the chest")
+		var coins: int = Game.state.coins
+		main.story.use_spot()
+		await _wait(1.6)
+		await _shot("opened")
+		_tell("found: %d coins" % (Game.state.coins - coins), Waysides.found(Falls.KEY) and Game.state.coins > coins)
+		Game.leave()
+
+
 ## The dog's body by itself, in every pose and coat: --mission=6 --kennel [--poses] [--coats] --shots=dir/.
 class Kennel extends Towns:
 	func _ready() -> void:
@@ -5189,7 +5290,7 @@ class Kennel extends Towns:
 				b.go(1.0 / 60.0)
 			f = b.point("head", Vector3(0, 0.71, 0.55))
 			await _view("coat_%d" % i, g + Vector3(1.75, 0.75, 1.35), g + Vector3(0, 0.40, 0), 36)
-			await _view("card_%d" % i, g + Vector3(1.35, 0.70, 1.55), g + Vector3(0, 0.46, 0.05), 34)
+			await _view("card_%d" % i, g + Vector3(1.35, 0.70, 1.55), g + Vector3(0, 0.43, 0.05), 42)
 			await _view("face_%d" % i, f + Vector3(0.36, 0.10, 0.62), f, 30)
 		print("DUEL done")
 		Game.leave()

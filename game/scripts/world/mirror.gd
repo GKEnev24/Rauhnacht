@@ -58,7 +58,7 @@ func _process(_dt: float) -> void:
 	# The eye turned over in the ice. A mirrored picture cannot be drawn, so it is drawn with left and right swapped
 	var t := cam.get_camera_transform()
 	var turn := func(v: Vector3) -> Vector3: return Vector3(v.x, -v.y, v.z)
-	_cam.global_transform = Transform3D(-turn.call(t.basis.x), turn.call(t.basis.y), turn.call(t.basis.z), Vector3(t.origin.x, 2.0 * best.global_position.y - t.origin.y, t.origin.z))
+	_cam.global_transform = Transform3D(-turn.call(t.basis.x), turn.call(t.basis.y), turn.call(t.basis.z), Vector3(t.origin.x, 2.0 * (best.global_position.y + best.mesh.get_aabb().get_center().y) - t.origin.y, t.origin.z))
 	_cam.fov = cam.fov
 	_cam.near = cam.near
 
@@ -68,13 +68,13 @@ func _nearest(cam: Camera3D) -> MeshInstance3D:
 	var least := REACH
 	var p := cam.global_position
 	for m: MeshInstance3D in get_tree().get_nodes_in_group("ice"):
-		var half: Vector2 = (m.mesh as PlaneMesh).size * 0.5
-		var q := p - m.global_position
+		var half: Vector2 = Vector2(m.mesh.get_aabb().size.x, m.mesh.get_aabb().size.z) * 0.5
+		var q := p - m.global_position - m.mesh.get_aabb().get_center()
 		var d := Vector2(maxf(absf(q.x) - half.x, 0.0), maxf(absf(q.z) - half.y, 0.0)).length()
 		if q.y < 0.05 or q.y > 80.0 or d >= least or not m.is_visible_in_tree():
 			continue
 		var corners := [Vector3(-half.x, 0, -half.y), Vector3(half.x, 0, -half.y), Vector3(-half.x, 0, half.y), Vector3(half.x, 0, half.y)]
-		if cam.get_frustum().any(func(f: Plane) -> bool: return corners.all(func(c: Vector3) -> bool: return f.is_point_over(m.global_position + c))):
+		if cam.get_frustum().any(func(f: Plane) -> bool: return corners.all(func(c: Vector3) -> bool: return f.is_point_over(m.global_position + m.mesh.get_aabb().get_center() + c))):
 			continue
 		best = m
 		least = d
