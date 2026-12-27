@@ -289,12 +289,12 @@ func _stones() -> void:
 	var land := wilds.valley.terrain
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
-	var all := {1: [], 2: []} # of Valley.ROCKS
-	for q: Array in [[7.5, -8.2, 1.0], [10.5, 9.0, 1.25], [14.2, -8.6, 0.8], [16.6, 6.8, 1.1], [18.8, -4.4, 0.9], [19.4, 3.4, 0.55], [12.8, 4.6, 1.0], [9.0, -4.8, 0.5], [15.6, -2.6, 0.45], [5.0, 8.4, 0.9], [4.2, -7.4, 0.8],
-		[25.0, -1.6, 0.6], [28.5, 5.6, 0.7], [33.0, 0.4, 0.55], [37.5, 3.6, 0.8], [43.0, -3.4, 0.7], [-6.0, 5.6, 0.7], [-9.5, -5.6, 0.8]]:
+	var all := {2: []} # of Valley.ROCKS
+	for q: Array in [[7.5, -8.2, 1.0], [10.5, 9.0, 1.25], [14.2, -8.6, 0.8], [16.6, 6.8, 1.1], [18.8, -4.4, 0.9], [19.4, 3.4, 0.55], [12.8, 4.6, 1.0], [5.0, 8.4, 0.9], [4.2, -7.4, 0.8],
+		[25.0, -1.6, 0.6], [28.5, 5.6, 0.7], [33.0, 0.4, 0.55], [37.5, 3.6, 0.8], [43.0, 1.3, 0.7], [-6.0, 5.6, 0.7], [-9.5, -5.6, 0.8]]:
 		var p := at(q[0], q[1])
 		p.y = land.height(p.x, p.z) - 0.12
-		all[1 if rng.randf() < 0.35 else 2].append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * q[2] * rng.randf_range(0.85, 1.15)), p))
+		all[2].append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * q[2] * rng.randf_range(0.85, 1.15)), p))
 	wilds.valley.lay(all, self)
 
 
