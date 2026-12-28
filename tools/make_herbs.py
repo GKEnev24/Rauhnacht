@@ -1,10 +1,11 @@
 """Where winter herbs grow: juniper, mugwort, Christmas roses and stumps that bleed resin, in the valley and beside the roads of the wide country.
 
-Run after make_steads.py. Reads land.json, trees.bin, rocks.bin, wide.json, wide_h.bin, wide_m.bin and steads.json, writes game/assets/land/herbs.json: rows of [x, z, kind].
+Run after make_steads.py; with --sides it adds only what grows beside the roads of the west and the east. Reads land.json, trees.bin, rocks.bin, wide.json, wide_h.bin, wide_m.bin and steads.json, writes game/assets/land/herbs.json: rows of [x, z, kind].
 """
 import json
 import math
 import re
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -14,7 +15,7 @@ from scipy.spatial import cKDTree
 
 ROOT = Path(__file__).resolve().parent.parent
 LAND = ROOT / "game/assets/land"
-M, W, H, HX, HZ = 8.0, 1281, 3841, 5120.0, 15360.0
+M, W, H, HX, HZ = 8.0, 3841, 3841, 15360.0, 15360.0
 KINDS = 4
 rng = np.random.default_rng(1212)
 read = lambda n: json.loads((LAND / n).read_text("utf8"))
@@ -68,7 +69,11 @@ def in_valley(x, z):
     return True
 
 
-grow(28, along(land["paths"]), 7, 30, 70, in_valley)
+SIDES = "--sides" in sys.argv
+if SIDES:
+    found = read("herbs.json")
+else:
+    grow(28, along(land["paths"]), 7, 30, 70, in_valley)
 
 # ---- The country outside
 h = np.fromfile(LAND / "wide_h.bin", "<f2").reshape(H, W).astype("f4")
@@ -91,5 +96,5 @@ def outside(x, z):
     return y.max() - y.min() < 3.0 and w.min() > 126
 
 
-grow(172, along(wide["roads"], 5.0), 8, 32, 260, outside)
+grow(330 if SIDES else 172, along(wide["roads"][24:] if SIDES else wide["roads"], 5.0), 8, 32, 260, outside)
 json.dump(found, open(LAND / "herbs.json", "w"), separators=(",", ":"))

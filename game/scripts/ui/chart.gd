@@ -10,10 +10,10 @@ signal marked
 
 const MARKS := 12
 
-const LAND := Vector2(10240, 30720)
+const LAND := Vector2(30720, 30720)
 const VALLEY := 1536.0
 ## Where the valley lies on the whole sheet: corner and size.
-const HEART := Vector4(0.5 - VALLEY / 10240.0 / 2.0, 0.5 - VALLEY / 30720.0 / 2.0, VALLEY / 10240.0, VALLEY / 30720.0)
+const HEART := Vector4(0.5 - VALLEY / LAND.x / 2.0, 0.5 - VALLEY / LAND.y / 2.0, VALLEY / LAND.x, VALLEY / LAND.y)
 const TASK := Color("8a6a2c")
 const HOME := Color("8a3f1c")
 const GAME := Color("5d6f7a")
@@ -24,9 +24,9 @@ const CAMP := Color("c9432a")
 const CLEARED := Color("a08a68")
 const PLACE := Color("d9c493")
 const MARK := Color("35586e")
+const LAKES := ["Moosheim Water", "The Long Mere", "Karfels Tarn", "The Kar Lake", "Alder Water", "The Silver Water", "Erlau Mere", "The Mist Lake", "Falkenau Water", "The Moor Eye", "Glass Tarn"]
 ## What is drawn as a house, and how many metres of it.
-const LAKES := ["Moosheim Water", "The Long Mere", "Karfels Tarn", "The Kar Lake", "Alder Water"]
-const HOUSES := {"house_a": 10.0, "house_b": 9.0, "house_c": 11.0, "house_d": 10.0, "inn": 15.0, "manor": 17.0, "farm": 11.0, "smithy": 9.0, "church": 18.0, "abbey": 34.0, "town_ruin": 9.0, "ruin": 10.0, "shrine": 5.0, "modular_fort_01": 14.0}
+const HOUSES := {"house_a": 10.0, "house_b": 9.0, "house_c": 11.0, "house_d": 10.0, "inn": 15.0, "manor": 17.0, "farm": 11.0, "smithy": 9.0, "church": 18.0, "abbey": 34.0, "town_ruin": 9.0, "ruin": 10.0, "shrine": 5.0, "modular_fort_01": 22.0}
 
 var valley: Valley
 var player: Player
@@ -50,11 +50,13 @@ var _scale := 0.0
 var _glide: Tween
 var _dragged := 0.0
 var _cross := false
+## Shown by a journey: it moves by itself, and what the player holds or presses does not move it.
+var still := false
 
 
 func _ready() -> void:
 	clip_contents = true
-	for q: Array in [[_paper, "wide_map", {"span": LAND / VALLEY, "seen": Fog.picture(), "veiled": 1.0}], [_heart, "map", {"laid": 1.0, "seen": Fog.picture(), "veiled": 1.0, "part": HEART}]]:
+	for q: Array in [[_paper, "wide_map", {"span": LAND / VALLEY, "seen": Fog.picture(), "clouds": Fog.CLOUDS, "veiled": 1.0}], [_heart, "map", {"laid": 1.0, "seen": Fog.picture(), "clouds": Fog.CLOUDS, "veiled": 1.0, "part": HEART}]]:
 		q[0].texture = load("res://assets/land/%s.jpg" % q[1])
 		q[0].expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		q[0].stretch_mode = TextureRect.STRETCH_SCALE
@@ -173,7 +175,7 @@ func _bell_at(p: Vector2) -> int:
 
 
 func _process(dt: float) -> void:
-	if _scale == 0.0:
+	if _scale == 0.0 or still:
 		return
 	var way := Input.get_vector("look_left", "look_right", "look_up", "look_down")
 	if not Game.gamepad:
@@ -195,7 +197,12 @@ func _process(dt: float) -> void:
 
 
 ## Roofs that are not of red tiles; as in tools/draw_map.py.
-const ROOF := {"church": Color("4a5c8a"), "abbey": Color("4a5c8a"), "manor": Color("78344a"), "inn": Color("ce782e"), "smithy": Color("5c4a46")}
+const ROOF := {"church": Color("4a5c8a"), "abbey": Color("4a5c8a"), "manor": Color("78344a"), "inn": Color("ce782e"), "smithy": Color("5c4a46"), "modular_fort_01": Color("78706e")}
+
+
+## A house so wide, or a wall, which lies along its own length and begins at its zero.
+static func roof_of(name_: String, wide: float) -> Rect2:
+	return Rect2(0.0, 0.0, wide * 0.17, wide) if name_ == "modular_fort_01" else Rect2(-wide / 2.0, -wide * 0.4, wide, wide * 0.8)
 
 
 func _draw_signs() -> void:
@@ -219,7 +226,7 @@ func _draw_signs() -> void:
 				if HOUSES.has(b[0]) and Fog.seen(b[1], b[2]):
 					var wide: float = maxf(HOUSES[b[0]] * _scale, 3.4)
 					_signs.draw_set_transform(spot(b[1], b[2]), -float(b[3]))
-					var roof := Rect2(-wide / 2.0, -wide * 0.4, wide, wide * 0.8)
+					var roof := roof_of(b[0], wide)
 					_signs.draw_rect(roof.grow(1.0), INK)
 					_signs.draw_rect(roof, ROOF.get(b[0], Color("b4452f")))
 	_signs.draw_set_transform(Vector2.ZERO)
@@ -254,8 +261,8 @@ func _draw_signs() -> void:
 	for q: Array in Waysides.signs():
 		var p := spot(q[0], q[1])
 		if q.size() > 5:
-			# Beside the roads: small, and paler once he has been there; the smallest only from nearer by
-			if q[6] < 9.0 and _scale < 0.16 or not sheet.has_point(p):
+			# Beside the roads: small, and paler once he has been there; the smallest only from nearer by, and none over the whole country, where they would cover the roads
+			if _scale < 0.09 or q[6] < 9.0 and _scale < 0.16 or not sheet.has_point(p):
 				continue
 			var r: float = q[6] * clampf(_scale * 2.2, 0.62, 1.25)
 			seal(_signs, p, r, q[2], CLEARED if q[3] else (CAMP if q[5] in ["barricade", "burnt", "tower", "robbers"] else PLACE))
@@ -326,7 +333,7 @@ func _draw_signs() -> void:
 		var p := spot(player.global_position.x, player.global_position.z)
 		you(_signs, p, player.facing)
 		taken.append(Rect2(p, Vector2.ZERO).grow(20))
-	if Game.gamepad:
+	if Game.gamepad and not still:
 		for d: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
 			_signs.draw_line(size / 2.0 + d * 7.0, size / 2.0 + d * 20.0, Look.BLOOD, 2.5, true)
 	for q: Array in names:

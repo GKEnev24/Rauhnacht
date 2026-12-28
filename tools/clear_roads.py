@@ -133,9 +133,9 @@ def main():
     land, wide = (json.loads((LAND / f).read_text("utf8")) for f in ("land.json", "wide.json"))
     n = 1537
     h = np.fromfile(LAND / "height.bin", "<f4").reshape(-1, n, n)[0]
-    far = np.fromfile(LAND / "wide_h.bin", "<f2").reshape(3841, 1281)
+    far = np.fromfile(LAND / "wide_h.bin", "<f2").reshape(3841, 3841)
     near_ = lambda x, z: h[np.clip(np.round(z + 768).astype(int), 0, n - 1), np.clip(np.round(x + 768).astype(int), 0, n - 1)]
-    far_ = lambda x, z: far[np.round((z + 15360) / 8).astype(int), np.round((x + 5120) / 8).astype(int)].astype(float)
+    far_ = lambda x, z: far[np.round((z + 15360) / 8).astype(int), np.round((x + 15360) / 8).astype(int)].astype(float)
     trees = cKDTree(np.fromfile(LAND / "trees.bin", "<f4").reshape(-1, 6)[:, [0, 2]])
     # Where the horse dealers, the coachmen and the smuggler wait (stable.gd, coach.gd, smuggler.gd)
     taken = cKDTree([(27.4, 244.3), (22.0, 247.5), (-220, 2407.7), (1041.8, 5118.4), (2239.5, 8818.3), (597.5, -2784.7), (3363.3, 376.2), (5.9, 361.7), (-352.1, 2605.1), (845.3, 5070.7), (2245.3, 8984.3),

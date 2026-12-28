@@ -156,6 +156,11 @@ func _ready() -> void:
 		r.main = self
 		r.args = args
 		add_child(r)
+	if args.has("rest"):
+		var r := Tests.Rest.new()
+		r.main = self
+		r.args = args
+		add_child(r)
 	if args.has("wanted"):
 		var r := Tests.Outlaws.new()
 		r.main = self
@@ -435,6 +440,10 @@ func _unhandled_input(e: InputEvent) -> void:
 			if e.is_action_pressed(Menu.TABS[i].to_lower()):
 				menu.journal(i)
 				return
+		if e.is_action_pressed("wait") and wilds and wilds.may_wait():
+			get_viewport().set_input_as_handled()
+			menu.pass_time()
+			return
 		if e.is_action_pressed("photo"):
 			get_viewport().set_input_as_handled()
 			menu.photo()

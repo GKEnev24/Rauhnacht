@@ -4,7 +4,8 @@ extends Node3D
 ## all the same. No sign shows him on the map until he has been found.
 
 ## Which place of wide.json (or Kaltental): where he stands, and which way he looks, which is towards the road.
-const NOOKS := {Town.KALTENTAL: [-39.3, 259.3, -0.61], 0: [-359.7, 2583.5, 1.11], 1: [950.8, 5350.6, 2.02], 5: [2233.9, 8868.7, -2.03], 8: [642.8, -2584.7, 1.24], 15: [3248.4, 218.7, 2.11]}
+const NOOKS := {Town.KALTENTAL: [-39.3, 259.3, -0.61], 0: [-359.7, 2583.5, 1.11], 1: [950.8, 5350.6, 2.02], 5: [2233.9, 8868.7, -2.03], 8: [642.8, -2584.7, 1.24], 15: [3248.4, 218.7, 2.11],
+	17: [-9640.9, 1282.9, -2.54], 34: [9874.4, -794.0, 0.23]}
 const FROM := 20.0
 const TILL := 5.0
 const SEEN := 90.0

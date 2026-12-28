@@ -5,9 +5,9 @@ extends Node3D
 const N := 1537
 const HALF := 768.0
 ## The country round it: samples across and down, metres between them, and half of the whole.
-const WIDE := Vector2i(1281, 3841)
+const WIDE := Vector2i(3841, 3841)
 const COARSE := 8.0
-const LIMIT := Vector2(5120.0, 15360.0)
+const LIMIT := Vector2(15360.0, 15360.0)
 const SMALL := 512
 ## Rings of ground, each twice as coarse as the one inside it. The finest is small enough to hold a footprint.
 const LEVELS := 8

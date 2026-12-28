@@ -3,7 +3,7 @@ class_name Jobs
 ## bring. There is always more of it, one piece at a time. A piece of work is a task like those of the neighbours (folk.gd), under the
 ## id "job", and Game.state.job holds it as long as it lasts.
 
-const PLACES := [0, 1, 2, 5, 7, 8, 9, 11, 12, 15, 16]
+const PLACES := [0, 1, 2, 5, 7, 8, 9, 11, 12, 15, 16, 17, 18, 20, 21, 23, 24, 25, 28, 29, 30, 32, 34, 35, 37, 38, 40, 41, 44, 45, 46, 48, 49]
 ## So many pieces of work done, and people know his name: a skill point each time.
 const RANKS := {5: "A man who can be asked", 15: "A name on the road", 30: "The one they send for"}
 const RAIDS := [["cage", "The Road Is Shut", "Three carts have turned back this week. There are masks beside the road, and they have a cage with them. It was empty when it was last seen. The council would like it to stay so."],

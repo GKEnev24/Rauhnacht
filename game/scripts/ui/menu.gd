@@ -85,7 +85,7 @@ func _unhandled_input(e: InputEvent) -> void:
 				settings()
 			"confirm":
 				title()
-			"title", "death", "credits", "loading":
+			"title", "death", "credits", "loading", "journey":
 				pass
 			_:
 				close()
@@ -244,6 +244,8 @@ func pause() -> void:
 	for i in TABS.size():
 		_add(v, TABS[i].to_lower(), TABS[i], func() -> void: journal(i))
 	_add(v, "b6", "Fighting", fighting)
+	if story and story.main.wilds and story.main.wilds.may_wait():
+		_add(v, "glass", "Pass the time", pass_time)
 	_add(v, "photo", "Take a picture", photo)
 	_add(v, "settings", "Settings", func() -> void: settings())
 	_add(v, "reload", "Reload checkpoint", func() -> void: retry.emit())
@@ -444,7 +446,7 @@ func settings() -> void:
 
 const HANDS := [
 	[["Walking"], ["forward", "Forward", "go_up"], ["back", "Back", "go_down"], ["left", "Left", "go_left"], ["right", "Right", "go_right"], ["sprint", "Sprint", "r4"], ["sneak", "Walk softly", "sneak"], ["interact", "Use, talk, rest", "use"],
-		["Books"], ["map", "Map", "map"], ["skills", "Skills", "skills"], ["quests", "Quests", "quests"], ["inventory", "Inventory", "inventory"], ["photo", "Take a picture", "photo"]],
+		["Books"], ["map", "Map", "map"], ["skills", "Skills", "skills"], ["quests", "Quests", "quests"], ["inventory", "Inventory", "inventory"], ["wait", "Pass the time", "hour"], ["photo", "Take a picture", "photo"]],
 	[["Fighting"], ["light", "Light attack", "axe_1"], ["heavy", "Heavy attack", "b6"], ["dodge", "Dodge", "dodge"], ["parry", "Parry", "b2"], ["lock", "Lock on", "target"], ["heal", "Drink a flask", "flask"], ["aim", "Raise the crossbow", "crossbow"], ["stow", "Stow or draw the axe", "blade"],
 		["Powers"], ["ability_1", "chain"], ["ability_2", "ember"], ["ability_3", "frost"], ["ability_4", "hour"]]]
 
@@ -991,6 +993,14 @@ func _map(body: HBoxContainer) -> void:
 	chart.marked.connect(fill)
 	side.add_child(Look.gap(8))
 	side.add_child(Look.rule())
+	if story and _may_travel():
+		var onward: Dictionary = story.main.wilds.onward
+		if not onward.is_empty():
+			_add(side, "road", "Go on to %s" % onward.name, func() -> void:
+				close()
+				story.main.wilds.go_on(), 25)
+		if story.main.wilds.may_wait():
+			_add(side, "glass", "Pass the time", pass_time, 25)
 	side.add_child(Look.label("Travel by bell", 28, Look.BRASS, "caps"))
 	if valley.land.shrines.size() > 0 and Game.state.shrines.is_empty() and not Game.has("y6"):
 		side.add_child(Look.para("Rest at a bell shrine, and you can come back to it from anywhere.", 24, Look.DIM, "italic"))
@@ -1025,6 +1035,49 @@ func _map(body: HBoxContainer) -> void:
 		h.add_child(dot)
 		h.add_child(Look.label(k[2], 22, Look.DIM))
 		side.add_child(h)
+
+
+## The way to another place, walked by a small figure over the map (see Journey). What it was that ended it.
+func journey(way: PackedVector2Array, by: String, goal: String, fare := 0) -> Dictionary:
+	_show("journey", 1.0)
+	_root.modulate.a = 1.0
+	var j := Journey.make(story.main.wilds, way, by, goal, fare)
+	_root.add_child(Look.fill(j))
+	var end: Dictionary = await j.done
+	close()
+	return end
+
+
+## How long he wants to wait: the hours are counted off, and the sky says what they will bring.
+func pass_time() -> void:
+	_show("wait", 0.72)
+	_shade_left()
+	var v := _column(700)
+	v.add_child(Look.label("Pass the time", 64, Look.BONE, "caps"))
+	v.add_child(Look.para("You wait where you are. It does not heal you, as a bed does, and out on the roads the night is not always quiet.", 25, Look.DIM))
+	v.add_child(Look.gap(14))
+	var now := Town.hour()
+	var hours := [1]
+	var line := Look.label("", 34, Look.BRASS, "caps")
+	var tell := func() -> void:
+		var h := fposmod(now + hours[0], 24.0)
+		line.text = "Until %d:%02d, %s" % [int(h), int(h * 6.0) % 6 * 10, "night" if h < 5.5 or h >= 18.5 else ("early morning" if h < 8.5 else ("day" if h < 14.0 else ("afternoon" if h < 16.5 else "evening")))]
+	var count := Dial.words("glass", "Hours", range(1, 25).map(func(i: int) -> String: return "1 hour" if i == 1 else "%d hours" % i), 0)
+	count.changed.connect(func(to: Variant) -> void:
+		hours[0] = int(to) + 1
+		tell.call())
+	tell.call()
+	v.add_child(line)
+	v.add_child(count)
+	v.add_child(Look.gap(10))
+	var go := func(h: float) -> void:
+		close()
+		story.main.wilds.pass_time(h)
+	_add(v, "done", "Wait so long", func() -> void: go.call(float(hours[0])))
+	for q: Array in [["resume", "Until morning", 7.0], ["peak", "Until noon", 12.0], ["hour", "Until evening", 17.0], ["nights", "Until midnight", 0.0]]:
+		_add(v, q[0], q[1], func() -> void: go.call(fposmod(q[2] - now - 0.02, 24.0) + 0.02), 28)
+	_add(v, "back", "Not now", close, 28)
+	_focus_first(v)
 
 
 func _may_travel() -> bool:
@@ -1239,14 +1292,20 @@ func _follow(side: Control, what: String, tall := 28) -> void:
 	if story == null:
 		return
 	var on: bool = Game.state.track == what
-	if on and what == "":
-		side.add_child(_noted("done", "The compass follows the story", Look.BRASS))
+	var offer := func(id: String, words: String, to: String) -> void:
+		_add(side, id, words, func() -> void:
+			Game.state.track = to
+			story.hud._steer_t = 0.0
+			story.main.wilds.save()
+			journal(TABS.find("Map" if what in ["mark", "home"] else "Quests")), tall)
+	if not on:
+		offer.call("map", {"mark": "Follow the mark", "home": "Show me the way home"}.get(what, "Let the compass follow this"), what)
 		return
-	_add(side, "story" if on else "map", "Follow the story again" if on else ({"mark": "Follow the mark", "home": "Show me the way home"}[what] if what in ["mark", "home"] else "Let the compass follow this"), func() -> void:
-		Game.state.track = "" if on else what
-		story.hud._steer_t = 0.0
-		story.main.wilds.save()
-		journal(TABS.find("Map" if what in ["mark", "home"] else "Quests")), tall)
+	if what == "":
+		side.add_child(_noted("done", "The compass follows the story", Look.BRASS))
+	else:
+		offer.call("story", "Follow the story again", "")
+	offer.call("back", "Follow nothing", "none")
 
 
 ## What there is to find and to do outside the valley.
@@ -1324,7 +1383,7 @@ func _beyond(rows: Array) -> void:
 					story.main.dog.dress(i)
 					journal(TABS.find("Quests")), 25), "paw"])
 	rows.append(["wagons", "Lost wagons", "%d of %d" % [W.count("wagon"), W.WAGONS.size()], Look.BONE, func(s: Control) -> void:
-		_page(s, "letter", "Side quest", "Lost wagons", "Ten wagons never arrived. The baggage is still there, and so are the letters. A small lamp burns beside each of them, and nobody knows who fills it.")
+		_page(s, "letter", "Side quest", "Lost wagons", "Eighteen wagons never arrived. The baggage is still there, and so are the letters. A small lamp burns beside each of them, and nobody knows who fills it.")
 		s.add_child(_measure(W.count("wagon") / float(W.WAGONS.size()))), "letter"])
 	rows.append(["trails", "Four old names", "%d of %d" % [W.count("trail"), W.TRAILS.size()], Look.BONE, func(s: Control) -> void:
 		_page(s, "paw", "Hunting", "Four old names", "Hunters talk about four animals, and no two of them tell it the same way. Find the first tracks beside a road and follow the prints in the snow. Go softly for the last hundred steps, and bring a crossbow.")
@@ -1332,11 +1391,11 @@ func _beyond(rows: Array) -> void:
 			s.add_child(_tally(Beast.KINDS[W.TRAILS[i][0]].name, W.found("trail%d" % i))), "paw"])
 	var caught := Angling.FISH.keys().filter(func(f: String) -> bool: return W.best("fish_" + f) > 0.0)
 	rows.append(["scales", "The angler's book", "%d of %d" % [caught.size(), Angling.FISH.size()], Look.BONE, func(s: Control) -> void:
-		_page(s, "fisher", "Fishing", "The angler's book", "Six lakes, eleven kinds of fish, and no lake holds them all. The heaviest of each kind is written down here.")
+		_page(s, "fisher", "Fishing", "The angler's book", "Twelve lakes, eleven kinds of fish, and no lake holds them all. The heaviest of each kind is written down here.")
 		for f: String in Angling.FISH:
 			s.add_child(_tally("%s, %.2f kg" % [Rules.GOODS[f].name, W.best("fish_" + f)] if f in caught else "%s: %s" % [Rules.GOODS[f].name, _waters(f)], f in caught)), "fisher"])
 	rows.append(["contests", "Matches and rides", "%d of %d" % [W.count("rink") + W.count("butts") + W.count("bout") + W.count("ride") + W.count("run"), W.RINKS.size() + W.BUTTS.size() + W.BOUTS.size() + W.RIDES.size() + W.RUNS.size()], Look.BONE, func(s: Control) -> void:
-		_page(s, "horseshoe", "For coins", "Matches and rides", "Ice-stock on three lakes, the butts at Unterau, Obergmünd and Wolfsgrund, a ring for bare hands behind the inns of Lindtal, Unterau, Obergmünd and Salzbrück, four roads where the mare may run as she likes, and four that are steep enough for a sledge. Whoever wins everywhere at one of them gets a skill point.")
+		_page(s, "horseshoe", "For coins", "Matches and rides", "Ice-stock on five lakes, crossbow butts outside six villages, a ring for bare hands behind four inns, seven roads where the mare may run as she likes, and seven that are steep enough for a sledge. Whoever wins everywhere at one of them gets a skill point.")
 		for q: Array in [["rink", W.RINKS, "Ice-stock"], ["butts", W.BUTTS, "Shooting"]]:
 			s.add_child(_tally("%s: won at %d of %d. Best: %d" % [q[2], W.count(q[0]), q[1].size(), int(W.best(q[0]))], W.count(q[0]) == q[1].size()))
 		for i in W.BOUTS.size():
@@ -1409,7 +1468,7 @@ func _glimpse(at: Vector3, id: String, wax: Color) -> Control:
 	pic.stretch_mode = TextureRect.STRETCH_SCALE
 	pic.custom_minimum_size = size
 	pic.set_meta("glimpse", true)
-	pic.material = Mats.shader("map", {"seen": Fog.picture(), "veiled": 1.0, "part": Vector4(0, 0, 1, 1) if abroad else Chart.HEART})
+	pic.material = Mats.shader("map", {"seen": Fog.picture(), "clouds": Fog.CLOUDS, "veiled": 1.0, "part": Vector4(0, 0, 1, 1) if abroad else Chart.HEART})
 	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var over := Control.new()
 	over.mouse_filter = Control.MOUSE_FILTER_IGNORE

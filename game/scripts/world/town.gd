@@ -9,7 +9,7 @@ extends Node3D
 const HOUSES := {"house_a": [3.25, 8.0], "house_b": [3.0, 6.5], "house_c": [3.5, 9.5], "house_d": [3.75, 7.0], "inn": [4.5, 13.0], "manor": [5.0, 15.0], "farm": [3.5, 9.0], "tent": [1.6, 3.0]}
 ## Kaltental is not among the places of wide.json: this number stands for it.
 const KALTENTAL := 1000
-const MANY := {"city": 46, "village": 13, "hamlet": 7, "mine": 8, "abbey": 5, "burnt": 3, "farm": 2, "fort": 6}
+const MANY := {"city": 46, "village": 13, "hamlet": 7, "mine": 8, "abbey": 5, "burnt": 3, "farm": 2, "fort": 14}
 ## The voice somebody has, the bodies that go with it, and whether that is a man.
 const KINDS := [["burgher", ["burgher", "farmer_a"], true], ["youth", ["youth", "farmer_b"], true], ["maid", ["maid", "woman_1"], false], ["granny", ["granny", "wife_b"], false], ["man_1", ["farmer_a", "farmer_b"], true], ["man_2", ["man_2"], true], ["woman_1", ["wife_a", "wife_b"], false]]
 const MEN := ["Alois", "Balthasar", "Christoph", "Dionys", "Emmeram", "Florian", "Gregor", "Heinrich", "Ildefons", "Jobst", "Kaspar", "Leonhard", "Melchior", "Nepomuk", "Oswald", "Pius", "Quirin", "Rupert", "Sebald", "Thaddäus", "Ulrich", "Valentin", "Wendelin", "Xaver", "Zacharias"]
@@ -237,12 +237,15 @@ func _muster(i: int) -> void:
 		_notices = story.spot(Jobs.where(folk, i), "Read the notices", func() -> void: story.main.menu.board(i), 2.4, func() -> bool: return not story.busy and not story.player.small and not story.player.unarmed and story.offer.is_empty() and story.alive_foes().is_empty())
 	var tents: int = q[6].filter(func(b: Array) -> bool: return b[0] == "tent").size()
 	_pitch()
-	while all.size() < (MANY[q[5]] if q[5] != "fort" else tents * 2):
+	var fort: bool = q[5] == "fort"
+	while all.size() < (MANY[q[5]] if not fort else maxi(tents * 2, MANY.fort)):
 		var kind: Array = KINDS[rng.randi() % KINDS.size()]
-		var r := _body("one%d" % all.size(), "", kind[0], kind[1][rng.randi() % kind[1].size()], rng)
+		# A garrison is made of soldiers, and of two or three who cook and mend for them
+		var arms: bool = fort and kind[2]
+		var r := _body("one%d" % all.size(), "", kind[0], "soldier" if arms else kind[1][rng.randi() % kind[1].size()], rng)
 		r.name = _name(kind[0], rng)
 		# Most are about all day; some stay in, and two keep the night watch and sleep by day
-		r.job = "home" if rng.randf() < 0.14 and q[5] != "fort" else ("watch" if q[5] == "city" and all.size() % 21 == 0 else "about")
+		r.job = "home" if rng.randf() < 0.14 and not fort else ("watch" if q[5] == "city" and all.size() % 21 == 0 or arms and all.size() % 3 == 0 else "about")
 		if r.job == "watch":
 			r.off = 12.0
 		lodge.call(r)
@@ -389,7 +392,8 @@ func _find_haunts(q: Array) -> void:
 ## Room for a body.
 func _clear(p: Vector3) -> bool:
 	var at := Vector2(p.x, p.z)
-	return _walls.all(func(h: Array) -> bool: return not through(h, at, at + Vector2(0.01, 0.0), 0.5))
+	# A little less than the half metre between a door and its step: far out numbers are only good to a millimetre
+	return _walls.all(func(h: Array) -> bool: return not through(h, at, at + Vector2(0.01, 0.0), 0.45))
 
 
 ## A stool that stands here. Whoever sits down by it draws it under them, see Actor.
@@ -1337,6 +1341,11 @@ func lie_down() -> void:
 		story.player.control = true
 		await story.fade_in(1.2)
 		wilds.save()
+
+
+## The clock has been moved: everyone is at once where they belong now.
+func settle() -> void:
+	_new = 0.0
 
 
 func sleep_until(h: float) -> void:

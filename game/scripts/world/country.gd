@@ -201,11 +201,10 @@ static func build(root: Node3D, spots: Array, i: int, ways: Waysides) -> void:
 				_find(rng, 1.8)
 				ways.wilds.save(), 2.4, once))
 		"cairn":
-			var y := 0.0
+			var y := -0.06
 			for n in 5:
 				var size: float = [0.62, 0.46, 0.34, 0.24, 0.16][n]
-				_stone(root, at + Vector3(rng.randf_range(-0.05, 0.05), y, rng.randf_range(-0.05, 0.05)), size, rng.randf() * TAU)
-				y += size * 0.52
+				y = _stone(root, at + Vector3(rng.randf_range(-0.03, 0.03), y, rng.randf_range(-0.03, 0.03)), size, rng.randf() * TAU) - at.y
 			if done:
 				_stone(root, at + Vector3.UP * y, 0.11, 1.0)
 				return
@@ -230,11 +229,10 @@ static func build(root: Node3D, spots: Array, i: int, ways: Waysides) -> void:
 		"feeder":
 			_rack(root, spots, at, turn, done, ways, use, rng)
 		"view":
-			var y := 0.0
+			var y := -0.08
 			for n in 3:
 				var size: float = [0.8, 0.55, 0.38][n]
-				_stone(root, at + Vector3(0.05 * n, y, 0), size, rng.randf() * TAU)
-				y += size * 0.5
+				y = _stone(root, at + Vector3(0.04 * n, y, 0), size, rng.randf() * TAU) - at.y
 			Contest._part(root, Contest._box(Vector3(0.16, 3.1, 0.16)), "beam", at - f * 0.5 + Vector3.UP * 1.4, Vector3(0, turn, 0.015), 0.5)
 			Contest._part(root, Contest._box(Vector3(1.15, 0.15, 0.14)), "beam", at - f * 0.5 + Vector3.UP * 2.35, Vector3(0, turn, 0.015), 0.8)
 			use.call(at + f * 1.2, "arms_folded", 2.4, func() -> void:
@@ -267,14 +265,22 @@ static func _find(rng: RandomNumberGenerator, rich: float) -> void:
 		5: Game.add_goods("bread", 2)
 
 
-static func _stone(root: Node3D, at: Vector3, size: float, turn: float) -> void:
+## Lays a stone on what is at that height, and says how high the next one lies: a little bedded in it.
+static func _stone(root: Node3D, at: Vector3, size: float, turn: float) -> float:
 	var m := Mats.prop("boulder_01", 0.45)
 	root.add_child(m)
-	m.global_position = at - Vector3.UP * size * 0.06
+	m.global_position = at
 	m.rotation.y = turn
-	m.scale = Vector3(1.0, 0.62, 1.0) * size * 0.62
+	m.scale = size * 0.62 * Vector3.ONE
+	var low := INF
+	var top := -INF
 	for g: MeshInstance3D in m.find_children("*", "MeshInstance3D", true, false):
 		g.visibility_range_end = 130.0
+		var box := g.global_transform * g.mesh.get_aabb()
+		low = minf(low, box.position.y)
+		top = maxf(top, box.end.y)
+	m.global_position.y += at.y - low
+	return at.y + (top - low) * 0.8
 
 
 ## A stick with a rag on it: whoever knows, knows.

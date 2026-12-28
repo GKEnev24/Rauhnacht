@@ -1,6 +1,6 @@
-"""The two walled cities of the country: Salzbrück in the south and Obergmünd in the north.
+"""The four walled cities of the country: Salzbrück in the south, Obergmünd in the north, Silberach in the west and Marktau in the east.
 
-Run after make_wide.py and before make_steads.py. Levels the ground they stand on (wide_h.bin), draws their streets into the road
+Run after make_sides.py and before make_steads.py; with --sides it leaves the seventeen old places as they are. Levels the ground they stand on (wide_h.bin), draws their streets into the road
 mask (wide_m.bin) and lays them out anew in wide.json: a market square with stalls and a well, streets round and across, houses wall
 beside wall with their doors to the street, and the town wall with a gate on every road. The bell of a place stays where it was.
 Every place in wide.json gets one more entry: its streets, along which the people who live there walk (game/scripts/world/town.gd).
@@ -9,6 +9,7 @@ Running it twice changes nothing.
 import io
 import json
 import math
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -16,8 +17,9 @@ from PIL import Image
 from scipy.spatial import cKDTree
 
 OUT = Path(__file__).resolve().parent.parent / "game/assets/land"
-M, W, H, HX, HZ = 8.0, 1281, 3841, 5120.0, 15360.0
-CITIES = {"Salzbrück": 118, "Obergmünd": 100}
+M, W, H, HX, HZ = 8.0, 3841, 3841, 15360.0, 15360.0
+CITIES = {"Salzbrück": 118, "Obergmünd": 100, "Silberach": 112, "Marktau": 108}
+OLD = 17 if "--sides" in sys.argv else 0
 # name: width along the street, depth, both without the eaves
 HOUSES = {"house_a": (8, 6.5), "house_b": (6.5, 6), "house_c": (9.5, 7), "house_d": (7, 7.5), "inn": (13, 9), "manor": (15, 10), "church": (9, 21), "smithy": (7.6, 6)}
 
@@ -190,6 +192,8 @@ def city(place, r, seed):
 
 
 for i, p in enumerate(land["places"]):
+    if i < OLD:
+        continue
     if p[0] in CITIES:
         p[4] = CITIES[p[0]]
         p[5] = "city"

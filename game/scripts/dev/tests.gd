@@ -1248,8 +1248,8 @@ class Wild extends Node:
 		await get_tree().create_timer(2.0).timeout
 		print("WILD rested: menu %s, shrines %s" % [main.menu.open, Game.state.shrines])
 		main.menu.close()
-		main.wilds.arrive(1)
-		await get_tree().create_timer(2.5).timeout
+		Journey.fate = "none"
+		await main.wilds.arrive(1)
 		print("WILD travelled to %s (bell at %s)" % [main.player.global_position, land.shrines[1]])
 		await use(g.ground(Vector3(Lore.NAMES[0][2], 0, Lore.NAMES[0][3])))
 		print("WILD names %s" % [Game.state.names])
@@ -1659,7 +1659,9 @@ class Towns extends Folks:
 		var out := func() -> Array: return town.all.filter(func(r: Dictionary) -> bool: return r.a != null)
 		var here: Array = out.call()
 		_tell("%s: %d live here, %d in the street round him" % [ascii(row[0]), town.all.size(), here.size()], here.size() >= mini(8, town.all.size() / 2) or args.get("part", "") == "bed")
-		var off := here.filter(func(r: Dictionary) -> bool: return absf(r.a.global_position.y - main.valley.terrain.height(r.a.global_position.x, r.a.global_position.z)) > 0.12)
+		var off := here.filter(func(r: Dictionary) -> bool: return r.want != "bed" and absf(r.a.global_position.y - main.valley.terrain.height(r.a.global_position.x, r.a.global_position.z)) > 0.12)
+		for r: Dictionary in off:
+			print("DUEL off the ground: %s at %s, %.2f, wants %s, pose %s" % [r.key, r.a.global_position, r.a.global_position.y - main.valley.terrain.height(r.a.global_position.x, r.a.global_position.z), r.want, r.spot])
 		_tell("all of them on the ground", off.is_empty())
 		if args.get("part", "") == "bed":
 			await _indoors(row)
@@ -1688,6 +1690,11 @@ class Towns extends Folks:
 		for r: Dictionary in town.all:
 			none += int(r.house < 0 or beds.has([r.house, r.bed]))
 			beds[[r.house, r.bed]] = true
+		if none > 0:
+			for h: Array in row[6]:
+				if Town.HOUSES.has(h[0]):
+					print("DUEL house %s: door %s, clear %s" % [h[0], town.door_of(h), town._clear(town.door_of(h))])
+			print("DUEL lodged: ", town.all.map(func(r: Dictionary) -> String: return "%s/%s" % [r.house, r.get("bed", "-")]))
 		_tell("everyone has a bed of their own, %d without" % none, none == 0)
 		var keeps: Array = town.all.filter(func(r: Dictionary) -> bool: return r.shop.begins_with("st_"))
 		_tell("%d stalls sell something, %d of their keepers stand there" % [keeps.size(), keeps.filter(func(r: Dictionary) -> bool: return r.a != null).size()], row[5] != "city" or keeps.size() >= 4 and keeps.all(func(r: Dictionary) -> bool: return r.a != null))
@@ -2466,6 +2473,14 @@ class Explorer extends Chase:
 			return
 		if part.contains("land"):
 			await _land()
+		if part.contains("trip"):
+			await _trip()
+		if part.contains("mishap"):
+			await _mishaps()
+		if part.contains("hours"):
+			await _hours()
+		if part.contains("sides"):
+			await _sides()
 		if part.contains("stable"):
 			await _stable()
 		if part.contains("finish"):
@@ -2500,6 +2515,174 @@ class Explorer extends Chase:
 			await _horse()
 		print("DUEL done")
 		Game.leave()
+
+	func _journey() -> Journey:
+		return main.menu.find_children("*", "Journey", true, false)[0] if main.menu.open == "journey" else null
+
+	## The figure walks over the map to another bell, faster when he wants, and by wagon.
+	func _trip() -> void:
+		var bells: Array = main.valley.land.shrines
+		var row := func(n: String) -> int: return range(bells.size()).filter(func(i: int) -> bool: return bells[i][0] == n)[0]
+		Fog.read("")
+		Fog._recalled = true
+		Journey.fate = "none"
+		_to(Vector3(bells[row.call("Unterau")][1] + 3.0, 0, bells[row.call("Unterau")][3]))
+		await _wait(2.0)
+		var hour: float = Game.state.hour
+		var to: int = row.call("Föhrenbad")
+		main.wilds.arrive(to)
+		await _until(func() -> bool: return _journey() != null, 5.0)
+		var j := _journey()
+		await _wait(0.5)
+		var frames := Engine.get_process_frames()
+		var began := Time.get_ticks_usec()
+		await _until(func() -> bool: return j._at > j._long * 0.45, 20.0)
+		print("  a picture of the journey every %.1f ms" % ((Time.get_ticks_usec() - began) / 1000.0 / (Engine.get_process_frames() - frames)))
+		await _shot("trip_foot")
+		var off := (j._stand.position + j._stand.size / 2.0).distance_to(j._chart.spot(j._point(j._at).x, j._point(j._at).y))
+		_tell("the figure stands on its road: %.1f km, %.1f points off" % [j._long / 1000.0, off], off < 1.0)
+		_tell("the clouds have parted behind it, not before it", Fog.seen(j._point(j._at * 0.6).x, j._point(j._at * 0.6).y) and not Fog.seen(j._point(j._at + 900.0).x, j._point(j._at + 900.0).y))
+		var long := j._long
+		await _until(func() -> bool: return main.menu.open == "" and p.control, 25.0)
+		await _wait(0.8)
+		_tell("he stands at the bell of %s" % Towns.ascii(bells[to][0]), p.global_position.distance_to(Vector3(bells[to][1], p.global_position.y, bells[to][3])) < 6.0 and not get_tree().paused and not get_tree().root.disable_3d)
+		_tell("it took %.1f hours" % (Game.state.hour - hour), absf(Game.state.hour - hour - (long / Journey.PACE.foot if main.wilds.time_is_his() else 0.0)) < 0.25)
+		await _shot("trip_there")
+		# In a hurry
+		began = Time.get_ticks_msec()
+		main.wilds.arrive(row.call("Hohenwart"))
+		await _until(func() -> bool: return _journey() != null, 5.0)
+		await _wait(0.5)
+		var press := InputEventAction.new()
+		press.action = "interact"
+		press.pressed = true
+		Input.parse_input_event(press)
+		await _until(func() -> bool: return main.menu.open == "" and p.control, 25.0)
+		_tell("in a hurry it takes %.1f s" % ((Time.get_ticks_msec() - began) / 1000.0), Time.get_ticks_msec() - began < 6500)
+		# By wagon, at night
+		Game.state.hour = 20.0
+		Game.state.coins = 200
+		_to(main.wilds.carter.where(6) + Vector3(3, 0, 0))
+		await _wait(1.0)
+		main.wilds.carter.ride(5)
+		await _until(func() -> bool: return _journey() != null, 5.0)
+		j = _journey()
+		await _until(func() -> bool: return j._at > j._long * 0.4, 20.0)
+		await _shot("trip_wagon")
+		await _until(func() -> bool: return main.menu.open == "" and p.control, 25.0)
+		_tell("and the wagon takes him to Föhrenbad", p.global_position.distance_to(main.wilds.carter.where(5)) < 12.0)
+
+	## Everything that can stop him, and going on afterwards.
+	func _mishaps() -> void:
+		var bells: Array = main.valley.land.shrines
+		var a: Array = bells.filter(func(q: Array) -> bool: return q[0] == "Unterau")[0]
+		var to: int = range(bells.size()).filter(func(i: int) -> bool: return bells[i][0] == "Salzbrück")[0]
+		Game.state.coins = 60
+		Game.state.goods = {"venison": 2}
+		for id: String in Journey.MISHAPS:
+			if args.has("only") and not id in args.only.split(","):
+				continue
+			for k in Journey.MISHAPS[id][4].size():
+				Journey.fate = id
+				_to(Vector3(a[1] + 3.0, 0, a[3]))
+				p.hp = p.max_hp
+				await _wait(0.3)
+				var was := [Game.state.hour, Game.state.coins, p.hp]
+				var by: String = Journey.MISHAPS[id][0]
+				main.wilds.travel({"at": Vector3(bells[to][1] + 2.6, 0, bells[to][3] + 2.6), "face": 0.0, "name": "Salzbrück", "by": by if by != "" else "foot", "fare": 9})
+				await _until(func() -> bool: return _journey() != null and _journey()._halted, 15.0)
+				var j := _journey()
+				if j == null or j._panel == null:
+					_tell("%s stops him" % id, false)
+					continue
+				await _wait(0.5)
+				if k == 0:
+					await _shot("mishap_" + id)
+				var what: String = Journey.MISHAPS[id][4][k][2]
+				Journey.fate = "none"
+				j._choose(what)
+				await _wait(0.4)
+				if k == 1:
+					await _shot("mishap_%s_%s" % [id, what])
+				var on: Array = main.menu.find_children("*", "Button", true, false)
+				if not on.is_empty() and is_instance_valid(j) and j._halted:
+					(on[0] as Button).pressed.emit()
+				await _until(func() -> bool: return main.menu.open == "" and p.control, 25.0)
+				await _wait(0.5)
+				var foes := get_tree().get_nodes_in_group("fighters").filter(func(f: Node) -> bool: return f is Foe and f.team != 0 and f.alive())
+				var there := p.global_position.distance_to(Vector3(bells[to][1], p.global_position.y, bells[to][3])) < 8.0
+				print("  %s, %s: %+.1f h, %+d coins, %+.0f hp, %s" % [id, what, Game.state.hour - was[0], Game.state.coins - was[1], p.hp - was[2], "arrived" if there else "%d foes" % foes.size()])
+				_tell("%s, %s ends well" % [id, what], there and foes.is_empty() or not there and foes.size() >= 2 and not main.wilds.onward.is_empty())
+				if not there:
+					await _wait(1.2)
+					if id == "robbers" and k == 0:
+						await _shot("mishap_fight")
+					for f: Foe in foes:
+						f._die(p)
+					await _until(func() -> bool: return not main.story.offer.is_empty(), 14.0)
+					_tell("then he is asked whether he goes on", not main.story.offer.is_empty())
+					await _wait(0.9)
+					await _shot("mishap_go_on")
+					main.story._worded.emit(0)
+					await _until(func() -> bool: return _journey() != null, 5.0)
+					await _until(func() -> bool: return main.menu.open == "" and p.control, 25.0)
+					await _wait(0.5)
+					_tell("and comes there in the end", p.global_position.distance_to(Vector3(bells[to][1], p.global_position.y, bells[to][3])) < 8.0)
+
+	## Letting the hours go by: in the open, and among people.
+	func _hours() -> void:
+		Game.state.hour = 13.0
+		var road: Array = main.valley.wide.plan.roads[2]
+		for q: Array in [["open", Vector3(road[40][0], 0, road[40][1])], ["town", Vector3(main.valley.wide.plan.places[1][1], 0, main.valley.wide.plan.places[1][3] + 12.0)]]:
+			_to(q[1])
+			await _wait(4.0)
+			Game.state.hour = 11.0
+			main.story.sky_now(0.1)
+			p.hp = p.max_hp * 0.5
+			_tell("%s: he may wait" % q[0], main.wilds.may_wait())
+			main.menu.pass_time()
+			await _wait(0.5)
+			await _shot("hours_page_" + q[0])
+			var from: float = Game.state.hour
+			await _point(_button("Until evening"))
+			await _wait(1.6)
+			await _shot("hours_" + q[0])
+			await _until(func() -> bool: return p.control and p.state == "move", 14.0)
+			_tell("%s: from %.1f to %.1f, no healthier than before" % [q[0], from, Game.state.hour], absf(fposmod(Game.state.hour, 24.0) - 17.0) < 0.2 and p.hp < p.max_hp * 0.62)
+			_tell("the sky is that of the hour: %s" % main.story.air.current, main.story.air.current == main.story.weather())
+			await _wait(1.0)
+			await _shot("hours_after_" + q[0])
+		var f := Foe.spawn(main, "runner", p.global_position + Vector3(4, 0.2, 4))
+		f.wake()
+		await _wait(0.2)
+		_tell("not while somebody is after him", not main.wilds.may_wait())
+		f._die(null)
+
+	## The west and the east: every new place from above and from its road, with its people, its wagon and its bell.
+	func _sides() -> void:
+		var places: Array = main.valley.wide.plan.places
+		var first := int(args.get("from", 17))
+		for i in range(first, mini(int(args.get("to", places.size())), places.size())):
+			var q: Array = places[i]
+			var at := Vector3(q[1], 0, q[3])
+			_to(Vector3(q[7][0] + 2.0, 0, q[7][1] + 2.0))
+			await _wait(5.0)
+			var g := main.valley.terrain
+			var y := g.height(at.x, at.z)
+			_tell("%d %s (%s): %d people, %.1f m off its height" % [i, Towns.ascii(q[0]), q[5], main.wilds.town.all.size(), absf(y - q[2])], (main.wilds.town.all.size() > 1 or not Town.MANY.has(q[5])) and absf(y - q[2]) < 3.0)
+			var off := 0.0
+			for b: Array in q[6]:
+				if Town.HOUSES.has(b[0]):
+					var up := 0.0
+					for e: Vector2 in [Vector2(4, 4), Vector2(-4, 4), Vector2(4, -4), Vector2(-4, -4)]:
+						up = maxf(up, absf(g.height(b[1] + e.x, b[2] + e.y) - g.height(b[1], b[2])))
+					off = maxf(off, up)
+			if off > 1.6:
+				print("  a house on a slope of %.1f m" % off)
+			await _view(Vector3(q[1] + q[4] * 0.9, y + 48.0, q[3] + q[4] * 1.35), Vector3(q[1], y, q[3]), "side_%02d" % i, 58)
+			if Carter.STOPS.has(i):
+				_to(main.wilds.carter.where(i) + Vector3(4, 0, 4))
+				_tell("  its wagon", await _until(func() -> bool: return main.wilds.carter._at == i, 4.0))
 
 	## Fifteen seconds of going for a walk, seen as the player sees it: --part=stroll [--road=3 or --street=0 --leg=40 --hour=10.5 --jog=8]; for --write-movie.
 	func _stroll() -> void:
@@ -3385,6 +3568,7 @@ class Explorer extends Chase:
 		await _shot("wagon_page")
 		main.menu.close()
 		var cost := Carter.price(c.far(0))
+		Journey.fate = "none"
 		await c.ride(0)
 		await _wait(1.0)
 		_tell("in Unterau for %d coins: %.1f m from the wagon" % [cost, p.global_position.distance_to(c.where(0))], Game.state.coins == 100 - cost and p.global_position.distance_to(c.where(0)) < 6.0 and p.control)
@@ -3574,6 +3758,24 @@ class Explorer extends Chase:
 		Game.state.track = "talk:rosa"
 		await _wait(0.6)
 		_tell("or to somebody he has heard of: %s" % main.hud.aim[1], main.hud.aim[2] == "subtitles")
+		main.menu._entry["quests"] = "l_rosa"
+		main.menu.journal(2)
+		await _wait(0.5)
+		b = _button("Follow nothing")
+		_tell("whatever is followed can be let go", b != null)
+		if b:
+			await _point(b)
+		await _shot("book_nothing")
+		main.menu.close()
+		await _wait(0.6)
+		_tell("then nothing is followed: no goal, no task, no words", Game.state.track == "none" and main.hud.lead == Vector3.INF and main.hud._follow.get_child_count() == 0 and not main.hud._objective.visible)
+		await _shot("compass_nothing")
+		main.story.chasing = true
+		_tell("but a chase still shows the way", Track.aim(main.story)[0] == main.hud.goal)
+		main.story.chasing = false
+		Game.state.track = ""
+		await _wait(0.6)
+		_tell("and the story comes back when he wants it", main.hud._objective.visible)
 
 	func _land() -> void:
 		var ways: Waysides = main.wilds.ways
@@ -5793,7 +5995,7 @@ class Outing extends Chase:
 		Game.leave()
 
 	func _do_camp() -> void:
-		for i: int in ([0, 1, 5, 9, 11] if args.has("shots") else [1]):
+		for i: int in ([int(args.at)] if args.has("at") else [0, 1, 5, 9, 11] if args.has("shots") else [1]):
 			var c: Array = Waysides.CAMPS[i]
 			# Nobody appears where he is looking, so he comes with his back to it
 			_to(c[1] + 22.0, c[2] + 22.0, Vector2(c[1] + 44.0, c[2] + 44.0))
@@ -5821,7 +6023,7 @@ class Outing extends Chase:
 				_tell("and not again", main.story._spot.is_empty())
 
 	func _do_wagon() -> void:
-		for i: int in ([0, 4, 8] if args.has("shots") else [0]):
+		for i: int in ([int(args.at)] if args.has("at") else [0, 4, 8] if args.has("shots") else [0]):
 			var w: Array = Waysides.WAGONS[i]
 			var side := Vector2(cos(w[2]), -sin(w[2]))
 			var at := Vector2(w[0], w[1])
@@ -5945,7 +6147,7 @@ class Outing extends Chase:
 
 	func _do_rink() -> void:
 		var won := 0
-		for i: int in ([2] if args.has("shots") else [1]):
+		for i: int in ([int(args.at)] if args.has("at") else [2] if args.has("shots") else [1]):
 			var r: Array = Waysides.RINKS[i]
 			var dir := Vector2(sin(r[2]), cos(r[2]))
 			_to(r[0] - dir.x * 1.0, r[1] - dir.y * 1.0, Vector2(r[0], r[1]) + dir * 10.0)
@@ -5994,7 +6196,7 @@ class Outing extends Chase:
 		_tell("points: three, and two for the second", Contest.Stock.points(q) == [5, 0])
 
 	func _do_butts() -> void:
-		for i: int in ([0, 1, 2] if args.has("shots") else [0]):
+		for i: int in ([int(args.at)] if args.has("at") else [0, 1, 2] if args.has("shots") else [0]):
 			var b: Array = Waysides.BUTTS[i]
 			var dir := Vector2(sin(b[2]), cos(b[2]))
 			_to(b[0] - dir.x * 0.5, b[1] - dir.y * 0.5, Vector2(b[0], b[1]) + dir * 40.0)
@@ -6032,7 +6234,7 @@ class Outing extends Chase:
 					await _view(o - Vector3(dir.x, -0.1, dir.y) * 2.4, o, "butts%d_board%d" % [i, f], 45.0)
 
 	func _do_ride() -> void:
-		for i: int in ([0, 2] if args.has("shots") else [0]):
+		for i: int in ([int(args.at)] if args.has("at") else [0, 2] if args.has("shots") else [0]):
 			var o := Waysides._post(i)
 			_to(o.x, o.z, Vector2(o.x + 5.0, o.z))
 			await _wait(2.5)
@@ -6950,3 +7152,334 @@ class Brawl extends Node:
 			print("BRAWL level %d %s: a blow every %.1f s, %d at once, %d of %d from out of sight, nobody striking %.0f%% of the time" % [Game.settings.difficulty, " ".join(list), time / maxi(blows, 1), at_once, blind, blows, 100.0 * quiet / maxf(time, 0.1)])
 		print("BRAWL level %d bot %s" % [Game.settings.difficulty, bot.stats])
 		get_tree().quit()
+
+
+## Does everything lie on the ground? --rest [--part=still,loose] [--old] [--at=site]
+## still: every thing of every place and farm is set down and measured against the land; loose: goes there and lets things fall.
+class Rest extends Towns:
+	## What has a footing of its own under it, or stands in the ground.
+	const DEEP := ["torch", "fire"]
+	var _low := {}
+
+	## The undermost points of a mesh, a few hundred of them, and how high it is above its zero.
+	func _feet(mesh: Mesh) -> PackedVector3Array:
+		if not _low.has(mesh):
+			var v := mesh.get_faces()
+			var box := mesh.get_aabb()
+			var cells := {}
+			for q in v:
+				var c := Vector2i(((q.x - box.position.x) / box.size.x * 6.0) as int, ((q.z - box.position.z) / box.size.z * 6.0) as int)
+				if not cells.has(c) or cells[c].y > q.y:
+					cells[c] = q
+			_low[mesh] = PackedVector3Array(cells.values())
+		return _low[mesh]
+
+	## How far the thing is off the ground at its nearest point, how far its undermost edge hangs at the worst side, and how much of its height is under the snow.
+	func _measure(n: Node3D) -> Array:
+		var land := main.valley.terrain
+		var near := INF
+		var edge := -INF
+		var base := INF
+		var top := -INF
+		var mid := 0.0
+		var count := 0
+		for m: MeshInstance3D in ([n] if n is MeshInstance3D else []) + n.find_children("*", "MeshInstance3D", true, false):
+			var box := m.mesh.get_aabb()
+			for q in _feet(m.mesh):
+				var p := m.global_transform * q
+				var y := land.height(p.x, p.z)
+				near = minf(near, p.y - y)
+				if q.y < box.position.y + minf(box.size.y * 0.1, 0.12):
+					edge = maxf(edge, p.y - y)
+				mid += y
+				count += 1
+			var all := m.global_transform * box
+			base = minf(base, all.position.y)
+			top = maxf(top, all.end.y)
+		return [near, edge, clampf((mid / maxi(count, 1) - base) / maxf(top - base, 0.01), 0.0, 2.0)]
+
+	func _ready() -> void:
+		process_mode = Node.PROCESS_MODE_ALWAYS
+		add_child(lens)
+		await _wait(3.0)
+		p = main.player
+		p.control = true
+		p.immortal = true
+		main.wilds._patrol = 1e9
+		main.wilds._cry = 1e9
+		main.wilds.ways._next = 1e9
+		p.quarry._next = 1e9
+		p.quarry._wolves = 1e9
+		Game.state.hour = 11.0
+		var parts: String = args.get("part", "still,loose")
+		if "still" in parts:
+			await _still()
+		if "loose" in parts:
+			await _fall()
+		if "sweep" in parts:
+			await _sweep()
+		if "here" in parts:
+			await _wait(9.0)
+			for b in Loose.all:
+				print("REST here: %s fell %.2f, still %s, put back %d, at %s" % [b.get_child(1).name, b._home.origin.y - b.global_position.y, b.sleeping or b.freeze, b._tries, b.global_position])
+			await _view("here", p.global_position + Vector3(0, 2.4, 3.0), p.global_position + Vector3(0, 0.8, -4.0))
+		if "old" in parts:
+			await _journey_of_old()
+		if "rooms" in parts:
+			await _cellars()
+		if "shove" in parts:
+			await _shove()
+		Game.leave()
+
+	func _still() -> void:
+		var wide: Wide = main.valley.wide
+		var by := {}
+		var t := Time.get_ticks_msec()
+		for i in wide.sites.size():
+			var root := Node3D.new()
+			main.add_child(root)
+			for b: Array in wide.sites[i][6]:
+				if b[0] in DEEP or Loose.KINDS.has(b[0]):
+					continue
+				var before := root.get_child_count()
+				wide._put(b, root)
+				var q := _measure(root.get_child(before))
+				var r: Array = by.get_or_add(b[0], [0, 0, 0, 0, -INF, "", 0.0, ""])
+				r[0] += 1
+				r[1] += int(q[0] > 0.03)
+				r[2] += int(q[1] > 0.15)
+				r[3] += int(q[2] > 0.6)
+				if q[1] > r[4]:
+					r[4] = q[1]
+					r[5] = "%d (%.0f, %.0f)" % [i, b[1], b[2]]
+				if q[2] > r[6]:
+					r[6] = q[2]
+					r[7] = "%d (%.0f, %.0f)" % [i, b[1], b[2]]
+			root.free()
+			if Time.get_ticks_msec() - t > 30:
+				await get_tree().process_frame
+				t = Time.get_ticks_msec()
+		for k: String in by:
+			var r: Array = by[k]
+			print("REST %-22s %4d: %d in the air, %d with an edge > 15 cm up (worst %.2f at %s), %d over 60%% under (worst %.2f at %s)" % [k, r[0], r[1], r[2], r[4], r[5], r[3], r[6], r[7]])
+
+	func _fall() -> void:
+		var wide: Wide = main.valley.wide
+		var sites: Array = [int(args.at)] if args.has("at") else [0, 6, 3, 14, 30, 36, 60, 140, 300, 700]
+		for i: int in sites:
+			var q: Array = wide.sites[i]
+			_to(main.valley.terrain.ground(Vector3(q[1] + 4.0, 0, q[3] + 4.0)))
+			await _wait(7.0)
+			var n := 0
+			var up := 0
+			var tipped := 0
+			var awake := 0
+			var back := 0
+			var far := 0.0
+			for b in Loose.all:
+				if b.global_position.distance_to(p.global_position) > Loose.NEAR - 5.0:
+					continue
+				n += 1
+				awake += int(not b.sleeping and not b.freeze)
+				back += int(b._tries > 0)
+				tipped += int(b.global_basis.y.y < 0.8)
+				far = maxf(far, b.global_position.distance_to(b._home.origin))
+				var s: CollisionShape3D = b.get_child(0)
+				var half: float = s.shape.height / 2.0 if s.shape is CylinderShape3D else s.shape.size.y / 2.0
+				var from := s.global_position
+				var hit := main.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 4.0, 1, [b.get_rid()]))
+				var gap: float = INF if hit.is_empty() else from.y - hit.position.y - half
+				if gap > 0.12 and b.global_basis.y.y > 0.8:
+					up += 1
+					print("REST in the air: %s %.2f at site %d %s" % [b.get_child(1).name, gap, i, b.global_position])
+			_tell("site %d: %d loose, %d in the air, %d tipped, %d put back, %d still awake, moved %.2f at most" % [i, n, up, tipped, back, awake, far], up == 0)
+			if args.has("shots"):
+				var c := main.valley.terrain.ground(Vector3(q[1], 0, q[3]))
+				await _view("rest%d" % i, c + Vector3(26, 13, 26), c + Vector3.UP * 1.5)
+				if args.has("high"):
+					await _view("high%d" % i, c + Vector3(62, 52, 62), c, 62.0)
+					var way := main.valley.terrain.ground(p.global_position)
+					await _view("eye%d" % i, way + Vector3(0, 1.75, 0), c + Vector3(0, 2.5, 0) + (c - way) * 2.0, 70.0)
+
+	## Goes to places of every sort and looks at everything that is drawn there: what touches belongs together, and every such heap must touch the ground.
+	func _sweep() -> void:
+		var spots := {}
+		var land: Dictionary = main.valley.land
+		if args.get("of", "valley") == "valley":
+			for q: Array in [[0, 306], [-10, 330], [20, 296], [40, 600], [66, 588], [0, 250], [0, 180], [-40, 420]]:
+				spots["valley %d %d" % q] = Vector2(q[0], q[1])
+			if args.has("only"):
+				spots = {"only": Vector2(float(args.only.split(",")[0]), float(args.only.split(",")[1]))}
+				land = {"camps": [], "shrines": []}
+			for i in mini(land.camps.size(), 6):
+				spots["valley camp %d" % i] = Vector2(land.camps[i][1], land.camps[i][3])
+			for i in land.shrines.size():
+				spots["bell %d" % i] = Vector2(land.shrines[i][1], land.shrines[i][3])
+		elif args.of == "sites":
+			var by := {}
+			var wide: Wide = main.valley.wide
+			for i in range(0, wide.sites.size(), 7):
+				var kind: String = wide.sites[i][5]
+				if by.get(kind, 0) < 1 and (hash(kind) % 2 == 0) == args.has("half"):
+					by[kind] = by.get(kind, 0) + 1
+					spots["%s %d" % [kind, i]] = Vector2(wide.sites[i][1], wide.sites[i][3])
+		else:
+			var rows: Array = JSON.parse_string(FileAccess.get_file_as_string("res://assets/land/country.json"))
+			var by := {}
+			for q: Array in rows:
+				if by.get(q[2], 0) < 2:
+					by[q[2]] = by.get(q[2], 0) + 1
+					spots["country %s %d" % [q[2], by[q[2]]]] = Vector2(q[0], q[1])
+			if args.has("half"):
+				spots.clear()
+			for i: int in [0, 3, 14, 20]:
+				spots["camp %d" % i] = Vector2(Waysides.CAMPS[i][1], Waysides.CAMPS[i][2])
+			for i: int in Stable.YARDS:
+				if spots.size() < 20:
+					spots["stable %d" % i] = Vector2(Stable.YARDS[i][0], Stable.YARDS[i][1])
+			for i: int in [5, 21, 30]:
+				spots["carter %d" % i] = Vector2(Carter.STOPS[i][0], Carter.STOPS[i][1])
+		var seen := {}
+		for k: String in spots:
+			_to(main.valley.terrain.ground(Vector3(spots[k].x + 3.0, 0, spots[k].y + 3.0)))
+			await _wait(2.6)
+			var old := seen.size()
+			_hanging(k, seen)
+			if seen.size() > old:
+				var last: Vector3 = seen.values()[-1]
+				await _view("hang%d" % seen.size(), last + Vector3(3.2, 1.6, 3.2), last)
+		_tell("%d places looked at, %d things in the air" % [spots.size(), seen.size()], seen.is_empty())
+
+	func _hanging(where: String, seen: Dictionary) -> void:
+		var land := main.valley.terrain
+		var boxes: Array[AABB] = []
+		var who: Array[MeshInstance3D] = []
+		var stack: Array[Node] = [main]
+		while not stack.is_empty():
+			var n: Node = stack.pop_back()
+			if n is Person or n is Fighter or n is Actor or n is Fire or n is Terrain or n is Beast or n is Steed or n is Skeleton3D or n is Camera3D or n is CanvasLayer or n is GPUParticles3D or n.name == "leaf" or n is Node3D and not n.visible:
+				continue
+			stack.append_array(n.get_children())
+			var m := n as MeshInstance3D
+			if m and m.mesh and m.get_aabb().size.length() < 60.0 and m.global_position.distance_to(p.global_position) < 48.0:
+				boxes.append(m.global_transform * m.mesh.get_aabb())
+				who.append(m)
+		var held := []
+		for i in boxes.size():
+			var b := boxes[i]
+			var gap := INF
+			for x: float in [0.0, 0.5, 1.0]:
+				for z: float in [0.0, 0.5, 1.0]:
+					gap = minf(gap, b.position.y - land.ground(Vector3(b.position.x + b.size.x * x, 0, b.position.z + b.size.z * z)).y)
+			held.append(gap < 0.05)
+		var more := true
+		while more:
+			more = false
+			for i in boxes.size():
+				if not held[i]:
+					for j in boxes.size():
+						if held[j] and boxes[i].grow(0.04).intersects(boxes[j]):
+							held[i] = true
+							more = true
+							break
+		for i in boxes.size():
+			var at := boxes[i].get_center()
+			var key := "%.0f %.0f %.0f" % [at.x, at.y, at.z]
+			if not held[i] and not seen.has(key):
+				seen[key] = at
+				print("REST hangs: %s: %s size %s at %s, %.2f over the ground" % [where, main.get_path_to(who[i]), boxes[i].size, at, boxes[i].position.y - land.ground(at).y])
+
+	## Walks into a crate, then strikes at one.
+	func _shove() -> void:
+		var q: Array = main.valley.wide.sites[0]
+		_to(main.valley.terrain.ground(Vector3(q[1], 0, q[3])))
+		await _wait(5.0)
+		var near := Loose.all.filter(func(b: Loose) -> bool: return b.global_position.distance_to(p.global_position) < 45.0 and b.mass > 20.0)
+		for go in 2:
+			var b: Loose = near[go]
+			var o := b.global_position
+			var side := Vector3.INF
+			for k in 12:
+				var d := Vector3(sin(k * TAU / 12), 0, cos(k * TAU / 12))
+				var hit := main.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(o + d * 2.6 + Vector3.UP * 0.6, o - d * 2.0 + Vector3.UP * 0.6, 1, [b.get_rid()]))
+				if hit.is_empty():
+					side = d
+					break
+			if side == Vector3.INF:
+				continue
+			_to(main.valley.terrain.ground(o + side * (2.2 if go == 0 else 1.25)))
+			p.facing = atan2(-side.x, -side.z)
+			p.yaw = p.facing + PI
+			await _wait(0.6)
+			if go == 0:
+				p.bot = {"on": true, "move": Vector2(0, -1)}
+				for k in 7:
+					await _wait(0.3)
+					print("REST walk %d: %s, control %s, %.2f away, ahead %.2f, it moved %.2f" % [k, p.state, p.control, p.flat_to(b), p.forward().dot((b.global_position - p.global_position).normalized()), b.global_position.distance_to(o)])
+				p.bot = {}
+			else:
+				if p.stowed:
+					p.stow(false)
+					await _wait(1.8)
+				p.press_key("light")
+				for k in 40:
+					await get_tree().physics_frame
+					if k % 8 == 0:
+						print("REST blow %d: %s, stowed %s, held %s, %.2f away, ahead %.2f, frozen %s" % [k, p.state, p.stowed, p.weapon != null, p.flat_to(b), p.forward().dot((o - p.global_position).normalized()), b.freeze])
+				p.bot = {}
+			await _wait(2.5)
+			var far := b.global_position.distance_to(o)
+			_tell("%s a thing of %d kg: it moved %.2f m and lies %.2f over the ground" % ["walking into" if go == 0 else "striking", b.mass, far, b.global_position.y - main.valley.terrain.height(b.global_position.x, b.global_position.z)], far > 0.1 and far < 6.0)
+			await _view("shove%d" % go, o + side * 4.0 + Vector3(1, 2.2, 1), o + Vector3.UP * 0.4)
+
+	## Every room of the story: what is loose there falls onto its floor and stays.
+	func _cellars() -> void:
+		lens.make_current()
+		for room: String in Director.ROOMS:
+			var before := Loose.all.duplicate()
+			main.story._build(room)
+			await _wait(0.6)
+			var mine := Loose.all.filter(func(b: Loose) -> bool: return not b in before)
+			for one: Variant in mine:
+				if not is_instance_valid(one):
+					continue
+				var b: Loose = one
+				if not b._fallen:
+					lens.look_at_from_position(b.global_position + Vector3(1.6, 1.7, 1.6), b.global_position)
+					await _wait(1.2)
+			await _wait(2.0)
+			var bad := 0
+			# A stave that found no floor is gone
+			mine = mine.filter(func(b: Variant) -> bool: return is_instance_valid(b) and not b.is_queued_for_deletion())
+			for b: Loose in mine:
+				var s: CollisionShape3D = b.get_child(0)
+				var half: float = s.shape.height / 2.0 if s.shape is CylinderShape3D else s.shape.size.y / 2.0
+				var hit := main.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(s.global_position, s.global_position + Vector3.DOWN * 4.0, 1, [b.get_rid()]))
+				var gap: float = 9.0 if hit.is_empty() else s.global_position.y - hit.position.y - half
+				if gap > 0.12 and b.global_basis.y.y > 0.8 or b._tries > 0:
+					bad += 1
+					print("REST room %s: %s %.2f up, put back %d, moved %.2f" % [room, b.get_child(1).name, gap, b._tries, b.global_position.distance_to(b._home.origin)])
+			_tell("room %s: %d loose, %d not on the floor" % [room, mine.size(), bad], bad == 0)
+		p.cam.make_current()
+
+	## The journey that lies on this machine, only read: what he had seen is still seen, and he stands where he stood.
+	func _journey_of_old() -> void:
+		var old: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("user://rauhnacht.json"))
+		var was := Marshalls.base64_to_raw(old.seen).decompress(Fog.NARROW * Fog.SIZE.y, FileAccess.COMPRESSION_DEFLATE)
+		Fog.read(old.seen)
+		var lost := 0
+		var known := 0
+		for i in was.size():
+			if was[i] > 120:
+				known += 1
+				lost += int(not Fog.seen((i % Fog.NARROW - Fog.NARROW / 2 + 0.5) * Fog.CELL, (i / Fog.NARROW - Fog.SIZE.y / 2 + 0.5) * Fog.CELL))
+		_tell("an older map: %d squares were known, %d are lost" % [known, lost], known > 0 and lost == 0)
+		var at := Vector3(old.pos[0], old.pos[1], old.pos[2])
+		_tell("he stood at %.2f, the ground there is at %.2f" % [at.y, main.valley.terrain.height(at.x, at.z)], absf(at.y - main.valley.terrain.height(at.x, at.z)) < 0.6)
+		p.global_position = at + Vector3.UP * 0.2
+		p.enter("move")
+		await _wait(6.0)
+		_tell("he still stands there: %.2f m away" % p.global_position.distance_to(at), p.global_position.distance_to(at) < 1.0)
+		main.menu.journal()
+		await _wait(1.2)
+		await _shot("old_map")

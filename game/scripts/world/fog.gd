@@ -1,9 +1,12 @@
 class_name Fog
-## What he has seen of the country. The map shows only that; the rest is empty paper.
+## What he has seen of the country. The map shows only that; clouds lie over the rest.
 ## A sheet of squares, 64 metres each: 0 is unseen, 255 seen. Game.state.seen holds it as text.
 
 const CELL := 64.0
-const SIZE := Vector2i(160, 480)
+const CLOUDS := preload("res://assets/land/clouds.png")
+const SIZE := Vector2i(480, 480)
+## So wide was the sheet before the country grew to the west and the east; older journeys bring one of that size.
+const NARROW := 160
 ## How far he sees as he walks, from the foot of a bell he has rung, and from a height.
 const WALK := 300.0
 const BELL := 950.0
@@ -33,10 +36,11 @@ static func read(text: String) -> void:
 	var bytes := PackedByteArray()
 	if text != "":
 		bytes = Marshalls.base64_to_raw(text).decompress(SIZE.x * SIZE.y, FileAccess.COMPRESSION_DEFLATE)
-	if bytes.size() != SIZE.x * SIZE.y:
-		bytes = PackedByteArray()
-		bytes.resize(SIZE.x * SIZE.y)
-	_img = Image.create_from_data(SIZE.x, SIZE.y, false, Image.FORMAT_L8, bytes)
+	_img = Image.create(SIZE.x, SIZE.y, false, Image.FORMAT_L8)
+	if bytes.size() == SIZE.x * SIZE.y:
+		_img.set_data(SIZE.x, SIZE.y, false, Image.FORMAT_L8, bytes)
+	elif bytes.size() == NARROW * SIZE.y:
+		_img.blit_rect(Image.create_from_data(NARROW, SIZE.y, false, Image.FORMAT_L8, bytes), Rect2i(0, 0, NARROW, SIZE.y), Vector2i((SIZE.x - NARROW) / 2, 0))
 	_tex = null
 	_last = Vector2.INF
 	_recalled = text != ""

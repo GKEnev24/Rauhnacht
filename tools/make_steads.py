@@ -1,6 +1,7 @@
 """What stands beside the roads between the places: farms, cottages, chapels, fires, woodcutters, diggings, graveyards, burnt farms, barricades, towers.
 
-Run after make_wide.py; with --stages only the places of the story are written anew. Reads wide_h.bin, wide.json and land.json, writes game/assets/land/steads.json (what stands there)
+Run after make_towns.py; with --stages only the places of the story are written anew, with --sides only what stands in the west and the east,
+after the rows that are there. Reads wide_h.bin, wide.json and land.json, writes game/assets/land/steads.json (what stands there)
 and stages.json (where the chapters of the story that leave Kaltental are played), and paints the map (draw_map.py).
 A row is [name, x, y, z, radius, kind, things, bell-less turn, [x, z] of what can be used there]; things are written as in wide.json.
 """
@@ -18,14 +19,15 @@ from scipy.spatial import cKDTree
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "game/assets/land"
-M, W, H, HX, HZ = 8.0, 1281, 3841, 5120.0, 15360.0
+M, W, H, HX, HZ = 8.0, 3841, 3841, 15360.0, 15360.0
 EVERY = 430.0        # metres of road from one to the next
 land = json.loads((OUT / "wide.json").read_text("utf8"))
 h = np.fromfile(OUT / "wide_h.bin", "<f2").reshape(H, W).astype("f4")
 mask = np.asarray(Image.open(OUT / "wide_m.bin"))
 rng = np.random.default_rng(24)
 height = lambda x, z: map_coordinates(h, [(np.asarray(z) + HZ) / M, (np.asarray(x) + HX) / M], order=1, mode="nearest")
-water = lambda x, z: map_coordinates(mask[..., 2].astype("f4"), [[(z + HZ) / M], [(x + HX) / M]], order=1)[0] < 122
+wet = mask[..., 2].astype("f4")
+water = lambda x, z: map_coordinates(wet, [[(z + HZ) / M], [(x + HX) / M]], order=1)[0] < 122
 
 roads = []
 for r in land["roads"]:
@@ -89,7 +91,8 @@ for name, (frm, to, r, names) in STAGES.items():
     keep.append((*stages[name]["to"], max(r, 40) + 70))
     if name == "march":
         keep += [(*p, 90) for p in stages[name]["line"]]
-json.dump(stages, open(OUT / "stages.json", "w"), separators=(",", ":"))
+if "--sides" not in sys.argv:
+    json.dump(stages, open(OUT / "stages.json", "w"), separators=(",", ":"))
 if "--stages" in sys.argv:
     # The steads keep their places and numbers: old saves know them by those
     sys.exit()
@@ -170,7 +173,13 @@ def try_at(x, z, turn, kind, gap):
     return True
 
 
-for line in roads:
+SIDES = "--sides" in sys.argv
+if SIDES:
+    found = json.loads((OUT / "steads.json").read_text("utf8"))
+    spots = [(s[1], s[3]) for s in found]
+    used = {k: sum(s[5] == k for s in found) for k in KINDS}
+old = len(found)
+for line in roads[24:] if SIDES else roads:
     n = len(line)
     want = max(int(n * 4 / EVERY), 1)
     for i in range(want):
@@ -196,14 +205,16 @@ for line in roads:
 beside = len(found)
 # And some that no road leads to, for whoever leaves it
 for _ in range(9000):
-    if len(found) - beside >= 46:
+    if len(found) - beside >= 110:
         break
     x, z = rng.uniform(-HX * .9, HX * .9), rng.uniform(-HZ * .93, HZ * .93)
+    if SIDES and abs(x) < 4300:
+        continue
     d, i = near_road.query([x, z])
     if 130 < d < 520:
         p = near_road.data[i]
         try_at(x, z, math.atan2(p[0] - x, p[1] - z), ["cottage", "wood", "digging", "tower", "burnt", "chapel", "fire"][len(found) % 7], 420)
-for row in found: # a torch is planted, not placed like a scanned thing
+for row in found[old:]: # a torch is planted, not placed like a scanned thing
     row[6] = [b[:4] if b[0] == "torch" else b for b in row[6]]
 json.dump(found, open(OUT / "steads.json", "w"), separators=(",", ":"))
 P = cKDTree(np.array(spots + [(a, b) for a, b, _ in keep]))

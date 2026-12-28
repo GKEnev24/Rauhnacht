@@ -27,6 +27,8 @@ var _strayed := 0.0
 var _steer_t := 0.0
 var _follow := VBoxContainer.new()
 var _followed := ""
+## He follows nothing: no goal and no task is shown.
+var _roams := false
 var marks: Array = []
 var boss: Foe
 ## How close the Perchten are to seeing a man under the mask: 0 to 1, or below 0 when it does not matter.
@@ -185,6 +187,9 @@ func _steer(dt: float) -> void:
 		lead = goal
 		return
 	aim = Track.aim(story)
+	_roams = Track.roams(story)
+	_objective.visible = not _roams
+	_was.visible = not _roams
 	lead_on = aim[4] if aim.size() > 4 else null
 	_show_followed(aim[1])
 	var to: Vector3 = aim[0]
@@ -357,7 +362,7 @@ func _behind(r: Rect2, a: float, wide := 0.35, high := 0.9) -> void:
 
 func _behind_words() -> void:
 	for box: Control in [_objective, _follow, _prompt]:
-		for c: Control in box.get_children():
+		for c: Control in box.get_children() if box.visible else []:
 			if not c.is_queued_for_deletion():
 				_behind(c.get_global_rect(), c.modulate.a * _vitals * (1.0 if box == _prompt else 0.8), 0.25, 0.8)
 	for c: Control in _answers.get_children():
@@ -398,7 +403,9 @@ func _draw_play() -> void:
 		return
 	var s := _paint.size
 	var a := _vitals
-	if _tick > 0.0:
+	if _roams:
+		pass
+	elif _tick > 0.0:
 		Look.sign(_paint, "done", Vector2(40, 67), 15.0, Color(Look.BRASS, a * minf(_tick * 3.0, 1.0)))
 	elif _task != "" and _objective.get_child_count() > 0:
 		Look.sign(_paint, "story", Vector2(40, 67), 15.0, Color(Color("e0402f"), a * _objective.get_child(-1).modulate.a))

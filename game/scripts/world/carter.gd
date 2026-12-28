@@ -9,6 +9,12 @@ const STOPS := {
 	Town.KALTENTAL: [5.9, 361.7, -0.05, -1], HOME: [41.2, 567.5, 0.25, 1], 0: [-352.1, 2605.1, -0.44, -1], 1: [845.3, 5070.7, -2.67, 1], 2: [-2231.8, 4245.6, 2.06, -1], 3: [2651.6, 3261.4, -2.55, -1],
 	4: [-695.8, 8173.9, 2.13, 1], 5: [2245.3, 8984.3, 0.41, 1], 6: [-2653.3, 11176.7, 2.03, -1], 7: [469.2, 13343.5, 2.08, -1], 8: [805.8, -2762.2, 2.0, 1], 9: [-1936.6, -4137.9, -0.83, 1],
 	10: [2655.0, -4680.0, -0.96, -1], 11: [-653.0, -7219.3, 0.92, 1], 12: [1921.8, -8976.7, -2.98, 1], 14: [311.6, -13140.8, 0.2, -1], 15: [3364.1, 356.5, 0.6, -1], 16: [-3346.9, -150.5, 1.33, -1],
+	17: [-9596.0, 1153.6, -3.06, -1], 18: [-6720.3, -1202.6, -1.73, 1], 19: [-12842.6, -820.9, -1.13, 1], 20: [-6634.4, 3601.9, -1.49, -1], 21: [-12517.6, 3894.6, 1.93, -1], 22: [-9242.1, 5637.1, 0.53, 1],
+	23: [-6521.5, 7617.5, -1.87, -1], 24: [-12418.4, 7934.0, -0.05, -1], 25: [-9540.9, 10355.2, 0.79, 1], 26: [-6451.2, 12673.4, -1.16, -1], 28: [-7354.2, -5347.5, -2.05, -1], 29: [-11670.8, -4556.8, -1.03, 1],
+	30: [-8921.2, -8204.2, 1.89, -1], 31: [-12939.9, -8852.7, 0.19, 1], 32: [-7057.9, -11835.4, -1.84, -1], 33: [-11279.8, -12643.3, -2.93, 1], 34: [9857.7, -598.4, 0.79, -1], 35: [6823.3, 1923.0, -1.13, 1],
+	36: [12938.8, 1702.1, 1.55, -1], 37: [6818.0, -2634.8, 0.52, -1], 38: [12630.9, -3567.8, 0.50, -1], 39: [8950.4, -5947.0, 2.31, -1], 40: [12458.4, -8227.2, 1.85, -1], 41: [6841.9, -8731.0, 1.04, -1],
+	43: [13124.9, -12843.8, -1.94, -1], 44: [9774.4, 4332.8, 1.13, -1], 45: [12955.9, 5351.8, 0.98, -1], 46: [6820.0, 6740.4, 0.46, -1], 47: [11339.4, 8130.4, 2.59, -1], 48: [7357.7, 10533.4, 1.09, -1],
+	49: [12627.7, 11363.3, 1.12, 1], 50: [8549.6, 13537.5, 2.08, -1],
 }
 ## Coins for a kilometre, and the least he gets up for.
 const RATE := 3.0
@@ -128,18 +134,10 @@ func ride(i: int) -> void:
 		return
 	Game.state.coins -= price(metres)
 	Sound.play("coins", -4.0)
-	wilds.player.control = false
-	await wilds.story.fade_out(0.6)
 	Sound.play("snort", -6.0)
-	for n in 8:
-		Sound.play("hoof", -8.0 - n * 1.5, 0.95 + 0.1 * (n % 2))
-		await get_tree().create_timer(0.24).timeout
-	if Saga.MISSIONS[mini(Game.state.mission, Saga.MISSIONS.size() - 1)][3] is float and Game.state.hour >= 0.0:
-		Game.state.hour += metres / 12000.0
 	var q: Array = STOPS[i]
 	var ahead := Vector3(sin(q[2]), 0, cos(q[2]))
 	var side := ahead.cross(Vector3.UP) * float(q[3])
-	await wilds.set_down(where(i) + side * 3.6 - ahead * 1.5, q[2] + PI if i != HOME else 0.0)
-	wilds.player.control = true
-	wilds.story.hud.banner(title(i, wilds), "%s km by wagon" % String.num(metres / 1000.0, 1), 3.0, Look.BRASS, "wheel")
-	wilds.story.bark(LINES.there[0], LINES.there[1], "Sepp the driver")
+	await wilds.travel({"at": where(i) + side * 3.6 - ahead * 1.5, "face": q[2] + PI if i != HOME else 0.0, "name": title(i, wilds), "by": "wagon", "fare": price(metres), "there": func() -> void:
+		wilds.story.hud.banner(title(i, wilds), "%s km by wagon" % String.num(metres / 1000.0, 1), 3.0, Look.BRASS, "wheel")
+		wilds.story.bark(LINES.there[0], LINES.there[1], "Sepp the driver")})

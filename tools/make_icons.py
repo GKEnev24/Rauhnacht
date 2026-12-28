@@ -2718,6 +2718,15 @@ for _h in ("juniper", "mugwort", "resin", "xrose", "tobacco", "coltsfoot", "sage
     ICONS["pipe_" + _h] = _filled(_h)
 
 
+@icon
+def glass(i):  # an hourglass, a third of it run through
+    i.poly((13, 5), (51, 5), (51, 11), (13, 11))
+    i.poly((13, 53), (51, 53), (51, 59), (13, 59))
+    i.poly((17, 13), (47, 13), (45, 22), (35, 31), (35, 33), (45, 42), (47, 51), (17, 51), (19, 42), (29, 33), (29, 31), (19, 22))
+    i.poly((20.5, 16), (43.5, 16), (42.6, 20), (21.4, 20), cut=True)
+    i.poly((32, 35.5), (41.5, 43.5), (42.4, 45), (32, 40), (21.6, 45), (22.5, 43.5), cut=True)
+
+
 def finish(im, seed):
     """The knife rounds every corner a little and never runs quite straight."""
     rng = np.random.default_rng(seed)

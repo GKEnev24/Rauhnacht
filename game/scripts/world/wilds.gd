@@ -464,9 +464,124 @@ func rest(i: int) -> void:
 
 func arrive(i: int) -> void:
 	var s: Array = valley.land.shrines[i]
-	await story.fade_out(0.5)
-	Sound.play("toll", -6.0)
-	await set_down(Vector3(s[1] + 2.6, 0, s[3] + 2.6), atan2(-1, -1))
+	await travel({"at": Vector3(s[1] + 2.6, 0, s[3] + 2.6), "face": atan2(-1, -1), "name": s[0], "by": "foot", "there": func() -> void: Sound.play("toll", -6.0)})
+
+
+## Somewhere else by a way that he sees on the map: {"at", "face", "name", "by" ("foot" or "wagon"), "fare", "there" (done on arriving)}.
+## Whatever stops him sets him down where it happened, and he can go on from there.
+func travel(trip: Dictionary) -> void:
+	onward = {}
+	player.control = false
+	await story.fade_out(0.4)
+	var end := {"at": Vector3.INF}
+	if not story.fast and not story.rush:
+		end = await story.main.menu.journey(Track.way(story, player.global_position, trip.at), trip.by, trip.name, trip.get("fare", 0))
+	if end.at == Vector3.INF:
+		(trip.get("there", func() -> void: pass) as Callable).call()
+		await set_down(trip.at, trip.face)
+		player.control = true
+		return
+	await set_down(end.at, end.face)
+	player.control = true
+	onward = trip
+	_stopped = end.at
+	_rested = 0.0
+	Sound.play("scream", -8.0)
+	_break_out("patrol", end.foes)
+
+
+## A journey that something has cut short, and where; and how long it has been quiet since.
+var onward := {}
+var _stopped := Vector3.INF
+var _rested := 0.0
+
+
+## When the road is quiet again he is asked once whether he wants to go on. After that the map still offers it, as long as he is near.
+func _further(step: float, p: Vector3) -> void:
+	if onward.is_empty():
+		return
+	if Vector2(p.x - _stopped.x, p.z - _stopped.z).length() > 600.0:
+		onward = {}
+		return
+	if player.fighting() or _live.has("patrol") and not _all_dead(_live.patrol):
+		_rested = 0.0
+		return
+	var was := _rested
+	_rested += step
+	if was < 2.5 and _rested >= 2.5 and may_leave():
+		var k: int = await story.ask(null, ["Go on to %s" % onward.name, "Stay here"], 20.0)
+		if k == 0:
+			go_on()
+
+
+func go_on() -> void:
+	if may_leave() and not onward.is_empty():
+		travel(onward)
+
+
+## They have lain in wait under the snow and break out before him.
+func _break_out(key: String, kinds: Array, at := Vector3.INF) -> void:
+	if at == Vector3.INF:
+		at = Paths.ahead(8.0, 13.0, func(_q: Vector3) -> bool: return true)
+	if at == Vector3.INF:
+		at = valley.terrain.ground(player.global_position + Vector3(sin(player.facing), 0, cos(player.facing)) * 9.0)
+	if _live.has(key):
+		_leave(key)
+	for f: Foe in _spawn(key, kinds, at, 1.7):
+		f.facing = atan2(player.global_position.x - at.x, player.global_position.z - at.z)
+		f.wake()
+		f.emerge()
+
+
+## Whether the hours belong to him, and not to a chapter that is played at a time of its own.
+func time_is_his() -> bool:
+	return Game.state.hour >= 0.0
+
+
+func may_wait() -> bool:
+	return Game.state.mission >= 1 and time_is_his() and player.alive() and player.control and may_leave() and player.mount == null and not player.small \
+		and ways.contest == null and get_tree().get_nodes_in_group("fighters").all(func(f: Node) -> bool: return not (f is Foe and f.team != 0 and f.awake and f.alive()))
+
+
+## He folds his arms and lets the hours go by; the sky goes with them. Among people he sees only the end of it, or they would all run.
+## Whoever waits on the open road by night may be found there.
+func pass_time(hours: float) -> void:
+	if not may_wait():
+		return
+	var p := player.global_position
+	var among: bool = Vector2(p.x, p.z - 300.0).length() < 220.0 or valley.wide.plan.places.any(func(q: Array) -> bool: return Vector2(p.x - q[1], p.z - q[3]).length() < q[4] + 120.0)
+	var from: float = Game.state.hour
+	var to := from + hours
+	var found := INF
+	if not among and Game.state.mission >= 2 and not Rooms.sheltered() and Vector2(p.x - Valley.HOME.x, p.z - Valley.HOME.z).length() > 150.0:
+		for h in range(ceili(from), ceili(to)):
+			if (h % 24 >= 19 or h % 24 < 6) and randf() < 0.07:
+				found = float(h)
+				break
+	player.control = false
+	player.enter("scene")
+	player.person.loop("arms_folded", 0.4)
+	if among:
+		await story.fade_out(0.6)
+	var rate := hours / clampf(1.6 + hours * 0.28, 2.0, 7.0)
+	while Game.state.hour < minf(to, found) and is_instance_valid(player) and player.alive() and not player.fighting():
+		await get_tree().process_frame
+		Game.state.hour = minf(Game.state.hour + rate * get_process_delta_time() * (4.0 if among else 1.0), to)
+		story.sky_now(0.9)
+	if not is_instance_valid(player) or not player.alive():
+		return
+	town.settle()
+	player.enter("move")
+	player.control = true
+	if among:
+		await story.fade_in(0.8)
+	if found <= Game.state.hour:
+		story.hud.banner("You are not alone", "", 2.0, Look.BLOOD)
+		_break_out("patrol", ["runner", "runner"] if randf() < 0.6 else ["reaver", "runner"])
+		return
+	var h := Town.hour()
+	story.hud.banner("%d:%02d" % [int(h), int(h * 6.0) % 6 * 10], "%d hours have gone by" % roundi(hours) if roundi(hours) > 1 else "An hour has gone by", 2.6, Look.BRASS, "glass")
+	save()
 
 
 ## Whether the story lets him go where he likes just now.
@@ -509,6 +624,7 @@ func _physics_process(dt: float) -> void:
 	Game.state.time += step
 	var p := player.global_position
 	_marks(p)
+	_further(step, p)
 	for i in valley.land.camps.size():
 		var c: Array = valley.land.camps[i]
 		var at := Vector3(c[1], c[2], c[3])
@@ -581,7 +697,7 @@ func _marks(p: Vector3) -> void:
 			m.append(["beast", b.global_position, 90.0])
 	for i in valley.land.shrines.size():
 		var s: Array = valley.land.shrines[i]
-		m.append(["shrine", Vector3(s[1], s[2], s[3]), 1e9 if i in Game.state.shrines else 170.0])
+		m.append(["shrine", Vector3(s[1], s[2], s[3]), 6000.0 if i in Game.state.shrines else 170.0])
 	for i in valley.land.camps.size():
 		if not i in Game.state.camps:
 			var c: Array = valley.land.camps[i]
@@ -686,17 +802,13 @@ func _roam(step: float, p: Vector3) -> void:
 			_patrol = randf_range(80.0, 150.0)
 			if _live.has("patrol"):
 				_leave("patrol")
-			# They have lain in wait under the snow and break out before him, further off the faster he goes
+			# Further off the faster he goes
 			var pace := Vector2(player.velocity.x, player.velocity.z).length()
 			var at := Paths.ahead(10.0 + pace, 15.0 + pace * 1.3, func(_q: Vector3) -> bool: return true)
 			if at == Vector3.INF:
 				_patrol = 6.0
 			elif at.y > 0.5:
-				var sets := [["runner", "runner"], ["reaver", "runner"], ["shield", "runner"], ["reaver", "reaver"], ["runner", "runner", "runner"]]
-				for f: Foe in _spawn("patrol", sets[randi() % sets.size()], at, 1.7):
-					f.facing = atan2(p.x - at.x, p.z - at.z)
-					f.wake()
-					f.emerge()
+				_break_out("patrol", [["runner", "runner"], ["reaver", "runner"], ["shield", "runner"], ["reaver", "reaver"], ["runner", "runner", "runner"]].pick_random(), at)
 	_storm -= step
 	if _storm <= 0.0 and not story.busy:
 		_storming = not _storming

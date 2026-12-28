@@ -83,14 +83,18 @@ The generated files are committed, so this is only needed after changing a scrip
     python tools/fetch_assets.py            Poly Haven and ambientCG sources
     python tools/make_materials.py
     python tools/make_land.py               the valley, roads, camps and map
-    python tools/make_wide.py               the 10 by 30 km round the valley; cuts the passes into what make_land.py has just written, so run it once after each make_land.py
-    python tools/make_towns.py              the two cities, and the streets of every place; after make_wide.py
+    python tools/make_wide.py               the middle of the country, 10 by 30 km round the valley; cuts the passes into what make_land.py has just written, so run it once after each make_land.py
+    python tools/make_sides.py              the west and the east, which make it 30 by 30 km; once, on fresh land from make_wide.py. The old ground keeps its height except where the new passes begin
+    python tools/make_towns.py              the four cities, and the streets of every place; after make_sides.py
     python tools/make_steads.py             what stands beside the roads, where the chapters outside the valley are played, and the map; after make_towns.py
     python tools/make_steads.py --stages    only where the chapters are played; the steads keep their numbers, which saves rely on
     python tools/clear_roads.py             sets whatever stands in a road or before a door down beside it, on the map too; last of all, --check only tells
     python tools/draw_map.py                paints the map, the country and the valley; make_steads.py and clear_roads.py run it when something has moved
     python tools/make_falls.py              cuts the gorge of the waterfall into the bank above the lake; once, on fresh land from make_land.py, before draw_map.py
-    python tools/make_country.py            the 934 small things beside and between the roads; after make_steads.py
+    python tools/make_country.py            the 3424 small things beside and between the roads; after make_steads.py
+    python tools/make_towns.py --sides      this and make_steads, make_country and make_herbs with --sides add only what belongs to the west and the east, after the rows there are: saves know things by their number
+    python tools/make_forts.py              what stands inside the walls of the forts and ruins; once, after make_towns.py
+    python tools/make_clouds.py             the clouds over the unseen part of the map
     python tools/make_herbs.py              where the winter herbs grow; after make_steads.py
     python tools/make_roads.py              the lie of the roads, for the ruts in them; after make_wide.py
     python tools/make_face.py               pores, creases, freckles and stubble for every face
@@ -123,9 +127,11 @@ A line of dialogue is found by a hash of the speaker and the words. After changi
     godot --path game -- --sandbox --bot --only --fast --mission=5   one mission, scenes shortened
     godot --path game -- --sandbox --bot --talk --mission=5          talks to whoever the story waits for, checks that the marker moves on
     godot --path game -- --sandbox --flow                            new game, death, retry, title, continue
-    godot --path game -- --sandbox --mission=6 --abroad --shots=a/   all 17 places, a gallop, a far lake; --few or --place=6,10 for some
+    godot --path game -- --sandbox --mission=6 --abroad --shots=a/   all 51 places, a gallop, a far lake; --few or --place=6,10 for some
     godot --path game -- --sandbox --mission=6 --folk --shots=a/     the people beyond the valley, every task to its reward by both its ways, and a ride; --task=mill for one, --other for the second ways only
     godot --path game -- --sandbox --mission=6 --town --part=day     a city by day: walkers, stalls, greetings, answers, the stowed axe; --part=night: the way home, beds, a night's sleep; --part=bed; --part=home for Kaltental; --part=fort --place=6 for the tents; --place=8 for the other city
+    godot --path game -- --sandbox --mission=6 --rest --part=still   sets down and measures every thing of every place and farm: what hangs, what is buried; --part=loose lets things fall, --part=sweep --of=valley|country|sites looks for anything in the air, --part=rooms and --part=shove
+    godot --path game -- --sandbox --mission=6 --explore --part=trip  the figure on the map; --part=mishap --only=robbers,wheel what stops him, --part=hours passing the time, --part=sides the new places
     godot --path game -- --sandbox --mission=6 --notices             notice boards, a kept picture, the singers, the bed by the stove; --all for every board
     godot --path game -- --sandbox --mission=6 --sheets              the clerk's drawings: found, dug up, in the book; --draw takes the pictures they are made from
     godot --path game -- --sandbox --mission=6 --memory              memory of the whole process and milliseconds of the card at --at=x,z,turn;x,z,turn, on --graphics=0..3, with --off= or, one after the other in the same place, --each=ssao,ssil,fog,msaa,moon,mirror

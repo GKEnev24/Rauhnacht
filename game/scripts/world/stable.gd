@@ -22,7 +22,8 @@ const HORSES := {
 		"look": {"coat": Color(0.095, 0.085, 0.085), "dark": Color(0.07, 0.065, 0.065), "blaze": 0.0, "sock": 0.0}},
 }
 ## Which place of wide.json (or Kaltental): the middle of the rail, and which way the horses look, which is towards the road.
-const YARDS := {Town.KALTENTAL: [27.4, 244.3, 1.02], 0: [-220.0, 2407.7, 0.98], 1: [1041.8, 5118.4, -2.72], 5: [2239.5, 8818.3, 1.17], 8: [597.5, -2784.7, 2.41], 15: [3363.3, 376.2, 2.13]}
+const YARDS := {Town.KALTENTAL: [27.4, 244.3, 1.02], 0: [-220.0, 2407.7, 0.98], 1: [1041.8, 5118.4, -2.72], 5: [2239.5, 8818.3, 1.17], 8: [597.5, -2784.7, 2.41], 15: [3363.3, 376.2, 2.13],
+	17: [-9580.1, 1238.7, -0.60], 34: [9917.5, -579.0, -0.79], 23: [-6475.4, 7663.4, 2.82], 40: [12381.1, -8230.0, 0.27]}
 const SEEN := 150.0
 const TIED := 4
 const LINES := {

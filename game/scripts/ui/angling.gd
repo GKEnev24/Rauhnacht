@@ -14,7 +14,9 @@ const FISH := {
 }
 ## What swims in each water; the first is the lake of Kaltental, where FISH says it.
 const WATERS := [{}, {"perch": 34.0, "whitefish": 26.0, "eel": 18.0, "pike": 14.0, "burbot": 8.0}, {"zander": 26.0, "perch": 30.0, "whitefish": 20.0, "pike": 10.0, "eel": 14.0},
-	{"char": 30.0, "grayling": 34.0, "trout": 26.0, "huchen": 3.0, "burbot": 7.0}, {"char": 52.0, "burbot": 26.0, "trout": 18.0, "huchen": 4.0}, {"grayling": 24.0, "perch": 26.0, "zander": 14.0, "pike": 12.0, "eel": 20.0, "waller": 1.6}]
+	{"char": 30.0, "grayling": 34.0, "trout": 26.0, "huchen": 3.0, "burbot": 7.0}, {"char": 52.0, "burbot": 26.0, "trout": 18.0, "huchen": 4.0}, {"grayling": 24.0, "perch": 26.0, "zander": 14.0, "pike": 12.0, "eel": 20.0, "waller": 1.6},
+	{"whitefish": 34.0, "char": 22.0, "trout": 20.0, "pike": 12.0, "burbot": 12.0}, {"perch": 30.0, "pike": 18.0, "eel": 26.0, "zander": 16.0, "waller": 2.0}, {"trout": 32.0, "grayling": 28.0, "char": 22.0, "burbot": 16.0},
+	{"zander": 28.0, "whitefish": 24.0, "perch": 26.0, "pike": 16.0}, {"eel": 40.0, "pike": 22.0, "perch": 26.0, "waller": 2.4}, {"char": 38.0, "grayling": 30.0, "huchen": 5.0, "trout": 24.0}]
 const GREAT := ["pike", "waller", "zander", "huchen"]
 
 var player: Player

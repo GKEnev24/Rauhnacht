@@ -23,7 +23,7 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	size = Vector2.ONE * R * 2.0
 	add_child(_holder)
-	for q: Array in [[_paper, "wide_map", {"span": Chart.LAND / Chart.VALLEY, "seen": Fog.picture(), "veiled": 1.0}], [_heart, "map", {"laid": 1.0, "seen": Fog.picture(), "veiled": 1.0, "part": Chart.HEART}]]:
+	for q: Array in [[_paper, "wide_map", {"span": Chart.LAND / Chart.VALLEY, "seen": Fog.picture(), "clouds": Fog.CLOUDS, "veiled": 1.0}], [_heart, "map", {"laid": 1.0, "seen": Fog.picture(), "clouds": Fog.CLOUDS, "veiled": 1.0, "part": Chart.HEART}]]:
 		q[0].texture = load("res://assets/land/%s.jpg" % q[1])
 		q[0].expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		q[0].stretch_mode = TextureRect.STRETCH_SCALE
@@ -130,7 +130,7 @@ func _draw_signs() -> void:
 		if at.distance_to(c) < R - 7.0:
 			var wide: float = maxf(Chart.HOUSES[b[0]] * k, 3.0)
 			_signs.draw_set_transform(at, p.yaw - float(b[3]))
-			var roof := Rect2(-wide / 2.0, -wide * 0.4, wide, wide * 0.8)
+			var roof := Chart.roof_of(b[0], wide)
 			_signs.draw_rect(roof.grow(1.0), Chart.INK)
 			_signs.draw_rect(roof, Chart.ROOF.get(b[0], Color("b4452f")))
 	_signs.draw_set_transform(Vector2.ZERO)
@@ -169,7 +169,7 @@ func _draw_signs() -> void:
 		if mare and mare.visible:
 			_seal(mare.global_position.x, mare.global_position.z, 7.5, "horseshoe", Chart.PLACE)
 	if hud.goal != Vector3.INF and hud.goal.y > -50.0:
-		_seal(hud.goal.x, hud.goal.z, 9.5, "story", Look.BLOOD, hud._followed == "")
+		_seal(hud.goal.x, hud.goal.z, 9.5, "story", Look.BLOOD, hud._followed == "" and not hud._roams)
 	if not hud.aim.is_empty() and hud.aim[0] != Vector3.INF and hud._followed != "" and hud.aim[0].y > -50.0:
 		_seal(hud.aim[0].x, hud.aim[0].z, 10.0, hud.aim[2], hud.aim[3], true)
 	Chart.you(_signs, c, PI + angle_difference(p.yaw + PI, p.facing))

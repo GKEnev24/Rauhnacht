@@ -191,6 +191,14 @@ func _pass_time(dt: float) -> void:
 	_sky = now
 
 
+## The sky that belongs to this hour, at once: the clock has been moved.
+func sky_now(secs: float) -> void:
+	var now := weather()
+	if now != _sky and air.current == _sky:
+		air.set_mood(now, secs)
+		_sky = now
+
+
 var _sky := ""
 ## The day whose weather he has already looked at.
 var _looked := -1

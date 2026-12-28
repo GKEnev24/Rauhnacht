@@ -7,8 +7,8 @@ uniform sampler2D wide_tex : filter_linear, repeat_disable;
 uniform sampler2D wide_mask : filter_linear, repeat_disable; // road with a sign, forest, water and crags, road without a sign
 uniform sampler2D detail_tex : filter_linear, repeat_enable;
 uniform float size = 1537.0;
-const vec2 WIDE = vec2(1281.0, 3841.0);
-const vec2 LIMIT = vec2(5120.0, 15360.0);
+const vec2 WIDE = vec2(3841.0, 3841.0);
+const vec2 LIMIT = vec2(15360.0, 15360.0);
 
 // How far outside the valley
 float beyond(vec2 w) { return max(abs(w.x), abs(w.y)) - 768.0; }

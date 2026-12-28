@@ -118,6 +118,7 @@ func _process(_dt: float) -> void:
 	var cam := get_viewport().get_camera_3d()
 	if cam == null:
 		return
+	Loose.tend(cam.global_position)
 	var d := cam.global_position.distance_to(HOME)
 	if _rooms_near:
 		if d > 170.0:
@@ -461,6 +462,8 @@ func build(b: Array, parent: Node3D = self, base := false) -> void:
 			s.position.y = -1.1 - (low - 0.6) / 2.0
 			m.add_child(s)
 			Mats.solid(s)
+	elif LEAN.has(b[0]) or ALONG.has(b[0]):
+		_lean(m, m.mesh.get_aabb(), ALONG.has(b[0]))
 	else:
 		m.position.y -= _gap(m.transform, m.mesh.get_aabb())
 	Mats.solid(m)
@@ -518,7 +521,10 @@ func place(name: String, at: Vector3, rot := 0.0, size := 1.0, child := -1, snow
 	n.rotation.y = rot
 	n.scale = Vector3.ONE * size
 	parent.add_child(n)
-	if at.y > -100.0:
+	var loose := body and Loose.KINDS.has(name)
+	if at.y > -100.0 and not loose and LEAN.has(name) and at.y - terrain.height(at.x, at.z) < 0.4:
+		_lean(n, _box_of(n), false)
+	elif at.y > -100.0:
 		var drop := 0.0
 		for m: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
 			var hung := at.y - terrain.height(at.x, at.z) > 0.4
@@ -529,9 +535,56 @@ func place(name: String, at: Vector3, rot := 0.0, size := 1.0, child := -1, snow
 			m.visibility_range_end = 180.0
 		if name == "stone_fire_pit":
 			m.layers = Fire.LOGS
-		if body:
+		if body and not loose:
 			Mats.solid(m)
+	if loose:
+		# On a floor or a table it stays as high as it was put
+		Loose.make(n, name, terrain if at.y > -100.0 and absf(at.y - terrain.ground(at).y) < 0.4 and at.y != HOME.y else null)
 	return n
+
+
+## What lies or stands on the slope as the slope is, and what follows it only along its own length, because its posts stand upright.
+const LEAN := ["treasure_chest", "painted_wooden_bench", "dead_tree_trunk", "dry_branches_medium_01", "stone_fire_pit", "cannon_01", "picke_dirty_01", "tent", "wagon", "cart", "ore_cart", "rails",
+	"grave", "woodpile", "spikes", "debris_0", "debris_1"]
+const ALONG := ["fence", "stone_wall", "palisade"]
+
+
+func _box_of(n: Node3D) -> AABB:
+	var box := AABB()
+	for m: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
+		var part := (n.global_transform.affine_inverse() * m.global_transform) * m.mesh.get_aabb()
+		box = box.merge(part) if box.has_volume() else part
+	return box
+
+
+## Turns a thing so that it lies on the ground with its whole underside, and sets it down there. What has a footing of its own (the
+## buildings do) stands with its zero on the ground, everything else with its lowest point.
+func _lean(n: Node3D, box: AABB, along: bool) -> void:
+	const STEEP := 0.45
+	var turn := Basis(Vector3.UP, n.rotation.y)
+	var big := n.scale
+	var o := n.position
+	var c := box.get_center() * big
+	var h := func(x: float, z: float) -> float:
+		var p := o + turn * Vector3(c.x + x * box.size.x * big.x * 0.42, 0, c.z + z * box.size.z * big.z * 0.42)
+		return terrain.height(p.x, p.z)
+	var sx := clampf((h.call(1, -1) + h.call(1, 0) + h.call(1, 1) - h.call(-1, -1) - h.call(-1, 0) - h.call(-1, 1)) / (3.0 * maxf(box.size.x * big.x * 0.84, 0.1)), -STEEP, STEEP)
+	var sz := 0.0 if along else clampf((h.call(-1, 1) + h.call(0, 1) + h.call(1, 1) - h.call(-1, -1) - h.call(0, -1) - h.call(1, -1)) / (3.0 * maxf(box.size.z * big.z * 0.84, 0.1)), -STEEP, STEEP)
+	var up := Vector3(-sx, 1.0, -sz).normalized()
+	var right := (Vector3.RIGHT - up * up.x).normalized()
+	n.basis = turn * Basis(right, up, right.cross(up)) * Basis.from_scale(big)
+	# As high as its underside lies on the ground on the whole, and no corner in the air
+	var foot := maxf(box.position.y, 0.0) if box.position.y > -0.25 else 0.0
+	var skirt := maxf(foot - box.position.y, 0.0) * big.y
+	var mean := 0.0
+	var low := INF
+	for x: float in [-1.0, 0.0, 1.0]:
+		for z: float in [-1.0, 0.0, 1.0]:
+			var p := n.basis * Vector3(box.get_center().x + x * box.size.x * 0.42, foot, box.get_center().z + z * box.size.z * 0.42)
+			var y := terrain.height(o.x + p.x, o.z + p.z) - p.y
+			mean += y / 9.0
+			low = minf(low, y)
+	n.position.y = minf(mean, low + skirt + 0.04)
 
 
 func site(name: String) -> Vector3:

@@ -619,14 +619,15 @@ func _show(thing: String, at: Vector3, root: Node3D) -> void:
 			wilds.valley.place("wooden_lantern_01", at + Vector3.UP * 0.02, turn, 1.0, -1, 0.3, false, root)
 			Fire.make(root, at + Vector3.UP * 0.18, 0.12, 2.2, 13.0)
 		"horse":
-			wilds.valley.place("wooden_crate_02", at, turn, 1.0, -1, 0.3, true, root)
+			var crate := wilds.valley.place("wooden_crate_02", at, turn, 1.0, -1, 0.3, true, root)
 			var toy := MeshInstance3D.new()
 			toy.mesh = Beast.shapes()["horse"]
 			toy.material_override = Mats.surface("plank_old", 0.1)
 			toy.scale = Vector3.ONE * 0.13
 			root.add_child(toy)
-			toy.global_position = at + Vector3.UP * 0.62
+			toy.global_position = Vector3(at.x, crate.global_position.y + 0.62, at.z)
 			toy.rotation.y = turn
+			toy.reparent(crate)
 		"treasure_chest":
 			wilds.valley.place("treasure_chest", at, turn, 1.0, -1, 0.3, true, root)
 		_:

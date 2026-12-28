@@ -1,4 +1,4 @@
-"""Paints the map: wide_map.jpg, the whole country at four metres to the point, and map.jpg, the valley, sharper and from its own ground. Both in one
+"""Paints the map: wide_map.jpg, the whole country at five metres and a third to the point, and map.jpg, the valley, sharper and from its own ground. Both in one
 hand: meadows, hills, rock and snow by height, light from the north-west with violet shadows, single firs, fields round the villages, water, roads
 with an edge, red roofs. map.gdshader puts it on paper. Run after make_steads.py, which runs it; clear_roads.py runs it when it has moved something.
 """
@@ -10,9 +10,9 @@ from PIL import Image, ImageDraw
 from scipy.ndimage import distance_transform_edt, gaussian_filter, map_coordinates, zoom
 
 LAND = Path(__file__).resolve().parent.parent / "game/assets/land"
-HX, HZ = 5120.0, 15360.0
-HOUSES = {"house_a": (9, 8), "house_b": (8, 8), "house_c": (10, 8), "house_d": (8, 9), "inn": (14, 11), "manor": (16, 12), "church": (10, 22), "abbey": (17, 40), "farm": (11, 9), "smithy": (9, 7)}
-ROOFS = {"church": (74, 92, 138), "abbey": (74, 92, 138), "manor": (120, 52, 74), "inn": (206, 120, 46), "smithy": (92, 74, 70)}
+HX, HZ = 15360.0, 15360.0
+HOUSES = {"house_a": (9, 8), "house_b": (8, 8), "house_c": (10, 8), "house_d": (8, 9), "inn": (14, 11), "manor": (16, 12), "church": (10, 22), "abbey": (17, 40), "farm": (11, 9), "smithy": (9, 7), "modular_fort_01": (5, 22)}
+ROOFS = {"church": (74, 92, 138), "abbey": (74, 92, 138), "manor": (120, 52, 74), "inn": (206, 120, 46), "smithy": (92, 74, 70), "modular_fort_01": (120, 112, 118)}
 TILES = [(186, 66, 48), (170, 54, 44), (198, 84, 54), (156, 62, 50)]
 # Height in metres, and what grows or lies there
 BANDS = [(-10, (112, 152, 80)), (40, (128, 164, 82)), (130, (168, 180, 88)), (260, (212, 186, 98)), (420, (206, 154, 84)), (600, (170, 120, 92)), (760, (146, 122, 136)), (900, (170, 174, 202)), (1010, (228, 234, 244)), (1200, (252, 252, 255))]
@@ -143,17 +143,17 @@ def draw():
     home = [[b[0], b[1], b[3], b[4]] for b in land["buildings"] if b[0] in HOUSES]
     away = [b[:4] for p in wide["places"] + steads for b in p[6] if b[0] in HOUSES]
     places = [(p[1], p[3], p[4]) for p in wide["places"] if p[5] in ("village", "city", "hamlet", "farm", "abbey", "burnt")] + [(0, 300, 120)]
-    # The country: a value every eight metres, two points to each
-    h = np.fromfile(LAND / "wide_h.bin", "<f2").reshape(3841, 1281).astype("f4")
+    # The country: a value every eight metres, three points to two of them
+    h = np.fromfile(LAND / "wide_h.bin", "<f2").reshape(3841, 3841).astype("f4")
     mask = np.asarray(Image.open(LAND / "wide_m.bin"))
-    wood, wet = zoom(mask[..., 1].astype("f4"), 2, order=1) / 255, gaussian_filter(zoom(mask[..., 2].astype("f4"), 2, order=1), 1.2) < 122
+    wood, wet = zoom(mask[..., 1].astype("f4"), 1.5, order=1) / 255, gaussian_filter(zoom(mask[..., 2].astype("f4"), 1.5, order=1), 1.0) < 122
     H, W = wood.shape
-    c, dots = 11, np.random.default_rng(4)
+    c, dots, step = 9, np.random.default_rng(4), 16 / 3
     zz, xx = (a.ravel() for a in np.mgrid[0:H - c, 0:W - c][:, ::c, ::c])
     zz, xx = zz + dots.integers(2, c - 2, len(zz)), xx + dots.integers(2, c - 2, len(xx))
     some = wood[zz, xx] > dots.uniform(.25, .75, len(zz))
-    firs = np.stack([xx[some] * 4.0 - HX, zz[some] * 4.0 - HZ, dots.uniform(.8, 1.15, some.sum())], 1)
-    w = paint(zoom(h, 2, order=1), 4.0, (-HX, -HZ), wood, wet, roads, firs, home + away, places, 34.0, 2.1)
+    firs = np.stack([xx[some] * step - HX, zz[some] * step - HZ, dots.uniform(.8, 1.15, some.sum())], 1)
+    w = paint(zoom(h, 1.5, order=1), step, (-HX, -HZ), wood, wet, roads, firs, home + away, places, 34.0, 2.1)
     Image.fromarray(w.astype("u1")).save(LAND / "wide_map.jpg", quality=90)
     # The valley
     n, side = 2048, 1536.0

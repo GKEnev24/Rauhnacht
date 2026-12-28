@@ -1,6 +1,6 @@
 class_name Wide
 extends Node3D
-## The country round Kaltental, ten kilometres by thirty. Nothing of it exists until somebody comes near: ground to stand on, trees,
+## The country round Kaltental, thirty kilometres by thirty. Nothing of it exists until somebody comes near: ground to stand on, trees,
 ## stones and houses are worked out beside the game, square by square, set down when they are ready and thrown away again behind him.
 
 ## Squares of ground and trunks, squares of forest and stones (metres), and how many of them on every side.

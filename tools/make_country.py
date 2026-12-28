@@ -3,20 +3,23 @@
 Run after make_wide.py, make_steads.py and make_herbs.py. Reads what those have written and the lists in waysides.gd,
 writes game/assets/land/country.json: rows of [x, z, kind, turned by] and for a signpost
 [name, km, name, km, side on which the first one lies]. The game remembers what is done by the number of a row:
-new rows go to the end.
+new rows go to the end. With --sides it leaves the rows there are and fills the west and the east; an old row whose ground
+the new valleys have made steep goes to the nearest place that suits it.
 """
 import json
 import math
 import re
+import sys
 from pathlib import Path
 
 import numpy as np
 from PIL import Image
 from scipy.ndimage import map_coordinates, maximum_filter
+from scipy.spatial import cKDTree
 
 ROOT = Path(__file__).resolve().parent.parent
 LAND = ROOT / "game/assets/land"
-M, W, H, HX, HZ = 8.0, 1281, 3841, 5120.0, 15360.0
+M, W, H, HX, HZ = 8.0, 3841, 3841, 15360.0, 15360.0
 rng = np.random.default_rng(3107)
 read = lambda n: json.loads((LAND / n).read_text("utf8"))
 wide, steads, stages = read("wide.json"), read("steads.json"), read("stages.json")
@@ -48,19 +51,41 @@ keep += [(q["to"][0], q["to"][1], max(q["r"], 40) + 40) for q in stages.values()
 keep += [(a[0], a[1], 4) for a in read("herbs.json")]
 # The posts where rides and sledge runs begin
 for name in ("RIDES", "RUNS"):
-    for a, b in re.findall(r'\["[^"]*", (\d+), (\d+)', re.search(r"const " + name + r" := (\[.*)", src).group(1)):
+    for a, b in re.findall(r'\["[^"]*", (\d+), (\d+)', re.search(r"const " + name + r" := (\[.*?\]\])", src, re.S).group(1)):
         q = wide["roads"][int(a)][int(b)]
         keep.append((q[0], q[-1], 16))
-herbs = len(read("herbs.json"))
 found = []
+
+
+class Kept:
+    """The same rows as one array that grows, so that a question costs no copy of them all."""
+    def __init__(self, rows):
+        self.a, self.n = np.zeros((40000, 3)), 0
+        for r in rows:
+            self.append(r)
+
+    def append(self, r):
+        self.a[self.n] = r
+        self.n += 1
+
+    all = property(lambda self: self.a[:self.n])
+
+    # Herbs are too small to fill a road
+    def off(self, x, z):
+        k = self.all
+        return np.hypot(k[:, 0] - x, k[:, 1] - z)[k[:, 2] != 4].min()
+
+
+keep = Kept(keep)
+ways = cKDTree(every)
 
 
 def fits(x, z, kind, road):
     if max(abs(x), abs(z)) < 768 + 40 or abs(x) > HX * .93 or abs(z) > HZ * .94:
         return False
-    k = np.array(keep)
+    k = keep.all
     r = ROOM.get(kind, 2.5)
-    if np.any(np.hypot(k[:, 0] - x, k[:, 1] - z) < k[:, 2] + r) or np.hypot(*(every - (x, z)).T).min() < road:
+    if np.any(np.hypot(k[:, 0] - x, k[:, 1] - z) < k[:, 2] + r) or ways.query((x, z))[0] < road:
         return False
     a = np.arange(0, 6.28, .7)
     y = grid(h, x + np.cos(a) * r * 1.4, z + np.sin(a) * r * 1.4)
@@ -78,15 +103,34 @@ def end_of(p):
     return near[0], math.hypot(near[1] - p[0], near[3] - p[1])
 
 
+SIDES = "--sides" in sys.argv
+if SIDES:
+    found = read("country.json")
+    for r in found:
+        keep.append((r[0], r[1], 6))
+    moved = 0
+    for i, r in enumerate(found):
+        room, a = ROOM.get(r[2], 2.5), np.arange(0, 6.28, .7)
+        y = grid(h, r[0] + np.cos(a) * room * 1.4, r[1] + np.sin(a) * room * 1.4)
+        if r[2] == "sign" or y.max() - y.min() < 2.4:
+            continue
+        for far in range(12, 700, 12):
+            spots = [(r[0] + math.cos(t) * far, r[1] + math.sin(t) * far) for t in np.arange(0, 6.28, min(12 / far, .8))]
+            spot = next((p for p in spots if fits(*p, r[2], 14)), None)
+            if spot:
+                r[0], r[1] = round(float(spot[0]), 1), round(float(spot[1]), 1)
+                keep.append((*spot, 6))
+                moved += 1
+                break
+    print("moved to better ground", moved)
+old = len(found)
 turn_i = 0
-for line in roads:
+for line in roads[24:] if SIDES else roads:
     a, b = end_of(line[0]), end_of(line[-1])
     k = 6
     while k < len(line) - 6:
         p = line[k]
-        # Herbs are too small to fill a road
-        things = np.array([q for q in keep if q[2] != 4])
-        if np.min(np.hypot(things[:, 0] - p[0], things[:, 1] - p[1])) < BESIDE:
+        if keep.off(*p) < BESIDE:
             k += 2
             continue
         t = line[k + 2] - line[k - 2]
@@ -119,26 +163,29 @@ order = rng.permutation(len(zz))
 views = 0
 for i in order:
     x, z = xx[i] * M - HX, zz[i] * M - HZ
+    if SIDES and abs(x) < 4300:
+        continue
     if fits(x, z, "view", 25) and all(math.hypot(q[0] - x, q[1] - z) > 700 for q in found if q[2] == "view"):
         put(x, z, "view", rng.uniform(0, 6.28))
         views += 1
 # And everything else where nobody has trodden a path
-for _ in range(16000):
+for _ in range(48000):
     x, z = rng.uniform(-HX * .92, HX * .92), rng.uniform(-HZ * .93, HZ * .93)
-    k = np.array([q for q in keep if q[2] != 4])
-    if np.min(np.hypot(k[:, 0] - x, k[:, 1] - z)) < OPEN:
+    if SIDES and abs(x) < 4300:
+        continue
+    if keep.off(x, z) < OPEN:
         continue
     kind = WILD[len(found) % len(WILD)]
     if fits(x, z, kind, 60):
         put(x, z, kind, rng.uniform(0, 6.28))
 
 json.dump(found, open(LAND / "country.json", "w", encoding="utf8"), separators=(",", ":"), ensure_ascii=False)
-k = np.array([q for q in keep if q[2] != 4])
+k = keep.all[keep.all[:, 2] != 4]
 worst, share = 0, []
 for line in roads:
     run = 0
     for p in line:
         run = 0 if np.min(np.hypot(k[:, 0] - p[0], k[:, 1] - p[1]) - np.where(k[:, 2] > 60, k[:, 2], 0)) < 45 or max(abs(p)) < 768 else run + 4
         worst = max(worst, run)
-print("beside the roads", beside, "views", views, "in the open", len(found) - beside - views, "longest empty stretch of road", worst, "m")
+print("beside the roads", beside - old, "views", views, "in the open", len(found) - beside - views, "longest empty stretch of road", worst, "m")
 print({q: sum(f[2] == q for f in found) for q in sorted({f[2] for f in found})})

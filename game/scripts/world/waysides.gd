@@ -1,6 +1,6 @@
 class_name Waysides
 extends Node3D
-## What lies between the villages outside the valley: camps of the masked, lost wagons, silver, holes in the ice of five lakes, tracks that lead
+## What lies between the villages outside the valley: camps of the masked, lost wagons, silver, holes in the ice of eleven lakes, tracks that lead
 ## to an animal people tell stories about, others who are on the road, and the places where one plays for coins. Everything exists only near the player.
 ## Game.state.finds remembers what is done, Game.state.known what has been seen or heard of, Game.state.records the best of everything.
 
@@ -10,6 +10,11 @@ const CAMPS := [
 	["Tinker's Hollow", 2666, 291, ["runner", "runner", "ringer", "reaver"], 1.1], ["Under the Alders", -2812, 2190, ["reaver", "shield", "marksman"], 5.2], ["The Long Watch", -1338, 12123, ["chief_2", "marksman", "runner"], 3.0],
 	["Frostgate", -2066, -3370, ["reaver", "reaver", "ringer"], 0.9], ["The Pit Head", -1552, -4219, ["brute", "runner", "runner"], 2.7], ["Karfels Cross", 2524, -3321, ["shield", "shield", "marksman", "ringer"], 1.9],
 	["The Hungry Wood", 2211, -7512, ["chief_3", "reaver", "runner"], 4.6], ["Corpse Road", -2510, -9528, ["reaver", "shield", "ringer", "marksman"], 0.2], ["The Last Fire", 772, -12423, ["chief_4", "brute", "marksman"], 3.7],
+	["The Broken Shrine", 8870, 3654, ["reaver", "runner", "marksman"], 0.4], ["Widow's Ford", -12189, -6964, ["shield", "runner", "runner"], 2.2], ["The Tollmen", -10542, 9405, ["shield", "shield", "reaver"], 4.0],
+	["Black Larches", 5147, -3265, ["ringer", "reaver", "runner", "runner"], 1.1], ["The Empty Sledge", 11491, 7835, ["runner", "runner", "marksman"], 5.2], ["Hangman's Rest", -7235, -1334, ["reaver", "reaver", "marksman"], 3.0],
+	["The Bell Thieves", -7778, 3058, ["ringer", "ringer", "shield"], 0.9], ["Cold Kitchen", -9126, -7500, ["brute", "runner"], 2.7], ["The Lime Kiln", 7589, -4679, ["reaver", "marksman", "marksman"], 1.9],
+	["Under the Overhang", -5874, 3757, ["brute", "shield", "runner"], 4.6], ["The Straw Men", -12687, 4488, ["runner", "runner", "runner", "ringer"], 0.2], ["Three Crosses", 11963, 11544, ["shield", "reaver", "ringer"], 3.7],
+	["The Wet Camp", 4937, 1250, ["reaver", "runner", "shield"], 5.0], ["The Last Milestone", -10549, 2791, ["brute", "reaver", "marksman"], 1.5],
 ]
 ## A wagon that never arrived, and what somebody was carrying: x, z, turned by, from whom, what is written.
 const WAGONS := [
@@ -23,19 +28,35 @@ const WAGONS := [
 	[1379, -8217, 2.8, "From a guide", "I took eleven over the pass, and I counted twelve all the way. At the inn there were eleven again. Do not hire me before spring."],
 	[589, 12480, 1.6, "From a grandmother", "The gingerbread is for the little ones, the honey is for you, and the knife is for whoever comes to the door in a mitre."],
 	[-134, 12847, 4.9, "Never sent", "My son, the war is over, they say. They rang the bells. I have aired your room. I air it every day. It is no trouble."],
+	[12568, -4005, 0.4, "From a glassblower", "I have made the window for your chapel. It shows the saint with his sack. On the way here somebody has scratched out the eyes, from the inside of the crate."],
+	[7444, 8300, 2.2, "From a drummer to his mother", "I still have the drum, but I use it to carry turnips. Nobody has asked me to play since the peace. Please do not throw away my small shoes."],
+	[5121, -8755, 4.0, "From a customs clerk", "Item, one sack, brought over the border by a man without papers. It moved. I wrote down 'poultry', for I have four children."],
+	[-5584, -5422, 1.1, "From a midwife", "It is a boy, and he is loud. I have told them to bake nothing sweet until he is baptised. They laughed. Please come and be stern with them."],
+	[12888, -10396, 5.2, "From a salt carter", "The road through the narrow valley is open again. I do not know who opened it. There is not one shovel mark in the snow."],
+	[-7166, 3583, 3.0, "From an apprentice", "Master, I have finished the lock, as you asked, and it cannot be opened from outside. You did not say why the nursery needs one."],
+	[-12073, -2478, 0.9, "From two sisters", "We have divided the house. Anna has the side with the stove and I have the side with the window. On Christmas Eve we shall leave the door between them open."],
+	[12247, 10577, 2.7, "To whoever finds this", "The horse went home by herself, so she knew something. I am going after her on foot. The cheese is good. Do take it."],
 ]
 ## Where silver shows in the rock.
 const SEAMS := [
 	[2304, -7204], [452, -12902], [1324, 10953], [-1616, 11739], [-1044, -3991], [-113, 2018], [1582, -3564], [621, -2377], [1176, 6678], [2159, 3822], [-2038, -8837], [-998, -6439], [2173, -7917], [340, 7111],
 	[-2215, -9132], [431, -1928], [2111, 4280], [2394, -4378], [1069, 11493], [1534, 7207], [-2387, -3273], [519, 4603], [-638, 12544], [-1607, 3756], [-2900, 2538], [-418, 7895], [-1833, -105], [-2055, 4131],
 	[2976, 177], [-270, 3424], [97, -7751], [-454, -3558], [-2143, -174], [2726, 2185], [2566, 2514], [3089, -133], [1293, -10248], [-3236, -1688], [-961, -5696], [-3380, 611],
+	[-7277, 3867], [-8039, 11706], [-7853, -125], [6165, -8884], [-12449, -9746], [10882, 12257], [8972, -6010], [-9749, 1621], [5136, -3227], [6638, 1950], [8404, -6270], [-7564, -5568], [-7191, 7845], [7388, 7469],
+	[12805, -4546], [-10112, -12307], [-12040, -1974], [-10304, 9805], [12681, -11650], [9892, -11050], [9299, 4566], [4737, -8803], [-6683, 12434], [5619, 7041], [-6793, -11773], [7677, 10897], [-12683, -8977], [-12613, -485],
+	[-11526, 8915], [12394, 10552], [-7946, 7067], [-11192, -5158], [7493, 8174], [-7719, 3094], [-11100, 427], [-11570, 3021], [10979, -7702], [-10039, 829], [-7350, 8341], [8107, 1146], [12235, 11397], [-5078, -11221],
+	[-10004, 5207], [12615, -7575],
 ]
 ## Holes in the ice: x, z, which water (see Angling.WATERS).
 const HOLES := [
 	[-1149.0, 6364.4, 1], [-1690.8, 6611.8, 1], [-1746.8, 6053.5, 1], [-1219.0, 5764.5, 1], [3521.2, 6648.1, 2], [3080.9, 6789.2, 2], [2974.7, 6364.1, 2], [3419.1, 6181.1, 2], [1760.3, -6357.8, 3], [1307.9, -6171.6, 3],
 	[1260.6, -6618.1, 3], [1679.1, -6837.7, 3], [-1238.5, -8984.5, 4], [-1605.0, -8835.0, 4], [-1650.0, -9198.7, 4], [-1294.9, -9392.4, 4], [-3083.2, 2218.4, 5], [-3453.0, 2361.6, 5], [-3534.1, 1984.5, 5], [-3153.4, 1823.5, 5],
+	[-11015.8, 2682.0, 6], [-11326.0, 2766.1, 6], [-11384.2, 2318.0, 6], [-11074.0, 2233.9, 6], [-7772.8, 9354.0, 7], [-8060.3, 9311.9, 7], [-8027.2, 8946.0, 7], [-7739.7, 8988.1, 7],
+	[-9382.6, -2657.3, 8], [-9623.4, -2805.6, 8], [-9517.4, -3142.7, 8], [-9276.6, -2994.4, 8], [11516.7, 3621.6, 9], [11265.0, 3322.8, 9], [11483.3, 2978.4, 9], [11735.0, 3277.2, 9],
+	[9035.2, 7967.4, 10], [8822.3, 7699.3, 10], [9164.8, 7532.6, 10], [9377.7, 7800.7, 10], [10612.4, -4685.9, 11], [10550.1, -5025.2, 11], [10787.6, -5114.1, 11], [10849.9, -4774.8, 11],
 ]
-const LAKES := ["The lake of Kaltental", "The Moosheim water", "The Long Mere", "The Karfels tarn", "The Kar lake", "The Alder water"]
+const LAKES := ["The lake of Kaltental", "The Moosheim water", "The Long Mere", "The Karfels tarn", "The Kar lake", "The Alder water",
+	"The Silver Water", "Erlau Mere", "The Mist Lake", "Falkenau Water", "The Moor Eye", "Glass Tarn"]
 ## Tracks: which animal (see Beast.KINDS), where they lead, and what is to be seen at each turn of the way.
 const TRAILS := [
 	["widow", [[-933, 83], [-1003, 57], [-1076, 40], [-1149, 24], [-1221, 1]], ["A deer, alone, and heavier than a hind ought to be. She drags the left hind foot.", "Grey hair on the bark. She is old enough to know what a road is.", "The bed is still warm. She lay here with her head towards you."]],
@@ -44,15 +65,17 @@ const TRAILS := [
 	["grimm", [[-2848, 2205], [-2877, 2274], [-2911, 2341], [-2940, 2410], [-2980, 2473]], ["A wolf, as broad as a hand with the fingers spread. Two smaller ones step in his prints.", "A sheep collar, bitten through. The bell on it has been swallowed.", "They have stopped going round things. They know that you are here."]],
 ]
 ## Contests: x, z, facing.
-const RINKS := [[280.0, 129.0, -2.0], [-3150.0, 2100.0, 0.0], [1700.0, -6500.0, 3.14]]
-const BUTTS := [[-365.9, 2502.7, 2.8], [574.8, -2710.9, -0.1], [-3442.0, -174.7, 1.2]]
+const RINKS := [[280.0, 129.0, -2.0], [-3150.0, 2100.0, 0.0], [1700.0, -6500.0, 3.14], [-11164.0, 2396.0, 0.40], [11538.0, 3196.0, 0.40]]
+const BUTTS := [[-365.9, 2502.7, 2.8], [574.8, -2710.9, -0.1], [-3442.0, -174.7, 1.2], [-12720.3, 3802.1, 1.11], [9806.5, 4198.8, 4.01], [12839.5, 11299.1, 0.79]]
 ## Rings for bare hands behind the inns: x, z, the side on which one climbs in. Who waits there is in Bout.MEN.
 const BOUTS := [[3285.4, 318.3, 2.484], [-271.6, 2520.6, -2.224], [670.7, -2676.2, 1.51], [925.7, 5159.9, -0.263]]
 ## Rides: name, road, the post where they begin.
-const RIDES := [["The Saint Leonard's Ride", 3, 12], ["The Salt Post", 5, 8], ["The Frozen Mile", 15, 30], ["The Watchman's Round", 12, 20]]
+const RIDES := [["The Saint Leonard's Ride", 3, 12], ["The Salt Post", 5, 8], ["The Frozen Mile", 15, 30], ["The Watchman's Round", 12, 20],
+	["The Bog Gallop", 25, 20], ["The Silversmiths' Race", 38, 20], ["The Ford Ride", 70, 20]]
 ## Others on the road: who, what they say, what they want, what they say to that.
 ## Downhill on a horn sledge: [name, road, first point, which way along the road, seconds a hundred metres for gold].
-const RUNS := [["The Monk's Fall", 2, 66, -1, 7.8], ["The Woodcutters' Way", 0, 50, 1, 6.4], ["The Pilgrims' Slide", 21, 47, -1, 6.6], ["The Salt Drop", 7, 105, -1, 6.8]]
+const RUNS := [["The Monk's Fall", 2, 66, -1, 7.8], ["The Woodcutters' Way", 0, 50, 1, 6.4], ["The Pilgrims' Slide", 21, 47, -1, 6.6], ["The Salt Drop", 7, 105, -1, 6.8],
+	["The Miners' Way Down", 60, 235, -1, 6.8], ["The Karfels Chute", 31, 98, 1, 6.8], ["The Copper Run", 48, 188, -1, 7.0]]
 
 const WANDERERS := [
 	["man_2", "You would not have something to eat? I would not ask, if it were only for me.", "food", ["man_2", "God see you for it. There was a wagon beside the road back there, if you want to know. Nobody was with it."]],
@@ -664,9 +687,9 @@ func _rink(root: Node3D, spots: Array, i: int) -> void:
 	valley.place("wine_barrel_01", here + side * 2.3 - dir * 0.6, 0.4, 0.8, -1, 0.4, true, root)
 	valley.place("wooden_lantern_01", here + side * 1.7 - dir * 1.3, 0.8, 1.0, -1, 0.2, false, root)
 	Fire.make(root, here + side * 1.7 - dir * 1.3 + Vector3.UP * 0.16, 0.12, 2.4, 11.0)
-	var who: String = ["man_2", "farmer_b", "farmer_a"][i]
+	var who: String = ["man_2", "farmer_b", "farmer_a", "man_1", "farmer_b"][i]
 	var a := Actor.make(root, "rink", here + side * 1.6 + dir * 0.2, atan2(-side.x, -side.z), "arms_folded", who)
-	a.set_meta("rival", ["Old Anton", "The fisherman", "The charcoal burner"][i])
+	a.set_meta("rival", ["Old Anton", "The fisherman", "The charcoal burner", "The silversmith", "The glassblower"][i])
 	_up["rink%d" % i]["rival"] = a
 	spots.append(story.spot(here, "Play at ice-stock for %d coins" % Contest.STAKE, func() -> void: _begin(Contest.Stock.new(), i), 2.6, func() -> bool: return _on_road() and not player.fighting()))
 

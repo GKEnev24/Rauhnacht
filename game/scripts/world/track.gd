@@ -1,16 +1,26 @@
 class_name Track
 ## What the compass follows, and the way there. Game.state.track: "" is the story, "task:mill" a task, "talk:rosa" somebody who
-## is said to look for help, "mark" his own mark on the map, "camp", "fir" and "dog" what the book lists under those names.
+## is said to look for help, "mark" his own mark on the map, "camp", "fir" and "dog" what the book lists under those names, and
+## "none" that he goes where he likes.
 
 ## Shorter than this he sees it for himself; longer ways are told stretch by stretch along the road.
 const NEAR := 460.0
 const STRETCH := 400.0
+## Roads that end so near to another one are tied to it.
+const TIE := 160.0
 
 static var _net: AStar2D
 
 
+## Whether he follows nothing at all. A chase and a march under masks lead him all the same: there the way is the task.
+static func roams(story: Director) -> bool:
+	return Game.state.track == "none" and not story.chasing and not story.quiet
+
+
 ## [where, what to do, icon, colour]; where is Vector3.INF when there is nothing to walk to.
 static func aim(story: Director) -> Array:
+	if Game.state.track == "none":
+		return [Vector3.INF if roams(story) else story.hud.goal, "", "story", Color("e0402f")]
 	var t: String = Game.state.track
 	var folk: Folk = story.main.wilds.folk if story.main.wilds else null
 	if folk and t != "" and Game.state.mission >= 1:
@@ -60,6 +70,8 @@ static func _roads(story: Director) -> AStar2D:
 	_net = AStar2D.new()
 	var lines: Array = story.valley.land.paths + story.valley.wide.plan.roads
 	var of := []
+	# Points by square, so that a road's end asks only its neighbours
+	var squares := {}
 	for l in lines.size():
 		var row: Array = lines[l]
 		var last := -1
@@ -69,6 +81,7 @@ static func _roads(story: Director) -> AStar2D:
 			var id := of.size()
 			_net.add_point(id, Vector2(row[i][0], row[i][-1]))
 			of.append(l)
+			squares.get_or_add(Vector2i((_net.get_point_position(id) / TIE).floor()), []).append(id)
 			if last >= 0:
 				_net.connect_points(last, id)
 			last = id
@@ -80,11 +93,16 @@ static func _roads(story: Director) -> AStar2D:
 		var near := {}
 		var least := INF
 		var who := -1
-		for o in of.size():
+		var c := Vector2i((p / TIE).floor())
+		var by := []
+		for x in range(-1, 2):
+			for z in range(-1, 2):
+				by.append_array(squares.get(c + Vector2i(x, z), []))
+		for o: int in by if by.any(func(q: int) -> bool: return of[q] != of[id]) else range(of.size()):
 			if of[o] == of[id]:
 				continue
 			var d := p.distance_squared_to(_net.get_point_position(o))
-			if d < 160.0 * 160.0 and d < near.get(of[o], [INF])[0]:
+			if d < TIE * TIE and d < near.get(of[o], [INF])[0]:
 				near[of[o]] = [d, o]
 			if d < least:
 				least = d

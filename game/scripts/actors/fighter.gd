@@ -178,6 +178,7 @@ func strike_step(dt: float, target: Fighter) -> bool:
 	if t >= h0 and before < h0:
 		on_swing()
 		_ring_out()
+		Loose.strike(self, 1.5 + 0.7 * size)
 	if t >= h0 and t <= _hit[1] + 0.05:
 		on_strike_window()
 	return t > _hit[1] + move.get("rec", 0.4)
@@ -259,6 +260,15 @@ func settle(dt: float, want: Vector3) -> void:
 	if is_on_floor() and flat.length() > 0.5:
 		_step_up(flat * dt)
 	move_and_slide()
+	for i in get_slide_collision_count():
+		var hit := get_slide_collision(i)
+		var thing := hit.get_collider() as Loose
+		if thing:
+			# It is pushed along no faster than he walks
+			var way := (-hit.get_normal() * Vector3(1, 0, 1)).normalized()
+			var more := flat.dot(way) * 0.8 - thing.linear_velocity.dot(way)
+			if more > 0.0:
+				thing.shove(way * more * 0.4, hit.get_position())
 	person.rotation.y = facing
 	if weapon:
 		_twist = move_toward(_twist, deg_to_rad(TWIST.get(person.current, 0.0)), dt * 9.0)

@@ -386,7 +386,7 @@ class Stock extends Contest:
 		var mine := _nearest(1)
 		var his := _nearest(2)
 		var far: Vector2 = block.p - Vector2(0, 0.95)
-		var skill: float = [1.9, 1.5, 1.15][which]
+		var skill: float = [1.9, 1.5, 1.15, 1.35, 1.0][which]
 		if mine < 0.45 and mine < his and randf() < 0.65:
 			for q in things:
 				if q.who == 1 and not q.out and q.p.distance_to(block.p) == mine:
