@@ -509,6 +509,7 @@ func _further(step: float, p: Vector3) -> void:
 	var was := _rested
 	_rested += step
 	if was < 2.5 and _rested >= 2.5 and may_leave():
+		story.hud.gain("The road is quiet again. On to %s?" % onward.name, Look.BRASS, "road")
 		var k: int = await story.ask(null, ["Go on to %s" % onward.name, "Stay here"], 20.0)
 		if k == 0:
 			go_on()
