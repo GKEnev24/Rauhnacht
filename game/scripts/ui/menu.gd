@@ -365,7 +365,7 @@ const SETTINGS := [
 	["words", "Invert camera height", "invert_y", ["Off", "On"], "Pushing up looks down, as in a cockpit."],
 	["Picture"],
 	["words", "Graphics", "quality", ["Low", "Medium", "High", "Ultra"], ["For older graphics cards. Short sight for trees and shadows.", "Fewer trees close by and simpler shadows.", "The best picture for its price. Start here.", "Everything at once, with the softest shadows and the smoothest edges. It asks much more of the graphics card."]],
-	["words", "Frame limit", "fps", ["30", "60", "120", "None"], "The most pictures the game draws in a second. A lower limit keeps the graphics card cooler and quieter."],
+	["words", "Frame limit", "fps", ["30", "60", "120", "Screen"], "The most pictures the game draws in a second, and never more than the screen can show. A lower limit keeps the graphics card cooler and quieter."],
 	["words", "Full screen", "fullscreen", ["Off", "On"], "Off puts the game in a window."],
 	["words", "Vertical sync", "vsync", ["Off", "On"], "Stops the picture from tearing when the view turns."],
 	["Sound"],

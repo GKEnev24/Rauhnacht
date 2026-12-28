@@ -2,8 +2,8 @@
 
 Run after make_land.py and before make_roads.py. Reads and writes game/assets/land/: wide_h.bin (1281 x 3841 half floats, one for
 every 8 m), wide_m.bin (a PNG; red: metres from the middle of the road with a sign for left and right, green: forest, blue: water below 128
-and crags above, alpha: metres from the road without a sign), detail.bin (the small shapes, 512 x 512 m, repeating), wide.json and
-wide_map.jpg. Where the new roads leave the valley it cuts them into height.bin and clears trees.bin, rocks.bin and land.json there.
+and crags above, alpha: metres from the road without a sign), detail.bin (the small shapes, 512 x 512 m, repeating), wide.json.
+Where the new roads leave the valley it cuts them into height.bin and clears trees.bin, rocks.bin and land.json there.
 Everything beyond 768 m from the middle belongs to this file; the valley itself stays as it was made.
 """
 import json
@@ -12,7 +12,7 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image
-from scipy.ndimage import distance_transform_edt, gaussian_filter, gaussian_filter1d, map_coordinates, zoom
+from scipy.ndimage import gaussian_filter, gaussian_filter1d, map_coordinates, zoom
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import dijkstra
 from scipy.spatial import cKDTree
@@ -422,13 +422,4 @@ built = [lay(n, x, z, r, k, 300 + i) for i, (n, x, z, y, r, k) in enumerate(PLAC
 print("things built", [len(b[0]) for b in built])
 json.dump({"places": [[n, x, float(y), z, r, k, *built[i]] for i, (n, x, z, y, r, k) in enumerate(PLACES)], "lakes": LAKES, "roads": [[[round(float(x), 1), round(float(z), 1)] for x, z in np.vstack([l[::4], l[-1:]])] for l in ways]}, open(OUT / "wide.json", "w"))
 
-# ---- A drawn map of all of it
-light = np.clip(.62 - (sx * .62 + sz * .5) * .62, .08, 1.05)[..., None]
-m = light * (214, 219, 226)
-m = m * (1 - wood[..., None] * .62) + np.array([28, 38, 40]) * wood[..., None] * .62
-m[shore < 1.0] = (120, 146, 162)
-m[np.hypot(X - 330, Z - 20) < 172] = (120, 146, 162)
-r = (1 - step(5, 13, d))[..., None]
-m = m * (1 - r * .75) + np.array([104, 74, 48]) * r * .75
-Image.fromarray(np.clip(m, 0, 255).astype("u1")).save(OUT / "wide_map.jpg", quality=88)
 print("done: height", h.min().round(1), h.max().round(1), "forest", round(float((wood > .3).mean()), 2), "steep", round(float((slope > 1).mean()), 2))

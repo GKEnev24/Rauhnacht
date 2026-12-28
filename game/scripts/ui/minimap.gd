@@ -130,7 +130,9 @@ func _draw_signs() -> void:
 		if at.distance_to(c) < R - 7.0:
 			var wide: float = maxf(Chart.HOUSES[b[0]] * k, 3.0)
 			_signs.draw_set_transform(at, p.yaw - float(b[3]))
-			_signs.draw_rect(Rect2(-wide / 2.0, -wide * 0.4, wide, wide * 0.8), Color(Chart.INK, 0.85))
+			var roof := Rect2(-wide / 2.0, -wide * 0.4, wide, wide * 0.8)
+			_signs.draw_rect(roof.grow(1.0), Chart.INK)
+			_signs.draw_rect(roof, Chart.ROOF.get(b[0], Color("b4452f")))
 	_signs.draw_set_transform(Vector2.ZERO)
 	# The way he is on, dashed; only what lies inside the round
 	for i in _way.size() - 1:

@@ -194,6 +194,10 @@ func _process(dt: float) -> void:
 		zoom(exp(near * 1.6 * dt), size / 2.0)
 
 
+## Roofs that are not of red tiles; as in tools/draw_map.py.
+const ROOF := {"church": Color("4a5c8a"), "abbey": Color("4a5c8a"), "manor": Color("78344a"), "inn": Color("ce782e"), "smithy": Color("5c4a46")}
+
+
 func _draw_signs() -> void:
 	var sheet := Rect2(_paper.position, _paper.size).intersection(Rect2(Vector2.ZERO, size))
 	for q: float in [10.0, 16.0]:
@@ -215,7 +219,9 @@ func _draw_signs() -> void:
 				if HOUSES.has(b[0]) and Fog.seen(b[1], b[2]):
 					var wide: float = maxf(HOUSES[b[0]] * _scale, 3.4)
 					_signs.draw_set_transform(spot(b[1], b[2]), -float(b[3]))
-					_signs.draw_rect(Rect2(-wide / 2.0, -wide * 0.4, wide, wide * 0.8), INK)
+					var roof := Rect2(-wide / 2.0, -wide * 0.4, wide, wide * 0.8)
+					_signs.draw_rect(roof.grow(1.0), INK)
+					_signs.draw_rect(roof, ROOF.get(b[0], Color("b4452f")))
 	_signs.draw_set_transform(Vector2.ZERO)
 	# Seals first, then each name where it covers none of them
 	var taken: Array[Rect2] = [Rect2(c - Vector2(46, 74), Vector2(92, 120))]
@@ -266,7 +272,7 @@ func _draw_signs() -> void:
 		if sheet.has_point(at) and _scale > 0.1 and Fog.seen(valley.wide.plan.lakes[i][0], valley.wide.plan.lakes[i][1]):
 			var f := Look.font("caps")
 			var tall := 20 if _scale < 0.3 else 28
-			_signs.draw_string(f, at - Vector2(f.get_string_size(LAKES[i], HORIZONTAL_ALIGNMENT_LEFT, -1, tall).x / 2.0, 0), LAKES[i], HORIZONTAL_ALIGNMENT_LEFT, -1, tall, Color("22343c"))
+			_signs.draw_string(f, at - Vector2(f.get_string_size(LAKES[i], HORIZONTAL_ALIGNMENT_LEFT, -1, tall).x / 2.0, 0), LAKES[i], HORIZONTAL_ALIGNMENT_LEFT, -1, tall, Color("e4eef0"))
 	# The way he is on, as far as he can know it: dashes over what he has seen
 	var on := true
 	for i in way.size() - 1:

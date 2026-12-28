@@ -2448,6 +2448,22 @@ class Explorer extends Chase:
 			await _help()
 		if part.contains("map"):
 			await _map()
+		if part == "atlas":
+			# The whole sheet, as if he had been everywhere
+			Fog.reveal(0.0, 0.0, 40000.0)
+			_to(main.valley.terrain.ground(Vector3(-12, 0, 330)))
+			await _wait(9.0)
+			await _shot("atlas_mini")
+			for q: Array in [["all", 0.04], ["country", 0.12], ["villages", 0.3], ["valley", 0.75], ["near", 1.6]]:
+				var c := await _chart()
+				c.zoom(q[1] / c._scale, c.size / 2.0)
+				await _wait(0.8)
+				await _shot("atlas_" + q[0])
+				main.menu.close()
+				await _wait(0.3)
+			print("atlas done")
+			Game.leave()
+			return
 		if part.contains("land"):
 			await _land()
 		if part.contains("stable"):
@@ -3438,7 +3454,7 @@ class Explorer extends Chase:
 		_tell("nothing is on the empty sheet", not Fog.seen(far[1], far[3]) and Waysides.signs().all(func(q: Array) -> bool: return q.size() < 6 or not Fog.seen(q[0], q[1])))
 		var road: Array = main.valley.wide.plan.roads[2]
 		_to(Vector3(road[30][0], 0, road[30][1]))
-		await _wait(1.0)
+		await _until(func() -> bool: return Fog.share() > 0.0, 12.0)
 		var one := Waysides.signs().size()
 		_tell("where he stands is on the map, %.2f %% of all" % (Fog.share() * 100.0), Fog.seen(p.global_position.x, p.global_position.z) and not Fog.seen(p.global_position.x + 700.0, p.global_position.z))
 		var c := await _chart()
@@ -4840,21 +4856,121 @@ class Ring extends Towns:
 		Game.leave()
 
 
-## What the memory is used for, every five seconds: --mission=6 --memory [--place=n]. The working set of the process has to be read from outside.
+## What memory and card are used for: --mission=6 --memory [--graphics=3] [--at=x,z,turn;x,z,turn] [--hour=9] [--off=ssil,fog,...] [--each=moon,msaa2,...] [--walk=x,z;x,z] [--cave] [--shots=dir/].
+## Goes to each place, stands, and prints what the engine knows, the private bytes of the whole process and the milliseconds of the card.
 class Load extends Towns:
+	func _card() -> float:
+		var rid := get_viewport().get_viewport_rid()
+		RenderingServer.viewport_set_measure_render_time(rid, true)
+		var ms := 0.0
+		for i in 60:
+			await get_tree().process_frame
+			ms += RenderingServer.viewport_get_measured_render_time_gpu(rid) / 60.0
+		return ms
+
+	func _less(what: String) -> void:
+		var env: Environment = main.air.env
+		match what:
+			"ssao": env.ssao_enabled = false
+			"ssil": env.ssil_enabled = false
+			"fog": env.volumetric_fog_enabled = false
+			"fog96": RenderingServer.environment_set_volumetric_fog_volume_size(96, 80)
+			"msaa": get_viewport().msaa_3d = Viewport.MSAA_DISABLED
+			"msaa2": get_viewport().msaa_3d = Viewport.MSAA_2X
+			"smaa": get_viewport().screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
+			"moon": RenderingServer.directional_shadow_atlas_set_size(4096, true)
+			"as51":
+				RenderingServer.directional_shadow_atlas_set_size(8192, true)
+				get_viewport().msaa_3d = Viewport.MSAA_4X
+			"soft":
+				main.air._moon.light_angular_distance = 0.0
+				main.air._moon.shadow_blur = 1.6
+			"lod": get_viewport().mesh_lod_threshold = 1.6
+			"glow": env.glow_enabled = false
+			"mirror":
+				for m: Node in main.find_children("*", "Mirror", false, false):
+					m.queue_free()
+
+	func _say(what: String) -> void:
+		var out := []
+		OS.execute("powershell", ["-NoProfile", "-Command", "$p = Get-Process -Id %d; '{0:n0} private, {1:n0} working' -f ($p.PrivateMemorySize64 / 1MB), ($p.WorkingSet64 / 1MB)" % OS.get_process_id()], out)
+		await _wait(0.5)
+		var ms := await _card()
+		var m := func(k: int) -> float: return Performance.get_monitor(k)
+		print("MEMORY %-22s %s MB; engine %4.0f, card %4.0f (textures %4.0f, meshes %4.0f); %.2f ms on the card, %d draws; nodes %d, pipelines %d mesh %d surface %d draw %d special" % [what, str(out[0]).strip_edges(), OS.get_static_memory_usage() / 1e6,
+			m.call(Performance.RENDER_VIDEO_MEM_USED) / 1e6, m.call(Performance.RENDER_TEXTURE_MEM_USED) / 1e6, m.call(Performance.RENDER_BUFFER_MEM_USED) / 1e6, ms, m.call(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), m.call(Performance.OBJECT_NODE_COUNT),
+			m.call(Performance.PIPELINE_COMPILATIONS_MESH), m.call(Performance.PIPELINE_COMPILATIONS_SURFACE), m.call(Performance.PIPELINE_COMPILATIONS_DRAW), m.call(Performance.PIPELINE_COMPILATIONS_SPECIALIZATION)])
+
 	func _ready() -> void:
-		p = null
-		for i in int(args.get("rounds", "9")):
-			if i == 3 and args.has("place"):
-				p = main.player
-				p.control = true
-				p.immortal = true
-				_to(main.valley.terrain.ground(main.wilds.folk._hearth(int(args.place))) + Vector3(5, 0, 7))
-			await _wait(5.0)
-			var m := func(k: int) -> float: return Performance.get_monitor(k)
-			print("MEMORY %2d s: engine %4.0f MB, card %4.0f (textures %4.0f, meshes %4.0f), nodes %d, resources %d, pipelines %d canvas %d mesh %d surface %d draw %d special" % [i * 5 + 5, OS.get_static_memory_usage() / 1e6,
-				m.call(Performance.RENDER_VIDEO_MEM_USED) / 1e6, m.call(Performance.RENDER_TEXTURE_MEM_USED) / 1e6, m.call(Performance.RENDER_BUFFER_MEM_USED) / 1e6, m.call(Performance.OBJECT_NODE_COUNT), m.call(Performance.OBJECT_RESOURCE_COUNT),
-				m.call(Performance.PIPELINE_COMPILATIONS_CANVAS), m.call(Performance.PIPELINE_COMPILATIONS_MESH), m.call(Performance.PIPELINE_COMPILATIONS_SURFACE), m.call(Performance.PIPELINE_COMPILATIONS_DRAW), m.call(Performance.PIPELINE_COMPILATIONS_SPECIALIZATION)])
+		Game.settings.quality = int(args.get("graphics", "2"))
+		main.air.apply_quality()
+		Game.settings_changed.emit()
+		var env: Environment = main.air.env
+		for what: String in args.get("off", "").split(",", false):
+			_less(what)
+		await _wait(3.0)
+		p = main.player
+		p.control = true
+		p.immortal = true
+		main.wilds._patrol = 1e9
+		main.wilds._cry = 1e9
+		Game.state.hour = float(args.get("hour", 9.0))
+		await _say("start")
+		var land: Terrain = main.valley.terrain
+		var most := 0
+		var n := 0
+		for q: String in args.get("at", "3366,353,0").split(";"):
+			var v := q.split_floats(",")
+			_to(land.ground(Vector3(v[0], 0, v[1])))
+			p.yaw = v[2]
+			p.pitch = -0.08
+			await _wait(6.0)
+			for i in 8:
+				p.yaw = v[2] + i * TAU / 8.0
+				await _wait(0.15)
+				most = maxi(most, get_tree().root.find_children("*", "ReflectionProbe", true, false).size())
+			p.yaw = v[2]
+			await _wait(0.4)
+			await _say(q)
+			if args.has("shots"):
+				await _shot("m%d" % n)
+			# What each effect costs here: all of them, then without it, then all again
+			for what: String in args.get("each", "").split(",", false):
+				Game.state.hour = float(args.get("hour", 9.0))
+				_less(what)
+				await _wait(1.5)
+				var less := await _card()
+				if args.has("shots"):
+					await _shot("m%d_%s" % [n, what])
+				main.air.apply_quality()
+				await _wait(1.5)
+				var full := await _card()
+				print("MEMORY without %-7s %5.2f ms, with it %5.2f: it costs %5.2f" % [what, less, full, full - less])
+			n += 1
+		# Through a place at a run, along --walk=x,z;x,z: houses are furnished before and behind him
+		var way := Array(args.get("walk", "").split(";", false)).map(func(t: String) -> Vector2: return Vector2(t.split_floats(",")[0], t.split_floats(",")[1]))
+		for i in way.size() - 1:
+			var steps := int(way[i].distance_to(way[i + 1]) / 0.8)
+			for k in steps:
+				var q: Vector2 = way[i].lerp(way[i + 1], k / float(steps))
+				p.global_position = land.ground(Vector3(q.x, 0, q.y))
+				p.yaw = sin(k * 0.12) * 2.4 + atan2(way[i].x - way[i + 1].x, way[i].y - way[i + 1].y)
+				await _wait(0.1)
+				var now := Rooms.it.open.size()
+				var probes := get_tree().root.find_children("*", "ReflectionProbe", true, false).size()
+				if probes > most:
+					most = probes
+					print("MEMORY %d probes in %d houses at %.0f, %.0f" % [most, now, q.x, q.y])
+		if not way.is_empty():
+			await _say("after the walk")
+		print("MEMORY at most %d probes at once, room for %d" % [most, ProjectSettings.get_setting("rendering/reflections/reflection_atlas/reflection_count")])
+		if args.has("cave"):
+			main.air.set_mood("cave", 0.0)
+			await _wait(4.0)
+			await _say("mood of a cave")
+			env.ssr_enabled = true
+			await _wait(8.0)
+			await _say("and screen reflections")
 		Game.leave()
 
 

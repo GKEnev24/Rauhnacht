@@ -1,7 +1,7 @@
 """What stands beside the roads between the places: farms, cottages, chapels, fires, woodcutters, diggings, graveyards, burnt farms, barricades, towers.
 
 Run after make_wide.py; with --stages only the places of the story are written anew. Reads wide_h.bin, wide.json and land.json, writes game/assets/land/steads.json (what stands there)
-and stages.json (where the chapters of the story that leave Kaltental are played), and draws wide_map.jpg again, sharper and with everything on it.
+and stages.json (where the chapters of the story that leave Kaltental are played), and paints the map (draw_map.py).
 A row is [name, x, y, z, radius, kind, things, bell-less turn, [x, z] of what can be used there]; things are written as in wide.json.
 """
 import json
@@ -10,9 +10,10 @@ import re
 import sys
 from pathlib import Path
 
+import draw_map
 import numpy as np
 from PIL import Image
-from scipy.ndimage import distance_transform_edt, gaussian_filter, map_coordinates, zoom
+from scipy.ndimage import map_coordinates
 from scipy.spatial import cKDTree
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -215,35 +216,5 @@ for line in roads:
 print("beside", beside, "off", len(found) - beside, used, "longest empty stretch", max(gaps), "m; share empty", round(np.mean(np.array(gaps) > 0), 2))
 
 
-# ---- The drawn map, four metres to the point: slopes, forest in single trees, water, roads with an edge, houses as they stand
-K = 2
-X, Z = np.meshgrid(np.arange(W * K) * M / K - HX, np.arange(H * K) * M / K - HZ)
-up = lambda a: zoom(a.astype("f4"), K, order=1)
-g = gaussian_filter(h, .7)
-sx, sz = np.gradient(g, M, axis=1), np.gradient(g, M, axis=0)
-light = up(.72 - .30 * np.tanh((sx * .62 + sz * .5) * 1.1))
-wood, wet = up(mask[..., 1]) / 255, gaussian_filter(up(mask[..., 2]), 1.2) < 122
-ink = np.zeros(light.shape, bool)
-for line in roads:
-    p = np.concatenate([np.linspace(a, b, 5) for a, b in zip(line, line[1:])])
-    ink[np.clip(((p[:, 1] + HZ) * K / M).astype(int), 0, H * K - 1), np.clip(((p[:, 0] + HX) * K / M).astype(int), 0, W * K - 1)] = True
-far = distance_transform_edt(~ink)
-m = light * 215
-# Trees: a dark crown and a light side, one to a cell, where the forest is
-c = 11
-dots = np.random.default_rng(4)
-for z0 in range(0, H * K - c, c):
-    row = np.arange(0, W * K - c, c)
-    zz, xx = z0 + dots.integers(2, c - 5, len(row)), row + dots.integers(2, c - 2, len(row))
-    ok = (wood[zz, xx] > dots.uniform(.25, .75, len(row))) & (far[zz, xx] > 7) & ~wet[zz, xx]
-    zz, xx = zz[ok], xx[ok]
-    # A little fir: narrow above, wide below, light from the left
-    for dz, dx, v in ((-3, 0, .55), (-2, 0, .40), (-1, -1, .75), (-1, 0, .42), (-1, 1, .36), (0, -1, .62), (0, 0, .40), (0, 1, .34), (1, -2, .74), (1, -1, .55), (1, 0, .38), (1, 1, .32), (1, 2, .45), (2, 0, .40), (2, 1, .75), (2, 2, .82)):
-        a, b = np.clip(zz + dz, 0, H * K - 1), np.clip(xx + dx, 0, W * K - 1)
-        m[a, b] = np.minimum(m[a, b], light[a, b] * 215 * v)
-m = np.repeat(m[..., None], 3, 2)
-m[wet] = (120, 146, 162)
-edge = (far > 1.3) & (far < 2.9)
-m[edge] = m[edge] * .30
-m[far <= 1.3] = (226, 214, 190)
-Image.fromarray(np.clip(m, 0, 255).astype("u1")).save(OUT / "wide_map.jpg", quality=88)
+# ---- The painted map, with everything on it
+draw_map.draw()

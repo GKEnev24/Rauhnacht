@@ -10,7 +10,8 @@ const HIGH := {"house_a": [2.6, 5.0, 2.6], "house_b": [2.5, 2.5, 2.7], "house_c"
 const WALL := {"inn": 0.0, "manor": 0.9}
 const GROUND := 0.50
 const STAIR := 1.0
-## How many houses are furnished at once, by quality.
+## How many houses are furnished at once, by quality; one more may linger. Each has two probes, and the engine crashes when more are in the picture
+## than reflection_count in project.godot has room for.
 const MOST: Array[int] = [2, 3, 3, 4]
 const NEAR := 22.0
 const GONE := 34.0

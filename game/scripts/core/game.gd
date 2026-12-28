@@ -7,7 +7,7 @@ signal gained(what: String, amount: int)
 
 const SAVE := "user://rauhnacht.json"
 ## Pictures a second at the most; more than a screen shows only heats the graphics card.
-const FPS: Array[int] = [30, 60, 120, 0]
+const FPS: Array[int] = [30, 60, 120, 1000]
 const CONFIG := "user://settings.cfg"
 
 ## The keys the player may change: a key by its place on the board, or a mouse button as a number below zero.
@@ -109,6 +109,8 @@ func leave() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
 		leave()
+	elif not sandbox and what in [NOTIFICATION_APPLICATION_FOCUS_IN, NOTIFICATION_APPLICATION_FOCUS_OUT]:
+		_pace(what == NOTIFICATION_APPLICATION_FOCUS_IN)
 
 
 func _ready() -> void:
@@ -202,7 +204,13 @@ func set_setting(key: String, value: Variant) -> void:
 func apply_window() -> void:
 	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if settings.fullscreen else DisplayServer.WINDOW_MODE_WINDOWED)
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if settings.vsync else DisplayServer.VSYNC_DISABLED)
-	Engine.max_fps = FPS[clampi(settings.fps, 0, 3)]
+	_pace(true)
+
+
+## Never more pictures than the screen can show: the rest are thrown away, and the graphics card runs at full load for them. Few while nobody looks.
+func _pace(watched: bool) -> void:
+	var shown := DisplayServer.screen_get_refresh_rate()
+	Engine.max_fps = mini(FPS[clampi(settings.fps, 0, 3)], roundi(shown) if shown > 20.0 else 60) if watched else 15
 
 
 func _input(e: InputEvent) -> void:

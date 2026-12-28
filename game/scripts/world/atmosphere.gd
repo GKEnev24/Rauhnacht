@@ -246,9 +246,9 @@ func apply_quality() -> void:
 	_moon.light_angular_distance = 0.5 if q >= 3 else 0.0
 	_moon.shadow_blur = 1.0 if q >= 3 else 1.6
 	_moon.directional_shadow_max_distance = [45.0, 70.0, 100.0, 140.0][q]
-	RenderingServer.directional_shadow_atlas_set_size([1024, 2048, 4096, 8192][q], true)
+	RenderingServer.directional_shadow_atlas_set_size([1024, 2048, 4096, 4096][q], true)
 	var vp := get_viewport()
-	vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_DISABLED, Viewport.MSAA_DISABLED, Viewport.MSAA_4X][q]
+	vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_DISABLED, Viewport.MSAA_DISABLED, Viewport.MSAA_2X][q]
 	vp.use_debanding = true
 	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_SMAA if q >= 1 else Viewport.SCREEN_SPACE_AA_FXAA
 	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if q <= 1 else Viewport.SCALING_3D_MODE_BILINEAR
@@ -257,8 +257,7 @@ func apply_quality() -> void:
 	vp.positional_shadow_atlas_size = [1024, 2048, 4096, 4096][q]
 
 
-## Snow mirrors nothing, and ice has a mirror of its own (mirror.gd): these are only worked out on the floors under a roof, on Ultra. The first use
-## makes the engine compile every shader a second time, three gigabytes of memory; lamps and sky shine on wet stone without it.
+## Snow mirrors nothing, and ice has a mirror of its own (mirror.gd): these are only worked out on the floors under a roof, on Ultra.
 func _mirror() -> void:
 	env.ssr_enabled = Game.settings.quality >= 3 and current in INSIDE
 
