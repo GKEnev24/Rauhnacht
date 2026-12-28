@@ -1,5 +1,5 @@
 shader_type canvas_item;
-// The painted map (tools/draw_map.py) on old paper: the colours sink into the grain, the pen's lines stand out, the lakes have ripples.
+// The painted map (tools/draw_map.py) on pale paper, so that snow stays white: the colours sink into the grain, the pen's lines stand out, the lakes have ripples.
 // Over all land that he has not seen lie great clouds, lit from the north-west; they drift slowly and cast their shadow on what he knows.
 uniform vec2 span = vec2(1.0); // how many times the valley fits into this sheet
 uniform float laid = 0.0;      // lies on another sheet: soft edges, not worn ones
@@ -46,7 +46,7 @@ void fragment() {
 	vec3 t = texture(TEXTURE, UV).rgb;
 	float l = dot(t, vec3(0.333)), around = dot(textureLod(TEXTURE, UV, 3.0).rgb, vec3(0.333));
 	float grain = noise(g * 38.0) * 0.5 + noise(g * 170.0) * 0.3 + noise(g * 620.0) * 0.2;
-	vec3 paper = mix(vec3(0.60, 0.50, 0.35), vec3(0.80, 0.71, 0.54), grain);
+	vec3 paper = mix(vec3(0.55, 0.55, 0.56), vec3(0.76, 0.75, 0.73), grain);
 	vec3 c = mix(t, t * paper * 1.45, 0.45) * (1.0 - 0.45 * smoothstep(0.03, 0.25, around - l));
 	float water = smoothstep(0.20, 0.32, t.b - t.r);
 	float ripple = smoothstep(0.75, 1.0, sin(g.y * 520.0 + noise(g * 22.0) * 7.0)) * step(0.45, noise(g * vec2(30.0, 90.0)));

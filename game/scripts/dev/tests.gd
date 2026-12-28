@@ -2456,6 +2456,14 @@ class Explorer extends Chase:
 		if part.contains("map"):
 			await _map()
 		if part == "atlas":
+			# Beside the clouds the snow must still look like land
+			for q: Array in [["clouds_far", 0.12], ["clouds", 0.4]]:
+				var c := await _chart()
+				c.zoom(q[1] / c._scale, c.size / 2.0)
+				await _wait(0.8)
+				await _shot("atlas_" + q[0])
+				main.menu.close()
+				await _wait(0.3)
 			# The whole sheet, as if he had been everywhere
 			Fog.reveal(0.0, 0.0, 40000.0)
 			_to(main.valley.terrain.ground(Vector3(-12, 0, 330)))
