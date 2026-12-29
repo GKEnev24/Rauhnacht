@@ -1149,7 +1149,7 @@ func _turn(f: Foe, n: int) -> void:
 	player.slowly(0.18, 0.45)
 	await get_tree().create_timer(0.7, true, false, true).timeout
 	# The blow that did it is struck to its end
-	while player.alive() and player.state == "execute":
+	while player.alive() and (player.state == "execute" or moments.acting):
 		await get_tree().process_frame
 	if not is_instance_valid(f) or not f.alive() or not player.alive() or hud.in_cinema():
 		_turned()

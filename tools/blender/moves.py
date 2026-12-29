@@ -3,6 +3,7 @@ import json
 import math
 from pathlib import Path
 
+import kills
 import numpy as np
 from scipy_free import slerp
 
@@ -236,6 +237,7 @@ def author(made, heads, TR, TA, parents):
     out["slip"] = fists.cut(0, .5).turn("spine_01", X, [(0, 0), (.12, -20), (.25, -20), (.5, 0)]).turn("spine_02", Z, [(0, 0), (.12, 16), (.25, 16), (.5, 0)])
     out["fists_hit"] = fists.cut(0, .5).turn("spine_01", X, [(0, 0), (.07, -9), (.5, 0)]).turn("spine_02", Z, [(0, 0), (.07, -13), (.5, 0)]).turn("neck_01", X, [(0, 0), (.07, -20), (.22, -6), (.5, 0)]).turn("neck_01", Z, [(0, 0), (.07, -18), (.5, 0)])
     out["hit_head"], out["hit_chest"] = C["Hit_Head"], C["Hit_Chest"]
+    strikes = kills.author(out, C, Clip, stance, heads, TR, parents)
     # When does each move strike? Follow the blade and find where it is fastest.
     hand = np.array(TR["hand_r"])
     dirw = heads["index_01_r"] - heads["pinky_01_r"]
@@ -246,7 +248,7 @@ def author(made, heads, TR, TA, parents):
         v = np.linalg.norm(np.diff(p, axis=0), axis=1) * 30
         k = int(v.argmax()) if len(v) else 0
         on = [i for i in range(len(v)) if v[i] > v[k] * .55 and abs(i - k) < 7]
-        info[n] = {"len": round((len(c) - 1) / 30, 3), "hit": [round(min(on) / 30, 3), round((max(on) + 1) / 30, 3)] if on else [0, 0]}
+        info[n] = {"len": round((len(c) - 1) / 30, 3), "hit": [round(min(on) / 30, 3), round((max(on) + 1) / 30, 3)] if on else [0, 0]} | strikes.get(n, {})
     (ROOT / "game" / "assets" / "moves.json").write_text(json.dumps(info, indent=0))
     made.clear()
     made.update({k: (c.r, c.h) for k, c in out.items()})

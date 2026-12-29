@@ -44,7 +44,9 @@ static func grow(root: Node3D, spots: Array, i: int, ways: Waysides) -> void:
 	spots.append(ways.story.spot(at, kind[1], func() -> void:
 		var p := ways.player
 		var first := not KINDS.any(func(k: Array) -> bool: return k == kind and "knew_" + k[0] in Game.state.finds)
-		p.act("pickup" if kind[0] in ["juniper", "resin"] else "kneel_work", 1.3, at, 1.0 if kind[0] in ["juniper", "resin"] else 1.5)
+		var high: bool = kind[0] == "juniper"
+		if not await p.reach("pickup" if high else "kneel_work", 1.9 if high else 3.0, at, 0.95 if high else 0.62, 0.48 if high else 1.0) or ways.found(key):
+			return
 		Game.state.finds.append(key)
 		Sound.play_at("snip", p, -10.0, 0.9)
 		Fx.snow(p, at + Vector3.UP * 0.2, 8, 0.5)
@@ -54,7 +56,7 @@ static func grow(root: Node3D, spots: Array, i: int, ways: Waysides) -> void:
 			ways.story.bark(kind[2][0], kind[2][1])
 			ways.story.hud.gain("For the pan by the stove, in the twelve nights", Look.DIM, "smudge")
 		var tw := taken.create_tween()
-		tw.tween_interval(0.5)
+		tw.tween_interval(1.0 if high else 1.9)
 		tw.tween_callback(taken.queue_free)
 		ways.wilds.save(), 2.1, func() -> bool: return ways._on_road() and not ways.found(key)))
 

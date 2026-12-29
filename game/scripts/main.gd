@@ -91,6 +91,7 @@ func _ready() -> void:
 	story.valley = valley
 	story.air = air
 	story.player = player
+	player.began.connect(story.moments.deed)
 	story.hud = hud
 	add_child(story)
 	menu.story = story

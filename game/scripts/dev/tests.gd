@@ -2621,6 +2621,10 @@ class Explorer extends Chase:
 			await _legs()
 		if part.contains("reel"):
 			await _reel()
+		if part.contains("deeds"):
+			await _hands()
+		if part.contains("kills"):
+			await _kills()
 		if part.contains("pipe"):
 			await _pipe()
 		if part.contains("stroll"):
@@ -2953,6 +2957,167 @@ class Explorer extends Chase:
 		p.control = true
 		await _wait(5.0)
 		await _shot("smoke_hud")
+
+	## Each finisher on a man and on somebody bigger, to be recorded with --write-movie: from the side as it is, or with --game as the player sees it.
+	func _hands() -> void:
+		var story: Director = main.story
+		main.wilds.town._quiet = 1e9
+		p.quarry._next = 1e9
+		p.quarry._wolves = 1e9
+		Game.state.camps = range(20)
+		Game.state.gear.append_array(["pipe", "hook"])
+		Game.state.goods["tobacco"] = 5
+		var stead := func(kind: String) -> Vector3:
+			var s: Array = Waysides.steads().filter(func(q: Array) -> bool: return q[5] == kind)[0]
+			return Vector3(s[1], 0, s[3])
+		for what: String in String(args.get("only", "juniper,mugwort,xrose,resin,logs,cache,pray,warm,fish,silver,skin,smoke")).split(","):
+			Game.state.hour = {"smoke": 16.0, "pray": 15.0, "warm": 16.5}.get(what, 12.0)
+			var near := Vector3(-430, 0, 84)
+			var words := ""
+			var herb := ["juniper", "mugwort", "xrose", "resin"].find(what)
+			if herb >= 0:
+				var h: Array = Herbs.all().filter(func(q: Array) -> bool: return int(q[2]) == herb)[int(args.get("nth", "1"))]
+				near = Vector3(h[0], 0, h[1])
+				words = Herbs.KINDS[herb][1]
+			elif Country.KINDS.has(what):
+				var q: Array = Country.all().filter(func(c: Array) -> bool: return c[2] == what)[int(args.get("nth", "1"))]
+				near = Vector3(q[0], 0, q[1])
+				words = Country.KINDS[what][2]
+			elif what in ["pray", "warm"]:
+				near = stead.call("chapel" if what == "pray" else "fire")
+				words = "Pray" if what == "pray" else "Warm yourself"
+			elif what == "fish":
+				near = Vector3(Waysides.HOLES[8][0], 0, Waysides.HOLES[8][1])
+				words = "Fish through the ice"
+			elif what == "chest":
+				near = main.wilds.ways.at(Waysides.steads().filter(func(q: Array) -> bool: return q[5] == "burnt")[1][1], Waysides.steads().filter(func(q: Array) -> bool: return q[5] == "burnt")[1][3])
+				words = "Open the chest"
+			elif what == "silver":
+				words = "Break out the silver"
+				near = story.spots.filter(func(s: Dictionary) -> bool: return s.words == words)[0].at
+			p.hp = p.max_hp * 0.6 if what == "warm" else p.max_hp
+			_to(near + Vector3(4, 0, 4))
+			await _wait(6.0)
+			var spot := {}
+			for s: Dictionary in story.spots:
+				var q: Vector3 = s.at.global_position if s.at is Node3D else s.at
+				if s.words == words and Vector2(q.x - near.x, q.z - near.z).length() < 12.0:
+					spot = s
+			var at := near
+			if spot:
+				at = spot.at.global_position if spot.at is Node3D else spot.at
+			_to(at + Vector3(0.9, 0, 0.9))
+			p.facing = atan2(at.x - p.global_position.x, at.z - p.global_position.z)
+			p.yaw = p.facing + PI
+			await _wait(1.0)
+			var from := Engine.get_process_frames()
+			if what == "smoke":
+				p.smoke("tobacco")
+			elif what == "skin":
+				var b: Beast = p.quarry.settle(["stag"], main.valley.terrain.ground(p.global_position + p.forward() * 3.0))[0]
+				p.quarry.struck(b.heart() + Vector3.UP * 2.0, b.heart() - Vector3.UP * 0.2, 9999.0)
+				await _wait(1.6)
+				from = Engine.get_process_frames()
+				p.quarry._skin(b)
+			elif spot.is_empty():
+				print("REEL nothing to do for ", what)
+				continue
+			else:
+				spot.what.call()
+			await _wait(0.3)
+			var filmed: bool = await _until(func() -> bool: return story.moments.acting, 6.0)
+			if args.has("break"):
+				# In the middle of it the key is pressed, or somebody hits him
+				await _wait(0.7)
+				var doing := p.state
+				var foe: Foe
+				if args["break"] == "skip":
+					var key := InputEventAction.new()
+					key.action = "skip"
+					key.pressed = true
+					Input.parse_input_event(key)
+				else:
+					foe = Foe.spawn(main, "reaver", main.valley.terrain.ground(p.global_position - p.forward() * 1.8))
+					foe.terrain = main.valley.terrain
+					story.adopt(foe)
+					foe.awake = true
+					p.take(foe, 10.0, {"anim": "light_1"})
+				await _wait(0.4)
+				_tell("%s broken off by %s: picture back %s, bars gone %s, foes held %s; he was %s and is %s" % [what, args["break"], p.cam.current, not story.hud.in_cinema(), Foe.film, doing, p.state],
+					p.cam.current and not story.hud.in_cinema() and not Foe.film and not story.moments.acting)
+				if foe:
+					foe.queue_free()
+				await _until(func() -> bool: return p.state == "move" and p.control, 9.0)
+				_tell("%s: afterwards he is free, the axe %s" % [what, "stowed" if p.stowed else "in his hand"], p.state == "move" and p.control or what == "fish")
+				continue
+			await _until(func() -> bool: return not story.moments.acting and not story.moments._on, 20.0)
+			_tell("%s is filmed, and he is free again" % what, filmed and (p.control or what == "fish"))
+			await _wait(0.7)
+			print("REEL %s %d %d" % [what, from, Engine.get_process_frames()])
+			for a: Node in main.find_children("*", "Angling", true, false):
+				a.given_up = true
+				a.done.emit("")
+			await _wait(1.0)
+
+	## Every finisher from the side, or with --game as it is filmed; prints the frames for --write-movie.
+	func _kills() -> void:
+		var story: Director = main.story
+		var land: Terrain = main.valley.terrain
+		var o := land.ground(Vector3(-430, 0, 84))
+		main.wilds.town._quiet = 1e9
+		Game.state.camps = range(20)
+		Game.state.hour = 13.0
+		p.stowed = false
+		p.refresh()
+		_to(o)
+		await _wait(7.0)
+		var side := Camera3D.new()
+		add_child(side)
+		for kind: String in String(args.get("kinds", "reaver")).split(","):
+			for i in Rules.KILLS.size():
+				if args.has("only") and not str(i) in String(args.only).split(","):
+					continue
+				_to(o)
+				p.enter("move")
+				p.facing = 0.0
+				p.yaw = PI
+				p.hp = p.max_hp
+				var f := Foe.spawn(main, kind, land.ground(o + Vector3(0, 0, 1.9 + float(args.get("off", "0")))))
+				f.terrain = land
+				f.facing = PI
+				story.adopt(f)
+				var quiet := args.has("quiet")
+				if quiet:
+					# Somebody who stands with his back to him and has heard nothing
+					f.facing = 0.0
+					f.awake = false
+					f.enter("move")
+				else:
+					p.lock = f
+					f._break()
+				if not args.has("game"):
+					await _wait(0.3)
+					var mid := (p.global_position + f.global_position) / 2.0
+					side.fov = 42
+					side.look_at_from_position(mid + Vector3(-4.6, 1.5, 0), mid + Vector3.UP * 0.95)
+					side.make_current()
+				await _wait(0.9)
+				var from := Engine.get_process_frames()
+				p.next_finisher = i
+				if quiet:
+					p._execute(f)
+				else:
+					p.press_key("light")
+				await _wait(0.2)
+				await _until(func() -> bool: return p.state != "execute", 9.0)
+				await _wait(0.8)
+				_tell("%s %d: %s, state %s, hp %.0f; he is free: %s" % [kind, i, "lies" if f.state == "dead" else "lives", f.state, f.hp, p.state], p.state == "move" and p.control)
+				print("REEL %s_%d %d %d" % [kind, i, from, Engine.get_process_frames()])
+				if is_instance_valid(f):
+					f.queue_free()
+				p.lock = null
+				await _wait(0.3)
+		p.cam.make_current()
 
 	## The short scenes one after another where they belong, to be recorded with --write-movie; prints the frames at which each begins and ends.
 	func _reel() -> void:
@@ -4865,6 +5030,8 @@ class Flaying extends Chase:
 					var f := p.global_position
 					await _view(t + (f - t).rotated(Vector3.UP, 1.25).normalized() * (1.5 + b.data.tall) + Vector3.UP * 1.1, t.lerp(f, 0.4) + Vector3.UP * 0.3, name_ + "_%d" % seen, 52)
 			await _wait(1.0)
+			# The first of a kind has a short scene of its own
+			await _until(func() -> bool: return not main.story.moments._on and not main.story.moments.acting, 6.0)
 			_tell("%s: hide off, his hand %.2f m from the body" % [q[0], near], there and b.skinned and absf(b.global_basis.y.y) < 0.5 and Game.state.goods.size() > 0 and near < 0.75 and p.state == "move" and p.control and is_instance_valid(p.weapon) and p.weapon.visible)
 			await _view(t + Vector3(1.5, 1.5, 1.5), t, name_ + "_end", 48)
 			_tell("%s: once only" % q[0], main.story._spot.get("words", "") != b.data.words)

@@ -15,9 +15,10 @@ void fragment() {
 	float r = length(u);
 	if (r > 1.0) discard;
 	NORMAL = normalize(vec3(u.x, -u.y * 0.6, sqrt(1.0 - r * r) + 0.25));
-	ALBEDO = COLOR.rgb * 1.5;
-	EMISSION = COLOR.rgb * 0.12;
+	ALBEDO = COLOR.rgb;
+	EMISSION = COLOR.rgb * 0.03;
 	ROUGHNESS = 0.12;
 	SPECULAR = 0.6;
-	ALPHA = COLOR.a * smoothstep(1.0, 0.7, r);
+	// What flies past the lens is not to be seen as big as a leaf
+	ALPHA = COLOR.a * smoothstep(1.0, 0.7, r) * smoothstep(0.7, 1.6, -VERTEX.z);
 }

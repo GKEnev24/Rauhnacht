@@ -49,16 +49,16 @@ static func blood(parent: Node3D, at: Vector3, dir: Vector3, amount := 1.0) -> v
 	p.global_position = at
 	if absf(d.dot(Vector3.UP)) < 0.99:
 		p.look_at(at + d)
-	_burst(p, at, "blood", int(34 * amount), 0.75, func(m: ParticleProcessMaterial, q: QuadMesh) -> void:
+	_burst(p, at, "blood", int(130 * amount), 0.75, func(m: ParticleProcessMaterial, q: QuadMesh) -> void:
 		m.direction = Vector3(0, 0, -1)
 		m.spread = 28.0
 		m.initial_velocity_min = 1.5
-		m.initial_velocity_max = 6.5
+		m.initial_velocity_max = 5.5
 		m.gravity = Vector3(0, -11, 0)
-		m.scale_min = 0.3
-		m.scale_max = 1.3
+		m.scale_min = 0.25
+		m.scale_max = 1.7
 		m.color_ramp = Mats.ramp([Color(0.20, 0.006, 0.004, 1), Color(0.12, 0.003, 0.002, 0.9), Color(0.08, 0, 0, 0)])
-		q.size = Vector2(0.075, 0.075)
+		q.size = Vector2(0.022, 0.022)
 		q.material = Mats.shader("blood"))
 	p.get_tree().create_timer(1.6).timeout.connect(p.queue_free)
 	stain(root, at + d * randf_range(0.4, 1.3), randf_range(0.5, 1.1) * amount)

@@ -120,6 +120,7 @@ func _ready() -> void:
 		weapon.get_parent().position = Vector3.ZERO
 	if data.get("shield", false):
 		var s := Mats.prop("kite_shield")
+		_shield = s
 		s.scale = Vector3.ONE * 0.5
 		s.position = Vector3(0, -0.55, 0)
 		var pivot := Node3D.new()
@@ -149,7 +150,7 @@ func _physics_process(raw: float) -> void:
 		settle(raw, Vector3.ZERO)
 		return
 	person.gaze = target if (awake or _alarm > 0.3) and is_instance_valid(target) else null
-	if film and state in ["move", "attack", "stagger", "down", "evade", "broken"]:
+	if film and not _hold and state in ["move", "attack", "stagger", "down", "evade", "broken"]:
 		if state != "move" or person.current in ["walk_f", "walk_b", "walk_l", "walk_r", "jog_f", "jog_b", "jog_l", "jog_r", "sprint"]:
 			hold_still()
 		settle(raw, Vector3.ZERO)
@@ -1561,27 +1562,42 @@ func _break(final := false) -> void:
 
 
 var _fallen := false
+var _shield: Node3D
+var _dropped: Array[RigidBody3D] = []
 
 
 func held_for_execution(by: Player) -> void:
+	frozen = 0.0
+	person.player.speed_scale = 1.0
 	if unaware():
 		_silenced = true
 		enter("broken")
-		person.play("broken", 0.1)
+		person.play("idle", 0.2)
 	else:
 		if state != "broken":
-			# Struck down on his feet: whatever he was about to do comes to nothing
+			# Struck down on his feet: whatever he was about to do comes to nothing, and his knees give way
 			_laser(false)
 			_aim_t = 0.0
 			_queue = -1
 			enter("broken")
-			person.play("hit_f", 0.08, 0.5)
+			person.play("broken", 0.22)
 		var d := by.global_position - global_position
 		facing = atan2(d.x, d.z)
 	_hold = true
 
 
-## lies: he is on his back already and only stays there.
+## Whether a finisher by this man is the end of him.
+func ends(by: Player) -> bool:
+	if data.get("yields", false) or boss() and spare:
+		return false
+	return not boss() or hp <= _finisher_costs(by)
+
+
+func _finisher_costs(by: Player) -> float:
+	return 60.0 + by.power() * 4.0
+
+
+## lies: the finisher itself has laid him down, and he only stays there.
 func executed(by: Player, lies := false) -> void:
 	_hold = false
 	_fallen = lies
@@ -1594,7 +1610,7 @@ func executed(by: Player, lies := false) -> void:
 				if f.flat_to(self) < 3.0 or absf(angle_difference(f.facing, atan2(d.x, d.z))) < 1.25:
 					f._doubt(maxf(0.7 - f._alarm, 0.0))
 	if boss():
-		hurt(60.0 + by.power() * 4.0)
+		hurt(_finisher_costs(by))
 		posture = 0.0
 		if hp <= 0.0:
 			if spare:
@@ -1645,6 +1661,44 @@ func go_free() -> void:
 	enter("leave")
 
 
+## What he held, and his shield, fall out of his hands and lie where they come to rest.
+func let_fall() -> void:
+	if not is_inside_tree():
+		return
+	for held: Node3D in [weapon, _shield]:
+		if held and held.visible:
+			_drop(held)
+
+
+func _drop(held: Node3D) -> void:
+	var at := held.global_transform
+	var box := AABB()
+	for m: MeshInstance3D in held.find_children("*", "MeshInstance3D", true, false) + ([held] if held is MeshInstance3D else []):
+		var part := (at.affine_inverse() * m.global_transform) * m.mesh.get_aabb()
+		box = box.merge(part) if box.has_volume() else part
+	var b := RigidBody3D.new()
+	b.collision_layer = 0
+	b.collision_mask = 1
+	b.mass = 3.0
+	b.angular_damp = 2.0
+	b.continuous_cd = true
+	var s := CollisionShape3D.new()
+	s.shape = BoxShape3D.new()
+	s.shape.size = (box.size * at.basis.get_scale()).max(Vector3.ONE * 0.03)
+	s.position = box.get_center() * at.basis.get_scale()
+	b.add_child(s)
+	get_parent().add_child(b)
+	b.global_transform = Transform3D(at.basis.orthonormalized(), at.origin)
+	var w: Node3D = held.duplicate()
+	b.add_child(w)
+	w.global_transform = at
+	b.linear_velocity = -forward() * 0.4 + forward().cross(Vector3.UP) * randf_range(0.5, 1.1) * (1.0 if held == weapon else -1.0)
+	b.angular_velocity = Vector3(randf_range(-2.0, 2.0), randf_range(-1.0, 1.0), randf_range(-2.0, 2.0))
+	held.visible = false
+	tree_exited.connect(b.queue_free)
+	_dropped.append(b)
+
+
 func _die(by: Fighter) -> void:
 	if data.get("yields", false):
 		if state != "held":
@@ -1661,6 +1715,8 @@ func _die(by: Fighter) -> void:
 	if not _fallen:
 		person.play(["death_1", "death_2", "death_3"][randi() % 3] if not boss() else "death_3", 0.1)
 	_fallen = false
+	if not boss():
+		let_fall()
 	Sound.play_at("percht_die" if not data.get("human", kind in ["guard", "reiss"]) else "grunt", self, -16.0 if _silenced else 0.0, randf_range(0.85, 1.1))
 	if team == 1 and data.xp > 0:
 		Game.add_xp(data.xp)
@@ -1676,6 +1732,9 @@ func _die(by: Fighter) -> void:
 			if state == "dead":
 				var tw := create_tween()
 				tw.tween_property(person, "position:y", -1.4 * size, 5.0)
+				for b in _dropped:
+					b.freeze = true
+					tw.parallel().tween_property(b, "position:y", b.position.y - 1.0, 5.0)
 				tw.tween_callback(queue_free))
 
 
@@ -1701,6 +1760,13 @@ func _lie(dt: float) -> void:
 func rise() -> void:
 	person.basis = Basis(Vector3.UP, facing).scaled(Vector3.ONE * size)
 	set_meta("raised", true)
+	for b in _dropped:
+		tree_exited.disconnect(b.queue_free)
+		b.queue_free()
+	_dropped.clear()
+	for held: Node3D in [weapon, _shield]:
+		if held:
+			held.visible = true
 	hp = max_hp * 0.5
 	posture = 0.0
 	collision_layer = 4

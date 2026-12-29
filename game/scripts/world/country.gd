@@ -110,7 +110,10 @@ static func build(root: Node3D, spots: Array, i: int, ways: Waysides) -> void:
 	var use := func(where: Vector3, pose: String, secs: float, then: Callable, r := 2.3) -> void:
 		spots.append(ways.story.spot(where, KINDS[kind][2], func() -> void:
 			Game.state.finds.append(key)
-			p.act(pose, secs, at)
+			if pose == "kneel_work":
+				await p.reach(pose, secs, where, 0.7)
+			else:
+				p.act(pose, secs, at)
 			_first(ways, kind)
 			await p.get_tree().create_timer(secs * 0.55, false).timeout
 			if is_instance_valid(root):
@@ -196,7 +199,7 @@ static func build(root: Node3D, spots: Array, i: int, ways: Waysides) -> void:
 					ways.story.hud.gain("Not while they are sitting here.", Look.DIM, "lock")
 					return
 				Game.state.finds.append(key)
-				p.act("open", 1.3, o)
+				await p.reach("open", 1.5, o, 1.0)
 				Sound.play_at("chest", p, -4.0)
 				_find(rng, 1.8)
 				ways.wilds.save(), 2.4, once))
@@ -388,7 +391,7 @@ static func _tree(root: Node3D, spots: Array, at: Vector3, turn: float, i: int, 
 		return
 	var trunk := Node3D.new()
 	root.add_child(trunk)
-	ways.valley.place("dead_tree_trunk", at, turn, 0.85, -1, 0.7, true, trunk)
+	ways.valley.place("dead_tree_trunk", at, turn, 1.4, -1, 0.7, true, trunk)
 	var p := ways.player
 	spots.append(ways.story.spot(at, KINDS["logs"][2], func() -> void:
 		var way := ((p.global_position - at) * Vector3(1, 0, 1)).normalized()
@@ -397,7 +400,7 @@ static func _tree(root: Node3D, spots: Array, at: Vector3, turn: float, i: int, 
 			Sound.play_at("chop", p, 0.0, randf_range(0.92, 1.06))
 			Fx.chips(p, lip, Vector3.UP + way * 0.6)
 			Fx.snow(p, lip, 8, 0.5)
-			p.shake(0.10))
+			p.shake(0.10), "hew")
 		if not whole or not is_instance_valid(root) or ways.found(key):
 			return
 		Game.state.finds.append(key)

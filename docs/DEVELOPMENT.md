@@ -101,7 +101,7 @@ The generated files are committed, so this is only needed after changing a scrip
     python tools/make_face.py               pores, creases, freckles and stubble for every face
     python tools/make_audio.py              music and sound effects
     python tools/make_voices.py ...         every spoken line; see the top of the file
-    blender -b -P tools/blender/build_anims.py
+    blender -b -P tools/blender/build_anims.py     the movements; the finishers and the strokes of the axe are written in kills.py
     blender -b -P tools/blender/people.py -- [names]
     blender -b -P tools/blender/props.py -- [only=name,name]
     blender -b -P tools/blender/trees.py -- [keep]      keep: do not photograph the twigs again
@@ -138,7 +138,7 @@ A line of dialogue is found by a hash of the speaker and the words. After changi
     godot --path game -- --sandbox --mission=6 --notices             notice boards, a kept picture, the singers, the bed by the stove; --all for every board
     godot --path game -- --sandbox --mission=6 --sheets              the clerk's drawings: found, dug up, in the book; --draw takes the pictures they are made from
     godot --path game -- --sandbox --mission=6 --memory              memory of the whole process and milliseconds of the card at --at=x,z,turn;x,z,turn, on --graphics=0..3, with --off= or, one after the other in the same place, --each=ssao,ssil,fog,msaa,moon,mirror
-    godot --path game --write-movie reel.avi --fixed-fps 30 -- --sandbox --mission=6 --explore --part=reel   the short scenes one after another, to be cut by the frames it prints (--only=veil,krampus); --part=scenes  checks them, --part=legs  that he runs instead of gliding, and the cooldowns
+    godot --path game --write-movie reel.avi --fixed-fps 30 -- --sandbox --mission=6 --explore --part=reel   the short scenes one after another, to be cut by the frames it prints (--only=veil,krampus); --part=scenes  checks them, --part=legs  that he runs instead of gliding, and the cooldowns; --part=kills  every finisher from the side (--game: as it is filmed), --part=deeds  what he does with his hands and how it is filmed (--only=xrose,skin,smoke --nth=1)
     godot --path game -- --sandbox --mission=6 --explore --part=atlas   the painted map from far and near, and the small one
     godot --path game -- --sandbox --mission=6 --nights              the twelve nights in their order, and whether every page of the quest book fits the screen
     godot --path game -- --sandbox --mission=6 --bout                the four rings, a fight won and a fight lost; --at=2 for one ring only

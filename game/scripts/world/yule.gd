@@ -199,7 +199,7 @@ func _cut() -> void:
 ## One blow: splinters, a deeper notch, and the snow comes down out of the boughs.
 func _bite(f: Node3D, way: Vector3, i: int, bough: ShaderMaterial) -> void:
 	var p := story.player
-	var at := f.global_position + Vector3.UP * Player.REACH.y
+	var at := f.global_position + Vector3.UP * (Player.REACH.fell as Vector3).y
 	Sound.play_at("chop", p, 3.0, randf_range(0.92, 1.08))
 	Fx.chips(p, at - way * 0.05, Vector3.UP * 0.8 - way * 0.7 + way.cross(Vector3.UP) * randf_range(-0.5, 0.5))
 	if i < 4:
@@ -211,7 +211,7 @@ func _bite(f: Node3D, way: Vector3, i: int, bough: ShaderMaterial) -> void:
 		notch = Contest._part(f, Mats.block(Vector3.ONE), "cutwood", Vector3.ZERO)
 		notch.name = "notch"
 		notch.material_override = Fx.fresh()
-	notch.position = Vector3(0, Player.REACH.y, 0) - way * 0.032
+	notch.position = Vector3(0, (Player.REACH.fell as Vector3).y, 0) - way * 0.032
 	notch.basis = Basis(Vector3.UP, atan2(way.x, way.z)).scaled_local(Vector3(0.085, 0.022 + 0.011 * i, 0.045 + 0.004 * i))
 	_litter(self, story.valley.terrain.ground(f.global_position - way * 0.3), 9, i)
 	var axis := Vector3.UP.cross(way)

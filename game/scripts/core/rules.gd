@@ -16,16 +16,17 @@ const RIPOSTE := {"anim": "riposte", "reach": 2.6, "arc": 120, "dmg": 3.4, "post
 const SABRE := {"anim": "light_1", "reach": 2.7, "arc": 170, "dmg": 1.25, "post": 14, "wind": 1.0, "rec": 0.3}
 const HEW := {"anim": "heavy", "reach": 2.9, "arc": 170, "dmg": 2.3, "post": 34, "wind": 1.0, "rec": 0.4, "heavy": true, "knock": true, "tire": 16.0}
 const TRAMPLE := {"anim": "charge", "reach": 1.5, "arc": 90, "dmg": 0.6, "post": 40, "wind": 1.0, "rec": 0.3, "heavy": true, "knock": true}
-## Ways to finish an enemy who is broken open, or who will not survive the next blow. Each is one to three movements:
-## [his movement, from where in it, how fast, what the enemy does when it lands]; "down": the enemy lies when the last one falls.
+## Ways to finish an enemy who is broken open, or who will not survive the next blow. Each is a pair of movements made for each other
+## in tools/blender/kills.py: "kill_n" for him, "die_n" for the enemy, or "jolt_n" for one who lives through it. What each strike is
+## stands in "hits"; when they fall and how far he walks meanwhile, in moves.json. "down": the enemy is thrown on his back.
 const KILLS := [
-	{"moves": [["execute", 0.0, 1.0, ""]]},
-	{"moves": [["hook", 0.0, 1.0, "hit_head"], ["execute", 0.10, 1.15, ""]]},
-	{"moves": [["thrust", 0.0, 0.9, "hit_chest"], ["backhand", 0.18, 1.1, ""]]},
-	{"moves": [["jab", 0.0, 1.0, "hit_l"], ["hook", 0.0, 1.0, "hit_r"], ["heavy", 0.0, 0.8, ""]]},
-	{"moves": [["stomp", 0.30, 1.25, "knockdown"], ["slam", 0.40, 1.25, ""]], "down": true},
-	{"moves": [["sweep", 0.35, 1.3, "knockdown"], ["chop", 0.0, 0.45, ""]], "down": true},
+	{"pair": 1, "hits": ["cut"]},
+	{"pair": 2, "hits": ["blunt", "cut"]},
+	{"pair": 3, "hits": ["blunt", "cut"], "down": true},
+	{"pair": 4, "hits": ["cut", "blunt"], "down": true},
 ]
+## From behind, at somebody who has noticed nothing.
+const QUIET := {"pair": 0, "hits": ["cut"]}
 # Techniques. chain: how many blows of the chain are struck; open: tears a guard aside; shove: throws off balance whatever it was doing; hurl: the axe leaves the hand; tire: breath it costs.
 ## Out of an ordinary roll; it is the first blow of a new chain.
 const CUT := {"anim": "thrust", "reach": 2.5, "arc": 80, "dmg": 1.15, "post": 12, "wind": 0.9, "rec": 0.34, "lunge": 2.4, "chain": 1}

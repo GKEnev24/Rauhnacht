@@ -447,7 +447,7 @@ static func lift(chest: Node3D, at_once := false) -> void:
 
 func _open(chest: Node3D, ore: int, coins: int, sheet := true) -> void:
 	var k := 2 if Game.has("s5") else 1
-	player.act("open", 1.25, chest.global_position)
+	await player.reach("open", 1.5, chest.global_position, 1.0)
 	lift(chest)
 	Sound.play_at("chest", player, 0.0)
 	Fx.glow(player, chest.global_position + Vector3.UP, Look.BRASS, 3.0, 1.2)
@@ -547,7 +547,7 @@ func _settle(root: Node3D, spots: Array, i: int) -> void:
 		"digging":
 			spots.append(story.spot(use, words, func() -> void:
 				Game.state.finds.append(key)
-				player.act("kneel_work", 1.8, use, 1.5)
+				await player.reach("kneel_work", 2.4, use, 0.7, 1.2)
 				Fx.snow(player, use + Vector3.UP * 0.1, 14, 0.6)
 				Sound.play("chest", -2.0)
 				Game.add_ore(3)

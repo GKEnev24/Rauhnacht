@@ -161,7 +161,7 @@ func _skin(b: Beast) -> void:
 		Game.add_goods("bolt", b.bolts)
 	Game.add_xp(b.data.xp)
 	if not b.data.has("legend"):
-		story.moment("deed", null, [b.data.name, "The first one", 2.6, Look.BRASS, "paw"], "first_" + b.kind)
+		story.moment("deed", null, [String(b.data.words).get_slice(" the ", 1).capitalize(), "The first one", 2.6, Look.BRASS, "paw"], "first_" + b.kind)
 	if b.data.has("legend"):
 		story.main.wilds.ways.felled(b.kind)
 	if b.kind == "hubertus":
@@ -198,6 +198,7 @@ func _flay(b: Beast) -> bool:
 	var axe := _laid(Fighter.blade(p.in_hand()), stand + out.cross(Vector3.UP) * 0.62, out)
 	p.person.hold(_knife(), "r", 0.0, p.person.skeleton.motion_scale)
 	p.person.loop("kneel_work", 0.35, 0.85)
+	p.began.emit("skin")
 	var whole := true
 	var from := b.flayed
 	var t := 0.0

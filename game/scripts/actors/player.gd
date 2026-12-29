@@ -3,6 +3,8 @@ extends Fighter
 ## Matthias: movement, camera, the axe, parries, abilities, flasks.
 
 signal broke_enemy(f: Fighter)
+## He begins something that is worth looking at: "kill", "smoke", "fell", "skin", or the movement of act().
+signal began(what: String)
 signal fell
 ## A power or a flask was asked for that is not there to give.
 signal refused(action: String)
@@ -292,6 +294,7 @@ func smoke(id: String) -> bool:
 		return false
 	person.puff(true)
 	refresh()
+	began.emit("smoke")
 	Sound.play_at("ignite", self, -16.0, 1.6)
 	return true
 
@@ -976,6 +979,8 @@ func enter(s: String) -> void:
 	super.enter(s)
 	if s != "move":
 		person.puff(false)
+	if s != "cast":
+		take_up()
 	_task = 0.75
 
 
@@ -985,19 +990,56 @@ func act(what: String, secs: float, toward := Vector3.INF, speed := 1.0) -> void
 	_task = secs
 	if toward != Vector3.INF and Vector2(toward.x - global_position.x, toward.z - global_position.z).length() > 0.2:
 		facing = atan2(toward.x - global_position.x, toward.z - global_position.z)
+	if what in ["kneel_work", "pickup", "open", "pray", "warm"]:
+		lay_by()
 	person.play(what, 0.3, speed)
+	began.emit(what)
 
 
-## Where the axe lands in "fell": metres to his side, above the ground and ahead of him, and when.
-const REACH := Vector3(0.14, 0.51, 0.93)
+## The same, but he first steps up to it, until it is "near" metres before him. False when somebody had other plans for him.
+func reach(what: String, secs: float, at: Vector3, near: float, speed := 1.0) -> bool:
+	var d := (at - global_position) * Vector3(1, 0, 1)
+	if absf(d.length() - near) > 0.15 and d.length() > 0.1:
+		control = false
+		var there := await walk_to([at - d.normalized() * near], at)
+		control = true
+		if not there:
+			return false
+	act(what, secs, at, speed)
+	return true
+
+
+var _laid_by := false
+
+
+## With an axe in his hand nobody picks flowers: it hangs on his back until he is done.
+func lay_by() -> void:
+	if stowed or unarmed or small or _thrown:
+		return
+	stowed = true
+	_laid_by = true
+	refresh()
+
+
+func take_up() -> void:
+	if not _laid_by:
+		return
+	_laid_by = false
+	stowed = false
+	refresh()
+
+
+## Where the axe lands: metres to his side, above the ground and ahead of him, and when. "fell" goes sideways into what stands
+## there, "hew" down onto what lies there. Both are made in tools/blender/kills.py.
+const REACH := {"fell": Vector3(0.03, 0.62, 1.12), "hew": Vector3(0.08, 0.40, 1.22)}
 const LANDS := 0.17
 
 
 ## Blow after blow at something that stands still at "foot", "off" metres nearer to him than its middle.
 ## Calls "hit" with the number of each blow. False when somebody had other plans for him.
-func strokes(foot: Vector3, off: float, n: int, hit: Callable) -> bool:
+func strokes(foot: Vector3, off: float, n: int, hit: Callable, how := "fell") -> bool:
 	var way := ((foot - global_position) * Vector3(1, 0, 1)).normalized()
-	var stand := foot - way * (REACH.z + off) - way.cross(Vector3.UP) * REACH.x
+	var stand: Vector3 = foot - way * (REACH[how].z + off) - way.cross(Vector3.UP) * REACH[how].x
 	control = false
 	if ((stand - global_position) * Vector3(1, 0, 1)).length() > 0.12 and not await walk_to([stand], stand + way):
 		control = true
@@ -1009,9 +1051,10 @@ func strokes(foot: Vector3, off: float, n: int, hit: Callable) -> bool:
 		# For work it comes off his back by itself
 		stowed = false
 		refresh()
-	person.loop("fell", 0.3)
+	person.loop(how, 0.3)
 	# He begins by drawing back
 	person.player.seek(0.40)
+	began.emit("fell")
 	var whole := true
 	for i in n:
 		var was := 1.0
@@ -1421,17 +1464,27 @@ func _doomed(dmg: float) -> Fighter:
 	return f
 
 
-## Which finisher: never the same twice running, nobody is thrown who is too heavy for it, and a sleeper is killed quietly.
+## Which finisher: never the same twice running, nobody is thrown who is too heavy for it or lives on, and a sleeper is killed quietly.
 func _finisher(foe: Foe) -> Dictionary:
 	if foe.unaware():
-		return Rules.KILLS[0]
-	var fits := range(Rules.KILLS.size()).filter(func(i: int) -> bool: return i != _finished and not (Rules.KILLS[i].has("down") and (foe.boss() or foe.size > 1.15 or foe.data.get("armor", false) or foe.data.get("yields", false) or foe.spare)))
+		return Rules.QUIET
+	var fits := range(Rules.KILLS.size()).filter(func(i: int) -> bool: return i != _finished and not (Rules.KILLS[i].has("down") and (foe.size > 1.15 or foe.data.get("armor", false) or not foe.ends(self))))
 	_finished = fits.pick_random() if next_finisher < 0 else next_finisher
 	next_finisher = -1
 	return Rules.KILLS[_finished]
 
 
 var _steps_up := Vector3.ZERO
+## The finisher that goes on: which pair of movements, where he stands when it begins, and when that was.
+var killing := 0
+var killing_from := Vector3.ZERO
+var killing_ends := true
+var _killing_since := INF
+
+
+## How far into it he is, in seconds; less than nothing while he still runs up.
+func killing_for() -> float:
+	return t - _killing_since if _killing_since < INF else -1.0
 
 
 func _execute(v: Fighter) -> void:
@@ -1447,57 +1500,93 @@ func _execute(v: Fighter) -> void:
 	# Seen from the side that is nearer to where the camera is already
 	_side = 0.0 if softly else (1.0 if angle_difference(facing + PI, yaw) >= 0.0 else -1.0)
 	foe.held_for_execution(self)
-	# On his own legs to where the finisher begins
-	while t < 0.9:
-		var to := (v.global_position + d * (1.05 + v.radius) - global_position) * Vector3(1, 0, 1)
-		if to.length() < 0.12:
+	# On his own legs to where the finisher begins: the two movements fit each other at one distance only
+	var far := 1.15 if softly else 1.45 + 0.45 * (v.size - 1.0)
+	add_collision_exception_with(v)
+	killing = last.pair
+	killing_from = v.global_position + d * far
+	killing_ends = foe.ends(self)
+	_killing_since = INF
+	if not softly:
+		began.emit("kill")
+	while t < 1.1:
+		var to := (v.global_position + d * far - global_position) * Vector3(1, 0, 1)
+		if to.length() < 0.05 and (softly or t > 0.25):
 			break
 		var on := to.dot(d) < 0.0
-		var pace_ := minf((3.0 if softly else RUN_UP) if on else 1.8, 1.0 + to.length() * 8.0)
-		person.go(("sprint" if pace_ > 5.6 else ("jog_f" if pace_ > 2.6 else "walk_f")) if on else "walk_b", pace_, 0.10)
+		var pace_ := minf((3.0 if softly else RUN_UP) if on else 1.8, to.length() * 9.0)
+		if pace_ > 0.7:
+			person.go(("sprint" if pace_ > 5.6 else ("jog_f" if pace_ > 2.6 else "walk_f")) if on else "walk_b", pace_, 0.10)
 		_steps_up = to.normalized() * pace_
 		await Game.tick()
 		if state != "execute" or not is_instance_valid(v) or not v.alive():
-			_steps_up = Vector3.ZERO
-			_task = t
+			_let_go(v)
 			return
 	_steps_up = Vector3.ZERO
-	for i in last.moves.size():
-		var m: Array = last.moves[i]
-		person.play(m[0], 0.10, m[2], m[1])
-		await get_tree().create_timer((Person.moves[m[0]].hit[0] - m[1]) / m[2], false).timeout
-		if state != "execute" or not is_instance_valid(v) or not v.alive():
-			_task = t
-			return
-		if i < last.moves.size() - 1:
-			foe.person.play(m[3], 0.05)
-			Sound.play_at("hit_axe" if m[0] in ["thrust", "sweep"] else "hit_flesh", v, 0.0, randf_range(0.9, 1.05))
-			if m[0] in ["thrust", "sweep"]:
-				Fx.blood(self, v.center(), forward(), 1.0)
+	var pair: Dictionary = Person.moves["kill_%d" % last.pair]
+	var ends := killing_ends
+	person.play("kill_%d" % last.pair, 0.12)
+	foe.person.play("%s_%d" % ["die" if ends else "jolt", last.pair], 0.12)
+	var since := t
+	_killing_since = t
+	var gone := 0.0
+	for i in last.hits.size():
+		while t - since < pair.strikes[i]:
+			gone = _walk_on(pair, t - since, gone)
+			await Game.tick()
+			if not is_instance_valid(v) or not v.alive():
+				_let_go(v)
+				return
+			if state != "execute":
+				# Something has torn him away from it. What was begun is as good as done
+				_let_go(v)
+				foe.executed(self, ends)
+				return
+		if ends and not foe.boss():
+			foe.let_fall()
+		var at := foe.person.bone_position("spine_03")
+		if last.hits[i] == "cut":
+			Fx.blood(self, at, forward(), 2.2)
+		else:
+			Sound.play_at("hit_flesh", v, 0.0, randf_range(0.9, 1.05))
+			Fx.snow(self, at, 8, 0.6)
+		if i < last.hits.size() - 1:
+			if last.hits[i] == "cut":
+				Sound.play_at("hit_axe", v, 0.0, randf_range(0.9, 1.05))
 			shake(0.25)
 			hitstop(0.06)
-			if m[3] == "knockdown":
-				# He steps after whoever has been thrown on his back
-				_steps_up = forward() * 1.5
-			await get_tree().create_timer(0.24 if m[3] != "knockdown" else 0.30, false).timeout
-			_steps_up = Vector3.ZERO
-			if state != "execute" or not is_instance_valid(v):
-				_task = t
-				return
 	Sound.play_at("execute", v, -6.0 if softly else 2.0)
-	Fx.blood(self, v.center() if not last.has("down") else v.global_position + forward() * 0.5 + Vector3.UP * 0.25, forward(), 2.2)
-	if last.has("down"):
-		Fx.snow(self, v.global_position + forward() * 0.4, 20, 1.0)
 	shake(0.2 if softly else 0.5)
 	hitstop(0.12)
 	gain_wrath(18.0)
 	if Game.has("b4"):
 		hp = minf(hp + 25.0, max_hp)
-	_task = t + 0.83
-	_iframes = 1.4
-	foe.executed(self, last.has("down"))
+	_task = since + pair.len - 0.2
+	_iframes = pair.len - pair.strikes[-1] + 0.6
+	foe.executed(self, ends)
 	if not softly and is_inside_tree():
 		slowly(0.4, 0.22)
+	while state == "execute" and t < _task and gone < pair.get("go", [0, 0, 0.0])[2]:
+		gone = _walk_on(pair, t - since, gone)
+		await Game.tick()
+	_let_go(v)
+
+
+## In some finishers he goes along: his feet do in the movement what his body does here. Gives back how far he is.
+func _walk_on(pair: Dictionary, at: float, gone: float) -> float:
+	if not pair.has("go"):
+		return 0.0
+	var want: float = smoothstep(pair.go[0], pair.go[1], at + get_physics_process_delta_time()) * pair.go[2]
+	_steps_up = forward() * (want - gone) / get_physics_process_delta_time()
+	return want
+
+
+func _let_go(v: Variant) -> void:
+	_steps_up = Vector3.ZERO
+	if is_instance_valid(v):
+		remove_collision_exception_with(v)
+	if state == "execute" and _task > 8.0:
+		_task = t
 
 
 func on_swing() -> void:

@@ -220,7 +220,7 @@ func seam(at: Vector3, id: int, root: Node3D, rng: RandomNumberGenerator) -> Dic
 			for q in 3:
 				spikes.pop_back().queue_free()
 			var tw := rock.create_tween()
-			tw.tween_property(rock, "rotation:z", 0.03 * (k + 1) * (1 if k % 2 else -1), 0.05))
+			tw.tween_property(rock, "rotation:z", 0.03 * (k + 1) * (1 if k % 2 else -1), 0.05), "hew")
 		if not out or not is_instance_valid(holder) or id in Game.state.chests:
 			return
 		Game.state.chests.append(id)
@@ -294,6 +294,11 @@ func _fish(at: Vector3, water := 0) -> void:
 	player.enter("cast")
 	player.facing = atan2(-d.x, -d.z)
 	player.yaw = atan2(d.x, d.z) + 0.5
+	player._task = 9.0
+	player.lay_by()
+	player.person.loop("crouch", 0.3)
+	player.began.emit("fish")
+	await story.moments.watched()
 	var layer := CanvasLayer.new()
 	layer.layer = 4
 	add_child(layer)
@@ -392,7 +397,7 @@ func _chest(i: int, chest: Node3D) -> void:
 		story.hud.gain("The camp still has teeth.", Look.DIM, "camp")
 		return
 	Game.state.chests.append(i)
-	player.act("open", 1.25, chest.global_position)
+	await player.reach("open", 1.5, chest.global_position, 1.0)
 	Waysides.lift(chest)
 	Sound.play_at("chest", player, 0.0)
 	Fx.glow(player, chest.global_position + Vector3.UP, Look.BRASS, 3.0, 1.2)
