@@ -39,7 +39,7 @@ func _ready() -> void:
 	_lens.make_current()
 	hud.visible = false
 	player.person.visible = true
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	Game.hold_mouse(true)
 	if folder == "":
 		folder = OS.get_system_dir(OS.SYSTEM_DIR_PICTURES).path_join("Rauhnacht") if not Game.sandbox else OS.get_user_data_dir().path_join("pictures_test")
 

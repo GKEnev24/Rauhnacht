@@ -288,7 +288,7 @@ func _set_up() -> void:
 	Game.state.finds.append("fir")
 	Game.add_xp(60)
 	story.bark("matthias", "She wanted one last year, and I said that a tree belongs in the wood. I say a great many things.")
-	story.hud.banner("A tree for the house", "Eight things to hang on it", 4.0, Look.BRASS, "fir", "Somebody sells each of them. Look in the shops for what is meant for the tree.")
+	story.moment("thing", Valley.HOME + CORNER + Vector3.UP * 0.8, ["A tree for the house", "Eight things to hang on it", 4.0, Look.BRASS, "fir", "Somebody sells each of them. Look in the shops for what is meant for the tree."])
 	story.main.wilds.save()
 
 
@@ -304,7 +304,7 @@ func _hang() -> void:
 	if count() == TRIMS.size():
 		Game.state.points += 1
 		story.hud.gain("A skill point", Look.BRASS, "points")
-		story.hud.banner("A tree for the house", "Eight things from eight people", 5.0, Look.BRASS, "fir")
+		story.moment("thing", Valley.HOME + CORNER + Vector3.UP * 0.8, ["A tree for the house", "Eight things from eight people", 5.0, Look.BRASS, "fir"])
 		story.bark(FULL[0], FULL[1])
 		Sound.play("carol", -8.0)
 	story.main.wilds.save()

@@ -66,7 +66,7 @@ func _physics_process(dt: float) -> void:
 		p.press_key("ability_%d" % (1 + randi() % Game.state.abilities.size()))
 		_go = 1.0
 		return
-	if d > 2.4 + f.radius:
+	if d > 2.4 + f.radius and p.broken_near() != f:
 		p.bot.move = Vector2(0, -1)
 		if f.target != p or not f._sees():
 			var way := Basis(Vector3.UP, -p.yaw) * (Paths.toward(p.global_position, f.global_position) - p.global_position)

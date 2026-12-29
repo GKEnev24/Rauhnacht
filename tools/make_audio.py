@@ -752,6 +752,20 @@ def m_chop():
     fx("chop", mix(.7, (0, body, 1), (0, stick(330, .09, 41), .9), (.001, stick(760, .05, 42), .35), (.012, crunch(.16, 43, 900, 5200, 26, 0), .30)), .14, .9, .85, 5200)
 
 
+def m_smash():
+    """A barrel gives way: the blow, boards that crack one after another, and pieces that clatter down."""
+    parts = [(0, drum(74, .4, .4), 1), (0, stick(260, .14, 51), .9), (.004, crunch(.35, 52, 700, 5600, 70, 90), 1), (.03, stick(520, .07, 53), .6), (.07, stick(390, .09, 54), .5)]
+    parts += [(.32 + .09 * k + .03 * (k % 3), stick(300 + 90 * (k * 5 % 7), .07, 55 + k), .34 - .035 * k) for k in range(7)]
+    fx("smash", mix(1.4, *parts), .15, 1.0, .9, 5600)
+
+
+def m_shatter():
+    """A jug: the crack, then shards on the ground."""
+    parts = [(0, stick(620, .08, 71), .9), (0, crunch(.25, 72, 1800, 8000, 60, 0), 1)]
+    parts += [(.12 + .07 * k, clang(1500 + 370 * (k * 3 % 5), .16, 73 + k, 9), .22 - .03 * k) for k in range(6)]
+    fx("shatter", mix(1.0, *parts), .14, .9, .8, 7500)
+
+
 def m_timber():
     """The last fibres tear, it comes down through the air, and lies in the snow."""
     creak = growl(.8, 62, 44, 13, (420, 1000)) * np.linspace(.3, 1, int(.8 * SR))

@@ -212,6 +212,19 @@ static func signs(only_known := false) -> Array:
 	return out
 
 
+## The nearest place that is not on his map, for whoever pays for the beer: [x, z, name], or nothing if he has seen them all.
+static func rumour(from: Vector2) -> Array:
+	var best := []
+	var near := INF
+	var all: Array = CAMPS.map(func(q: Array) -> Array: return [q[1], q[2], q[0]]) + steads().map(func(q: Array) -> Array: return [q[1], q[3], q[0]]) + bells.map(func(q: Array) -> Array: return [q[1], q[3], q[0]])
+	for q: Array in all:
+		var d := from.distance_to(Vector2(q[0], q[1]))
+		if d < near and not Fog.seen(q[0], q[1]):
+			near = d
+			best = q
+	return best
+
+
 static var _roads := []
 
 
@@ -246,6 +259,7 @@ func _physics_process(dt: float) -> void:
 	if _t > 0.0:
 		return
 	_t = 0.25
+	_built = false
 	if story.inside == "" and player.global_position.y > -50.0 and not story.hud.in_cinema():
 		Fog.recall()
 		Fog.walk(player.global_position)
@@ -325,14 +339,23 @@ func _mark(key: String, kind: String, x: float, z: float, far: float, p: Vector3
 
 
 ## Builds a place when he comes near, and takes it away behind him.
+var _built := false
+
+
 func _thing(key: String, x: float, z: float, far: float, p: Vector3, build: Callable) -> void:
 	var d := Vector2(x - p.x, z - p.z).length()
 	if d < far and not _up.has(key):
+		# One at a time, unless he already stands before it
+		if _built and d > 60.0:
+			return
+		_built = true
 		var root := Node3D.new()
 		add_child(root)
 		var spots := []
 		_up[key] = {"root": root, "spots": spots}
+		var since := Time.get_ticks_msec()
 		build.call(root, spots)
+		Mats.waited(key, since)
 	elif d > far + 40.0 and _up.has(key):
 		_down(key)
 
@@ -367,18 +390,18 @@ func _camp(i: int, p: Vector3) -> void:
 	elif wilds._live.has(live) and wilds._all_dead(wilds._live[live]):
 		wilds._live.erase(live)
 		Game.state.finds.append(key)
-		story.hud.banner(c[0], "Camp cleared", 3.0, Look.BRASS, "camp")
+		story.moment("deed", null, [c[0], "Camp cleared", 3.0, Look.BRASS, "camp"])
 		Sound.play("victory", -4.0)
 		Game.add_xp(80)
 		Game.add_ore(3)
-		Game.add_coins(10)
+		Game.add_coins(6)
 		if c[3].any(func(k: String) -> bool: return k.begins_with("chief")):
 			Game.state.points += 1
 			story.hud.gain("Their chief is dead. A skill point", Look.BRASS, "points")
 		wilds.save()
 	elif wilds._live.has(live) and d < 65.0 and not _met.has(key):
 		_met[key] = true
-		story.hud.banner(c[0], "Percht camp", 2.4, Color("d06a48"))
+		story.moment("place", here, [c[0], "Percht camp", 2.4, Color("d06a48")])
 
 
 func _pitch(root: Node3D, spots: Array, i: int) -> void:
@@ -408,7 +431,7 @@ func _pitch(root: Node3D, spots: Array, i: int) -> void:
 			story.hud.gain("The camp still has teeth.", Look.DIM, "camp")
 			return
 		Game.state.finds.append(key)
-		_open(chest, 4, 12), 2.2, func() -> bool: return not found(key) and _on_road()))
+		_open(chest, 4, 7), 2.2, func() -> bool: return not found(key) and _on_road()))
 
 
 ## The lid goes back on its hinges; on one that was emptied before, it is back already.
@@ -433,6 +456,7 @@ func _open(chest: Node3D, ore: int, coins: int, sheet := true) -> void:
 	Game.add_xp(30)
 	if sheet:
 		Sheets.search(self)
+		story.moment("thing", chest)
 	wilds.save()
 
 
@@ -532,7 +556,7 @@ func _settle(root: Node3D, spots: Array, i: int) -> void:
 			spots.append(story.spot(use, words, func() -> void:
 				Game.state.finds.append(key)
 				Game.add_xp(25)
-				story.hud.banner("A plague field", "", 6.0, Look.BONE, "names", CROSSES[i % CROSSES.size()])
+				story.moment("place", use, ["A plague field", "", 6.0, Look.BONE, "names", CROSSES[i % CROSSES.size()]])
 				wilds.save(), 3.0, once))
 		_:
 			var chest := valley.place("treasure_chest", use, look, 0.95, -1, 0.4, true, root)
@@ -543,7 +567,7 @@ func _settle(root: Node3D, spots: Array, i: int) -> void:
 					story.hud.gain("Not while they are watching.", Look.DIM, "lock")
 					return
 				Game.state.finds.append(key)
-				_open(chest, 2, 7), 2.3, once))
+				_open(chest, 2, 4), 2.3, once))
 
 
 ## They say their piece; the first time there is something to go with it, and word of what lies near.
@@ -557,6 +581,7 @@ func _host(i: int, a: Actor, row: Array) -> void:
 	Game.state.finds.append(key)
 	var gift: String = "bolt" if steads()[i][5] == "wood" else ["bread", "ham", "ale", "soup"][i % 4]
 	Game.add_goods(gift, 4 if gift == "bolt" else 1)
+	story.moment("man", a)
 	Game.add_xp(20)
 	if hear(["wagon", "camp", "trail"][i % 3]) != "":
 		story.hud.gain("Marked on the map", Look.BONE, "map")
@@ -583,14 +608,14 @@ func _wagon(root: Node3D, spots: Array, i: int) -> void:
 		Fire.make(root, l + Vector3.UP * 0.18, 0.12, 1.6, 9.0)
 	spots.append(story.spot(box, "Look through the baggage", func() -> void:
 		Game.state.finds.append("wagon%d" % i)
-		_open(chest, 2, 8)
+		_open(chest, 2, 5)
 		if i % 3 == 2:
 			Game.add_goods("bolt", 4)
 		elif i % 3 == 1:
 			Game.add_goods("schnapps", 1)
 		else:
 			Game.add_goods("ham", 1)
-		story.hud.banner(w[3], "A letter that did not arrive", 8.0, Look.BONE, "letter", w[4])
+		story.moment("thing", box, [w[3], "A letter that did not arrive", 8.0, Look.BONE, "letter", w[4]])
 		if count("wagon") == WAGONS.size():
 			Game.state.points += 1
 			story.hud.gain("Every letter found. A skill point", Look.BRASS, "points"), 2.3, func() -> bool: return not found("wagon%d" % i) and _on_road()))
@@ -654,14 +679,14 @@ func _sign_of(root: Node3D, spots: Array, i: int, s: int) -> void:
 	var q: Array = TRAILS[i]
 	var here: Vector3 = at(q[1][s][0], q[1][s][1])
 	# Something to see it by: a broken stump, trodden snow
-	var n := valley.place(["tree_stump_01", "root_cluster_01", "tree_stump_02"][s], at(here.x + 1.5, here.z + 0.6), i + s * 1.7, 1.0, -1, 0.7, true, root)
+	var n := valley.place(["tree_stump_01", "dead_tree_trunk", "tree_stump_02"][s], at(here.x + 1.5, here.z + 0.6), i + s * 1.7, 1.0, -1, 0.7, true, root)
 	n.name = "sign"
 	spots.append(story.spot(here, "Look at the tracks", func() -> void:
 		_read[i] = s + 1 if s < 2 else 4
 		player.act("kneel_work", 1.6, here, 1.4)
 		Sound.play("name", -10.0, 0.8)
 		Game.add_xp(10)
-		story.hud.banner(["Old tracks", "The way goes on", "Close now"][s], "", 5.0, Look.BONE, "paw", q[2][s]), 2.6, func() -> bool: return _read.get(i, 0) == s and _on_road() and not found("trail%d" % i)))
+		story.moment("thing", here, [["Old tracks", "The way goes on", "Close now"][s], "", 5.0, Look.BONE, "paw", q[2][s]]), 2.6, func() -> bool: return _read.get(i, 0) == s and _on_road() and not found("trail%d" % i)))
 
 
 ## One of the four has been brought down.
@@ -670,7 +695,7 @@ func felled(kind: String) -> void:
 		if TRAILS[i][0] == kind and not found("trail%d" % i):
 			Game.state.finds.append("trail%d" % i)
 			Game.state.points += 1
-			story.hud.banner(Beast.KINDS[kind].name, "Nobody will believe this", 5.0, Look.BRASS, "paw")
+			story.moment("deed", null, [Beast.KINDS[kind].name, "Nobody will believe this", 5.0, Look.BRASS, "paw"])
 			story.hud.gain("A skill point", Look.BRASS, "points")
 			Sound.play("victory", -4.0)
 			wilds.save()

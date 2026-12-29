@@ -131,7 +131,7 @@ func _read(i: int) -> void:
 	var c: Array = Lore.CROSSES[i]
 	Game.set_flag("cross%d" % i)
 	Sound.play("name", -8.0, 0.8)
-	story.hud.banner(c[0], "A wayside cross", 6.5, Look.BONE, "cross", c[1])
+	story.moment("thing", valley.terrain.ground(Vector3(c[2], 0, c[3])) + Vector3.UP * 1.0, [c[0], "A wayside cross", 6.5, Look.BONE, "cross", c[1]])
 	Game.add_xp(25)
 	if player.flasks < player.full_flasks():
 		player.flasks += 1
@@ -286,9 +286,12 @@ func _fish(at: Vector3, water := 0) -> void:
 		return
 	_angling = true
 	player.control = false
-	player.enter("cast")
 	var d := ((player.global_position - at) * Vector3(1, 0, 1)).normalized()
-	player.global_position = at + d * 0.95 + Vector3.UP * (player.global_position.y - at.y)
+	if not await player.walk_to([at + d * 0.95], at):
+		_angling = false
+		player.control = true
+		return
+	player.enter("cast")
 	player.facing = atan2(-d.x, -d.z)
 	player.yaw = atan2(d.x, d.z) + 0.5
 	var layer := CanvasLayer.new()
@@ -315,7 +318,7 @@ func _fish(at: Vector3, water := 0) -> void:
 			if player.state != "cast" or player.fighting():
 				over[0] = true
 				on = false
-			await get_tree().physics_frame
+			await Game.tick()
 		on = on and not a.given_up
 		a.queue_free()
 		if got[0] != "":
@@ -325,7 +328,7 @@ func _fish(at: Vector3, water := 0) -> void:
 			Game.add_goods(got[0], n)
 			Game.add_xp({"pike": 20, "zander": 18, "huchen": 90, "waller": 120}.get(got[0], 8))
 			if got[0] == "waller":
-				story.hud.banner("The Old Waller", "Nobody will believe this", 5.0, Look.FROST, "waller", Rules.GOODS["waller"].text)
+				story.moment("deed", null, ["The Old Waller", "Nobody will believe this", 5.0, Look.FROST, "waller", Rules.GOODS["waller"].text])
 	layer.queue_free()
 	_angling = false
 	player.control = true
@@ -340,6 +343,8 @@ func _weigh(f: String, water: int) -> void:
 	var new := Waysides.best("fish_" + f) == 0.0
 	var top := Waysides.record("fish_" + f, kg)
 	Waysides.know("water%d" % water)
+	if new and f != "waller":
+		story.moment("deed", null, [Rules.GOODS[f].name, "The first one", 2.6, Look.BRASS, f])
 	story.hud.gain(("%s, %.2f kg. Your first" if new else ("%s, %.2f kg. Your heaviest" if top else "%s, %.2f kg")) % [Rules.GOODS[f].name, kg], Look.BRASS if top else Look.DIM, f)
 	if new and Angling.FISH.keys().all(func(k: String) -> bool: return Waysides.best("fish_" + k) > 0.0):
 		Game.state.points += 1
@@ -376,7 +381,7 @@ func _token(i: int) -> void:
 		player.enter("cast")
 		player.person.play("pickup", 0.15, 1.2)
 		Sound.play("name", -4.0)
-		story.hud.banner(n[0], "A lost name", 5.0, Look.FROST, "n%d" % i, n[1])
+		story.moment("thing", at, [n[0], "A lost name", 5.0, Look.FROST, "n%d" % i, n[1]])
 		Game.add_xp(40)
 		_tokens[i].queue_free()
 		save(), 2.0, func() -> bool: return not i in Game.state.names)
@@ -391,8 +396,9 @@ func _chest(i: int, chest: Node3D) -> void:
 	Waysides.lift(chest)
 	Sound.play_at("chest", player, 0.0)
 	Fx.glow(player, chest.global_position + Vector3.UP, Look.BRASS, 3.0, 1.2)
+	story.moment("thing", chest)
 	Game.add_ore(6 if Game.has("s5") else 3)
-	Game.add_coins(14 if Game.has("s5") else 7)
+	Game.add_coins(8 if Game.has("s5") else 4)
 	Game.add_xp(30)
 	save()
 
@@ -429,6 +435,8 @@ func _ring(i: int) -> void:
 	var rung := false
 	while t < 2.6 and is_instance_valid(player):
 		await get_tree().process_frame
+		if get_tree().paused:
+			continue
 		t += get_process_delta_time()
 		var held := smoothstep(0.05, 0.40, t) * (1.0 - smoothstep(1.6, 1.85, t))
 		var hand := sk.global_transform * sk.get_bone_global_pose(sk.find_bone("hand_l")).origin
@@ -446,7 +454,7 @@ func rest(i: int) -> void:
 	if not i in Game.state.shrines:
 		Game.state.shrines.append(i)
 		_light(i)
-		story.hud.banner(s[0], "Bell rung", 3.0, Look.BRASS, "bell")
+		story.moment("thing", Vector3(s[1], s[2] + 1.6, s[3]), [s[0], "Bell rung", 3.0, Look.BRASS, "bell"])
 		Game.add_xp(25)
 	_caught.clear()
 	player.act("bell", 1.9, Vector3(s[1], s[2], s[3]))
@@ -464,7 +472,9 @@ func rest(i: int) -> void:
 
 func arrive(i: int) -> void:
 	var s: Array = valley.land.shrines[i]
-	await travel({"at": Vector3(s[1] + 2.6, 0, s[3] + 2.6), "face": atan2(-1, -1), "name": s[0], "by": "foot", "there": func() -> void: Sound.play("toll", -6.0)})
+	await travel({"at": Vector3(s[1] + 2.6, 0, s[3] + 2.6), "face": atan2(-1, -1), "name": s[0], "by": "foot", "there": func() -> void:
+		Sound.play("toll", -6.0)
+		story.moment("place", Vector3(s[1], s[2], s[3]), [s[0], "", 2.6, Look.BONE, "bell"], "came%d" % i)})
 
 
 ## Somewhere else by a way that he sees on the map: {"at", "face", "name", "by" ("foot" or "wagon"), "fare", "there" (done on arriving)}.
@@ -487,7 +497,7 @@ func travel(trip: Dictionary) -> void:
 	_stopped = end.at
 	_rested = 0.0
 	Sound.play("scream", -8.0)
-	_break_out("patrol", end.foes)
+	_set_upon("patrol", end.foes)
 
 
 ## A journey that something has cut short, and where; and how long it has been quiet since.
@@ -520,18 +530,12 @@ func go_on() -> void:
 		travel(onward)
 
 
-## They have lain in wait under the snow and break out before him.
-func _break_out(key: String, kinds: Array, at := Vector3.INF) -> void:
-	if at == Vector3.INF:
-		at = Paths.ahead(8.0, 13.0, func(_q: Vector3) -> bool: return true)
-	if at == Vector3.INF:
-		at = valley.terrain.ground(player.global_position + Vector3(sin(player.facing), 0, cos(player.facing)) * 9.0)
+## Somebody was waiting out of sight beside the road, and comes running.
+func _set_upon(key: String, kinds: Array) -> void:
 	if _live.has(key):
 		_leave(key)
-	for f: Foe in _spawn(key, kinds, at, 1.7):
-		f.facing = atan2(player.global_position.x - at.x, player.global_position.z - at.z)
-		f.wake()
-		f.emerge()
+	for f: Foe in _spawn(key, kinds, valley.terrain.ground(player.global_position - player.forward() * 9.0), 1.7):
+		f.come_in()
 
 
 ## Whether the hours belong to him, and not to a chapter that is played at a time of its own.
@@ -546,8 +550,9 @@ func may_wait() -> bool:
 
 ## He folds his arms and lets the hours go by; the sky goes with them. Among people he sees only the end of it, or they would all run.
 ## Whoever waits on the open road by night may be found there.
-func pass_time(hours: float) -> void:
+func pass_time(hours: float, clock: Clock) -> void:
 	if not may_wait():
+		clock.leave()
 		return
 	var p := player.global_position
 	var among: bool = Vector2(p.x, p.z - 300.0).length() < 220.0 or valley.wide.plan.places.any(func(q: Array) -> bool: return Vector2(p.x - q[1], p.z - q[3]).length() < q[4] + 120.0)
@@ -564,11 +569,17 @@ func pass_time(hours: float) -> void:
 	player.person.loop("arms_folded", 0.4)
 	if among:
 		await story.fade_out(0.6)
-	var rate := hours / clampf(1.6 + hours * 0.28, 2.0, 7.0)
+	# The clock starts slowly, runs, and comes to rest
+	var secs := clampf(1.8 + hours * 0.28, 2.0, 7.0) * (0.55 if among else 1.0)
+	var gone := 0.0
 	while Game.state.hour < minf(to, found) and is_instance_valid(player) and player.alive() and not player.fighting():
 		await get_tree().process_frame
-		Game.state.hour = minf(Game.state.hour + rate * get_process_delta_time() * (4.0 if among else 1.0), to)
+		if get_tree().paused:
+			continue
+		gone = minf(gone + get_process_delta_time() / secs, 1.0)
+		Game.state.hour = lerpf(from, to, smoothstep(0.0, 1.0, gone)) if gone < 1.0 else to
 		story.sky_now(0.9)
+	clock.leave()
 	if not is_instance_valid(player) or not player.alive():
 		return
 	town.settle()
@@ -578,10 +589,10 @@ func pass_time(hours: float) -> void:
 		await story.fade_in(0.8)
 	if found <= Game.state.hour:
 		story.hud.banner("You are not alone", "", 2.0, Look.BLOOD)
-		_break_out("patrol", ["runner", "runner"] if randf() < 0.6 else ["reaver", "runner"])
+		_set_upon("patrol", ["runner", "runner"] if randf() < 0.6 else ["reaver", "runner"])
 		return
 	var h := Town.hour()
-	story.hud.banner("%d:%02d" % [int(h), int(h * 6.0) % 6 * 10], "%d hours have gone by" % roundi(hours) if roundi(hours) > 1 else "An hour has gone by", 2.6, Look.BRASS, "glass")
+	story.hud.banner("%d:%02d" % [int(h), int(h * 6.0) % 6 * 10], Clock.length(hours) + " later", 2.6, Look.BRASS, "glass")
 	save()
 
 
@@ -639,15 +650,15 @@ func _physics_process(dt: float) -> void:
 			_leave(key)
 		elif _live.has(key) and not i in Game.state.camps and _all_dead(_live[key]):
 			Game.state.camps.append(i)
-			story.hud.banner(c[0], "Camp cleared", 3.0, Look.BRASS, "camp")
+			story.moment("deed", null, [c[0], "Camp cleared", 3.0, Look.BRASS, "camp"])
 			Sound.play("victory", -4.0)
 			Game.add_xp(60)
 			Game.add_ore(2)
-			Game.add_coins(6)
+			Game.add_coins(4)
 			save()
 		elif _live.has(key) and d < 70.0 and _camp != i and not i in Game.state.camps:
 			_camp = i
-			story.hud.banner(c[0], "Percht camp", 2.4, Color("d06a48"))
+			story.moment("place", at, [c[0], "Percht camp", 2.4, Color("d06a48")])
 	if Game.flag("board"):
 		for i in HUNTS.size():
 			var h: Array = HUNTS[i]
@@ -659,11 +670,11 @@ func _physics_process(dt: float) -> void:
 				_spawn(key, [h[0]], at, 0.0)
 			elif _live.has(key) and _all_dead(_live[key]):
 				Game.state.hunts.append(i)
-				story.hud.banner(Rules.foe(h[0]).name, "Hunt finished", 3.4, Look.BRASS, "board")
+				story.moment("deed", null, [Rules.foe(h[0]).name, "Hunt finished", 3.4, Look.BRASS, "board"])
 				Sound.play("victory", -2.0)
 				Game.state.points += 1
 				Game.add_ore(5)
-				Game.add_coins(15)
+				Game.add_coins(9)
 				save()
 	_roam(step, p)
 
@@ -803,13 +814,8 @@ func _roam(step: float, p: Vector3) -> void:
 			_patrol = randf_range(80.0, 150.0)
 			if _live.has("patrol"):
 				_leave("patrol")
-			# Further off the faster he goes
-			var pace := Vector2(player.velocity.x, player.velocity.z).length()
-			var at := Paths.ahead(10.0 + pace, 15.0 + pace * 1.3, func(_q: Vector3) -> bool: return true)
-			if at == Vector3.INF:
-				_patrol = 6.0
-			elif at.y > 0.5:
-				_break_out("patrol", [["runner", "runner"], ["reaver", "runner"], ["shield", "runner"], ["reaver", "reaver"], ["runner", "runner", "runner"]].pick_random(), at)
+			if player.global_position.y > 0.5:
+				_set_upon("patrol", [["runner", "runner"], ["reaver", "runner"], ["shield", "runner"], ["reaver", "reaver"], ["runner", "runner", "runner"]].pick_random())
 	_storm -= step
 	if _storm <= 0.0 and not story.busy:
 		_storming = not _storming

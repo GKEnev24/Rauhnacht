@@ -55,6 +55,8 @@ func cook() -> void:
 	var over := false
 	while not over:
 		await get_tree().process_frame
+		if get_tree().paused:
+			continue
 		var dt := get_process_delta_time()
 		if p.state != "cast" or p.fighting():
 			break

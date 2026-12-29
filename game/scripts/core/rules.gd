@@ -12,6 +12,10 @@ const LIGHTS := [
 const HEAVY := {"anim": "heavy", "reach": 2.4, "arc": 110, "dmg": 2.3, "post": 30, "wind": 0.75, "rec": 0.5, "lunge": 1.3, "heavy": true}
 const DASH := {"anim": "dash_attack", "reach": 2.5, "arc": 120, "dmg": 1.7, "post": 22, "wind": 1.1, "rec": 0.45, "lunge": 2.6, "heavy": true}
 const RIPOSTE := {"anim": "riposte", "reach": 2.6, "arc": 120, "dmg": 3.4, "post": 34, "wind": 1.0, "rec": 0.4, "lunge": 1.0, "heavy": true}
+## From the saddle: a quick cut on the side where somebody is, and one with the whole weight behind it. The faster she runs, the harder.
+const SABRE := {"anim": "light_1", "reach": 2.7, "arc": 170, "dmg": 1.25, "post": 14, "wind": 1.0, "rec": 0.3}
+const HEW := {"anim": "heavy", "reach": 2.9, "arc": 170, "dmg": 2.3, "post": 34, "wind": 1.0, "rec": 0.4, "heavy": true, "knock": true, "tire": 16.0}
+const TRAMPLE := {"anim": "charge", "reach": 1.5, "arc": 90, "dmg": 0.6, "post": 40, "wind": 1.0, "rec": 0.3, "heavy": true, "knock": true}
 ## Ways to finish an enemy who is broken open, or who will not survive the next blow. Each is one to three movements:
 ## [his movement, from where in it, how fast, what the enemy does when it lands]; "down": the enemy lies when the last one falls.
 const KILLS := [
@@ -62,10 +66,12 @@ const AXES := [
 ]
 
 const ABILITY_ORDER := ["chain", "ember", "frost", "hour"]
+## Seconds before a power, a leap through the air or a call for help can come again.
+const PAUSE := 30.0
 const ABILITIES := {
-	"chain": {"name": "Krampus Chain", "cost": 20.0, "text": "Drag an enemy to your feet."},
-	"ember": {"name": "Ember Edge", "cost": 35.0, "text": "The axe burns. More damage, and wounds that keep burning."},
-	"frost": {"name": "Frostbreak", "cost": 45.0, "text": "Strike the ground and freeze everything near you."},
+	"chain": {"name": "Krampus Chain", "cost": 20.0, "rest": PAUSE, "text": "Drag an enemy to your feet. Ready again after half a minute."},
+	"ember": {"name": "Ember Edge", "cost": 35.0, "rest": PAUSE, "text": "The axe burns. More damage, and wounds that keep burning. Ready again after half a minute."},
+	"frost": {"name": "Frostbreak", "cost": 45.0, "rest": PAUSE, "text": "Strike the ground and freeze everything near you. Ready again after half a minute."},
 	"hour": {"name": "Black Hour", "cost": 90.0, "text": "The world slows. You do not."},
 }
 
@@ -141,76 +147,79 @@ const SKILLS := {
 # ---- Trade ----
 
 ## What can be bought. kind: weapon, body and arms are kept and worn; food, drink and edge last a while, one of each at a time;
-## now works at the counter. gives: guard (part of a blow kept off), brace (breath a blocked blow does not cost), breath (more of it),
+## now works at the counter, and so does a service, which nobody can carry away. gives: guard (part of a blow kept off), brace (breath a blocked blow does not cost), breath (more of it),
 ## wind (how fast breath comes back), hp, dmg, heal (how much faster wounds close), wrath (gained), open (blows hurt more).
 ## A weapon's dmg, post, wind, rec and reach stand beside those of the axe; what the smith makes of the axe counts for all of them.
 const GOODS := {
 	"axe": {"kind": "weapon", "name": "The axe", "price": 0, "text": ""},
-	"estoc": {"kind": "weapon", "name": "Estoc", "price": 220, "mesh": "antique_estoc", "dmg": 0.84, "post": 0.7, "wind": 1.14, "rec": 0.84, "reach": 0.35, "text": "A long, stiff blade made to find the gaps in armor. Quick, and it reaches far, but it breaks no one's guard in a hurry."},
-	"mace": {"kind": "weapon", "name": "Flanged Mace", "price": 260, "mesh": "ornate_medieval_mace", "dmg": 0.94, "post": 1.45, "wind": 0.97, "rec": 1.0, "reach": -0.15, "text": "Some officer's pride, once. It cuts nothing. Whoever it hits forgets how to stand."},
-	"hammer": {"kind": "weapon", "name": "War Hammer", "price": 340, "mesh": "ornate_war_hammer", "dmg": 1.24, "post": 1.3, "wind": 0.84, "rec": 1.18, "reach": 0.0, "text": "It is slow to rise and slow to come back. In between, there is very little that can be done about it."},
-	"jack": {"kind": "body", "name": "Quilted Jack", "price": 110, "gives": {"guard": 0.06}, "text": "Eleven layers of linen, stitched by somebody patient."},
-	"buff": {"kind": "body", "name": "Buff Coat", "price": 260, "gives": {"guard": 0.11}, "text": "Ox hide, cured in oil until a sword only annoys it. Half of Europe was fought over in coats like this."},
-	"plate": {"kind": "body", "name": "Breastplate", "price": 520, "gives": {"guard": 0.18, "wind": -0.15}, "text": "Breast and back in good Augsburg steel. There is a dent over the heart, from the inside."},
-	"bracers": {"kind": "arms", "name": "Leather Bracers", "price": 80, "gives": {"brace": 0.12}, "text": "Boiled leather for the forearms. The haft bites less when a blow lands on it."},
-	"vambraces": {"kind": "arms", "name": "Steel Vambraces", "price": 220, "gives": {"brace": 0.25, "guard": 0.03}, "text": "Two plates and four straps for each arm. Whoever wore them last took good care of them."},
-	"bread": {"kind": "food", "name": "Bread and Cheese", "price": 4, "gives": {"hp": 10}, "text": "Rye bread, mountain cheese, an onion. You have marched on less."},
-	"gingerbread": {"kind": "food", "name": "Gingerbread", "price": 7, "gives": {"wrath": 0.2}, "text": "Honey, cloves and pepper, cut in the shape of a star. Liesl eats the points first."},
-	"soup": {"kind": "food", "name": "Barley Soup", "price": 10, "gives": {"hp": 15, "breath": 10}, "text": "There is a ham bone in it, somewhere. Do not be rude about it."},
-	"ham": {"kind": "food", "name": "Smoked Ham", "price": 16, "gives": {"hp": 30}, "text": "A year in the chimney over beech smoke. It was meant for the feast."},
-	"ale": {"kind": "drink", "name": "Dark Ale", "price": 5, "gives": {"wind": 0.25}, "drunk": 0.4, "text": "Winter ale, black as the lake. Your breath comes back easier, and your worries later."},
-	"wine": {"kind": "drink", "name": "Mulled Wine", "price": 10, "gives": {"heal": 1.0, "hp": 10}, "drunk": 0.55, "text": "Red wine with cinnamon and orange peel, hot enough to hurt. Wounds close twice as fast."},
-	"schnapps": {"kind": "drink", "name": "Gentian Schnapps", "price": 13, "gives": {"dmg": 0.12, "open": 0.1}, "drunk": 0.8, "text": "Dug out of the mountain by the root, and it tastes like it. You hit harder. You also notice less when you are hit."},
-	"tea": {"kind": "food", "name": "Thyme Tea", "price": 7, "gives": {"breath": 15, "heal": 0.5}, "text": "Thyme, ribwort and honey. It opens the chest, Hanne says, and closes the rest."},
-	"root": {"kind": "now", "name": "Bitter Root", "price": 4, "sober": true, "text": "Chew it and do not ask. Your head will be clear before your mouth forgives you."},
-	"refill": {"kind": "now", "name": "Fill the Flasks", "price": 10, "fill": true, "text": "Every flask you carry, filled to the neck."},
-	"whetstone": {"kind": "edge", "name": "Whetstone", "price": 12, "gives": {"dmg": 0.08}, "text": "A slip of blue stone from Belgium, good for one long evening. A fresh edge bites deeper."},
-	"candle": {"kind": "now", "name": "Blessed Candle", "price": 16, "wrath": 60.0, "text": "Lit at both ends of Advent, it says on the paper. Hold it until it goes out, and you remember exactly what you are angry about."},
-	"crossbow": {"kind": "tool", "name": "Hunting Crossbow", "price": 140, "dmg": 30.0, "text": "Ash, horn and a steel bow. Hold {aim} to raise it. An animal that has not noticed you falls to a single bolt."},
-	"bolt": {"kind": "ammo", "name": "Crossbow Bolts", "price": 10, "pack": 6, "text": "Six in a bundle, with goose feathers. Skin what you shoot, and you get them back."},
-	"hook": {"kind": "tool", "name": "Hook and Line", "price": 20, "text": "Horsehair, a float, and a hook made from a needle. There are holes in the ice on every lake, close to the shore, and no two lakes hold the same fish."},
-	"horseshoe": {"kind": "tool", "name": "Winter Horseshoes", "price": 150, "text": "Four studs on each, sharp as teeth. Whatever horse you ride, she stops fighting the ice, and her gallop lasts a third longer."},
-	"map": {"kind": "tool", "name": "The Drovers' Map", "price": 120, "text": "Every place between the two cities where a man can sleep under a roof, drawn by people who had to find them in the dark. It goes straight onto your own map."},
-	"apples": {"kind": "trim", "name": "Red Apples", "price": 8, "text": "Kept in straw since October. They were hanging on trees like this before anything else did."},
-	"brass_star": {"kind": "trim", "name": "Brass Star", "price": 40, "text": "Eight points, filed by hand after the forge was closed. For the very top."},
-	"straws": {"kind": "trim", "name": "Straw Stars", "price": 10, "text": "Rye straw, soaked, split and tied with thread. Rosa makes them when she cannot sleep, so there are plenty."},
-	"wafers": {"kind": "trim", "name": "Stamped Wafers", "price": 12, "text": "White as paper and as thin, with a lamb pressed into each. They are not blessed. You may eat the broken ones."},
-	"nuts": {"kind": "trim", "name": "Gilded Walnuts", "price": 25, "text": "A dozen, with real leaf on them. He has written down what the leaf cost him."},
-	"roses": {"kind": "trim", "name": "Paper Roses", "price": 15, "text": "Folded by those who lie in the back room and may not get up yet. The money goes to them."},
-	"beads": {"kind": "trim", "name": "Glass Beads", "price": 20, "text": "Blown thin beyond the mountains and silvered inside. He started out with sixty. The road was bad."},
-	"tapers": {"kind": "trim", "name": "Tree Candles", "price": 16, "text": "Twelve small ones of clean wax. Never leave the room while they burn."},
-	"venison": {"kind": "meat", "name": "Venison", "sells": 3, "cooks": "roast", "text": "Dark, lean, and still warm. It wants a fire."},
+	"estoc": {"kind": "weapon", "name": "Estoc", "price": 150, "mesh": "antique_estoc", "dmg": 0.84, "post": 0.7, "wind": 1.14, "rec": 0.84, "reach": 0.35, "text": "A long, stiff blade made to find the gaps in armor. Quick, and it reaches far, but it breaks no one's guard in a hurry."},
+	"mace": {"kind": "weapon", "name": "Flanged Mace", "price": 180, "mesh": "ornate_medieval_mace", "dmg": 0.94, "post": 1.45, "wind": 0.97, "rec": 1.0, "reach": -0.15, "text": "Some officer's pride, once. It cuts nothing. Whoever it hits forgets how to stand."},
+	"hammer": {"kind": "weapon", "name": "War Hammer", "price": 240, "mesh": "ornate_war_hammer", "dmg": 1.24, "post": 1.3, "wind": 0.84, "rec": 1.18, "reach": 0.0, "text": "It is slow to rise and slow to come back. In between, there is very little that can be done about it."},
+	"jack": {"kind": "body", "name": "Quilted Jack", "price": 70, "gives": {"guard": 0.06}, "text": "Eleven layers of linen, stitched by somebody patient."},
+	"buff": {"kind": "body", "name": "Buff Coat", "price": 170, "gives": {"guard": 0.11}, "text": "Ox hide, cured in oil until a sword only annoys it. Half of Europe was fought over in coats like this."},
+	"plate": {"kind": "body", "name": "Breastplate", "price": 340, "gives": {"guard": 0.18, "wind": -0.15}, "text": "Breast and back in good Augsburg steel. There is a dent over the heart, from the inside."},
+	"bracers": {"kind": "arms", "name": "Leather Bracers", "price": 50, "gives": {"brace": 0.12}, "text": "Boiled leather for the forearms. The haft bites less when a blow lands on it."},
+	"vambraces": {"kind": "arms", "name": "Steel Vambraces", "price": 140, "gives": {"brace": 0.25, "guard": 0.03}, "text": "Two plates and four straps for each arm. Whoever wore them last took good care of them."},
+	"bread": {"kind": "food", "name": "Bread and Cheese", "price": 3, "gives": {"hp": 10}, "text": "Rye bread, mountain cheese, an onion. You have marched on less."},
+	"gingerbread": {"kind": "food", "name": "Gingerbread", "price": 5, "gives": {"wrath": 0.2}, "text": "Honey, cloves and pepper, cut in the shape of a star. Liesl eats the points first."},
+	"soup": {"kind": "food", "name": "Barley Soup", "price": 6, "gives": {"hp": 15, "breath": 10}, "text": "There is a ham bone in it, somewhere. Do not be rude about it."},
+	"ham": {"kind": "food", "name": "Smoked Ham", "price": 10, "gives": {"hp": 30}, "text": "A year in the chimney over beech smoke. It was meant for the feast."},
+	"ale": {"kind": "drink", "name": "Dark Ale", "price": 3, "gives": {"wind": 0.25}, "drunk": 0.4, "text": "Winter ale, black as the lake. Your breath comes back easier, and your worries later."},
+	"wine": {"kind": "drink", "name": "Mulled Wine", "price": 6, "gives": {"heal": 1.0, "hp": 10}, "drunk": 0.55, "text": "Red wine with cinnamon and orange peel, hot enough to hurt. Wounds close twice as fast."},
+	"schnapps": {"kind": "drink", "name": "Gentian Schnapps", "price": 8, "gives": {"dmg": 0.12, "open": 0.1}, "drunk": 0.8, "text": "Dug out of the mountain by the root, and it tastes like it. You hit harder. You also notice less when you are hit."},
+	"tea": {"kind": "food", "name": "Thyme Tea", "price": 5, "gives": {"breath": 15, "heal": 0.5}, "text": "Thyme, ribwort and honey. It opens the chest, Hanne says, and closes the rest."},
+	"root": {"kind": "now", "name": "Bitter Root", "price": 3, "sober": true, "text": "Chew it and do not ask. Your head will be clear before your mouth forgives you."},
+	"refill": {"kind": "now", "name": "Fill the Flasks", "price": 6, "fill": true, "text": "Every flask you carry, filled to the neck."},
+	"whetstone": {"kind": "edge", "name": "Whetstone", "price": 8, "gives": {"dmg": 0.08}, "text": "A slip of blue stone from Belgium, good for one long evening. A fresh edge bites deeper."},
+	"round": {"kind": "service", "icon": "ale", "name": "A Round for the Table", "price": 8, "text": "Six mugs, and six people who suddenly remember something. One of them has seen a place that is not on your map."},
+	"bath": {"kind": "service", "icon": "spring", "name": "A Hot Bath", "price": 9, "text": "A tub, a kettle, a brush, and somebody who does not ask where the scars are from. You come out of it as a different man."},
+	"lesson": {"kind": "service", "icon": "fist", "name": "An Hour with the Sword-Master", "price": 25, "text": "He has buried three pupils and is ashamed of every one of them. You get up again more often than they did."},
+	"candle": {"kind": "now", "name": "Blessed Candle", "price": 10, "wrath": 60.0, "text": "Lit at both ends of Advent, it says on the paper. Hold it until it goes out, and you remember exactly what you are angry about."},
+	"crossbow": {"kind": "tool", "name": "Hunting Crossbow", "price": 90, "dmg": 30.0, "text": "Ash, horn and a steel bow. Hold {aim} to raise it. An animal that has not noticed you falls to a single bolt."},
+	"bolt": {"kind": "ammo", "name": "Crossbow Bolts", "price": 6, "pack": 6, "text": "Six in a bundle, with goose feathers. Skin what you shoot, and you get them back."},
+	"hook": {"kind": "tool", "name": "Hook and Line", "price": 12, "text": "Horsehair, a float, and a hook made from a needle. There are holes in the ice on every lake, close to the shore, and no two lakes hold the same fish."},
+	"horseshoe": {"kind": "tool", "name": "Winter Horseshoes", "price": 90, "text": "Four studs on each, sharp as teeth. Whatever horse you ride, she stops fighting the ice, and her gallop lasts a third longer."},
+	"map": {"kind": "tool", "name": "The Drovers' Map", "price": 70, "text": "Every place between the two cities where a man can sleep under a roof, drawn by people who had to find them in the dark. It goes straight onto your own map."},
+	"apples": {"kind": "trim", "name": "Red Apples", "price": 5, "text": "Kept in straw since October. They were hanging on trees like this before anything else did."},
+	"brass_star": {"kind": "trim", "name": "Brass Star", "price": 25, "text": "Eight points, filed by hand after the forge was closed. For the very top."},
+	"straws": {"kind": "trim", "name": "Straw Stars", "price": 6, "text": "Rye straw, soaked, split and tied with thread. Rosa makes them when she cannot sleep, so there are plenty."},
+	"wafers": {"kind": "trim", "name": "Stamped Wafers", "price": 8, "text": "White as paper and as thin, with a lamb pressed into each. They are not blessed. You may eat the broken ones."},
+	"nuts": {"kind": "trim", "name": "Gilded Walnuts", "price": 16, "text": "A dozen, with real leaf on them. He has written down what the leaf cost him."},
+	"roses": {"kind": "trim", "name": "Paper Roses", "price": 10, "text": "Folded by those who lie in the back room and may not get up yet. The money goes to them."},
+	"beads": {"kind": "trim", "name": "Glass Beads", "price": 13, "text": "Blown thin beyond the mountains and silvered inside. He started out with sixty. The road was bad."},
+	"tapers": {"kind": "trim", "name": "Tree Candles", "price": 10, "text": "Twelve small ones of clean wax. Never leave the room while they burn."},
+	"venison": {"kind": "meat", "name": "Venison", "sells": 2, "cooks": "roast", "text": "Dark, lean, and still warm. It wants a fire."},
 	"hare": {"kind": "meat", "name": "Hare", "sells": 2, "cooks": "stew", "text": "Small, and all of it legs."},
-	"hide": {"kind": "pelt", "name": "Deer Hide", "sells": 5, "text": "Thick winter hair. Somebody will be warm in it."},
-	"fox": {"kind": "pelt", "name": "Fox Fur", "sells": 7, "text": "Red as a coal. The burgomaster's wife would have worn it to church."},
-	"wolf": {"kind": "pelt", "name": "Wolf Pelt", "sells": 8, "text": "Grey, thick, and it smells of dog. Whoever wears it is left alone in the inn."},
-	"blackfox": {"kind": "pelt", "name": "Black Fox Fur", "sells": 35, "text": "Not dyed. Breathe on it and there is silver underneath."},
-	"crown": {"kind": "pelt", "name": "The White Antlers", "sells": 55, "text": "Sixteen points. Held up to a candle, there is the shadow of a cross between them. It may be the candle."},
-	"fang": {"kind": "pelt", "name": "Old Grimm's Fang", "sells": 22, "text": "As long as a finger, and worn down on one side. From chewing iron, they will say at the inn."},
-	"antlers": {"kind": "pelt", "name": "Antlers", "sells": 9, "text": "Twelve points. In this valley people look twice before they hang such a thing over a door."},
+	"hide": {"kind": "pelt", "name": "Deer Hide", "sells": 3, "text": "Thick winter hair. Somebody will be warm in it."},
+	"fox": {"kind": "pelt", "name": "Fox Fur", "sells": 4, "text": "Red as a coal. The burgomaster's wife would have worn it to church."},
+	"wolf": {"kind": "pelt", "name": "Wolf Pelt", "sells": 5, "text": "Grey, thick, and it smells of dog. Whoever wears it is left alone in the inn."},
+	"blackfox": {"kind": "pelt", "name": "Black Fox Fur", "sells": 20, "text": "Not dyed. Breathe on it and there is silver underneath."},
+	"crown": {"kind": "pelt", "name": "The White Antlers", "sells": 32, "text": "Sixteen points. Held up to a candle, there is the shadow of a cross between them. It may be the candle."},
+	"fang": {"kind": "pelt", "name": "Old Grimm's Fang", "sells": 13, "text": "As long as a finger, and worn down on one side. From chewing iron, they will say at the inn."},
+	"antlers": {"kind": "pelt", "name": "Antlers", "sells": 5, "text": "Twelve points. In this valley people look twice before they hang such a thing over a door."},
 	"char": {"kind": "fish", "name": "Char", "sells": 2, "cooks": "fried", "text": "Red belly, white fins. It only lives where the water never gets warm."},
 	"trout": {"kind": "fish", "name": "Lake Trout", "sells": 2, "cooks": "fried", "text": "Silver, with black crosses along the side."},
 	"whitefish": {"kind": "fish", "name": "Whitefish", "sells": 2, "cooks": "fried", "text": "The bread of the lake. Everybody in the valley grew up on it."},
-	"burbot": {"kind": "fish", "name": "Burbot", "sells": 3, "cooks": "fried", "text": "Spawns at midwinter and looks like a bad dream. The liver is worth the rest of it."},
+	"burbot": {"kind": "fish", "name": "Burbot", "sells": 2, "cooks": "fried", "text": "Spawns at midwinter and looks like a bad dream. The liver is worth the rest of it."},
 	"perch": {"kind": "fish", "name": "Perch", "sells": 2, "cooks": "fried", "text": "Green, with dark bars and a back full of needles. It bites like somebody with a grudge."},
-	"grayling": {"kind": "fish", "name": "Grayling", "sells": 3, "cooks": "fried", "text": "It carries a sail on its back, and smells of thyme. Nobody knows why."},
-	"zander": {"kind": "fish", "name": "Zander", "sells": 5, "cooks": "fried", "text": "Eyes like two coins in deep water. It sees you long before you see it."},
-	"eel": {"kind": "fish", "name": "Eel", "sells": 4, "cooks": "fried", "text": "Nobody has ever seen a young one. Brother Ambros says that they are made of mud."},
-	"huchen": {"kind": "fish", "name": "Huchen", "sells": 14, "cooks": "fried", "text": "The red king of the cold rivers, as long as a child of ten. How it came into a lake is a question for the lake."},
-	"pike": {"kind": "fish", "name": "Pike", "sells": 6, "cooks": "fried", "text": "As long as an arm, and most of that is teeth."},
-	"waller": {"kind": "fish", "name": "The Old Waller", "sells": 22, "cooks": "fried", "text": "A catfish with a head like a bucket, older than the church bell. Fishermen are not believed when they talk about it."},
+	"grayling": {"kind": "fish", "name": "Grayling", "sells": 2, "cooks": "fried", "text": "It carries a sail on its back, and smells of thyme. Nobody knows why."},
+	"zander": {"kind": "fish", "name": "Zander", "sells": 3, "cooks": "fried", "text": "Eyes like two coins in deep water. It sees you long before you see it."},
+	"eel": {"kind": "fish", "name": "Eel", "sells": 3, "cooks": "fried", "text": "Nobody has ever seen a young one. Brother Ambros says that they are made of mud."},
+	"huchen": {"kind": "fish", "name": "Huchen", "sells": 8, "cooks": "fried", "text": "The red king of the cold rivers, as long as a child of ten. How it came into a lake is a question for the lake."},
+	"pike": {"kind": "fish", "name": "Pike", "sells": 4, "cooks": "fried", "text": "As long as an arm, and most of that is teeth."},
+	"waller": {"kind": "fish", "name": "The Old Waller", "sells": 13, "cooks": "fried", "text": "A catfish with a head like a bucket, older than the church bell. Fishermen are not believed when they talk about it."},
 	"roast": {"kind": "food", "name": "Roast Venison", "gives": {"hp": 35, "wind": 0.1}, "text": "Turned slowly, with juniper. For as long as it lasts, nothing is wrong."},
 	"stew": {"kind": "food", "name": "Hare Stew", "gives": {"hp": 20, "heal": 0.5}, "text": "Hare, an onion and snow water. Better than it has any right to be."},
 	"fried": {"kind": "food", "name": "Fish from the Coals", "gives": {"breath": 20, "wrath": 0.1}, "text": "Blackened outside, white inside. Mind the bones."},
-	"juniper": {"kind": "herb", "name": "Juniper Berries", "price": 6, "sells": 1, "text": "Blue, with a bloom on them like breath on a window. Two years they hang there before they are ripe."},
-	"mugwort": {"kind": "herb", "name": "Mugwort", "price": 6, "sells": 1, "text": "Soldiers put it in their boots, women put it under the pillow. Nobody has ever been able to say why it works."},
+	"juniper": {"kind": "herb", "name": "Juniper Berries", "price": 4, "sells": 1, "text": "Blue, with a bloom on them like breath on a window. Two years they hang there before they are ripe."},
+	"mugwort": {"kind": "herb", "name": "Mugwort", "price": 4, "sells": 1, "text": "Soldiers put it in their boots, women put it under the pillow. Nobody has ever been able to say why it works."},
 	"xrose": {"kind": "herb", "name": "Christmas Rose", "sells": 2, "text": "White, and open in the deepest snow. A pinch of the root helps the heart. Two pinches stop it."},
-	"resin": {"kind": "herb", "name": "Spruce Resin", "price": 9, "sells": 2, "text": "The poor man's incense. On hot coals it smells of church and forest at once."},
-	"pipe": {"kind": "tool", "name": "Clay Pipe", "price": 14, "text": "White clay, as long as a hand. Fill it with whatever you have picked or bought: every herb does something else."},
-	"tobacco": {"kind": "leaf", "name": "Untaxed Tobacco", "price": 13, "text": "It came over the pass at night, under a load of cabbages. It still smells of both."},
-	"coltsfoot": {"kind": "leaf", "name": "Coltsfoot", "price": 9, "text": "Yellow flowers in March, and leaves like the print of a hoof. Old people smoke it for the chest."},
-	"sage": {"kind": "leaf", "name": "Dried Sage", "price": 10, "text": "From a monastery garden, and the monks do not know it."},
-	"witchleaf": {"kind": "leaf", "name": "Witchleaf", "price": 26, "text": "It grows only where something is buried. The smuggler picks it with gloves on, and does not smoke it himself."},
+	"resin": {"kind": "herb", "name": "Spruce Resin", "price": 6, "sells": 2, "text": "The poor man's incense. On hot coals it smells of church and forest at once."},
+	"pipe": {"kind": "tool", "name": "Clay Pipe", "price": 9, "text": "White clay, as long as a hand. Fill it with whatever you have picked or bought: every herb does something else."},
+	"tobacco": {"kind": "leaf", "name": "Untaxed Tobacco", "price": 8, "text": "It came over the pass at night, under a load of cabbages. It still smells of both."},
+	"coltsfoot": {"kind": "leaf", "name": "Coltsfoot", "price": 6, "text": "Yellow flowers in March, and leaves like the print of a hoof. Old people smoke it for the chest."},
+	"sage": {"kind": "leaf", "name": "Dried Sage", "price": 6, "text": "From a monastery garden, and the monks do not know it."},
+	"witchleaf": {"kind": "leaf", "name": "Witchleaf", "price": 16, "text": "It grows only where something is buried. The smuggler picks it with gloves on, and does not smoke it himself."},
 	"pipe_juniper": {"kind": "pipe", "name": "A Pipe of Juniper", "gives": {"breath": 15}, "text": "Sharp as a winter morning. You could walk to the sea."},
 	"pipe_mugwort": {"kind": "pipe", "name": "A Pipe of Mugwort", "gives": {"wind": 0.15}, "text": "Bitter, and very calm."},
 	"pipe_resin": {"kind": "pipe", "name": "A Pipe of Resin", "gives": {"guard": 0.05}, "text": "Like smoking a church. The skin goes a little numb."},
@@ -220,23 +229,23 @@ const GOODS := {
 	"pipe_sage": {"kind": "pipe", "name": "A Pipe of Sage", "gives": {"brace": 0.15}, "text": "The hands stop shaking."},
 	"pipe_witchleaf": {"kind": "pipe", "name": "A Pipe of Witchleaf", "gives": {"dmg": 0.12, "wrath": 0.25, "open": 0.10}, "drunk": 0.8, "text": "The trees lean over to listen. Hold on to something."},
 	"smoke": {"kind": "smoke", "name": "Smoke in the Coat", "gives": {"guard": 0.06, "heal": 0.5, "breath": 10}, "text": "Juniper, mugwort, resin and a rose. It hangs in the cloth for a while, and some things do not like it."},
-	"ore": {"kind": "now", "name": "Silver Ore", "price": 16, "ore": 1, "text": "From the Kaltental mine. The peddler does not say who dug it."},
+	"ore": {"kind": "now", "name": "Silver Ore", "price": 10, "ore": 1, "text": "From the Kaltental mine. The peddler does not say who dug it."},
 }
 ## Who sells what, and what they say about themselves. Whoever buys silver pays in coin.
 const SHOPS := {
-	"korbinian": {"name": "Korbinian's Forge", "goods": {"Weapons": ["estoc", "mace", "hammer"], "For the hunt": ["crossbow", "bolt"], "For the road": ["horseshoe"], "Armor": ["jack", "buff", "plate", "bracers", "vambraces"], "For the tree": ["brass_star"]}, "tables": ["mill"]},
-	"ottilie": {"name": "Ottilie's Inn", "goods": {"Food": ["bread", "gingerbread", "soup", "ham"], "Drink": ["ale", "wine", "schnapps"], "For the tree": ["apples"]}, "tables": ["bones", "house"], "takes": ["meat", "fish"]},
+	"korbinian": {"name": "Korbinian's Forge", "goods": {"Weapons": ["estoc", "mace", "hammer"], "For the hunt": ["crossbow", "bolt"], "For the road": ["horseshoe"], "Armor": ["jack", "buff", "plate", "bracers", "vambraces"], "For your time": ["lesson"], "For the tree": ["brass_star"]}, "tables": ["mill"]},
+	"ottilie": {"name": "Ottilie's Inn", "goods": {"Food": ["bread", "gingerbread", "soup", "ham"], "Drink": ["ale", "wine", "schnapps", "round"], "For your time": ["bath"], "For the tree": ["apples"]}, "tables": ["bones", "house"], "takes": ["meat", "fish"]},
 	"hanne": {"name": "Hanne's Still-Room", "goods": {"Draughts": ["refill", "tea", "root"]}, "takes": ["herb"]},
-	"rosa": {"name": "The Salt Star", "goods": {"Food": ["bread", "gingerbread", "soup", "ham"], "Drink": ["ale", "wine", "schnapps"], "For the tree": ["straws"]}, "tables": ["bones", "house"], "takes": ["meat", "fish"]},
-	"lorenz": {"name": "Lorenz, Salt and Steel", "goods": {"Weapons": ["estoc", "mace", "hammer"], "For the hunt": ["crossbow", "bolt"], "For the road": ["horseshoe"], "Armor": ["jack", "buff", "plate", "bracers", "vambraces"], "Odds and ends": ["whetstone", "ore"], "For the tree": ["nuts"]}, "takes": ["pelt"]},
-	"barbara": {"name": "Barbara's Bath-House", "goods": {"Draughts": ["refill", "tea", "root"], "For the tree": ["roses"]}, "takes": ["herb"]},
-	"ilse": {"name": "The Last Inn", "goods": {"Food": ["bread", "soup", "ham"], "Drink": ["ale", "wine", "schnapps"]}, "tables": ["house", "mill"], "takes": ["meat", "fish"]},
+	"rosa": {"name": "The Salt Star", "goods": {"Food": ["bread", "gingerbread", "soup", "ham"], "Drink": ["ale", "wine", "schnapps", "round"], "For your time": ["bath"], "For the tree": ["straws"]}, "tables": ["bones", "house"], "takes": ["meat", "fish"]},
+	"lorenz": {"name": "Lorenz, Salt and Steel", "goods": {"Weapons": ["estoc", "mace", "hammer"], "For the hunt": ["crossbow", "bolt"], "For the road": ["horseshoe"], "Armor": ["jack", "buff", "plate", "bracers", "vambraces"], "Odds and ends": ["whetstone", "ore"], "For your time": ["lesson"], "For the tree": ["nuts"]}, "takes": ["pelt"]},
+	"barbara": {"name": "Barbara's Bath-House", "goods": {"For your time": ["bath"], "Draughts": ["refill", "tea", "root"], "For the tree": ["roses"]}, "takes": ["herb"]},
+	"ilse": {"name": "The Last Inn", "goods": {"Food": ["bread", "soup", "ham"], "Drink": ["ale", "wine", "schnapps", "round"], "For your time": ["bath"]}, "tables": ["house", "mill"], "takes": ["meat", "fish"]},
 	"jakob": {"name": "Jakob the Hunter", "goods": {"For the hunt": ["crossbow", "bolt", "hook"], "Odds and ends": ["whetstone", "candle"]}, "takes": ["pelt", "meat"]},
 	"st_bread": {"name": "The Baker's Stall", "goods": {"Food": ["bread", "gingerbread", "soup", "ham"], "For the tree": ["wafers"]}, "takes": ["meat", "fish"]},
-	"st_arms": {"name": "The Armourer's Stall", "goods": {"Weapons": ["estoc", "mace", "hammer"], "Armor": ["jack", "buff", "plate", "bracers", "vambraces"], "Odds and ends": ["whetstone", "ore"]}},
+	"st_arms": {"name": "The Armourer's Stall", "goods": {"Weapons": ["estoc", "mace", "hammer"], "Armor": ["jack", "buff", "plate", "bracers", "vambraces"], "Odds and ends": ["whetstone", "ore"], "For your time": ["lesson"]}},
 	"st_hunt": {"name": "The Furrier's Stall", "goods": {"For the hunt": ["crossbow", "bolt", "hook"]}, "takes": ["pelt", "meat", "fish"]},
 	"st_herbs": {"name": "Roots and Candles", "goods": {"Draughts": ["refill", "tea", "root"], "Odds and ends": ["candle"], "For the tree": ["tapers"]}, "takes": ["herb"]},
-	"st_ale": {"name": "The Ale Stall", "goods": {"Drink": ["ale", "wine", "schnapps"]}, "tables": ["bones", "house", "mill"]},
+	"st_ale": {"name": "The Ale Stall", "goods": {"Drink": ["ale", "wine", "schnapps", "round"]}, "tables": ["bones", "house", "mill"]},
 	"smuggler": {"name": "Under the Cloak", "goods": {"To smoke": ["tobacco", "coltsfoot", "sage", "witchleaf", "juniper", "mugwort", "resin"], "Odds and ends": ["pipe"]}, "takes": ["herb"]},
 	"peddler": {"name": "Ignaz the Peddler", "goods": {"Odds and ends": ["map", "pipe", "hook", "bolt", "whetstone", "candle", "ore"], "For the tree": ["beads"]}, "takes": ["herb", "pelt"], "tables": ["bones"]},
 }
@@ -256,6 +265,10 @@ static func asks(id: String) -> int:
 ## Coins for something shot or caught.
 static func fetches(id: String) -> int:
 	return roundi(GOODS[id].sells * (1.5 if GOODS[id].kind == "fish" and Game.has("f5") else 1.0) * (1.5 if Nights.on(7) else 1.0))
+
+
+static func coins(n: int) -> String:
+	return "1 coin" if n == 1 else "%d coins" % n
 
 
 ## Coins for a piece of silver ore.

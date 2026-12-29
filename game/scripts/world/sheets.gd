@@ -98,12 +98,12 @@ static func _dig(root: Node3D, mid: Vector3, ways: Waysides, i: int) -> void:
 	t.tween_property(chest, "position:y", mid.y - 0.08, 0.7).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	await t.finished
 	p.control = true
-	ways._open(chest, 2 + i / 2, 18 + 6 * i, false)
+	ways._open(chest, 2 + i / 2, 11 + 4 * i, false)
 	Game.add_xp(40)
 	var last := done() == ALL.size()
 	if last:
 		Game.state.points += 1
-	story.hud.banner("The regiment's pay", "%d of %d" % [done(), ALL.size()], 7.0, Look.BRASS, "coins", "At the very bottom lies a shovel with a broken handle, and a coat, short in the arms, folded as one folds a coat for somebody else." if last else "")
+	story.moment("thing", mid, ["The regiment's pay", "%d of %d" % [done(), ALL.size()], 7.0, Look.BRASS, "coins", "At the very bottom lies a shovel with a broken handle, and a coat, short in the arms, folded as one folds a coat for somebody else." if last else ""])
 	if last:
 		story.hud.gain("All eight dug up. A skill point", Look.BRASS, "points")
 		story.bark("matthias", "He never came back for it. And the brother never read a line.")

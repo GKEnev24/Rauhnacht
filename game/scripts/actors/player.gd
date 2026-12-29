@@ -39,6 +39,8 @@ var _slung: Node3D
 ## Somebody waits for a word from him: the button of the heavy blow and the keys of the powers belong to the answer.
 var answering := false
 var ember := 0.0
+## Powers that have just been used, and the seconds until they come back.
+var tired := {}
 var hour := 0.0
 var terrain: Terrain
 var mercy := true
@@ -48,6 +50,8 @@ var immortal := false
 var run_only := false
 ## Walking among the Perchten: no running, no fighting.
 var hushed := false
+## How fast he goes then, metres a second; whoever leads the column sets it.
+var hush_pace := 1.9
 ## How long what he does with his hands takes.
 var _task := 0.75
 ## Pulls a load behind him: at a walk, bent forward, one arm back.
@@ -114,7 +118,7 @@ var _run_key := 0.0
 var _drag := 1.0
 var _drags := 0
 var _slipped := false
-var _flung := 0.0
+var _swept_by := 0.0
 var _flick_wait := 0.0
 var _stick_over := false
 var _look_to := Vector3.INF
@@ -259,6 +263,7 @@ func rest() -> void:
 	stamina = max_stamina()
 	flasks = full_flasks()
 	mercy = true
+	tired = {}
 	burning = 0.0
 	posture = 0.0
 
@@ -343,7 +348,7 @@ func slowly(k: float, sec: float) -> void:
 ## An enemy fell by his hand. The last of several, and every great one, falls slowly.
 func felled(great: bool) -> void:
 	_felled += 1
-	Game.add_coins(roundi((12 if great else maxi(randi_range(-2, 2), 0)) * (1.5 if Game.has("m2") else 1.0) * (1.5 if Nights.on(2) else (2.0 if Nights.on(4) else 1.0))))
+	Game.add_coins(roundi((7 if great else maxi(randi_range(-4, 2), 0)) * (1.5 if Game.has("m2") else 1.0) * (1.5 if Nights.on(2) else (2.0 if Nights.on(4) else 1.0))))
 	if Game.has("s1") and randf() < 0.2:
 		Game.add_ore(1)
 	if Game.has("s4") and flasks < full_flasks() and randf() < 0.15:
@@ -356,7 +361,7 @@ func felled(great: bool) -> void:
 
 
 func _unhandled_input(e: InputEvent) -> void:
-	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	if e is InputEventMouseMotion and Game.mouse_held:
 		var k: float = 0.0022 * Game.settings.sensitivity * (0.55 if state == "aim" else 1.0)
 		yaw -= e.relative.x * k
 		pitch = clampf(pitch - e.relative.y * k * (-1.0 if Game.settings.invert_y else 1.0), -1.15, 0.75)
@@ -400,10 +405,10 @@ func look_toward(p: Vector3) -> void:
 func _flick(by: float) -> void:
 	if not is_instance_valid(lock) or _flick_wait > 0.0:
 		return
-	_flung += by
-	if absf(_flung) > 130.0:
-		change_lock(signf(_flung))
-		_flung = 0.0
+	_swept_by += by
+	if absf(_swept_by) > 130.0:
+		change_lock(signf(_swept_by))
+		_swept_by = 0.0
 		_flick_wait = 0.35
 
 
@@ -463,9 +468,13 @@ func _physics_process(dt: float) -> void:
 		_buffer = ""
 	_iframes = maxf(_iframes - dt, 0.0)
 	_riposte = maxf(_riposte - dt, 0.0)
+	for id: String in tired.keys():
+		tired[id] -= dt
+		if tired[id] <= 0.0:
+			tired.erase(id)
 	_rest += dt
 	_quiet += dt
-	_flung = move_toward(_flung, 0.0, dt * 600.0)
+	_swept_by = move_toward(_swept_by, 0.0, dt * 600.0)
 	_flick_wait = maxf(_flick_wait - dt, 0.0)
 	_peace = 0.0 if _fighting() else _peace + dt
 	if _peace > 4.0:
@@ -500,13 +509,25 @@ func _physics_process(dt: float) -> void:
 			if state == "move" and can_aim() and held("aim"):
 				enter("aim")
 		"ride":
-			want = mount.carry(w, held("sprint") or _latched, dt)
+			# Until he sits, she stands
+			var sits := mount.body == null or person.seat().k >= 1.0
+			want = mount.carry(w if sits else Vector3.ZERO, sits and (held("sprint") or _latched), dt)
+			if not sits:
+				_buffer = ""
+				if person.seat().k > 0.6 and person.current != "sit":
+					person.loop("sit", 0.5)
 			if _buffer == "dodge" and mount.leap():
 				_buffer = ""
-			elif _buffer in ["dodge", "light", "heavy", "parry"]:
+			elif _buffer in ["dodge", "parry"] or mount.body == null and _buffer in ["light", "heavy"]:
 				_free()
 			elif mount.body and _bumped():
 				_swept()
+			elif mount.body:
+				_from_saddle(dt)
+		"walk":
+			want = _on_his_way(dt)
+		"close":
+			want = _close_in(dt, w)
 		"attack":
 			if t < _hit[0] and _aim():
 				turn_to(_aim().global_position, 9.0, dt)
@@ -536,6 +557,8 @@ func _physics_process(dt: float) -> void:
 				_act(w)
 		"parry":
 			_parry_t -= dt
+			if _aim():
+				turn_to(_aim().global_position, 12.0, dt)
 			if t > 0.40 and _parry_t <= 0.0 and held("parry") and control:
 				enter("guard")
 			elif t > 0.52:
@@ -587,8 +610,12 @@ func _physics_process(dt: float) -> void:
 		"execute":
 			if _victim and is_instance_valid(_victim):
 				turn_to(_victim.global_position, 14.0, dt)
+			want = _steps_up
 			if t > _task:
 				_free()
+	if state != "walk" and not _way.is_empty():
+		_way = []
+		_there.emit(false)
 	if not state in ["move", "drink", "roll", "guard", "ride"]:
 		# What he had in the way of speed runs out, it does not end
 		_pace = _pace.move_toward(Vector3.ZERO, STOP * 1.3 * dt)
@@ -597,7 +624,7 @@ func _physics_process(dt: float) -> void:
 	_show_bow()
 	_span = maxf(_span - dt, 0.0)
 	settle(dt, want)
-	_hips = lerp_angle(_hips, _sidle, 1.0 - exp(-14.0 * dt))
+	_hips = lerp_angle(_hips, _sidle, 1.0 - exp(-(24.0 if state == "parry" else 14.0) * dt))
 	_sidle = 0.0
 	person.rotation.y = facing + _hips
 	if state == "ride":
@@ -611,7 +638,7 @@ func _physics_process(dt: float) -> void:
 	if terrain and global_position.y > -50.0 and global_position.y < terrain.height(global_position.x, global_position.z) - 2.5:
 		global_position = terrain.ground(global_position) + Vector3.UP * 0.3
 		velocity = Vector3.ZERO
-	footsteps(dt, Vector2(velocity.x, velocity.z).length() if state in ["move", "drink"] else 0.0, terrain)
+	footsteps(dt, Vector2(velocity.x, velocity.z).length() if state in ["move", "drink", "walk", "close", "execute"] else 0.0, terrain)
 	_camera(dt)
 
 
@@ -623,7 +650,164 @@ func ride(m: Mare) -> void:
 	mount = m
 	_pace = Vector3.ZERO
 	enter("ride")
-	person.loop("sit", 0.25)
+	_blow = {}
+	person.loop("idle" if m.body and person.seat().k < 1.0 else "sit", 0.25)
+
+
+## To the side of the horse on which he stands, round her head or her tail if he must.
+func board(m: Mare) -> void:
+	var at := m.to_local(global_position)
+	var side := 1.0 if at.x >= 0.0 else -1.0
+	var way: Array[Vector3] = [m.to_global(Vector3(side * 0.66, 0, 0.0))]
+	if absf(at.x) < 0.7 and absf(at.z) > 0.6:
+		way.push_front(m.to_global(Vector3(side * 1.0, 0, clampf(at.z, -1.7, 1.9))))
+	if await walk_to(way, m.global_position) and is_instance_valid(m) and m.visible and not m.ridden:
+		m.mount(false, side)
+
+
+var _way: Array[Vector3] = []
+var _then := Vector3.ZERO
+signal _there(ok: bool)
+
+
+## On his own feet to the last of these places, by way of the others, and there he turns to "toward". False if something stopped him.
+func walk_to(way: Array[Vector3], toward: Vector3) -> bool:
+	lock = null
+	_way = way.duplicate()
+	_then = toward
+	enter("walk")
+	return await _there
+
+
+func _on_his_way(dt: float) -> Vector3:
+	var d := (_way[0] - global_position) * Vector3(1, 0, 1)
+	if d.length() < 0.10 or t > 3.0:
+		if _way.size() > 1:
+			_way.pop_front()
+			return Vector3.ZERO
+		var to := atan2(_then.x - global_position.x, _then.z - global_position.z)
+		facing = rotate_toward(facing, to, 9.0 * dt)
+		person.loop("idle", 0.2)
+		if absf(angle_difference(facing, to)) < 0.1 or t > 3.5:
+			_way = []
+			_free()
+			_there.emit(true)
+		return Vector3.ZERO
+	# A step or less is taken as he stands; further off he turns to where he goes
+	var pace_ := minf(2.2, 0.5 + d.length() * 3.0)
+	if d.length() > 0.45:
+		facing = rotate_toward(facing, atan2(d.x, d.z), 10.0 * dt)
+	var course := angle_difference(facing, atan2(d.x, d.z))
+	person.go("walk_" + ("f" if absf(course) < 0.9 else ("b" if absf(course) > PI - 0.9 else ("l" if course > 0.0 else "r"))), pace_, 0.2)
+	return d.normalized() * pace_
+
+
+## A blow from the saddle: {move, side, at: how far it has come (Person.Astride.ARM), or away: the axe goes back over his shoulder}.
+var _blow := {}
+var _idle_arm := 0.0
+var _trod_down := {}
+
+
+func _from_saddle(dt: float) -> void:
+	_trample()
+	var seat := person.seat()
+	seat.tool = weapon
+	_idle_arm += dt
+	if _blow.is_empty():
+		var asks := _buffer in ["light", "heavy"] and control and not (unarmed or small or hushed or run_only)
+		if asks:
+			var m: Dictionary = (Rules.HEW if _buffer == "heavy" else Rules.SABRE).duplicate()
+			_buffer = ""
+			if not m.has("tire") or _afford(m):
+				var f := pick_near(6.0)
+				var side := -1.0
+				if f and (f.global_position - global_position).dot(Basis(Vector3.UP, facing).x) > 0.0:
+					side = 1.0
+				m.dmg *= 1.0 + 0.8 * clampf(mount._speed / Mare.GALLOP, 0.0, 1.0)
+				_blow = {"move": m, "side": side, "at": -1.0 if stowed else 0.0}
+				_struck.clear()
+		elif not stowed and _idle_arm > 6.0 and not _fighting():
+			_blow = {"away": true, "at": 0.0}
+		seat.at = -1.0 if stowed else 0.0
+		return
+	_idle_arm = 0.0
+	var was: float = _blow.at
+	if _blow.has("away"):
+		_blow.at -= dt / 0.7
+		if was > -0.5 and _blow.at <= -0.5:
+			stowed = true
+			refresh()
+		if _blow.at <= -1.0:
+			_blow = {}
+			seat.at = -1.0
+			return
+		seat.at = _blow.at
+		return
+	var big: bool = _blow.move.get("heavy", false)
+	var secs: float = 0.45 if was < 0.0 else ((0.42 if big else 0.24) if was < 1.0 else (0.20 if was < 2.0 else (0.45 if big else 0.34)))
+	var next := was + dt / secs
+	if was < -0.5 and next >= -0.5 and stowed:
+		stowed = false
+		refresh()
+		seat.tool = weapon
+	seat.blow = _blow.side
+	seat.at = next
+	_blow.at = next
+	move = _blow.move
+	trail.on = next > 1.0 and next < 2.1
+	if was < 1.2 and next >= 1.2:
+		on_swing_ridden()
+	if next > 1.2 and next < 1.95:
+		_reap()
+	if next >= 3.0:
+		trail.on = false
+		_blow = {}
+		seat.at = 0.0
+
+
+func on_swing_ridden() -> void:
+	Sound.play_at("swing_big" if move.get("heavy", false) else "swing", self, -3.0, randf_range(0.9, 1.05))
+	var out := forward().rotated(Vector3.UP, 0.7 * _blow.side)
+	if quarry:
+		quarry.struck(center(), center() + out * 2.3, power() * move.dmg, 0.4)
+	Loose.strike(self, 2.4)
+
+
+## Whoever stands on that side of her, within the length of his arm and the axe.
+func _reap() -> void:
+	for o: Node in get_tree().get_nodes_in_group("fighters"):
+		var f := o as Fighter
+		if f == self or f.team == team or not f.alive() or _struck.has(f) or flat_to(f) > move.reach + f.radius or absf(f.global_position.y - global_position.y) > 2.4:
+			continue
+		var d := f.global_position - global_position
+		if absf(angle_difference(facing + 0.7 * _blow.side, atan2(d.x, d.z))) < 1.4 and not walled(f):
+			_struck[f] = true
+			land(f)
+
+
+## From a brisk trot on she runs down whoever stands before her: enemies, except the great ones, and people, who get up again. She goes
+## round children.
+func _trample() -> void:
+	if mount._speed < 4.5:
+		return
+	var breast := global_position + forward() * 1.3
+	for o: Node in get_tree().get_nodes_in_group("fighters"):
+		var f := o as Foe
+		if f == null or f.team == team or f.boss() or not f.alive() or f.flat_to_point(breast) > 0.8 + f.radius or absf(f.global_position.y - global_position.y) > 1.5 or _trod_down.get(f, -9.0) > Foe._seconds() - 2.0:
+			continue
+		_trod_down[f] = Foe._seconds()
+		f.take(self, power() * Rules.TRAMPLE.dmg, Rules.TRAMPLE.post, Rules.TRAMPLE)
+		f.push = forward().rotated(Vector3.UP, 0.8 * signf((f.global_position - global_position).dot(Basis(Vector3.UP, facing).x))) * 7.0
+		Sound.play_at("hit_flesh", f, 0.0, 0.7)
+		shake(0.25)
+		mount._speed *= 0.94
+	for o: Node in get_tree().get_nodes_in_group("actors"):
+		var a := o as Actor
+		if a == null or not a.visible or a.down() or a.seated() or not a.is_physics_processing() or a.flat_to_point(breast) > 1.1 or absf(a.global_position.y - global_position.y) > 1.5 or a.child():
+			continue
+		a.bowl_over(forward().rotated(Vector3.UP, 0.6 * signf((a.global_position - global_position).dot(Basis(Vector3.UP, facing).x))), mount._speed)
+		mount._speed *= 0.94
+		shake(0.2)
 
 
 ## Whether his head is about to run into something: a beam, a gateway, a bough, a trunk.
@@ -765,11 +949,15 @@ func _bolt(at: Vector3, v: Vector3) -> void:
 		if not wall.is_empty():
 			b.global_position = wall.position - v.normalized() * 0.22
 			stuck.emit(wall.position, wall.collider)
+			if wall.collider is Loose:
+				Loose.wear(wall.collider, 1, v.normalized() * 2.0)
+				b.queue_free()
+				return
 			Sound.play_at("hit_stone", b, -12.0, 1.6)
 			get_tree().create_timer(25.0, false).timeout.connect(b.queue_free)
 			return
 		at = next
-		await get_tree().physics_frame
+		await Game.tick()
 	if is_instance_valid(b):
 		b.queue_free()
 
@@ -810,8 +998,11 @@ const LANDS := 0.17
 func strokes(foot: Vector3, off: float, n: int, hit: Callable) -> bool:
 	var way := ((foot - global_position) * Vector3(1, 0, 1)).normalized()
 	var stand := foot - way * (REACH.z + off) - way.cross(Vector3.UP) * REACH.x
-	var from := global_position
 	control = false
+	if ((stand - global_position) * Vector3(1, 0, 1)).length() > 0.12 and not await walk_to([stand], stand + way):
+		control = true
+		return false
+	var from := global_position
 	facing = atan2(way.x, way.z)
 	enter("cast")
 	if stowed:
@@ -826,7 +1017,7 @@ func strokes(foot: Vector3, off: float, n: int, hit: Callable) -> bool:
 		var was := 1.0
 		var till := Time.get_ticks_msec() + 2500
 		while whole and Time.get_ticks_msec() < till:
-			await get_tree().physics_frame
+			await Game.tick()
 			whole = state == "cast" and not fighting()
 			t = 0.0
 			from = from.lerp(stand, 0.2)
@@ -853,6 +1044,15 @@ func _free() -> void:
 
 func _aim() -> Fighter:
 	return lock if lock else pick_near(5.5)
+
+
+## Towards somebody at once, as out of a dodge that led away from him: the parry counts from this moment, and the body comes round after it.
+func _face(f: Fighter) -> void:
+	if f == null:
+		return
+	var was := facing
+	turn_to(f.global_position, 1e6, 1.0)
+	_hips = wrapf(_hips + was - facing, -PI, PI)
 
 
 func pick_near(reach: float) -> Fighter:
@@ -896,7 +1096,7 @@ func _move(w: Vector3, dt: float) -> Vector3:
 		speed = minf(speed, SOFT)
 	if hushed:
 		w = w.normalized() * 0.5 if w.length() > 0.1 else w
-		speed = 3.4
+		speed = hush_pace / 0.5
 	if small:
 		speed *= 0.72
 	if hauls or bears:
@@ -1091,6 +1291,7 @@ func _act(w: Vector3) -> void:
 				_reach_for(Rules.RAM)
 				return
 			enter("parry")
+			_face(_aim())
 			_parry_t = [0.34, 0.28, 0.24][Game.settings.difficulty] * (1.5 if Game.has("b3") else 1.0) * (1.0 - 0.3 * Game.tipsy())
 			person.play("parry", 0.04, 1.0)
 			Sound.play_at("swing", self, -12.0, 1.5)
@@ -1161,21 +1362,56 @@ func strike(m: Dictionary) -> void:
 	super(m)
 
 
-## Starts a blow and carries it to whoever it is meant for: an axe swung at someone two steps away should arrive.
+## How far one step carries him in the middle of a blow. What is further away he runs to.
+const STEP := 0.9
+const RUN_UP := 7.2
+var _meant := {}
+
+
+## Starts a blow and brings it to whoever it is meant for: over one step within the blow itself, over more of them at a run.
 func _reach_for(m: Dictionary) -> void:
 	var f := _aim()
+	var flies: bool = m.anim in Person.FLIGHTS
+	m = m.duplicate()
 	if f:
-		var gap := flat_to(f) - radius - f.radius - 0.75
-		m = m.duplicate()
-		m.lunge = clampf(gap, 0.15, m.lunge + 2.0)
+		var gap := _gap(f)
 		turn_to(f.global_position, 5.0, 0.12)
+		if not flies and gap > STEP and gap < 4.4:
+			_meant = m
+			enter("close")
+			return
+		m.lunge = clampf(gap, 0.15, m.lunge + 2.0 if flies else minf(m.lunge, STEP))
+	elif not flies:
+		m.lunge = minf(m.lunge, STEP)
 	strike(m)
+
+
+## What lies between them when the axe can already reach him.
+func _gap(f: Fighter) -> float:
+	return flat_to(f) - radius - f.radius - 0.75
+
+
+func _close_in(dt: float, w: Vector3) -> Vector3:
+	var f := _aim()
+	if _buffer in ["dodge", "parry"]:
+		_pace = forward() * 3.0
+		_act(w)
+		return Vector3.ZERO
+	if f:
+		turn_to(f.global_position, 12.0, dt)
+	if f == null or _gap(f) <= 0.7 or t > 0.65:
+		_meant.lunge = clampf(_gap(f), 0.15, STEP) if f else 0.3
+		_pace = forward() * 1.5
+		strike(_meant)
+		return Vector3.ZERO
+	person.go("sprint", RUN_UP, 0.10)
+	return forward() * RUN_UP
 
 
 ## The last blow of a fight, and now and then another one that kills, becomes a finisher. It takes nobody who would have lived.
 func _doomed(dmg: float) -> Fighter:
 	var f := _aim() as Foe
-	if f == null or state != "move" or f.boss() or f.spare or f.data.get("yields", false) or f.data.get("armor", false) or f.state in ["down", "spring", "emerge", "evade", "attack"] or flat_to(f) > 2.5 + f.radius or absf(f.global_position.y - global_position.y) > 0.7:
+	if f == null or state != "move" or f.boss() or f.spare or f.data.get("yields", false) or f.data.get("armor", false) or f.state in ["down", "spring", "evade", "attack"] or flat_to(f) > 2.5 + f.radius or absf(f.global_position.y - global_position.y) > 0.7:
 		return null
 	if f.hp > power() * dmg:
 		return null
@@ -1195,6 +1431,9 @@ func _finisher(foe: Foe) -> Dictionary:
 	return Rules.KILLS[_finished]
 
 
+var _steps_up := Vector3.ZERO
+
+
 func _execute(v: Fighter) -> void:
 	_victim = v
 	var foe := v as Foe
@@ -1204,11 +1443,25 @@ func _execute(v: Fighter) -> void:
 	_task = 9.0
 	var d := (global_position - v.global_position) * Vector3(1, 0, 1)
 	d = d.normalized() if d.length() > 0.1 else -forward()
-	create_tween().tween_property(self, "global_position", v.global_position + d * (1.05 + v.radius) + Vector3.UP * 0.05, 0.10)
 	facing = atan2(-d.x, -d.z)
 	# Seen from the side that is nearer to where the camera is already
 	_side = 0.0 if softly else (1.0 if angle_difference(facing + PI, yaw) >= 0.0 else -1.0)
 	foe.held_for_execution(self)
+	# On his own legs to where the finisher begins
+	while t < 0.9:
+		var to := (v.global_position + d * (1.05 + v.radius) - global_position) * Vector3(1, 0, 1)
+		if to.length() < 0.12:
+			break
+		var on := to.dot(d) < 0.0
+		var pace_ := minf((3.0 if softly else RUN_UP) if on else 1.8, 1.0 + to.length() * 8.0)
+		person.go(("sprint" if pace_ > 5.6 else ("jog_f" if pace_ > 2.6 else "walk_f")) if on else "walk_b", pace_, 0.10)
+		_steps_up = to.normalized() * pace_
+		await Game.tick()
+		if state != "execute" or not is_instance_valid(v) or not v.alive():
+			_steps_up = Vector3.ZERO
+			_task = t
+			return
+	_steps_up = Vector3.ZERO
 	for i in last.moves.size():
 		var m: Array = last.moves[i]
 		person.play(m[0], 0.10, m[2], m[1])
@@ -1225,8 +1478,9 @@ func _execute(v: Fighter) -> void:
 			hitstop(0.06)
 			if m[3] == "knockdown":
 				# He steps after whoever has been thrown on his back
-				create_tween().tween_property(self, "global_position", global_position + forward() * 0.45, 0.35)
+				_steps_up = forward() * 1.5
 			await get_tree().create_timer(0.24 if m[3] != "knockdown" else 0.30, false).timeout
+			_steps_up = Vector3.ZERO
 			if state != "execute" or not is_instance_valid(v):
 				_task = t
 				return
@@ -1352,7 +1606,7 @@ func _hurl(m: Dictionary) -> void:
 		a.global_transform = Transform3D(Basis(Vector3.UP, turn) * Basis(Vector3.RIGHT, spin), at)
 		if Engine.get_physics_frames() % 14 == 0:
 			Sound.play_at("swing", a, -12.0, 1.4)
-		await get_tree().physics_frame
+		await Game.tick()
 	if is_instance_valid(a):
 		a.queue_free()
 	_thrown = false
@@ -1416,6 +1670,23 @@ func land(f: Fighter) -> void:
 
 ## An enemy's blow arrives. Returns what became of it.
 func take(from: Fighter, dmg: float, m: Dictionary) -> String:
+	if state == "ride" and mount and mount.body and control and dmg * Rules.hurt() < hp:
+		# A cut he can take in the saddle; what would throw a man down throws him out of it
+		if m.get("knock", false):
+			_swept()
+			hurt(minf(dmg * Rules.hurt() * 0.5, maxf(hp - 1.0, 0.0)))
+			return "hit"
+		if _iframes > 0.0:
+			return "dodged"
+		hurt(dmg * Rules.hurt() * (1.0 - Game.boon("guard") + Game.boon("open")))
+		_quiet = 0.0
+		_iframes = 0.5
+		struck = from.global_position if from else m.get("at", Vector3.INF)
+		Fx.blood(self, person.bone_position("spine_02"), -forward(), 0.8)
+		Sound.play_at("hit_flesh", self, -2.0, randf_range(0.9, 1.05))
+		shake(0.3)
+		if immortal or hp > 0.0:
+			return "hit"
 	if state == "ride":
 		_free()
 	if not alive() or state == "execute" or not control and not run_only:
@@ -1517,15 +1788,22 @@ func burn(_amount: float) -> void:
 
 # ---- Abilities ----
 
+func _tire(id: String) -> void:
+	if Rules.ABILITIES[id].has("rest"):
+		tired[id] = Rules.ABILITIES[id].rest
+
+
 func _ability(i: int) -> void:
 	var id: String = Rules.ABILITY_ORDER[i]
 	if not id in Game.state.abilities:
 		return
 	var c := Rules.cost(id)
-	if wrath < c:
+	if wrath < c or tired.has(id):
 		Sound.play("deny", -8.0)
 		refused.emit("ability_%d" % (i + 1))
 		return
+	if id != "chain":
+		_tire(id)
 	match id:
 		"chain":
 			var f := lock if lock else pick_target(20.0, 0.8)
@@ -1533,6 +1811,7 @@ func _ability(i: int) -> void:
 			if f == null or flat_to(f) > reach:
 				Sound.play("deny", -8.0)
 				return
+			_tire(id)
 			wrath -= c
 			turn_to(f.global_position, 100.0, 1.0)
 			enter("cast")
@@ -1593,7 +1872,7 @@ func _throw_chain(f: Fighter) -> void:
 		var d := b - a
 		if d.length() > 0.1:
 			_chain.global_transform = Transform3D(Basis(Quaternion(Vector3.UP, d.normalized())).scaled_local(Vector3(1, d.length(), 1)), (a + b) / 2.0)
-		await get_tree().physics_frame
+		await Game.tick()
 	_chain.visible = false
 
 

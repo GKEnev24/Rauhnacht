@@ -65,7 +65,7 @@ Use `terrain.ground()` for where feet stand: it knows the ice of the lake. `terr
 - **Bosses** that are pinned, beaten without an answer, or cannot reach the player leap to open ground (`_cornered`, `_spring`). `tests/rooms.tscn` measures the open space in every indoor boss room. `tests/arena.tscn -- foes=krampus pin=closed` walls a boss in and counts its leaps.
 - `tests/leak.tscn` shows whether the path map leaks into houses, `tests/lens.tscn` whether the camera can leave a room, `tests/arena.tscn -- foes=runner roll=1` prints two rolls in a row, and `tests/lie.tscn` checks that a fallen character stays down.
 - **Warnings.** Before something bursts out of the ground, `Fx.warn` lays a decal of cracking, glowing earth on it (`tests/arena.tscn -- warn=1`).
-- **Arrivals.** `Director.foe()` never lets one appear in view: it moves the spot out of sight, or the foe digs itself out of the snow. `Director.actor()` does the same for villagers: they start where the player cannot see them and walk in.
+- **Arrivals.** `Director.foe()` never lets one appear in view: it moves the spot out of sight, or the foe starts behind something and runs in. `Director.actor()` does the same for villagers: they start where the player cannot see them and walk in.
 - Difficulty is one table per setting at the top of `rules.gd`.
 
 ## What moves by itself
@@ -88,6 +88,7 @@ The generated files are committed, so this is only needed after changing a scrip
     python tools/make_towns.py              the four cities, and the streets of every place; after make_sides.py
     python tools/make_steads.py             what stands beside the roads, where the chapters outside the valley are played, and the map; after make_towns.py
     python tools/make_steads.py --stages    only where the chapters are played; the steads keep their numbers, which saves rely on
+    python tools/ease_roads.py              takes the roads off steep land and levels their beds; then make_roads.py and clear_roads.py
     python tools/clear_roads.py             sets whatever stands in a road or before a door down beside it, on the map too; last of all, --check only tells
     python tools/draw_map.py                paints the map, the country and the valley; make_steads.py and clear_roads.py run it when something has moved
     python tools/make_falls.py              cuts the gorge of the waterfall into the bank above the lake; once, on fresh land from make_land.py, before draw_map.py
@@ -121,20 +122,23 @@ A line of dialogue is found by a hash of the speaker and the words. After changi
 
 ## Tests
 
-`--sandbox` keeps a run away from the player's own save and settings.
+`--sandbox` keeps a run away from the player's own save and settings, and from the mouse. It also prints `WAITED` whenever the whole game had to stop for something that nobody had asked for in time.
 
     godot --path game -- --sandbox --bot --mission=0                 plays from there to the end
-    godot --path game -- --sandbox --bot --only --fast --mission=5   one mission, scenes shortened
+    godot --path game -- --sandbox --bot --only --fast --mission=5   one mission, scenes shortened; --weak or --weak=0.4: everybody is nearly beaten already, or has that part of his health
     godot --path game -- --sandbox --bot --talk --mission=5          talks to whoever the story waits for, checks that the marker moves on
     godot --path game -- --sandbox --flow                            new game, death, retry, title, continue
+    godot --path game -- --sandbox --mission=20 --step=3 --again     skipping scenes, and what is kept when he dies in a wave or a chase
     godot --path game -- --sandbox --mission=6 --abroad --shots=a/   all 51 places, a gallop, a far lake; --few or --place=6,10 for some
     godot --path game -- --sandbox --mission=6 --folk --shots=a/     the people beyond the valley, every task to its reward by both its ways, and a ride; --task=mill for one, --other for the second ways only
     godot --path game -- --sandbox --mission=6 --town --part=day     a city by day: walkers, stalls, greetings, answers, the stowed axe; --part=night: the way home, beds, a night's sleep; --part=bed; --part=home for Kaltental; --part=fort --place=6 for the tents; --place=8 for the other city
     godot --path game -- --sandbox --mission=6 --rest --part=still   sets down and measures every thing of every place and farm: what hangs, what is buried; --part=loose lets things fall, --part=sweep --of=valley|country|sites looks for anything in the air, --part=rooms and --part=shove
+    godot --path game -- --sandbox --mission=6 --explore --part=smooth  how evenly the pictures come at a gallop, and what every slow one was busy with (--road=4 --graphics=3; --who names every script that takes more than 6 ms); --part=tired  the horse's wind; --part=trample  riding people down; --part=gaze  pictures along the paths and roads (--paths=5,7 --roads=2 --hour=20)
     godot --path game -- --sandbox --mission=6 --explore --part=trip  the figure on the map; --part=mishap --only=robbers,wheel what stops him, --part=hours passing the time, --part=sides the new places
     godot --path game -- --sandbox --mission=6 --notices             notice boards, a kept picture, the singers, the bed by the stove; --all for every board
     godot --path game -- --sandbox --mission=6 --sheets              the clerk's drawings: found, dug up, in the book; --draw takes the pictures they are made from
     godot --path game -- --sandbox --mission=6 --memory              memory of the whole process and milliseconds of the card at --at=x,z,turn;x,z,turn, on --graphics=0..3, with --off= or, one after the other in the same place, --each=ssao,ssil,fog,msaa,moon,mirror
+    godot --path game --write-movie reel.avi --fixed-fps 30 -- --sandbox --mission=6 --explore --part=reel   the short scenes one after another, to be cut by the frames it prints (--only=veil,krampus); --part=scenes  checks them, --part=legs  that he runs instead of gliding, and the cooldowns
     godot --path game -- --sandbox --mission=6 --explore --part=atlas   the painted map from far and near, and the small one
     godot --path game -- --sandbox --mission=6 --nights              the twelve nights in their order, and whether every page of the quest book fits the screen
     godot --path game -- --sandbox --mission=6 --bout                the four rings, a fight won and a fight lost; --at=2 for one ring only

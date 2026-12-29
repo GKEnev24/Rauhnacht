@@ -97,8 +97,8 @@ func _ready() -> void:
 		Waysides.lift(_chest, true)
 	wilds.story.spot(here, "Open the chest", func() -> void:
 		Game.state.finds.append(KEY)
-		wilds.ways._open(_chest, 6, 25)
-		wilds.story.hud.banner("Behind the Veil", "Where nobody looks", 8.0, Look.BONE, "spring", "Somebody has scratched a line into the rock behind the water, no higher than a child can reach: Here she does not hear us."), 2.3, func() -> bool: return not Waysides.found(KEY) and wilds.ways._on_road())
+		wilds.ways._open(_chest, 6, 15)
+		wilds.story.moment("thing", here, ["Behind the Veil", "Where nobody looks", 8.0, Look.BONE, "spring", "Somebody has scratched a line into the rock behind the water, no higher than a child can reach: Here she does not hear us."]), 2.3, func() -> bool: return not Waysides.found(KEY) and wilds.ways._on_road())
 
 
 func _process(_dt: float) -> void:
@@ -109,7 +109,7 @@ func _process(_dt: float) -> void:
 	visible = far < 900.0
 	if far < 75.0 and p.y > -50.0 and not KEY in Game.state.known:
 		Waysides.know(KEY)
-		wilds.story.hud.banner("The Veil", "The water that does not freeze", 4.5, Look.BONE, "spring")
+		wilds.story.moment("place", Vector3(AT.x, wilds.valley.terrain.height(AT.x, AT.y) + 8.0, AT.y), ["The Veil", "The water that does not freeze", 4.5, Look.BONE, "spring"])
 
 
 # ---- Water ----

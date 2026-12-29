@@ -160,6 +160,8 @@ func _skin(b: Beast) -> void:
 	if b.bolts > 0:
 		Game.add_goods("bolt", b.bolts)
 	Game.add_xp(b.data.xp)
+	if not b.data.has("legend"):
+		story.moment("deed", null, [b.data.name, "The first one", 2.6, Look.BRASS, "paw"], "first_" + b.kind)
 	if b.data.has("legend"):
 		story.main.wilds.ways.felled(b.kind)
 	if b.kind == "hubertus":
@@ -201,7 +203,7 @@ func _flay(b: Beast) -> bool:
 	var t := 0.0
 	var next := 0.65
 	while whole and t < 0.65 + CUTS * 0.75:
-		await get_tree().physics_frame
+		await Game.tick()
 		var dt := get_physics_process_delta_time()
 		whole = is_instance_valid(b) and b in beasts and p.state == "cast" and not p.fighting()
 		if not whole:
@@ -232,7 +234,7 @@ func _walk(b: Beast, goal: Vector3) -> bool:
 	var p := player
 	var till := Time.get_ticks_msec() + 4000
 	while Time.get_ticks_msec() < till:
-		await get_tree().physics_frame
+		await Game.tick()
 		if not is_instance_valid(b) or p.state != "cast" or p.fighting():
 			return false
 		var d := (goal - p.global_position) * Vector3(1, 0, 1)

@@ -22,6 +22,8 @@ var ridden := false
 ## What she has left for a gallop, 1 to 0. Blown, she will not be asked again until she has got some of it back.
 var wind := 1.0
 var blown := false
+## The hour of the last step: whoever sleeps or lets time pass finds her rested.
+var _hour := 0.0
 var body: Steed
 ## Which of the horses she is: a row of Stable.HORSES.
 var horse: Dictionary = Stable.HORSES.vroni
@@ -70,7 +72,15 @@ func call_to() -> void:
 	_coming = true
 
 
-func mount() -> void:
+## He goes to her side, takes hold of her, and gets his foot into the stirrup.
+func get_on() -> void:
+	_coming = false
+	_speed = 0.0
+	player.board(self)
+
+
+## at_once: he is simply in the saddle, as when a race begins. side: 1.0 when he gets on from her left, -1.0 from her right.
+func mount(at_once := true, side := 1.0) -> void:
 	ridden = true
 	_coming = false
 	_speed = 0.0
@@ -79,13 +89,13 @@ func mount() -> void:
 	_had = player.stowed
 	player.stowed = true
 	player.refresh()
-	player.person.astride(body)
+	player.person.astride(body, at_once, side, angle_difference(rotation.y, player.facing))
 	player.facing = rotation.y
 	player.global_position = global_position + Vector3.UP * 0.05
 	player.ride(self)
 	Sound.play_at("snort", self, -4.0)
 	if body:
-		hint.emit("sprint", "Hold to gallop, as long as her wind lasts")
+		hint.emit("sprint", "Hold to gallop, as long as her wind lasts. Strike from the saddle as you do on foot")
 
 
 ## Set down beside her, on the side where there is room.
@@ -101,7 +111,7 @@ func leave() -> void:
 func _part() -> void:
 	ridden = false
 	player.person.astride(null)
-	player.stowed = _had
+	player.stowed = _had and player.stowed
 	player.refresh()
 
 
@@ -196,19 +206,25 @@ func _steer(want: float) -> float:
 	return atan2(way.x, way.z)
 
 
-## A gallop costs wind, deep snow more of it than a road; a trot gives it back.
+## A gallop costs wind, deep snow more of it than a road.
 func _breathe(dt: float, road: float) -> void:
 	if _speed > CANTER + 0.8:
 		wind -= dt / (lerpf(28.0, 62.0, road) * horse.wind * (1.33 if Game.owns("horseshoe") else 1.0)) * (0.75 if Game.has("y1") else 1.0)
 		if _pushed > 3.0:
 			hint.emit("dodge", "Leap over what lies in the way")
-	else:
-		wind += dt / (38.0 if _speed > TROT + 1.0 else 13.0)
-	wind = clampf(wind, 0.0, 1.0)
 	if wind <= 0.0 and not blown:
+		wind = 0.0
 		blown = true
 		Sound.play_at("snort", self, 0.0, 0.85)
-	elif wind > 0.3:
+
+
+## It comes back at a trot as fast as when she stands, and no faster for his getting off: only time helps.
+func _rest(dt: float) -> void:
+	var hours: float = Game.state.hour - _hour
+	_hour = Game.state.hour
+	if not visible or _speed <= CANTER + 0.8:
+		wind = minf(wind + maxf(dt / (60.0 if visible and _speed > TROT + 1.0 else 30.0), hours), 1.0)
+	if wind > 0.5:
 		blown = false
 
 
@@ -224,6 +240,7 @@ func _land(dt: float) -> void:
 
 
 func _physics_process(dt: float) -> void:
+	_rest(dt)
 	if not visible:
 		return
 	_t += dt
@@ -231,7 +248,6 @@ func _physics_process(dt: float) -> void:
 		global_position = player.global_position
 		rotation.y = player.facing
 	else:
-		wind = minf(wind + dt / 13.0, 1.0)
 		_alone(dt)
 	_turn = lerpf(_turn, angle_difference(_was_facing, rotation.y) / dt, 1.0 - exp(-8.0 * dt))
 	_was_facing = rotation.y
@@ -268,7 +284,7 @@ func _alone(dt: float) -> void:
 		else:
 			var to := (Paths.toward(global_position, player.global_position) - global_position) * Vector3(1, 0, 1)
 			rotation.y = rotate_toward(rotation.y, _steer(atan2(to.x, to.z)), dt * 3.0)
-			goal = clampf((d.length() - 2.6) * 1.1, 1.2, 11.0)
+			goal = clampf((d.length() - 2.6) * 1.1, 1.2, CANTER * 0.88 if blown else 11.0)
 	elif _speed > 0.3:
 		rotation.y = rotate_toward(rotation.y, _steer(rotation.y), dt * 4.5)
 	_speed = move_toward(_speed, goal, dt * 7.0)

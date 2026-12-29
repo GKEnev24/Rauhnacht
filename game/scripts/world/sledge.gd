@@ -103,8 +103,8 @@ func leap() -> bool:
 	return false
 
 
-func mount() -> void:
-	super()
+func mount(at_once := true, side := 1.0) -> void:
+	super(at_once, side)
 	_vel = Vector3.ZERO
 	player.person.loop("sledge", 0.3)
 	_hiss.play()

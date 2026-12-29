@@ -149,7 +149,7 @@ func _share() -> void:
 	Game.add_xp(60)
 	_wag = 1.0
 	ways.wilds.save()
-	story.hud.banner("Packan", "The dog goes with you", 6.0, Look.BRASS, "paw", "The name is burnt into his collar. He eats, and looks at the cross, and gets up.")
+	story.moment("man", self, ["Packan", "The dog goes with you", 6.0, Look.BRASS, "paw", "The name is burnt into his collar. He eats, and looks at the cross, and gets up."])
 	story.bark("matthias", "Come on, then. She will not mind. She was not afraid of you.")
 
 

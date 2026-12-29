@@ -24,6 +24,8 @@ const LANDS := {"walk_b": 0.68, "fists_b": 0.68, "jog_b": 0.83}
 ## camera and the mark on a target stay together.
 const STEPS: Array[String] = ["light_1", "light_2", "light_3", "riposte", "heavy"]
 static var _steps := {}
+## Moves that leave the ground or run by themselves.
+const FLIGHTS := ["leap", "charge", "shield_dash", "roll", "slide", "knockdown", "getup"]
 
 static var _library: AnimationLibrary
 static var moves: Dictionary
@@ -58,6 +60,7 @@ var _puff := Puff.new()
 var _haul := Haul.new()
 var _shoulder := Shoulder.new()
 var _soles := Soles.new()
+var _tread := Tread.new()
 var _astride := Astride.new()
 var _breath: GPUParticles3D
 ## A camera stands before the face: breath must not hide it.
@@ -136,6 +139,14 @@ func go(anim: String, speed: float, blend := 0.2) -> void:
 	loop(anim, blend, rate)
 
 
+## The body has been moved so far by something that is not in the pose.
+func tread(by: Vector3, dt: float) -> void:
+	_tread.on = by != Vector3.ZERO and not STRIDE.has(current) and not current in FLIGHTS or _tread.on and by == Vector3.ZERO and not STRIDE.has(current)
+	if _tread.on:
+		_tread.slip += by
+		_tread.pace = by / maxf(dt, 0.001)
+
+
 ## Drinks from the flask while the legs go on with what they do.
 func drink() -> void:
 	_sip.drink()
@@ -164,12 +175,23 @@ func hauling_hand() -> Vector3:
 
 
 ## Up on a horse, from where he stands; null: down again.
-func astride(s: Steed, at_once := false) -> void:
+func astride(s: Steed, at_once := false, side := 1.0, turned := 0.0) -> void:
 	if _astride.steed and is_instance_valid(_astride.steed):
 		_astride.steed.held = []
 	_astride.steed = s
 	_astride.k = 1.0 if at_once else 0.0
-	_astride.from = bone_position("pelvis")
+	_astride.side = side
+	_astride.turned = turned
+	_astride.at = -1.0
+	_astride.tool = null
+	if s:
+		var back := s.global_transform.affine_inverse()
+		for b: String in ["pelvis", "foot_l", "foot_r", "hand_l", "hand_r"]:
+			_astride.from[b] = back * bone_position(b)
+
+
+func seat() -> Astride:
+	return _astride
 
 
 func over_shoulder() -> void:
@@ -180,7 +202,9 @@ func _build() -> void:
 	var me: Dictionary = _known.get_or_add(who, {"scene": null, "mats": {}, "n": 0, "left": 0})
 	if me.scene == null:
 		var path := PEOPLE % who
+		var t := Time.get_ticks_msec()
 		me.scene = ResourceLoader.load_threaded_get(path) if ResourceLoader.load_threaded_get_status(path) in [ResourceLoader.THREAD_LOAD_LOADED, ResourceLoader.THREAD_LOAD_IN_PROGRESS] else load(path)
+		Mats.waited(who, t)
 	me.n += 1
 	_mats = me.mats
 	var scene: Node3D = me.scene.instantiate()
@@ -195,7 +219,8 @@ func _build() -> void:
 		for i in m.mesh.get_surface_count():
 			m.set_surface_override_material(i, material(m.mesh.surface_get_material(i)))
 		for i in m.get_blend_shape_count():
-			face.append([m, i, String(m.mesh.get_blend_shape_name(i))])
+			var shape := String(m.mesh.get_blend_shape_name(i))
+			face.append([m, i, shape, shape.begins_with("eyeBlink"), 0.0])
 	player = AnimationPlayer.new()
 	skeleton.get_parent().add_child(player)
 	player.root_node = player.get_path_to(skeleton.get_parent())
@@ -209,6 +234,7 @@ func _build() -> void:
 	skeleton.add_child(_puff)
 	skeleton.add_child(_shoulder)
 	skeleton.add_child(_haul)
+	skeleton.add_child(_tread)
 	skeleton.add_child(_soles)
 	skeleton.add_child(_astride)
 	_soles.root = self
@@ -462,6 +488,7 @@ func _process(dt: float) -> void:
 	_soles.active = near and far < 22.0
 	_soles.want = 1.0 if grounded and stands else 0.0
 	_glance.active = near
+	_far_off(dt, far)
 	# The shadow of single hairs is lost on anyone who stands further off, and costs as much as the hairs themselves
 	if (far < 16.0) != _fine:
 		_fine = far < 16.0
@@ -482,11 +509,28 @@ func _process(dt: float) -> void:
 		_blink = _rng.randf_range(1.8, 5.5)
 	var lid := clampf(1.0 - absf(_blink + 0.08) / 0.08, 0.0, 1.0)
 	for f in face:
-		var n: String = f[2]
-		var v: float = mood.get(n, 0.0) + _mouth.get(n, 0.0)
-		if n.begins_with("eyeBlink"):
+		var v: float = mood.get(f[2], 0.0) + _mouth.get(f[2], 0.0)
+		if f[3]:
 			v = maxf(v, lid)
-		f[0].set_blend_shape_value(f[1], v)
+		if v != f[4]:
+			f[4] = v
+			f[0].set_blend_shape_value(f[1], v)
+
+
+var _owed := 0.0
+
+
+## Whoever is far away moves in every second or third picture only: at that distance nobody sees it, and a street full of people costs half.
+func _far_off(dt: float, far: float) -> void:
+	var every := 1 if far < 40.0 else (2 if far < 65.0 else 3)
+	player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE if every == 1 else AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+	if every == 1:
+		_owed = 0.0
+		return
+	_owed += dt
+	if (Engine.get_process_frames() + get_instance_id()) % every == 0:
+		player.advance(_owed)
+		_owed = 0.0
 
 
 ## How freely a garment swings: a boot not at all, a sleeve a little, a skirt fully.
@@ -883,9 +927,40 @@ class Haul extends SkeletonModifier3D:
 ## In the saddle: the hips on it, a leg on each side of the horse with the foot in the stirrup, both hands at the reins, and the back
 ## going with her: upright at a walk, up and down at a trot, forward over her neck at a gallop.
 class Astride extends SkeletonModifier3D:
+	## How long it takes him to get on.
+	const LONG := 1.9
+	## Getting on from her left, as she stands: when; his hips; the ankle nearer to her head side (it goes into the stirrup), the ankle that
+	## goes over her back; the hand on her mane and the hand on the saddle; how far he is still turned to her; how far he bends.
+	const CLIMB := [
+		[0.24, Vector3(0.62, 0.98, -0.02), Vector3(0.40, 0.95, -0.06), Vector3(0.66, 0.09, -0.26), Vector3(0.18, 1.76, 0.26), Vector3(0.22, 1.72, -0.26), 0.85, 0.25],
+		[0.34, Vector3(0.58, 1.06, -0.02), Vector3(0.38, 0.94, -0.06), Vector3(0.64, 0.20, -0.30), Vector3(0.18, 1.76, 0.26), Vector3(0.22, 1.72, -0.26), 0.80, 0.40],
+		[0.56, Vector3(0.44, 1.74, 0.00), Vector3(0.38, 0.94, -0.06), Vector3(0.50, 0.92, -0.34), Vector3(0.12, 1.84, 0.30), Vector3(0.16, 1.74, -0.10), 0.55, 0.40],
+		[0.70, Vector3(0.22, 1.98, 0.04), Vector3(0.38, 0.94, -0.06), Vector3(0.24, 1.74, -0.76), Vector3(0.08, 1.86, 0.32), Vector3(-0.02, 1.84, 0.20), 0.25, 0.48],
+		[0.79, Vector3(0.10, 2.00, 0.03), Vector3(0.38, 0.94, -0.06), Vector3(-0.14, 1.88, -0.66), Vector3(0.08, 1.86, 0.32), Vector3(-0.06, 1.85, 0.22), 0.10, 0.42],
+		[0.88, Vector3(0.02, 1.90, 0.02), Vector3(0.38, 0.94, -0.06), Vector3(-0.50, 1.36, -0.34), Vector3(0.075, 1.86, 0.33), Vector3(-0.075, 1.86, 0.30), 0.0, 0.25],
+	]
+	## The arm that strikes, on her right and on her left, from the reins (-1) over his shoulder (-0.5) to where he carries the axe (0), up (1),
+	## down (2) and back (3): where the hand is, and where the axe points.
+	const ARM := {
+		-1.0: [[-1.0, Vector3(-0.075, 1.855, 0.33), Vector3(0, 1, 0.3)], [-0.5, Vector3(-0.20, 2.26, -0.14), Vector3(0.3, 0.75, -0.5)], [0.0, Vector3(-0.36, 1.88, 0.24), Vector3(-0.15, 0.9, 0.4)],
+			[1.0, Vector3(-0.42, 2.48, -0.12), Vector3(-0.1, 0.65, -0.75)], [1.25, Vector3(-0.55, 2.34, 0.25), Vector3(-0.2, 0.8, 0.55)], [1.5, Vector3(-0.66, 1.84, 0.34), Vector3(-0.45, -0.5, 0.75)],
+			[2.0, Vector3(-0.56, 1.76, -0.26), Vector3(-0.35, -0.45, -0.8)], [2.5, Vector3(-0.60, 1.84, 0.0), Vector3(-0.9, 0.3, 0.0)], [3.0, Vector3(-0.36, 1.88, 0.24), Vector3(-0.15, 0.9, 0.4)]],
+		1.0: [[-1.0, Vector3(-0.075, 1.855, 0.33), Vector3(0, 1, 0.3)], [-0.5, Vector3(-0.20, 2.26, -0.14), Vector3(0.3, 0.75, -0.5)], [0.0, Vector3(-0.36, 1.88, 0.24), Vector3(-0.15, 0.9, 0.4)],
+			[1.0, Vector3(-0.22, 2.54, 0.02), Vector3(-0.25, 0.7, -0.65)], [1.25, Vector3(0.10, 2.48, 0.32), Vector3(0.25, 0.75, 0.6)], [1.5, Vector3(0.34, 2.10, 0.42), Vector3(0.65, -0.35, 0.65)],
+			[2.0, Vector3(0.34, 2.02, 0.22), Vector3(0.8, -0.5, -0.3)], [2.5, Vector3(0.06, 2.22, 0.36), Vector3(0.3, 0.9, 0.2)], [3.0, Vector3(-0.36, 1.88, 0.24), Vector3(-0.15, 0.9, 0.4)]],
+	}
 	var steed: Steed
-	var from := Vector3.ZERO
+	## Where hips, hands and feet were when he began, as she sees it.
+	var from := {}
 	var k := 0.0
+	## Which side he gets on from, 1.0 her left; by how much he was turned.
+	var side := 1.0
+	var turned := 0.0
+	## The arm that strikes: how far (ARM), and with what.
+	var at := -1.0
+	var tool: Node3D
+	## On which side of her: -1.0 her right, 1.0 her left.
+	var blow := -1.0
 	var _lean := 0.0
 
 	func _turn(sk: Skeleton3D, bone: String, b: Basis) -> void:
@@ -893,11 +968,28 @@ class Astride extends SkeletonModifier3D:
 		var pose := sk.get_bone_global_pose(i)
 		sk.set_bone_global_pose(i, Transform3D(b * pose.basis, pose.origin))
 
+	## A row between two rows, and smoothly through all of them.
+	static func _between(rows: Array, t: float) -> Array:
+		var i := 0
+		while i < rows.size() - 2 and t > rows[i + 1][0]:
+			i += 1
+		var a: Array = rows[i]
+		var b: Array = rows[i + 1]
+		var u := clampf((t - a[0]) / (b[0] - a[0]), 0.0, 1.0)
+		var p: Array = rows[maxi(i - 1, 0)]
+		var n: Array = rows[mini(i + 2, rows.size() - 1)]
+		var out := [t]
+		for c in range(1, a.size()):
+			if a[c] is Vector3:
+				out.append((a[c] as Vector3).cubic_interpolate_in_time(b[c], p[c], n[c], u, b[0] - a[0], minf(p[0] - a[0], -0.001), maxf(n[0] - a[0], b[0] - a[0] + 0.001)))
+			else:
+				out.append(lerpf(a[c], b[c], smoothstep(0.0, 1.0, u)))
+		return out
+
 	func _process_modification_with_delta(dt: float) -> void:
 		if steed == null or not is_instance_valid(steed):
 			return
-		k = minf(k + dt * 2.2, 1.0)
-		var on := smoothstep(0.0, 1.0, k)
+		k = minf(k + dt / LONG, 1.0)
 		var sk := get_skeleton()
 		var g := sk.global_transform
 		var inv := g.affine_inverse()
@@ -905,31 +997,73 @@ class Astride extends SkeletonModifier3D:
 		var trot := clampf(1.0 - absf(steed.gait - 1.0), 0.0, 1.0) * smoothstep(1.5, 3.0, steed.speed)
 		var run := smoothstep(1.4, 3.0, steed.gait)
 		_lean = lerpf(_lean, 0.03 + 0.10 * trot + 0.42 * run - (0.25 if steed.air and steed.rise < -1.0 else 0.0), 1.0 - exp(-4.0 * dt))
-		var hips := steed.point("chest", Steed.HIPS + Vector3(0, 0.055 * trot * maxf(sin(TAU * steed.beat * 1.0), 0.0) + 0.050 * run, 0.05 * run))
+		# Where everything belongs: hips, near and far ankle, near and far hand; how far he is turned; how far he bends
+		var near := "l" if side > 0.0 else "r"
+		var other := "r" if side > 0.0 else "l"
+		var flip := Vector3(side, 1, 1)
+		var over := Vector3(-side, 1, 1)
+		var sole := Vector3(0, 0.092, -0.105)
+		var row := [k, Steed.HIPS + Vector3(0, 0.055 * trot * maxf(sin(TAU * steed.beat * 1.0), 0.0) + 0.050 * run, 0.05 * run), (Steed.TREAD + sole) * flip, (Steed.TREAD + sole) * over,
+			(Steed.HAND + Vector3(0, 0.02 * run, 0.16 * run)) * flip, (Steed.HAND + Vector3(0, 0.02 * run, 0.16 * run)) * over, 0.0, 0.0]
+		var on := 1.0
+		var yaw := 0.0
+		if k < 1.0:
+			var rows := [[0.0, from.pelvis, from["foot_" + near], from["foot_" + other], from["hand_" + near], from["hand_" + other], 1.0, 0.0]]
+			for c: Array in CLIMB:
+				rows.append(c.map(func(v: Variant) -> Variant: return v * flip if v is Vector3 else v))
+			row[0] = 1.0
+			rows.append(row)
+			row = _between(rows, k)
+			on = smoothstep(0.0, 0.22, k)
+			yaw = turned * row[6]
+		var twist := Basis(Vector3.UP, yaw)
+		# The arm that strikes
+		var arm := _between(ARM[-1.0 if blow < 0.0 else 1.0], at)
+		var free := smoothstep(-1.0, -0.75, at)
+		var deep := smoothstep(1.0, 1.5, at) * (1.0 - smoothstep(2.0, 3.0, at))
 		var pelvis := sk.find_bone("pelvis")
 		var pose := sk.get_bone_global_pose(pelvis)
-		var to := inv * (from.lerp(hips, on) + Vector3.UP * sin(on * PI) * 0.30)
-		sk.set_bone_global_pose(pelvis, Transform3D(Basis.IDENTITY.slerp(lie, on) * pose.basis, to))
+		sk.set_bone_global_pose(pelvis, Transform3D(twist * Basis.IDENTITY.slerp(lie, on) * pose.basis, inv * steed.point("chest", row[1])))
 		# His back answers hers, so that his head stays where it is
 		var tip := lie.get_euler().x
-		var bow := (_lean - tip * 0.85) * on
-		_turn(sk, "spine_01", Basis(Vector3.RIGHT, bow * 0.6))
-		_turn(sk, "spine_02", Basis(Vector3.RIGHT, bow * 0.4))
-		_turn(sk, "neck_01", Basis(Vector3.RIGHT, -bow * 0.65))
+		var bow: float = (_lean - tip * 0.85) * smoothstep(0.8, 1.0, k) + row[7] + deep * 0.22
+		var across := twist * Vector3.RIGHT
+		_turn(sk, "spine_01", Basis(across, bow * 0.6))
+		_turn(sk, "spine_02", Basis(across, bow * 0.4))
+		if at > 0.0:
+			# Into the blow with the whole back: down to that side, the shoulder forward
+			var s := blow
+			_turn(sk, "spine_01", Basis(Vector3.BACK, -s * 0.34 * deep) * Basis(Vector3.UP, (0.55 * deep if s > 0.0 else -0.30 * smoothstep(0.0, 1.0, at) * (1.0 - smoothstep(1.0, 1.5, at)))))
+		_turn(sk, "neck_01", Basis(across, -bow * 0.65))
 		var hands := []
 		for s: float in [1.0, -1.0]:
 			var q := "l" if s > 0.0 else "r"
+			var is_near := s * side > 0.0
 			var foot := sk.find_bone("foot_" + q)
-			var ankle := inv * (steed.point("chest", Steed.TREAD * Vector3(s, 1, 1)) + steed.lie() * Vector3(0, 0.092, -0.105))
-			var was := sk.get_bone_global_pose(foot).origin
-			var end := Person.bend(sk, sk.find_bone("thigh_" + q), sk.find_bone("calf_" + q), foot, was.lerp(ankle, on), lie * Vector3(0.62 * s, 0.15, 1.0))
-			var flat := lie * Basis(Vector3.UP, 0.22 * s) * Basis(Vector3.RIGHT, -0.10) * sk.get_bone_global_rest(foot).basis
+			var knee := lie * twist * Vector3(0.62 * s, 0.15, 1.0)
+			var end := Person.bend(sk, sk.find_bone("thigh_" + q), sk.find_bone("calf_" + q), foot, inv * steed.point("chest", row[2 if is_near else 3]), knee)
+			var flat := lie * twist * Basis(Vector3.UP, 0.22 * s) * Basis(Vector3.RIGHT, -0.10) * sk.get_bone_global_rest(foot).basis
 			sk.set_bone_global_pose(foot, Transform3D(sk.get_bone_global_pose(foot).basis.orthonormalized().slerp(flat.orthonormalized(), on), end))
 			var hand := sk.find_bone("hand_" + q)
-			var rein := inv * steed.point("chest", Steed.HAND * Vector3(s, 1, 1) + Vector3(0, 0.02 * run, 0.16 * run))
-			var at := Person.bend(sk, sk.find_bone("upperarm_" + q), sk.find_bone("lowerarm_" + q), hand, sk.get_bone_global_pose(hand).origin.lerp(rein, on), Vector3(0.55 * s, -0.65, -0.55))
+			var goal: Vector3 = row[4 if is_near else 5]
+			var elbow := twist * Vector3(0.55 * s, -0.65, -0.55)
+			var strikes := s < 0.0 and at > -1.0
+			if strikes:
+				goal = goal.lerp(arm[1], free)
+			var where := Person.bend(sk, sk.find_bone("upperarm_" + q), sk.find_bone("lowerarm_" + q), hand, inv * steed.point("chest", goal), elbow)
+			if strikes and tool and is_instance_valid(tool):
+				# The axe lies in the plane of the blow, its edge ahead
+				var up := (arm[2] as Vector3).normalized()
+				var edge := Vector3.RIGHT.cross(up).normalized()
+				var blade := lie * Basis(up.cross(edge), up, edge)
+				var was := sk.get_bone_global_pose(hand).basis
+				var wrist := blade * tool.transform.basis.orthonormalized().inverse()
+				sk.set_bone_global_pose(hand, Transform3D(was.orthonormalized().slerp(wrist.orthonormalized(), free), where))
 			var fist := sk.find_bone("middle_01_" + q)
-			hands.append(steed.global_transform.affine_inverse() * (g * (sk.get_bone_global_pose(fist).origin if fist >= 0 else at)))
+			hands.append(steed.global_transform.affine_inverse() * (g * (sk.get_bone_global_pose(fist).origin if fist >= 0 else where)))
+		if at > -0.9:
+			# One hand holds both reins
+			hands[1] = hands[0] + Vector3(-0.04, 0.0, 0.0)
 		steed.held = hands if k >= 1.0 else []
 
 
@@ -976,6 +1110,55 @@ class Glance extends SkeletonModifier3D:
 			var pose := sk.get_bone_global_pose(b)
 			var turn := Basis(Vector3.UP, _yaw * part[1]) * Basis(Vector3.RIGHT, -_pitch * part[1])
 			sk.set_bone_global_pose(b, Transform3D(turn * pose.basis, pose.origin))
+
+
+## Feet that stay where they stand while the body is pushed on, and then step after it, one at a time.
+class Tread extends SkeletonModifier3D:
+	const REACH := 0.20
+	var on := false
+	var slip := Vector3.ZERO
+	var pace := Vector3.ZERO
+	var _off := [Vector3.ZERO, Vector3.ZERO]
+	var _from := [Vector3.ZERO, Vector3.ZERO]
+	var _to := [Vector3.ZERO, Vector3.ZERO]
+	var _k := [1.0, 1.0]
+
+	func _process_modification_with_delta(dt: float) -> void:
+		var by := slip
+		slip = Vector3.ZERO
+		if not on:
+			# The legs walk by themselves again
+			for i in 2:
+				_k[i] = 1.0
+				_off[i] = (_off[i] as Vector3).lerp(Vector3.ZERO, 1.0 - exp(-16.0 * dt))
+		elif by.length() < 0.0002:
+			pace = Vector3.ZERO
+		if by == Vector3.ZERO and _off[0].length() + _off[1].length() < 0.01 and _k[0] + _k[1] >= 2.0:
+			return
+		var fast := pace.length()
+		var secs := clampf(0.42 / maxf(fast, 0.1), 0.09, 0.20)
+		var lift := [0.0, 0.0]
+		for i in 2:
+			if _k[i] < 1.0:
+				_k[i] = minf(_k[i] + dt / secs, 1.0)
+				_off[i] = (_from[i] as Vector3).lerp(_to[i], smoothstep(0.0, 1.0, _k[i]))
+				lift[i] = sin(_k[i] * PI) * clampf(0.05 + 0.03 * fast, 0.05, 0.14)
+			else:
+				_off[i] = ((_off[i] as Vector3) - by).limit_length(0.5)
+		if on and _k[0] >= 1.0 and _k[1] >= 1.0:
+			var i := 0 if _off[0].length() > _off[1].length() else 1
+			if _off[i].length() > (REACH if fast > 0.3 else 0.05):
+				_k[i] = 0.0
+				_from[i] = _off[i]
+				_to[i] = pace.normalized() * clampf(fast * secs * 0.8, 0.0, 0.34) if fast > 0.3 else Vector3.ZERO
+		var sk := get_skeleton()
+		var inv := sk.global_transform.affine_inverse()
+		for i in 2:
+			var q := "l" if i == 0 else "r"
+			var foot := sk.find_bone("foot_" + q)
+			var was := sk.get_bone_global_pose(foot)
+			var end := Person.bend(sk, sk.find_bone("thigh_" + q), sk.find_bone("calf_" + q), foot, inv * (sk.global_transform * was.origin + (_off[i] as Vector3) + Vector3.UP * lift[i]))
+			sk.set_bone_global_pose(foot, Transform3D(was.basis, end))
 
 
 ## Puts both soles on whatever ground is really under them: one knee bends on a slope or a step, and the hips give.

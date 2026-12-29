@@ -20,10 +20,10 @@ const SCANS := {
 	"wooden_bucket_01": "pail", "wooden_bucket_02": "pail", "wooden_crate_01": "crate", "wooden_crate_02": "crate", "wooden_bowl_01": "turned", "carved_wooden_plate": "turned",
 	"wooden_candlestick": "turned", "spinning_wheel_01": "turned", "wooden_stool_01": "oak", "wooden_lantern_01": "oak", "wicker_basket_01": "wicker", "wooden_ladder": "ladder",
 	"brass_goblets": "goblet", "brass_candleholders": "holder", "brass_pot_01": "kettle", "jug_01": "jug", "scandinavian_masonry_heater": "tile", "stone_fire_pit": "hearth",
-	"boulder_01": "boulder", "namaqualand_boulder_04": "boulder", "rock_moss_set_01": "moss", "rock_moss_set_02": "moss", "rock_face_01": "face", "rock_face_02": "face",
-	"namaqualand_cliff_02": "face", "mountainside": "face", "modular_fort_01": "fort", "gothic_statue": "statue", "cannon_01": "gun", "antique_estoc": "arms", "ornate_medieval_mace": "arms",
+	"boulder_01": "boulder", "namaqualand_boulder_04": "boulder", "rock_moss_set_01": "moss", "rock_moss_set_02": "moss",
+	"modular_fort_01": "fort", "gothic_statue": "statue", "cannon_01": "gun", "antique_estoc": "arms", "ornate_medieval_mace": "arms",
 	"ornate_war_hammer": "arms", "wooden_handle_saber": "arms", "kite_shield": "shield", "picke_dirty_01": "tool", "treasure_chest": "chest", "dead_tree_trunk": "trunk",
-	"tree_stump_01": "trunk", "tree_stump_02": "trunk", "root_cluster_01": "trunk", "dry_branches_medium_01": "trunk", "WoodenChair_01": "gothic", "cross_pein_hammer": "tool",
+	"tree_stump_01": "trunk", "tree_stump_02": "trunk", "dry_branches_medium_01": "trunk", "WoodenChair_01": "gothic", "cross_pein_hammer": "tool",
 	"wooden_hammer_01": "tool", "handsaw_wood": "tool", "wooden_axe": "tool", "wooden_broom": "turned", "brass_pan_01": "kettle", "brass_pot_02": "kettle", "wooden_cutting_board": "turned",
 	"wooden_spoon": "turned", "wooden_bowl_02": "turned", "wicker_basket_02": "wicker", "yellow_onion": "fruit", "food_apple_01": "fruit", "book_encyclopedia_set_01": "book",
 }
@@ -31,6 +31,9 @@ static var _cache := {}
 static var _scenes := {}
 static var _owned := {}
 static var _for := ""
+## What stands in villages and camps and nowhere in the valley: read beside the game at the start, not when he rides up to it.
+const ROAD: Array[String] = ["WoodenChair_01", "antique_estoc", "brass_pot_02", "cross_pein_hammer", "handsaw_wood", "kite_shield", "ornate_medieval_mace", "ornate_war_hammer", "round_wooden_table_01",
+	"wicker_basket_02", "wooden_axe", "wooden_barrels_01", "wooden_bowl_02", "wooden_bucket_02", "wooden_crate_01", "wooden_crate_02", "wooden_hammer_01", "wooden_handle_saber", "wooden_ladder"]
 
 
 static func tex(name: String, kind := "c") -> Texture2D:
@@ -164,10 +167,18 @@ static func forget(names: Array) -> void:
 		_scenes.erase(n)
 
 
+## In a check: says what the whole game had to stop for, because nobody had asked for it in time.
+static func waited(what: String, since: int) -> void:
+	if Game.sandbox and Time.get_ticks_msec() - since > 20:
+		print("WAITED %d ms for %s, at %.1f s" % [Time.get_ticks_msec() - since, what, since / 1000.0])
+
+
 static func prop(name: String, snow := 0.0, child := -1) -> Node3D:
 	_for = name
 	if not _scenes.has(name):
+		var t := Time.get_ticks_msec()
 		_scenes[name] = load("res://assets/props/%s.gltf" % name)
+		waited(name, t)
 	var n: Node3D = _scenes[name].instantiate()
 	if child >= 0:
 		var keep: Node3D = n.find_children("*", "MeshInstance3D", true, false)[child]

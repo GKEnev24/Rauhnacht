@@ -262,7 +262,7 @@ func _reforge() -> void:
 		player.person.play("chop", 0.1, 1.2)
 		Sound.play("forge", 0.0)
 		Fx.sparks(player, player.center() + player.forward() * 0.6)
-		hud.banner(Rules.AXES[Game.state.axe - 1].name, "The axe is reforged", 4.0, Look.BRASS, "axe_%d" % Game.state.axe, Rules.AXES[Game.state.axe - 1].text)
+		moment("deed", null, [Rules.AXES[Game.state.axe - 1].name, "The axe is reforged", 4.0, Look.BRASS, "axe_%d" % Game.state.axe, Rules.AXES[Game.state.axe - 1].text])
 	elif Game.state.axe < 5:
 		hud.gain("The next edge needs %d silver ore" % Rules.forging(), Look.DIM, "ore")
 
@@ -356,7 +356,7 @@ func _eve() -> void:
 		objective("Stand between him and the door")
 		var t := 0.0
 		while t < 42.0 and player.hp > 2.0:
-			await get_tree().physics_frame
+			await Game.tick()
 			t += get_physics_process_delta_time() * (20.0 if fast else 1.0)
 		hud.boss = null
 		unfence()
@@ -856,7 +856,8 @@ func _hunted() -> void:
 		objective("Run. Do not fight him")
 		stage(g(-428, -206), atan2(45, 35))
 		dismiss("krampus", true)
-		await chase([[-424, -204], [-379, -171], [-345, -135], [-331, -92], [-284, -146], [-237, -206], [-190, -253], [-123, -282], [-53, -288], [18, -296], [91, -298]], "krampus", 18.0)
+		await chase([[-424, -204], [-379, -171], [-345, -135], [-331, -92], [-284, -146], [-237, -206]], "krampus", 18.0)
+		await fade_out(0.5)
 		mark(2)
 	if at(2):
 		busy = true
@@ -864,9 +865,10 @@ func _hunted() -> void:
 		player.refresh()
 		air.set_mood("blizzard", 3.0)
 		Sound.music("chase", 0.4)
-		stage(g(88, -268), 0.0)
+		stage(g(72, -114), 0.38)
+		fade_in(0.6)
 		hud.banner("Down to the lake", "", 1.4, Look.BLOOD)
-		await chase([[91, -280], [78, -210], [71, -118], [90, -70], [104, -30], [126, 66], [140, 58]], "krampus", 18.0)
+		await chase([[71, -118], [90, -70], [104, -30], [126, 66], [140, 58]], "krampus", 18.0)
 		mark(3)
 	if at(3):
 		busy = true
@@ -973,7 +975,7 @@ func _drowned_church() -> void:
 		player.lock = f
 		objective("Defeat Frau Perchta")
 		while f.hp > 1.0:
-			await get_tree().physics_frame
+			await Game.tick()
 		mark(3)
 		hud.boss = null
 		await wait(1.0)
@@ -1319,7 +1321,7 @@ func _horned_father() -> void:
 		player.lock = f
 		objective("Kill Krampus")
 		while f.hp > 1.0:
-			await get_tree().physics_frame
+			await Game.tick()
 		hud.boss = null
 		unfence()
 		Sound.music("", 0.8)
@@ -1618,7 +1620,7 @@ func _saint() -> void:
 		player.lock = f
 		objective("Break the Saint")
 		while f.hp > 1.0:
-			await get_tree().physics_frame
+			await Game.tick()
 		hud.boss = null
 		unfence()
 		Sound.music("", 1.0)

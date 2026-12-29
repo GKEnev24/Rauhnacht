@@ -78,7 +78,7 @@ func ride(through: Vector3, dir: Vector3, who: Array, wide: float, safe: Callabl
 	var kick := 0.0
 	Sound.play("gallop", 3.0)
 	while s < reach + 8.0:
-		await get_tree().physics_frame
+		await Game.tick()
 		var dt := get_physics_process_delta_time()
 		s += PACE * dt
 		kick -= dt

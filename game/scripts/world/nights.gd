@@ -74,7 +74,7 @@ func _process(dt: float) -> void:
 		_told = n
 		if n == 9:
 			Game.state.purses.clear()
-		story.hud.banner(ALL[n][0], ALL[n][1], 8.0, Look.FROST, "nights", ALL[n][2] + "\n" + ALL[n][3])
+		story.moment("sky", null, [ALL[n][0], ALL[n][1], 8.0, Look.FROST, "nights", ALL[n][2] + "\n" + ALL[n][3]])
 		Sound.play("hour", -14.0)
 
 
@@ -86,7 +86,7 @@ func _midnight(n: int) -> void:
 		story.hud.gain("%s is kept. %d of %d" % [ALL[n][0], kept(), ALL.size()], Look.FROST, "nights")
 	if full:
 		Game.state.points += 2
-		story.hud.banner("Twelve nights", "Two skill points", 8.0, Look.BRASS, "nights", "He has been awake for all of them. Whoever has done that, they say, knows what the year will bring. He would have liked to ask for something else.")
+		story.moment("sky", null, ["Twelve nights", "Two skill points", 8.0, Look.BRASS, "nights", "He has been awake for all of them. Whoever has done that, they say, knows what the year will bring. He would have liked to ask for something else."])
 	story.main.wilds.save()
 	if n == 0:
 		_voices()

@@ -57,7 +57,7 @@ func _won(kind: String, all: int) -> void:
 	if Waysides.found(key):
 		return
 	Game.state.finds.append(key)
-	Game.add_coins(12)
+	Game.add_coins(7)
 	if Waysides.count(kind) == all:
 		Game.state.points += 1
 		ways.story.hud.gain("Won everywhere. A skill point", Look.BRASS, "points")
@@ -537,7 +537,7 @@ class Stock extends Contest:
 			Game.add_coins(STAKE * (2 if pays else 1))
 			Game.add_xp(30)
 			Sound.play("victory", -6.0)
-			hud.banner("%d to %d" % score, "You win", 3.4, Look.BRASS, "stock")
+			ways.story.moment("deed", null, ["%d to %d" % score, "You win", 3.4, Look.BRASS, "stock"])
 			_won("rink", Waysides.RINKS.size())
 			if which == 0:
 				ways.story.bark("man_2", "Beaten on my own ice. I shall say that the sun was in my eyes.")
@@ -683,7 +683,7 @@ class Match extends Contest:
 			Game.add_coins(roundi(STAKE * prize[2]) if pays else STAKE)
 			Game.add_xp(30)
 			Sound.play("victory", -6.0)
-			hud.banner("%d rings" % sum, prize[1], 3.6, Look.BRASS, "target")
+			ways.story.moment("deed", null, ["%d rings" % sum, prize[1], 3.6, Look.BRASS, "target"])
 			if sum >= PRIZES[1][0]:
 				_won("butts", Waysides.BUTTS.size())
 		if Waysides.record("butts", sum):
@@ -742,6 +742,8 @@ class Ride extends Contest:
 		mare.rotation.y = atan2(way.x, way.z)
 		player.yaw = mare.rotation.y + PI
 		player.pitch = -0.12
+		mare.wind = 1.0
+		mare.blown = false
 		mare.mount()
 		say_words("The sand runs when you pass the first torches")
 
@@ -817,13 +819,13 @@ class Ride extends Contest:
 			hud.banner(Contest.time(clock), "Too slow for a prize", 3.0, Look.DIM, icon)
 		else:
 			Sound.play("victory", -4.0)
-			hud.banner(Contest.time(clock), ["Gold", "Silver", "Bronze"][rank], 3.6, Look.BRASS, icon)
+			ways.story.moment("deed", null, [Contest.time(clock), ["Gold", "Silver", "Bronze"][rank], 3.6, Look.BRASS, icon])
 			# Every medal is paid once
 			for i in range(2, rank - 1, -1):
 				var medal := "%s%d%d" % ["medal" if kind == "ride" else kind + "_medal", which, i]
 				if not Waysides.found(medal):
 					Game.state.finds.append(medal)
-					Game.add_coins([22, 12, 8][i])
+					Game.add_coins([13, 8, 5][i])
 					Game.add_xp([60, 40, 25][i])
 			if rank <= 1:
 				_won(kind, _all())

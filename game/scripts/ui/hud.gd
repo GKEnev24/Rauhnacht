@@ -47,6 +47,9 @@ var _speaker: Label
 var _line: Label
 var _line_size := 33
 var _banner := VBoxContainer.new()
+## Where the title of a little film stands, and whether one is on.
+const LOW := 690.0
+var _low := false
 var _tip := CenterContainer.new()
 var _skip := MarginContainer.new()
 var _black := ColorRect.new()
@@ -473,7 +476,8 @@ func _draw_vitals(s: Vector2) -> void:
 		var id: String = Rules.ABILITY_ORDER[i]
 		if id in Game.state.abilities:
 			var c := Rules.cost(id)
-			_round(Vector2(x, r.y), 28, id, "ability_%d" % (i + 1), player.wrath >= c, clampf(player.wrath / c, 0, 1), "")
+			var left: float = player.tired.get(id, 0.0)
+			_round(Vector2(x, r.y), 28, id, "ability_%d" % (i + 1), player.wrath >= c and left <= 0.0, 1.0 - left / Rules.PAUSE if left > 0.0 else clampf(player.wrath / c, 0, 1), str(ceili(left)) if left > 0.0 else "")
 			x -= 76
 
 
@@ -574,9 +578,6 @@ func _draw_boss(s: Vector2) -> void:
 	Look.sign(_paint, "story", Vector2(s.x / 2 - Look.font("caps", 550).get_string_size(boss.data.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 30).x / 2 - 30, 52), 16.0, Color(Color("e0402f"), _vitals))
 	_text(Vector2(s.x / 2, 62), boss.data.name, 34, Color(Look.BONE, _vitals), "caps", 1)
 	_bar(at, w, 11, k, Color("8f1a15"), _boss_ghost)
-	var n: int = boss.data.get("phases", []).size()
-	for i in range(1, n):
-		_paint.draw_line(at + Vector2(w * i / n, -3), at + Vector2(w * i / n, 14), Color(0, 0, 0, _vitals), 3)
 	var p := boss.posture / boss.max_posture
 	if p > 0.01:
 		var pw := w * 0.6 * clampf(p, 0, 1)
@@ -823,8 +824,8 @@ func banner(big: String, small := "", secs := 3.6, color := Look.BONE, id := "",
 	for c in _banner.get_children():
 		c.queue_free()
 	var parts: Array[Control] = []
-	_banner.offset_top = 230.0 if id == "" or doubt >= 0.0 else 128.0
-	if id != "":
+	_banner.offset_top = LOW if _low else 230.0 if id == "" or doubt >= 0.0 else 128.0
+	if id != "" and not _low:
 		var m := Look.medal(id, 100.0, color)
 		m.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		parts.append(m)
@@ -867,7 +868,12 @@ func _fade_subs(to: float, secs: float) -> void:
 	_subs_tween.tween_property(_subs, "modulate:a", to, secs)
 
 
-func cinema(on: bool, skippable := true) -> void:
+## short: one of the little films, whose title stands under the faces; when it ends, the title makes room for the game.
+func cinema(on: bool, skippable := true, short := false) -> void:
+	if _low and not on:
+		create_tween().set_trans(Tween.TRANS_SINE).tween_property(_banner, "offset_top", 128.0, 0.6)
+	_low = on and short
+	_subs.offset_top = -112.0 if _low else -252.0
 	_cine = on
 	_skip.visible = on and skippable
 
@@ -988,7 +994,7 @@ func choose(question: String, options: Array) -> int:
 	_choice.visible = true
 	_choice.modulate.a = 0.0
 	create_tween().tween_property(_choice, "modulate:a", 1.0, 0.5)
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	Game.hold_mouse(false)
 	while picked[0] < 0:
 		if Game.autoplay >= 0:
 			await get_tree().create_timer(1.0).timeout
@@ -997,7 +1003,7 @@ func choose(question: String, options: Array) -> int:
 	_choice.visible = false
 	_skip.visible = could_skip
 	_cine = was
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	Game.hold_mouse(true)
 	return picked[0]
 
 
@@ -1058,7 +1064,7 @@ func reply(name_: String, rows: Array, sure: int) -> int:
 	list.modulate.a = 0.0
 	list.create_tween().tween_property(list, "modulate:a", 1.0, 0.25)
 	_skip.visible = false
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	Game.hold_mouse(false)
 	while _said < 0 and _cine and _replies == list:
 		await get_tree().process_frame
 	list.queue_free()
@@ -1066,7 +1072,7 @@ func reply(name_: String, rows: Array, sure: int) -> int:
 		_replies = null
 		_skip.visible = _cine
 		if not get_tree().paused:
-			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+			Game.hold_mouse(true)
 	return _said if _said >= 0 else rows.size() - 1
 
 

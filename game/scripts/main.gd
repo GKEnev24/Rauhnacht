@@ -122,12 +122,13 @@ func _ready() -> void:
 	nights.story = story
 	add_child(nights)
 	nights.name = "nights"
-	story.spot(mare, "Ride the mare", mare.mount, 2.4, func() -> bool: return Stable.owned() and mare.visible and not mare.ridden and not mare._coming and Mare.may(player))
+	story.spot(mare, "Ride the mare", mare.get_on, 2.4, func() -> bool: return Stable.owned() and mare.visible and not mare.ridden and not mare._coming and Mare.may(player))
 	dog = Dog.create(story, player, valley, wilds.ways)
 	add_child(dog)
 	player.rest()
 	Fx.warm.call_deferred(player)
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	Mats.expect(Mats.ROAD)
+	Game.hold_mouse(true)
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	await _place()

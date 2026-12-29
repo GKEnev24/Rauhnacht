@@ -52,11 +52,16 @@ func run() -> void:
 		Game.state.step = 0
 
 
-## Some chapters have a sky of their own. The others begin at an hour of the day, and from there time passes.
+## Some chapters have a sky of their own after dark. The others begin at an hour of the day, and from there time passes.
 func weather() -> String:
 	var sky: Variant = MISSIONS[mini(Game.state.mission, MISSIONS.size() - 1)][3]
+	var h := fposmod(Game.state.hour, 24.0) if Game.state.hour >= 0.0 else 0.0
 	if sky is String and not abroad():
-		return sky
+		# By day it is day in every chapter; only a storm asks nobody for the hour
+		if h < 6.5 or h >= 16.5 or sky in ["blizzard", "dusk"]:
+			return sky
+		if sky == "dread":
+			return "omen"
 	if Game.state.hour < 0.0:
 		Game.state.hour = sky if sky is float else 16.5
 	return Atmosphere.at_hour(Game.state.hour)
@@ -336,7 +341,8 @@ func _procession() -> void:
 		Sound.music("dread")
 		objective("Walk with them. Do not leave your place")
 		hud.tip("move", "Keep to the marked place in the line. When the bell stops, stand still", 12.0)
-		await march(road, ["percht_ringer", "percht_reaver", "percht_runner", "percht_shield", "percht_reaver", "percht_runner", "percht_brute", "percht_marksman"], [
+		# A good minute of it; the rest of the way passes in the dark
+		await march(road.slice(0, 3), ["percht_ringer", "percht_reaver", "percht_runner", "percht_shield", "percht_reaver", "percht_runner", "percht_brute", "percht_marksman"], [
 			[0.12, func() -> void: bark("percht", "Left foot. Left foot. Somebody is in the way. Left foot.")],
 			[0.22, func() -> void: bark("matthias", "One beside me is humming. It is a cradle song.")],
 			[0.36, func() -> void: bark("matthias", "It is warm in here. It should not be this warm.")],
@@ -548,7 +554,7 @@ func _grave() -> void:
 			# The bar shows the one being fought
 			var next: Foe = player.lock if player.lock == one or player.lock == two else hud.boss
 			hud.boss = next if is_instance_valid(next) and next.alive() else (one if one.alive() else two)
-			await get_tree().physics_frame
+			await Game.tick()
 		await beat(one)
 		_spoils()
 		mark(4)
@@ -656,7 +662,7 @@ func _beaks() -> void:
 				here_.append(s)
 			objective("Bring them out of their houses, softly" if left.size() == 3 else ("Two more houses" if left.size() == 2 else "One more house"), g(left[0][1], left[0][2]))
 			while opened[0] < 0:
-				await get_tree().physics_frame
+				await Game.tick()
 				var most := 0.0
 				for f: Foe in alive_foes():
 					most = maxf(most, 1.0 if f.awake else f._alarm)
@@ -726,7 +732,7 @@ func _beaks() -> void:
 		ring.battle = true
 		var called := false
 		while f.hp > 1.0:
-			await get_tree().physics_frame
+			await Game.tick()
 			clock[0] += get_physics_process_delta_time()
 			if not called and clock[0] > 9.0 and rung[0] < 0.0:
 				called = true
@@ -1088,7 +1094,7 @@ func _other_servant() -> void:
 		player.lock = f
 		objective("Fight Knecht Ruprecht")
 		while f.hp > 1.0:
-			await get_tree().physics_frame
+			await Game.tick()
 		hud.boss = null
 		unfence()
 		mark(5)
@@ -1222,7 +1228,7 @@ func _wild_hunt() -> void:
 		var next := 7.0
 		var passes := 0
 		while player.flat_to_point(c) > 15.0:
-			await get_tree().physics_frame
+			await Game.tick()
 			hud.goal = c
 			next -= get_physics_process_delta_time()
 			if next > 0.0 or not player.alive() or not alive_foes().is_empty() or player.flat_to_point(c) > 125.0:
@@ -1288,9 +1294,9 @@ func _wild_hunt() -> void:
 		objective("Stay on your feet")
 		var next := 13.0
 		while f.hp > 1.0:
-			await get_tree().physics_frame
+			await Game.tick()
 			next -= get_physics_process_delta_time()
-			if next <= 0.0 and player.alive():
+			if next <= 0.0 and player.alive() and not hud.in_cinema():
 				await _charge(hunt, f)
 				next = 17.0 - 4.0 * f.phase
 		hud.boss = null
@@ -1393,7 +1399,7 @@ func _horn(hunt: Hunt) -> void:
 	hud.banner("The horn", "Get behind a stone", 2.4, Look.FROST)
 	var t := 0.0
 	while t < 3.0:
-		await get_tree().physics_frame
+		await Game.tick()
 		t += get_physics_process_delta_time()
 		hud.goal = g(lee.x, lee.z)
 	var sheltered := func() -> bool:
@@ -1606,7 +1612,7 @@ func _beside(a: Actor, way: Array, lines: Array) -> void:
 			bark(lines[n][0], lines[n][1])
 			said = n + 1
 		while a.flat_to_point(way[i]) > 1.0:
-			await get_tree().physics_frame
+			await Game.tick()
 			hud.goal = a.global_position
 			var far := player.flat_to(a)
 			if far > 11.0 and a._goal != Vector3.INF:
@@ -1615,7 +1621,7 @@ func _beside(a: Actor, way: Array, lines: Array) -> void:
 			elif far < 7.0 and a._goal == Vector3.INF:
 				a.walk(way[i], 2.0)
 	while _barking and not fast:
-		await get_tree().physics_frame
+		await Game.tick()
 	hud.goal = Vector3.INF
 
 
@@ -1638,7 +1644,7 @@ func _statues(from: Vector3, to: Vector3, him: Actor) -> void:
 		n += 1
 		var t := randf_range(3.4, 4.8)
 		while t > 0.0 and player.flat_to_point(to) > 5.0:
-			await get_tree().physics_frame
+			await Game.tick()
 			t -= get_physics_process_delta_time()
 			hud.goal = to
 			hud.doubt = maxf(hud.doubt - get_physics_process_delta_time() * 0.05, 0.0)
@@ -1651,7 +1657,7 @@ func _statues(from: Vector3, to: Vector3, him: Actor) -> void:
 		t = randf_range(2.2, 3.2)
 		var grace := 0.55
 		while t > 0.0 and hud.doubt < 1.0:
-			await get_tree().physics_frame
+			await Game.tick()
 			var dt := get_physics_process_delta_time()
 			t -= dt
 			grace -= dt
@@ -1781,7 +1787,8 @@ func _back_stair() -> void:
 		objective("Follow Leni. Do not lose her")
 		stage(g(208, -372), atan2(-88, 72))
 		l.global_position = g(202, -366)
-		await chase([[212, -376], [170, -340], [120, -300], [98, -240], [66, -156], [80, -108], [96, -60], [110, 4], [126, 60]], "ruprecht", 17.0, "child_3")
+		await chase([[212, -376], [170, -340], [120, -300], [98, -240], [66, -156]], "ruprecht", 17.0, "child_3")
+		await fade_out(0.5)
 		mark(4)
 	if at(4):
 		busy = true
@@ -1796,6 +1803,7 @@ func _back_stair() -> void:
 		var r := _giant("ruprecht", c + Vector3(0, 0, -10), 0.0)
 		r.person.hold(Mats.weapon("bell_staff"), "r", 0.0, r.person.skeleton.motion_scale)
 		r.walk(c + Vector3(0, 0, -5), 1.2)
+		fade_in(0.8)
 		await say("child_3", "It is only ice from here. There is nowhere to hide.", "fear")
 		await say("matthias", "Good.", "anger")
 		await say("matthias", "Go and stand behind the reeds, Leni, and put your hands over your ears.")
@@ -1817,7 +1825,7 @@ func _back_stair() -> void:
 		player.lock = f
 		objective("Kill Knecht Ruprecht")
 		while f.hp > 1.0:
-			await get_tree().physics_frame
+			await Game.tick()
 		hud.boss = null
 		unfence()
 		Sound.music("", 1.0)
@@ -2359,7 +2367,7 @@ func _pilgrim_road() -> void:
 		player.lock = f
 		objective("Break the mask, not the man")
 		while f.hp > 1.0:
-			await get_tree().physics_frame
+			await Game.tick()
 		hud.boss = null
 		unfence()
 		Sound.music("", 1.0)
@@ -2524,7 +2532,7 @@ func _feast() -> void:
 		player.lock = f
 		objective("Get past the Cellarer")
 		while f.hp > 1.0:
-			await get_tree().physics_frame
+			await Game.tick()
 		hud.boss = null
 		unfence()
 		Sound.music("", 1.0)

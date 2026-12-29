@@ -202,6 +202,17 @@ func set_setting(key: String, value: Variant) -> void:
 	settings_changed.emit()
 
 
+## Whether the mouse turns the camera or moves over a page.
+var mouse_held := false
+
+
+## A check that runs unseen never takes the real mouse: somebody may be working with it.
+func hold_mouse(on: bool) -> void:
+	mouse_held = on
+	if not sandbox:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if on else Input.MOUSE_MODE_VISIBLE
+
+
 func apply_window() -> void:
 	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if settings.fullscreen else DisplayServer.WINDOW_MODE_WINDOWED)
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if settings.vsync else DisplayServer.VSYNC_DISABLED)
@@ -209,9 +220,13 @@ func apply_window() -> void:
 
 
 ## Never more pictures than the screen can show: the rest are thrown away, and the graphics card runs at full load for them. Few while nobody looks.
+## With vertical sync the screen itself keeps the time. A limit of the same number beside it runs a hair faster or slower, and every few
+## seconds a picture is shown twice.
 func _pace(watched: bool) -> void:
 	var shown := DisplayServer.screen_get_refresh_rate()
-	Engine.max_fps = mini(FPS[clampi(settings.fps, 0, 3)], roundi(shown) if shown > 20.0 else 60) if watched else 15
+	var most := roundi(shown) if shown > 20.0 else 60
+	var limit: int = FPS[clampi(settings.fps, 0, 3)]
+	Engine.max_fps = 15 if not watched else (0 if settings.vsync and limit >= most else mini(limit, most))
 
 
 func _input(e: InputEvent) -> void:
@@ -224,6 +239,14 @@ func _input(e: InputEvent) -> void:
 func new_game() -> void:
 	state = NEW_GAME.duplicate(true)
 	Fog.read("")
+
+
+## The next step of the world. The tree's own signal also comes while the game is paused; whoever counts, runs or falls by it would go on
+## behind the menu.
+func tick() -> void:
+	await get_tree().physics_frame
+	while get_tree().paused:
+		await get_tree().physics_frame
 
 
 func flag(name: String) -> bool:
@@ -302,7 +325,7 @@ func buy(id: String) -> bool:
 			Fog.charted()
 	elif g.has("ore"):
 		add_ore(g.ore)
-	else:
+	elif g.kind != "service":
 		state.goods[id] = count(id) + g.get("pack", 1)
 	return true
 

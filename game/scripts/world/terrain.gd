@@ -4,6 +4,8 @@ extends Node3D
 
 const N := 1537
 const HALF := 768.0
+## Over so many metres the valley's edge passes into the country round it; land.gdshaderinc has the same number.
+const SEAM := 32.0
 ## The country round it: samples across and down, metres between them, and half of the whole.
 const WIDE := Vector2i(3841, 3841)
 const COARSE := 8.0
@@ -136,9 +138,9 @@ func height(x: float, z: float) -> float:
 	var out := maxf(absf(x), absf(z)) - HALF
 	if out <= 0.0:
 		return _near(x, z)
-	if out >= 96.0:
+	if out >= SEAM:
 		return _wide(x, z)
-	return lerpf(_near(x, z), _wide(x, z), smoothstep(0.0, 96.0, out))
+	return lerpf(_near(x, z), _wide(x, z), smoothstep(0.0, SEAM, out))
 
 
 ## The same sum as wide_height() in land.gdshaderinc: a smooth curve through the coarse samples, and the small shapes on top.

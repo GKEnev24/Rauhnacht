@@ -49,6 +49,11 @@ var _subject_at := Vector3.ZERO
 var _subject_high := 0.0
 var _barks: Array = []
 var _barking := false
+## While a boss changes: what is said in that moment, and by whose mouth.
+var _turning := false
+var _said: Array = []
+var _mouth := {}
+var moments := Moments.new()
 var _ambush: Array = []
 var _skip := false
 ## Scenes the player has sat through since the game was opened or begun: after a death they pass unseen.
@@ -74,6 +79,8 @@ var _attr := CameraAttributesPractical.new()
 
 func _ready() -> void:
 	add_to_group("director")
+	moments.story = self
+	add_child(moments)
 	hud.asked.connect(_calm_down)
 	fast = OS.get_cmdline_user_args().has("--fast")
 	cam.far = 8000
@@ -125,6 +132,7 @@ func _calm_down() -> void:
 
 
 func _exit_tree() -> void:
+	Foe.film = false
 	AudioServer.set_bus_mute(AudioServer.get_bus_index("Sfx"), false)
 
 
@@ -411,7 +419,7 @@ func use(at: Variant, words: String, r := 2.4) -> void:
 	while not done[0]:
 		if at is Node3D and is_instance_valid(at):
 			hud.goal = at.global_position
-		await get_tree().physics_frame
+		await Game.tick()
 	spots.erase(s)
 	hud.goal = Vector3.INF
 
@@ -607,7 +615,17 @@ func rouse() -> void:
 	pass
 
 
+func moment(how: String, at: Variant, words := [], once := "") -> void:
+	moments.play(how, at, words, once)
+
+
+## Called by whoever has just noticed him.
+func sighted(f: Foe) -> void:
+	moments.sight(f)
+
+
 func cine(skippable := true, chat := false) -> void:
+	moments.stop()
 	rouse()
 	_skippable = skippable
 	if not chat:
@@ -671,6 +689,8 @@ func shot(from: Vector3, look: Vector3, fov := 40.0, secs := 0.0, to := Vector3.
 
 
 func _body(who: String) -> Person:
+	if _mouth.has(who) and is_instance_valid(_mouth[who]):
+		return _mouth[who]
 	if who == player.person.who:
 		return player.person
 	# The one met on the road speaks with a voice that also lives in the village
@@ -860,7 +880,7 @@ func say(who: String, text: String, mood := "", film := true) -> void:
 	_skip = false
 	var b := _body(who)
 	# Whoever is down on their knees lifts the face to speak, and lets it sink again
-	var bowed := b != null and b.current in ["broken", "broken_say"] and (b == player.person or here(who) and cast[who] is Actor)
+	var bowed := b != null and b.current in ["broken", "broken_say"] and (_turning or b == player.person or here(who) and cast[who] is Actor)
 	Actor.speaker = b.get_parent() as Node3D if b else null
 	if b:
 		b.mood = FACE[mood]
@@ -921,6 +941,9 @@ func _sink(b: Person, pose: String) -> void:
 ## A line spoken over play. Several queue up.
 ## called: whose name the subtitle shows, for people who only lend their voice.
 func bark(who: String, text: String, called := "") -> void:
+	if _turning:
+		_said.append([who, text])
+		return
 	_barks.append([who, text, called if called != "" else String(NAMES[who])])
 	if _barking:
 		return
@@ -950,7 +973,7 @@ func go(text: String, to: Vector3, r := 6.0) -> void:
 		return
 	objective(text, to)
 	while Vector2(player.global_position.x - to.x, player.global_position.z - to.z).length() > r or absf(player.global_position.y - to.y) > 9.0:
-		await get_tree().physics_frame
+		await Game.tick()
 
 
 func goal_on_map() -> Vector3:
@@ -977,33 +1000,19 @@ func adopt(f: Foe) -> void:
 		pack.append(f)
 
 
-## A place before the player's eyes for whoever is to fight him, with room round it. Those who shoot keep further off.
-func ahead(kind: String) -> Vector3:
-	var far := 5.0 if Rules.foe(kind).weapon in ["musket", "crossbow"] else 0.0
-	return Paths.ahead(6.5 + far, 11.5 + far, func(at: Vector3) -> bool:
-		return (_fence_at == Vector3.INF or Vector2(at.x - _fence_at.x, at.z - _fence_at.z).length() < _fence_r - 1.5) \
-			and not alive_foes().any(func(f: Foe) -> bool: return f.global_position.distance_to(at) < 2.6))
-
-
-## Whoever comes for the player breaks out before his eyes, or he would run on and never know. Only where there is no room for that
-## does it start out of sight near its place, and nobody ever sees one come into being.
+## Whoever comes for the player starts out of his sight and runs to him; nobody ever sees one come into being.
 func foe(kind: String, at_: Vector3, awake := true) -> Foe:
 	var data := Rules.foe(kind)
-	var digs := false
-	var front := Vector3.INF
-	if awake and not data.get("boss", false) and not hud.in_cinema() and not hud.dark() and not chasing and not player.small and player.global_position.distance_to(at_) < 60.0:
-		front = ahead(kind)
-	if front != Vector3.INF:
-		at_ = front
-		digs = true
-	elif not data.get("boss", false) and not hud.in_cinema() and not hud.dark() and Paths.seen(at_):
+	var free: bool = not data.get("boss", false) and not hud.in_cinema() and not hud.dark()
+	var comes := free and awake and not chasing and not player.small and player.global_position.distance_to(at_) < 60.0
+	if free and not comes and Paths.seen(at_):
 		var p := Paths.hidden(at_, 2.0, 16.0)
 		if p == Vector3.INF:
 			p = Paths.hidden(player.global_position, 13.0, 34.0)
 		if p != Vector3.INF:
 			at_ = p
 		else:
-			digs = true
+			comes = true
 	var d := player.global_position - at_
 	# Whoever is not waiting for him is busy with something else, more or less the other way
 	var f := Foe.spawn(main, kind, at_ + Vector3.UP * 0.1, atan2(d.x, d.z) + (0.0 if awake else PI + randf_range(-0.8, 0.8)))
@@ -1011,10 +1020,10 @@ func foe(kind: String, at_: Vector3, awake := true) -> Foe:
 	if _fence_at != Vector3.INF:
 		f.arena = _fence_at
 		f.arena_r = _fence_r
-	if awake:
+	if comes:
+		f.come_in()
+	elif awake:
 		f.wake()
-	if digs:
-		f.emerge()
 	return f
 
 
@@ -1074,15 +1083,12 @@ func _fetch(dt: float) -> void:
 		var lost: bool = absf(f.global_position.y - player.global_position.y) > 12.0 or away > 50.0 or away > 6.0 and not Paths.reaches(f.global_position, player.global_position) or away > 12.0 and f.get_meta("still") > 4.0
 		f.set_meta("lost", f.get_meta("lost", 0.0) + dt if lost else 0.0)
 		if f.get_meta("lost") > 7.0 and not Paths.seen(f.global_position):
-			var front := Vector3.INF if player.small or chasing else ahead(f.kind)
-			var p := front if front != Vector3.INF else Paths.hidden(player.global_position, 10.0, 30.0)
+			var p := Paths.hidden(player.global_position, 10.0, 30.0)
 			if p != Vector3.INF:
 				f.global_position = p + Vector3.UP * 0.2
 				f.velocity = Vector3.ZERO
 				f.set_meta("lost", 0.0)
 				f.wake()
-				if front != Vector3.INF:
-					f.emerge()
 
 
 ## Places on the ground around a point, for waves that come from the dark.
@@ -1104,8 +1110,186 @@ func around(c: Vector3, kinds: Array, r := 13.0, from := 0.0, spread := TAU) -> 
 func boss(kind: String, at_: Vector3, song := "boss") -> Foe:
 	var f := foe(kind, at_)
 	hud.boss = f
+	# First of all who listen, so that what the chapter lets him say at this moment is said in the scene
+	f.phase_changed.connect(func(n: int) -> void: _turn(f, n))
 	Sound.music(song, 1.0)
 	return f
+
+
+## How a boss changes: how he goes down, how he comes up again, the colour of it, and what breaks out round him.
+const TURNS := {
+	"habergeiss": ["hit_f", "roar", Color(0.55, 0.75, 1.0), "snow"],
+	"overman": ["broken", "stomp", Color(1.0, 0.55, 0.20), "rock"],
+	"beak_mother": ["hit_head", "roar", Color(0.9, 0.85, 0.7), "snow"],
+	"reiss": ["broken", "ready", Color(1.0, 0.45, 0.15), "fire"],
+	"krampus": ["broken", "roar", Color(0.25, 0.55, 1.0), "ice"],
+	"saint": ["broken", "bless", Color(1.0, 0.82, 0.42), "holy"],
+	"carver": ["broken", "roar", Color(1.0, 0.50, 0.18), "rock"],
+	"yourself": ["broken", "ready", Color(1.0, 0.35, 0.08), "fire"],
+	"ruprecht_1": ["hit_chest", "stomp", Color(1.0, 0.30, 0.10), "fire"],
+	"ruprecht": ["broken", "roar", Color(1.0, 0.22, 0.06), "fire"],
+	"huntsman": ["hit_chest", "charge_hold", Color(0.45, 0.70, 1.0), "ice"],
+	"voss_masked": ["broken", "bell", Color(0.95, 0.35, 0.15), "snow"],
+	"cellarer": ["hit_chest", "stomp", Color(1.0, 0.60, 0.25), "rock"],
+	"butcher": ["broken", "roar", Color(0.95, 0.10, 0.06), "fire"],
+	"korbinian_masked": ["broken", "roar", Color(1.0, 0.70, 0.30), "fire"],
+}
+
+
+## Nobody is told that a boss has more in him. When it comes out time nearly stops, he goes down, says what he has to say, and gets up
+## as something worse. Whoever has seen it once and dies sees only the end of it the next time.
+func _turn(f: Foe, n: int) -> void:
+	_turning = true
+	_said = []
+	Foe.film = true
+	f.hold_still()
+	var how: Array = TURNS.get(f.kind, ["broken", "roar", Color(1.0, 0.4, 0.15), "snow"])
+	f.person.play(how[0], 0.08, 0.8)
+	Sound.play("title_hit", 0.0, 0.8)
+	player.slowly(0.18, 0.45)
+	await get_tree().create_timer(0.7, true, false, true).timeout
+	# The blow that did it is struck to its end
+	while player.alive() and player.state == "execute":
+		await get_tree().process_frame
+	if not is_instance_valid(f) or not f.alive() or not player.alive() or hud.in_cinema():
+		_turned()
+		return
+	if player.state == "ride":
+		player._free()
+	var lines := _said.duplicate()
+	var key := "%s.turn.%d" % [f.kind, n]
+	var known := seen.has(key)
+	var ember := player.ember
+	cine(true, true)
+	if OS.get_cmdline_user_args().has("--hurry"):
+		_hurry()
+	f.collision_layer = 0
+	_part(f)
+	var tall := f.person.bone_position("head").y - f.global_position.y
+	var k: float = f.size
+	if not known:
+		# Down
+		f.person.play(how[0], 0.0, 0.7)
+		var o := f.global_position
+		var from := _lens(f, 0.55, 2.7 * k, 0.45)
+		shot(from, o + Vector3.UP * tall * 0.86, 42.0, 2.4, from.lerp(o + Vector3.UP * tall * 0.6, 0.18), o + Vector3.UP * tall * 0.84)
+		Sound.play("heart", 0.0, 0.8)
+		await wait(1.7)
+		for l: Array in lines:
+			if not is_instance_valid(f):
+				break
+			if l[0] != player.person.who or f.person.who == player.person.who:
+				_mouth[l[0]] = f.person
+			await say(l[0], l[1], "anger")
+		_mouth = {}
+	if is_instance_valid(f):
+		# And up again
+		var o := f.global_position
+		tall = _stands(f)
+		var from := _lens(f, -0.38, 3.6 * k, 0.35)
+		shot(from, o + Vector3.UP * tall * 0.86, 48.0, 2.2, _lens(f, -0.55, 5.0 * k, 0.9), o + Vector3.UP * tall * 0.72)
+		f.person.play(how[1], 0.18)
+		await wait(0.55)
+		_break_loose(f, how[2], how[3])
+		await wait(1.5)
+	if is_instance_valid(f):
+		# Past his shoulder, from where the fight goes on
+		var d := (f.global_position - player.global_position) * Vector3(1, 0, 1)
+		player.facing = atan2(d.x, d.z)
+		player.yaw = player.facing + PI
+		player.person.loop("ready" if known else "stance", 0.2)
+		f.person.loop(f.data.idle, 0.35)
+		var side := d.normalized().cross(Vector3.UP)
+		var eye := player.global_position + Vector3.UP * 1.62
+		var from := _drawn_in(eye, eye - d.normalized() * 1.5 + side * 0.75)
+		shot(from, f.global_position + Vector3.UP * tall * 0.6, 46.0, 1.2, from + d.normalized() * 0.35, f.global_position + Vector3.UP * tall * 0.65)
+		await wait(0.9)
+	seen[key] = true
+	uncine()
+	player.ember = ember
+	player.push = Vector3.ZERO
+	if is_instance_valid(f):
+		f.collision_layer = 4
+		f._wait = 0.7
+		player.lock = f
+	_turned()
+
+
+func _turned() -> void:
+	_mouth = {}
+	_turning = false
+	Foe.film = false
+
+
+## Whoever stands too close for the picture is moved off, as far as there is room.
+func _part(f: Foe) -> void:
+	var away := (player.global_position - f.global_position) * Vector3(1, 0, 1)
+	away = away.normalized() if away.length() > 0.1 else f.forward()
+	f.facing = atan2(away.x, away.z)
+	for i in 24:
+		if player.flat_to(f) > 5.5 or player.test_move(player.global_transform, away * 0.25):
+			break
+		player.global_position += away * 0.25
+	if inside == "":
+		player.global_position.y = maxf(player.global_position.y, valley.terrain.ground(player.global_position).y)
+
+
+## How high his head is when he stands upright, whatever he is doing just now.
+func _stands(f: Foe) -> float:
+	return maxf(f.person.bone_position("head").y - f.global_position.y, 1.66 * f.size)
+
+
+## A place for the camera before him: so far to the side, so far off, so high over his feet, and never in a wall or the ground.
+func _lens(f: Foe, turn: float, far: float, high: float) -> Vector3:
+	var o := f.global_position
+	return _drawn_in(o + Vector3.UP * 1.2, o + f.forward().rotated(Vector3.UP, turn) * far + Vector3.UP * high)
+
+
+func _drawn_in(eye: Vector3, to: Vector3) -> Vector3:
+	var hit := _between(eye, to)
+	if not hit.is_empty():
+		to = (hit.position as Vector3).lerp(eye, 0.12)
+	if inside == "":
+		to.y = maxf(to.y, valley.terrain.ground(to).y + 0.3)
+	return to
+
+
+## What was in him comes out. From then on a light of its own hangs about him.
+func _break_loose(f: Foe, color: Color, what: String) -> void:
+	if not is_instance_valid(f):
+		return
+	var o := f.global_position
+	Sound.play("roar", 3.0, clampf(1.25 - 0.25 * f.size, 0.8, 1.1))
+	Sound.play("slam", 2.0, 0.8)
+	Fx.ring(f, o, 7.0, color * 2.0, 0.7)
+	Fx.glow(f, f.center(), color, 5.0, 1.4, 14.0)
+	Fx.snow(f, o, 50, 1.6)
+	Loose.burst(f, o, 5.0)
+	match what:
+		"ice":
+			Fx.spikes(f, o, 3.2, 20, "ice_clear", 2.2)
+			Sound.play("frost", 0.0, 0.8)
+		"rock":
+			Fx.spikes(f, o, 3.0, 16, "rock", 1.8)
+			Sound.play("rock", 0.0, 0.8)
+		"holy":
+			Fx.ring(f, o, 11.0, color * 3.0, 1.0)
+			Sound.play("holy", 0.0, 0.8)
+		"fire":
+			for i in 5:
+				Fx.sparks(f, o + Vector3(sin(i * TAU / 5.0), 0.3 + 0.35 * (i % 3), cos(i * TAU / 5.0)) * 0.9)
+			Sound.play("ignite", 2.0, 0.8)
+	f.person.gore = minf(f.person.gore + 0.2, 0.9)
+	var l := f.get_node_or_null("Turned") as OmniLight3D
+	if l == null:
+		l = OmniLight3D.new()
+		l.name = "Turned"
+		l.position = Vector3.UP * 1.5 * f.size
+		l.omni_range = 5.0
+		l.light_color = color
+		l.light_energy = 0.0
+		f.add_child(l)
+	create_tween().tween_property(l, "light_energy", 0.7 + 0.5 * f.phase, 0.8)
 
 
 ## A ring of driving snow that holds a boss fight together.
@@ -1169,6 +1353,10 @@ func _rail(points: Array) -> Dictionary:
 		return line[-1]}
 
 
+## How fast the column goes, metres a second.
+const MARCH := 1.9
+
+
 ## Walks the player along a road inside a column of Perchten. They must keep their place, and stand still when the bell stops.
 ## beats: [how far along, 0 to 1, what happens there].
 func march(points: Array, kinds: Array, beats: Array) -> void:
@@ -1192,7 +1380,7 @@ func march(points: Array, kinds: Array, beats: Array) -> void:
 	stage(on.call(s), 0.0)
 	fade_in(0.8)
 	while s < rail.total - 2.0 and player.alive():
-		await get_tree().physics_frame
+		await Game.tick()
 		var dt := get_physics_process_delta_time()
 		step -= dt
 		if step <= 0.0:
@@ -1205,7 +1393,7 @@ func march(points: Array, kinds: Array, beats: Array) -> void:
 		if still:
 			held += dt
 		else:
-			s += dt * 1.9
+			s += dt * MARCH
 		for i in row.size():
 			var k: float = s + (before - i) * 3.2 if i < before else s - (i - before + 1) * 3.2 - 2.5
 			var at_: Vector3 = on.call(k)
@@ -1218,14 +1406,19 @@ func march(points: Array, kinds: Array, beats: Array) -> void:
 			if still:
 				a.person.loop("stance", 0.3)
 			else:
-				a.person.go("shamble", 1.9, 0.3)
+				a.person.go("shamble", MARCH, 0.3)
 		var place: Vector3 = on.call(s)
 		hud.goal = place
 		var off := player.flat_to_point(place)
 		var stir := Vector2(player.velocity.x, player.velocity.z).length()
+		# Whoever has dropped behind can always catch up, and while he does nobody turns round for him
+		var to := (place - player.global_position) * Vector3(1, 0, 1)
+		var behind := to.dot((on.call(s + 1.5) as Vector3) - place) > 0.0
+		player.hush_pace = clampf(MARCH + (off - 0.6) * 0.8, MARCH, 3.6) if behind else MARCH
+		var nears := to.normalized().dot(Vector3(player.velocity.x, 0, player.velocity.z)) > 1.0
 		if still and held > 0.9 and stir > 0.7:
 			hud.doubt += dt * 0.65
-		elif off > 2.8:
+		elif off > 2.8 and not still and not nears:
 			hud.doubt += dt * minf((off - 2.8) * 0.16, 0.7)
 		else:
 			hud.doubt -= dt * 0.07
@@ -1286,7 +1479,7 @@ func chase(points: Array, kind: String, head_start := 20.0, lead := "") -> void:
 	var grabs := 0
 	var said := 0.0
 	while along < total - 5.0 and player.alive():
-		await get_tree().physics_frame
+		await Game.tick()
 		var dt := get_physics_process_delta_time()
 		player.stamina = maxf(player.stamina, 40.0)
 		var p := player.global_position

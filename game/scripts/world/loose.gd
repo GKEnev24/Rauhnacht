@@ -1,7 +1,7 @@
 class_name Loose
 extends RigidBody3D
 ## A thing with a weight of its own: a barrel, a crate, a bucket. It is set down a little above the ground, falls and comes to rest
-## as it likes; whoever walks into it pushes it, and a blow sends it flying.
+## as it likes; whoever walks into it pushes it, and a blow sends it flying or breaks it.
 ##
 ## Only what is near is awake. Further off the ground under it is not solid, so there it is held where it last lay.
 
@@ -10,6 +10,12 @@ const KINDS := {
 	"wine_barrel_01": [70.0, true], "wooden_barrels_01": [70.0, true], "wooden_crate_01": [35.0, false], "wooden_crate_02": [45.0, false],
 	"wooden_bucket_01": [6.0, true], "wooden_bucket_02": [6.0, true], "wicker_basket_01": [4.0, true], "wicker_basket_02": [4.0, true],
 	"jug_01": [3.0, true], "WoodenChair_01": [7.0, false], "wooden_stool_01": [5.0, true],
+}
+## What it is made of, and how many blows it stands.
+const MADE := {
+	"wine_barrel_01": ["cask", 3], "wooden_barrels_01": ["cask", 3], "wooden_crate_01": ["crate", 2], "wooden_crate_02": ["crate", 2], "wooden_bucket_01": ["bucket", 1], "wooden_bucket_02": ["bucket", 1],
+	"wicker_basket_01": ["wicker", 1], "wicker_basket_02": ["wicker", 1], "jug_01": ["jug", 1], "WoodenChair_01": ["seat", 1], "wooden_stool_01": ["seat", 1], "stave": ["stave", 1],
+	"fence": ["fence", 2], "spikes": ["spikes", 3],
 }
 const NEAR := 55.0
 const FAR := 85.0
@@ -23,6 +29,8 @@ var _home: Transform3D
 var _lay: Transform3D
 var _fallen := false
 var _tries := 0
+var _kind := ""
+var _box := AABB()
 
 
 ## Gives a thing that stands in the world already its weight. It must be upright. A set of things falls one by one.
@@ -32,12 +40,12 @@ static func make(thing: Node3D, kind: String, land: Terrain = null) -> void:
 	if kind == "wooden_barrels_01":
 		for m: MeshInstance3D in parts:
 			var whole := m.mesh.get_aabb().size.y > 0.6
-			_body(m, [m], 70.0 if whole else 2.0, whole, land)
+			_body(m, [m], kind if whole else "stave", 70.0 if whole else 2.0, whole, land)
 	else:
-		_body(thing, parts, KINDS[kind][0], KINDS[kind][1], land)
+		_body(thing, parts, kind, KINDS[kind][0], KINDS[kind][1], land)
 
 
-static func _body(thing: Node3D, parts: Array, heavy: float, round_: bool, land: Terrain) -> void:
+static func _body(thing: Node3D, parts: Array, kind: String, heavy: float, round_: bool, land: Terrain) -> void:
 	var b := Loose.new()
 	var at := thing.global_transform
 	var box := AABB()
@@ -55,6 +63,8 @@ static func _body(thing: Node3D, parts: Array, heavy: float, round_: bool, land:
 		s.shape.size = size
 	s.position = box.get_center() * at.basis.get_scale()
 	b.add_child(s)
+	b._kind = kind
+	b._box = AABB(box.position * at.basis.get_scale(), size)
 	b.mass = heavy
 	b.center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
 	b.center_of_mass = s.position + Vector3.DOWN * size.y * 0.12
@@ -149,12 +159,66 @@ func shove(way: Vector3, at: Vector3) -> void:
 	apply_impulse(way * minf(mass, 40.0), at - global_position)
 
 
-## A blow sends flying what stands before him, however low it is.
-static func strike(who: Fighter, reach: float) -> void:
+## A blow sends flying what stands before him, however low it is, and breaks it if it has had enough. Says whether it met anything.
+static func strike(who: Fighter, reach: float) -> bool:
 	var ahead := who.forward()
-	for b in all:
+	var met := false
+	var n := 3 if who.size > 1.2 else (2 if who.move.get("heavy", false) else 1)
+	for b: Loose in all.duplicate():
 		var off := b.global_position - who.global_position
 		var flat := Vector3(off.x, 0, off.z)
 		if flat.length() < reach and absf(off.y) < 1.4 and flat.normalized().dot(ahead) > 0.5 and not b.freeze:
 			b.shove(ahead * 3.6 + Vector3.UP * 1.3, b.global_position + b.global_basis * b.center_of_mass + Vector3.UP * 0.2)
-			Sound.play_at("clack", b, -4.0, 0.7)
+			wear(b, n, ahead * 2.6)
+			met = true
+	# A fence or a row of stakes is as long as it is: he meets it wherever he stands
+	for m: MeshInstance3D in who.get_tree().get_nodes_in_group("frail"):
+		if m.global_position.distance_to(who.global_position) < 3.0 + reach and [0.25, 0.5, 0.8].any(func(k: float) -> bool: return _on(m, who.global_position + ahead * reach * k, 0.45)):
+			wear(m, n, ahead * 2.6)
+			met = true
+	return met
+
+
+## Everything breakable round a place: where a giant's club comes down.
+static func burst(who: Node3D, at: Vector3, r: float) -> void:
+	for b: Loose in all.duplicate():
+		if not b.freeze and b.global_position.distance_to(at) < r:
+			wear(b, 3, (b.global_position - at).normalized() * 3.0)
+	for m: MeshInstance3D in who.get_tree().get_nodes_in_group("frail"):
+		if m.global_position.distance_to(at) < r + 2.5 and _on(m, at, r):
+			wear(m, 3, (m.global_position - at).normalized() * 3.0)
+
+
+## Whether a place is within so much of a thing's own box, seen from above.
+static func _on(m: MeshInstance3D, at: Vector3, more: float) -> bool:
+	var p := m.global_transform.affine_inverse() * at
+	var box := m.mesh.get_aabb().grow(more)
+	return p.x > box.position.x and p.x < box.end.x and p.z > box.position.z and p.z < box.end.z and absf(p.y) < 2.0
+
+
+## So many blows more for a loose thing, or for a fence that stands in the world. way: where it is driven.
+static func wear(thing: Node3D, n: int, way: Vector3) -> void:
+	if thing.is_queued_for_deletion() or thing.has_meta("kept"):
+		return
+	var loose := thing as Loose
+	var made: Array = MADE[loose._kind if loose else thing.get_meta("made")]
+	var had: int = thing.get_meta("worn", 0) + n
+	thing.set_meta("worn", had)
+	var box: AABB = loose._box if loose else (thing as MeshInstance3D).mesh.get_aabb()
+	var mid := thing.global_transform * box.get_center()
+	if made[0] != "jug":
+		Fx.chips(thing, mid, way + Vector3.UP)
+	if had < made[1]:
+		Sound.play_at("clack", thing, -4.0, 0.7)
+		return
+	var root := thing.get_tree().current_scene
+	Wreck.of(root, made[0], thing.global_transform, box, way)
+	var light: bool = made[0] in ["jug", "wicker", "stave", "bucket", "seat"]
+	Sound.play_at("shatter" if made[0] == "jug" else "smash", Wreck.all[-1], -7.0 if light else -1.0, randf_range(1.15, 1.3) if light else randf_range(0.88, 1.05))
+	if made[0] in ["fence", "spikes"]:
+		Fx.snow(Wreck.all[-1], mid, 18, 0.7)
+	# What leaned on it or stood on it falls
+	for b in all:
+		if b != thing and not b.freeze and b.global_position.distance_to(mid) < 2.5:
+			b.sleeping = false
+	thing.queue_free()

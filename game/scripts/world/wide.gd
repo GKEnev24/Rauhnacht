@@ -20,6 +20,8 @@ var _homes := {}
 ## Places first, then what stands beside the roads and where the story goes: rows as in wide.json.
 var sites: Array
 var _build := []
+var _lying := []
+var _stood := []
 var _asked := {}
 var _done := []
 var _lock := Mutex.new()
@@ -69,9 +71,12 @@ func _process(_dt: float) -> void:
 	var cam := get_viewport().get_camera_3d()
 	if cam == null:
 		return
+	# All the ground there is, but only one square of forest in a picture
 	_lock.lock()
-	var ready_ := _done
-	_done = []
+	var ready_ := _done.filter(func(j: Array) -> bool: return j[0][0] == "g")
+	_done = _done.filter(func(j: Array) -> bool: return j[0][0] != "g")
+	if not _done.is_empty():
+		ready_.append(_done.pop_front())
 	_lock.unlock()
 	for job: Array in ready_:
 		WorkerThreadPool.wait_for_task_completion(_asked[job[0]])
@@ -85,6 +90,24 @@ func _process(_dt: float) -> void:
 		player.global_position.x = clampf(player.global_position.x, -edge.x, edge.x)
 		player.global_position.z = clampf(player.global_position.z, -edge.y, edge.y)
 		eyes.append(player.global_position)
+	var stands: Array = eyes.map(func(e: Vector3) -> Vector2i: return square(e, GROUND))
+	if stands != _stood or not ready_.is_empty() or Engine.get_process_frames() % 8 == 0:
+		_stood = stands
+		_look_round(cam, eyes)
+	# Whoever travels by bell stands in the middle of it: then all at once
+	var t0 := Time.get_ticks_usec()
+	while not _build.is_empty() and (Time.get_ticks_usec() - t0 < 2500 or Vector2(_build[0][1][1] - cam.global_position.x, _build[0][1][2] - cam.global_position.z).length() < 160.0):
+		var job: Array = _build.pop_front()
+		if is_instance_valid(job[0]) and not job[0].is_queued_for_deletion():
+			_put(job[1], job[0])
+	while not _lying.is_empty() and Time.get_ticks_usec() - t0 < 1500:
+		var job: Array = _lying.pop_front()
+		if is_instance_valid(job[0]) and not job[0].is_queued_for_deletion():
+			valley.lay(job[1], job[0])
+
+
+## What has come near is asked for, and what is far behind goes.
+func _look_round(cam: Camera3D, eyes: Array[Vector3]) -> void:
 	var feet := {}
 	for e in eyes:
 		var c := square(e, GROUND)
@@ -118,7 +141,8 @@ func _process(_dt: float) -> void:
 		elif Vector2(c - here).length() < STONES + 0.5 and not _stone.has(c):
 			_stone[c] = Node3D.new()
 			add_child(_stone[c])
-			valley.lay(_wood[c].stones, _stone[c])
+			for kind: int in _wood[c].stones:
+				_lying.append([_stone[c], {kind: _wood[c].stones[kind]}])
 	for c: Vector2i in _stone.keys():
 		if Vector2(c - here).length() > STONES + 2.0 or not _wood.has(c):
 			_stone[c].queue_free()
@@ -135,12 +159,6 @@ func _process(_dt: float) -> void:
 		elif d > near + 140.0 and _homes.has(i):
 			_homes[i].queue_free()
 			_homes.erase(i)
-	# Whoever travels by bell stands in the middle of it: then all at once
-	var t0 := Time.get_ticks_usec()
-	while not _build.is_empty() and (Time.get_ticks_usec() - t0 < 2500 or Vector2(_build[0][1][1] - cam.global_position.x, _build[0][1][2] - cam.global_position.z).length() < 160.0):
-		var job: Array = _build.pop_front()
-		if is_instance_valid(job[0]) and not job[0].is_queued_for_deletion():
-			_put(job[1], job[0])
 
 
 func _ask(key: Array, what: Callable) -> void:

@@ -496,7 +496,7 @@ func _sing(dt: float) -> void:
 			var n := Waysides.count("carol")
 			Game.add_xp(40)
 			story.player.hp = minf(story.player.hp + story.player.max_hp * 0.5, story.player.max_hp)
-			story.hud.banner("Es ist ein Ros entsprungen", "%d of %d places still sing" % [n, Jobs.PLACES.size()], 4.5, Look.BRASS, "music", "A rose has sprung from a tender root, in the middle of the cold winter, when half the night was gone.")
+			story.moment("place", _choir.mid, ["Es ist ein Ros entsprungen", "%d of %d places still sing" % [n, Jobs.PLACES.size()], 4.5, Look.BRASS, "music", "A rose has sprung from a tender root, in the middle of the cold winter, when half the night was gone."])
 			for line: Array in SUNG:
 				var r: Array = there.filter(func(q: Dictionary) -> bool: return q.voice == line[0])
 				if not r.is_empty() and not Game.flag("sung_" + line[0]):
@@ -633,6 +633,9 @@ func _live(p: Vector3) -> void:
 	out.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 	for o: Array in out.slice(0, maxi(room, 0)):
 		_appear(o[1], o[2])
+		# One body is a few thousandths of a second: a whole street of them is not put into one picture that somebody sees
+		if o[1].a and _new > 1.5 and not story.hud.dark():
+			break
 
 
 ## Whether the body has been read from the disk; if not, that begins now.

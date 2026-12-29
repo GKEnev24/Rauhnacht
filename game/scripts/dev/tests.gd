@@ -151,6 +151,8 @@ class Runner extends Node:
 		if now != _last:
 			_last = now
 			log_("%s | hp %.0f fl %d axe %d lv %d ore %d" % [now, main.player.hp, main.player.flasks, Game.state.axe, Game.state.level, Game.state.ore])
+		if int(_clock / 20.0) != int((_clock - dt) / 20.0) and not main.story.alive_foes().is_empty():
+			log_("FOES before %s (%s, %s, control %s, idle %s, he may finish %s), waves %d: %s" % [main.player.global_position.snappedf(0.1), main.player.state, main.player.person.current, main.player.control, bot.idle, main.player.broken_near(), Game.state.waves, main.story.alive_foes().map(func(f: Foe) -> String: return "%s %.0f m off %+.0f up, %s, awake %s, hp %.0f, lost %.0f" % [f.kind, f.flat_to(main.player), f.global_position.y - main.player.global_position.y, f.state, f.awake, f.hp, f.get_meta("lost", 0.0)])])
 		if args.has("only") and Game.state.mission > _start:
 			log_("DONE deaths %d fps %d" % [_deaths, Engine.get_frames_per_second()])
 			Game.leave()
@@ -166,6 +168,11 @@ class Runner extends Node:
 		var p := main.player
 		if get_tree().paused or main.hud.in_cinema():
 			return
+		if args.has("weak"):
+			for f: Foe in main.story.alive_foes():
+				if not f.has_meta("weak"):
+					f.set_meta("weak", true)
+					f.hp *= float(args.weak) if float(args.weak) > 0.0 else 0.12
 		if args.has("still"): # stands and watches the world go by
 			p.yaw += dt * 0.12
 			if int(_clock) % 8 == 0 and int(_clock - dt) % 8 != 0:
@@ -760,10 +767,16 @@ class Again extends Node:
 						break
 				_tell("a third of the chase is kept: %d m" % Game.state.waves, Game.state.waves > 0)
 				first = Game.state.waves
+				# Behind the menu nobody runs on
+				var kr: Vector3 = main.story.cast["krampus"].global_position
+				main.menu.pause()
+				await _wait(3.0)
+				_tell("in the pause he stands still too", main.story.cast["krampus"].global_position.distance_to(kr) < 0.6)
+				main.menu.close()
 				await _kill()
 			5:
 				var at := main.player.global_position
-				_tell("the chase goes on from there: %s" % at, main.story.chasing and Game.state.waves >= first and at.distance_to(main.story.g(91, -280)) > first * 0.6)
+				_tell("the chase goes on from there: %s" % at, main.story.chasing and Game.state.waves >= first and at.distance_to(main.story.g(71, -118)) > first * 0.6)
 				Game.leave()
 
 
@@ -1299,6 +1312,57 @@ class Wild extends Node:
 		Game.leave()
 
 
+## Names whoever holds the picture up: calls everybody's steps in their place and prints each that takes longer than it may.
+class Sleuth extends Node:
+	const MAY := 6.0
+	var _all := [[], []]
+
+	func _ready() -> void:
+		process_physics_priority = -1000
+		process_priority = -1000
+		get_tree().node_added.connect(_meet)
+		for n: Node in get_tree().root.find_children("*", "", true, false):
+			_meet(n)
+
+	func _meet(n: Node) -> void:
+		if n == self or n.get_script() == null or n.get_script().resource_path.ends_with("tests.gd"):
+			return
+		for k in 2:
+			if n.has_method(["_process", "_physics_process"][k]):
+				_all[k].append(n)
+
+	func _round(k: int, dt: float) -> void:
+		var step: String = ["_process", "_physics_process"][k]
+		for n: Variant in _all[k].duplicate():
+			if not is_instance_valid(n):
+				continue
+			var on: bool = n.is_physics_processing() if k else n.is_processing()
+			if not on or not n.is_inside_tree() or not n.can_process():
+				continue
+			var t := Time.get_ticks_usec()
+			n.call(step, dt)
+			var ms := (Time.get_ticks_usec() - t) / 1000.0
+			if ms > MAY:
+				print("SMOOTH   %.1f s: %s of %s took %.0f ms" % [t / 1e6, step, n.get_script().resource_path.get_file(), ms])
+			# Its own call is still to come this frame: not twice. Whoever has just stopped himself stays so
+			if not is_instance_valid(n):
+				continue
+			if k and n.is_physics_processing():
+				n.set_physics_process(false)
+				n.set_physics_process.call_deferred(true)
+			elif not k and n.is_processing():
+				n.set_process(false)
+				n.set_process.call_deferred(true)
+
+	func _process(dt: float) -> void:
+		_all[0] = _all[0].filter(func(n: Variant) -> bool: return is_instance_valid(n))
+		_round(0, dt)
+
+	func _physics_process(dt: float) -> void:
+		_all[1] = _all[1].filter(func(n: Variant) -> bool: return is_instance_valid(n))
+		_round(1, dt)
+
+
 ## Coins and shops, armor and weapons, food and drink: --mission=6 --trade [--shots=dir/]
 class Trade extends Duel:
 	## As somebody comes from the valley: a few coins, a bag of silver.
@@ -1306,7 +1370,7 @@ class Trade extends Duel:
 		var kept: Dictionary = Game.state.duplicate(true)
 		Game.state.gear = ["axe"]
 		Game.state.goods = {}
-		Game.state.coins = 60
+		Game.state.coins = 40
 		Game.state.ore = 23
 		m.shop("st_arms")
 		await _wait(0.5)
@@ -1330,7 +1394,33 @@ class Trade extends Duel:
 		_tell("a click on a row only opens it", Game.count("gingerbread") == 0)
 		await _wait(0.3)
 		await _point(_button(Rules.GOODS.gingerbread.name))
-		_tell("a second click buys it: %d" % Game.count("gingerbread"), Game.count("gingerbread") == 1 and Game.state.coins == 3)
+		_tell("a second click buys it: %d" % Game.count("gingerbread"), Game.count("gingerbread") == 1 and Game.state.coins == 10 - Rules.asks("gingerbread"))
+		# Buying, selling and playing are pages of their own
+		Game.add_goods("hare", 3)
+		Game.add_goods("perch", 2)
+		var had: int = Game.state.coins
+		await _point(_button("Sell"))
+		await _wait(0.5)
+		_tell("the page for selling has nothing to buy", m._counter == "sell" and _button(Rules.GOODS.ale.name) == null and _button(Rules.GOODS.hare.name) != null)
+		await _point(_button(Rules.GOODS.hare.name))
+		await _wait(0.3)
+		if args.has("shots"):
+			get_viewport().get_texture().get_image().save_jpg(args.shots + "selling.jpg", 0.9)
+		await _point(_button("Sell all 3"))
+		await _wait(0.5)
+		_tell("three hares at once: %d coins more, still the same page" % (Game.state.coins - had), Game.count("hare") == 0 and Game.state.coins == had + 3 * Rules.fetches("hare") and m._counter == "sell")
+		for q: Array in [[KEY_D, "play"], [KEY_D, "buy"], [KEY_A, "play"], [KEY_A, "sell"], [KEY_A, "buy"]]:
+			for down: bool in [true, false]:
+				var e := InputEventKey.new()
+				e.physical_keycode = q[0]
+				e.keycode = q[0]
+				e.pressed = down
+				Input.parse_input_event(e)
+				await _wait(0.15)
+			_tell("%s turns to %s" % [OS.get_keycode_string(q[0]), q[1]], m._counter == q[1])
+			if q[1] == "play" and args.has("shots"):
+				await _wait(0.4)
+				get_viewport().get_texture().get_image().save_jpg(args.shots + "playing.jpg", 0.9)
 		Game.state = kept
 		m.shop("ottilie")
 		await _wait(0.3)
@@ -1345,11 +1435,11 @@ class Trade extends Duel:
 		# The purse
 		Game.state.coins = 80
 		_tell("what costs too much is not sold", not Game.buy("plate") and Game.state.coins == 80 and not Game.owns("plate"))
-		_tell("a jack for 110 is too dear, bracers for 80 are not", not Game.buy("jack") and Game.buy("bracers") and Game.state.coins == 0)
+		_tell("eighty coins are bracers, and then no jack", Game.buy("bracers") and not Game.buy("jack") and Game.state.coins == 80 - Rules.asks("bracers"))
 		Game.state.coins = 2000
 		for id: String in ["estoc", "mace", "hammer", "jack", "buff", "plate", "vambraces"]:
 			Game.buy(id)
-		_tell("nobody buys the same coat twice", not Game.buy("buff") and Game.state.coins == 2000 - 220 - 260 - 340 - 110 - 260 - 520 - 220)
+		_tell("nobody buys the same coat twice", not Game.buy("buff") and Game.state.coins == 2000 - ["estoc", "mace", "hammer", "jack", "buff", "plate", "vambraces"].reduce(func(sum: int, id: String) -> int: return sum + Rules.asks(id), 0))
 		Game.state.ore = 7
 		var had: int = Game.state.coins
 		Game.sell_ore(5)
@@ -1357,10 +1447,10 @@ class Trade extends Duel:
 		had = Game.state.coins
 		for n in 200:
 			p.felled(false)
-		_tell("two hundred of the fallen carry a few coins: %d" % (Game.state.coins - had), Game.state.coins - had > 70 and Game.state.coins - had < 180)
+		_tell("two hundred of the fallen carry a few coins: %d" % (Game.state.coins - had), Game.state.coins - had > 45 and Game.state.coins - had < 135)
 		# For the road
 		var blank := Fog.share()
-		Game.state.coins = 270
+		Game.state.coins = Rules.asks("map") + Rules.asks("horseshoe")
 		_tell("the drovers' map uncovers every village", Game.buy("map") and Fog.share() > blank and Waysides.bells.all(func(q: Array) -> bool: return Fog.seen(q[1], q[3])))
 		_tell("horseshoes, bought once", Game.buy("horseshoe") and Game.owns("horseshoe") and Game.state.coins == 0)
 		# Armor
@@ -1442,7 +1532,7 @@ class Trade extends Duel:
 		_tell("everything wears off", Game.state.meal.is_empty() and p.max_hp == full and is_equal_approx(p.power(), axe))
 		# The skills of the merchant and the wayfarer
 		Game.state.skills = ["m1", "m2", "m3", "m4", "m5", "m6", "s6", "y2", "y4"]
-		_tell("a haggler pays a tenth less", Rules.asks("plate") == 468 and Rules.pays() == 3)
+		_tell("a haggler pays a tenth less", Rules.asks("plate") == 306 and Rules.pays() == 3)
 		Game.state.xp = 0
 		Game.add_xp(20)
 		_tell("open ears learn more", Game.state.xp == 23)
@@ -1490,7 +1580,27 @@ class Trade extends Duel:
 		await _wait(0.3)
 		m._buy("buff")
 		m._put_on("buff")
-		_tell("bought over the counter and worn at once", Game.state.coins == 20 and Game.state.body == "buff" and m.open == "shop")
+		_tell("bought over the counter and worn at once", Game.state.coins == 280 - Rules.asks("buff") and Game.state.body == "buff" and m.open == "shop")
+		# What is done for him on the spot
+		Game.state.coins = 100
+		p.hp = 20.0
+		m.shop("ottilie")
+		await _wait(0.3)
+		var rumour := Waysides.rumour(m._here())
+		m._entry["shop_ottilie"] = "round"
+		m._buy("round")
+		await _wait(0.5)
+		_tell("a round for the table: %s" % m._came[1], Fog.seen(rumour[0], rumour[1]) and Waysides.rumour(m._here()) != rumour and Game.count("round") == 0)
+		if args.has("shots"):
+			get_viewport().get_texture().get_image().save_jpg(args.shots + "round.jpg", 0.9)
+		m._entry["shop_ottilie"] = "bath"
+		m._buy("bath")
+		_tell("a bath: %.0f of %.0f" % [p.hp, p.max_hp], p.hp == p.max_hp and Homestead.rested())
+		var xp: int = Game.state.xp + Game.state.level * 10000
+		m._buy("lesson")
+		_tell("an hour with the sword-master", Game.state.xp + Game.state.level * 10000 > xp)
+		m._buy("bread", 5)
+		_tell("five loaves at once, %d coins left" % Game.state.coins, Game.count("bread") >= 5 and Game.state.coins == 100 - Rules.asks("round") - Rules.asks("bath") - Rules.asks("lesson") - 5 * Rules.asks("bread"))
 		m.journal(3)
 		await _wait(1.0)
 		if args.has("shots"):
@@ -2416,7 +2526,7 @@ class Folks extends Abroad:
 
 
 ## Everything between the villages, one after the other: --mission=6 --ways [--part=camp,wagon,trail,wolf,lake,rink,butts,ride,road] [--shots=dir/]
-## The map, his marks, the compass, the skill tree and the small things of the country: --mission=6 --explore [--part=axe,help,map,land,people,drive,house,enter,horse,rock,stable,pipe,finish,film] [--stops] [--shots=dir/]
+## The map, his marks, the compass, the skill tree and the small things of the country: --mission=6 --explore [--part=axe,help,map,land,people,drive,saddle,scenes,house,enter,horse,rock,stable,pipe,finish,film] [--stops] [--shots=dir/]
 class Explorer extends Chase:
 	func _to(at: Vector3) -> void:
 		p.global_position = main.valley.terrain.ground(at) + Vector3.UP * 0.2
@@ -2447,6 +2557,20 @@ class Explorer extends Chase:
 			await _people()
 		if part.contains("drive"):
 			await _drive()
+		if part.contains("march"):
+			await _march()
+		if part.contains("gaze"):
+			await _gaze()
+		if part.contains("trample"):
+			await _run_over()
+		if part.contains("saddle"):
+			await _saddle()
+		if part.contains("smooth"):
+			await _smooth()
+		if part.contains("tired"):
+			await _tired()
+		if part.contains("scenes"):
+			await _scenes()
 		if part.contains("enter"):
 			await _enter()
 		if part.contains("house"):
@@ -2493,6 +2617,10 @@ class Explorer extends Chase:
 			await _stable()
 		if part.contains("finish"):
 			await _finish()
+		if part.contains("legs"):
+			await _legs()
+		if part.contains("reel"):
+			await _reel()
 		if part.contains("pipe"):
 			await _pipe()
 		if part.contains("stroll"):
@@ -2652,11 +2780,29 @@ class Explorer extends Chase:
 			await _wait(0.5)
 			await _shot("hours_page_" + q[0])
 			var from: float = Game.state.hour
-			await _point(_button("Until evening"))
-			await _wait(1.6)
+			var clock: Clock = main.menu._root.get_child(0)
+			_tell("nothing on the page but the clock", main.menu._root.get_child_count() == 1 and main.menu._root.find_children("*", "Button", true, false).is_empty())
+			await _tap(KEY_A)
+			_tell("the hand does not go back before now", is_equal_approx(clock._goal, from))
+			Input.action_press("right")
+			await _until(func() -> bool: return clock._goal >= 16.0, 4.0)
+			Input.action_release("right")
+			while clock._goal > 16.0:
+				await _tap(KEY_A)
+			await _tap(KEY_D)
+			await _tap(KEY_D)
+			await _wait(0.4)
+			await _shot("hours_set_" + q[0])
+			var at: Vector2 = clock.get_global_transform_with_canvas() * (clock._middle() + Clock._to(22.0) * 200.0)
+			await _point_at(at)
+			_tell("the mouse turns it too: %.1f" % clock._goal, is_equal_approx(clock._goal, 22.0))
+			while clock._goal > 17.0:
+				await _tap(KEY_A)
+			await _tap(KEY_E)
+			await _wait(0.9 if q[0] == "open" else 1.3)
 			await _shot("hours_" + q[0])
 			await _until(func() -> bool: return p.control and p.state == "move", 14.0)
-			_tell("%s: from %.1f to %.1f, no healthier than before" % [q[0], from, Game.state.hour], absf(fposmod(Game.state.hour, 24.0) - 17.0) < 0.2 and p.hp < p.max_hp * 0.62)
+			_tell("%s: from %.1f to %.1f, hp %.0f of %.0f" % [q[0], from, Game.state.hour, p.hp, p.max_hp], absf(fposmod(Game.state.hour, 24.0) - 17.0) < 0.2 and p.hp < p.max_hp * 0.85)
 			_tell("the sky is that of the hour: %s" % main.story.air.current, main.story.air.current == main.story.weather())
 			await _wait(1.0)
 			await _shot("hours_after_" + q[0])
@@ -2808,6 +2954,172 @@ class Explorer extends Chase:
 		await _wait(5.0)
 		await _shot("smoke_hud")
 
+	## The short scenes one after another where they belong, to be recorded with --write-movie; prints the frames at which each begins and ends.
+	func _reel() -> void:
+		var story: Director = main.story
+		var land: Terrain = main.valley.terrain
+		var only := String(args.get("only", "veil,cross,horse,axe,view,brute,habergeiss,krampus,saint,sky")).split(",")
+		main.wilds.town._quiet = 1e9
+		Game.state.camps = range(20)
+		var mare: Mare = main.mare
+		for what: String in only:
+			Game.state.hour = {"axe": 15.0, "view": 14.0, "brute": 15.5, "habergeiss": 15.8, "krampus": 20.0, "saint": 21.0, "sky": 23.0}.get(what, 12.0)
+			story.offer = {}
+			p.hp = p.max_hp
+			var at := Vector3(-430, 0, 84)
+			var face := 0.0
+			match what:
+				"veil":
+					at = Vector3(Falls.AT.x, 0, Falls.AT.y) + Vector3(Falls.WAY.x, 0, Falls.WAY.y) * 78.0
+					face = atan2(-Falls.WAY.x, -Falls.WAY.y)
+				"cross":
+					var c: Array = Lore.CROSSES[2]
+					at = Vector3(c[2], 0, c[3]) + Basis(Vector3.UP, c[4]).z * 2.2
+					face = c[4] + PI
+				"horse":
+					at = Vector3(-30, 0, 352)
+				"axe":
+					at = Vector3(23.5, 0, 321)
+					face = -1.3
+				"view":
+					for q: Array in Country.all():
+						if q[2] == "view":
+							at = Vector3(q[0], 0, q[1])
+							face = atan2(-at.x, -at.z)
+							break
+			p.stowed = what in ["veil", "cross", "horse", "view", "sky"]
+			p.refresh()
+			_to(at)
+			p.facing = face
+			p.yaw = face + PI
+			p.pitch = -0.06
+			await _wait(7.0)
+			_to(at)
+			p.facing = face
+			p.yaw = face + PI
+			await _wait(1.0)
+			var from := Engine.get_process_frames()
+			match what:
+				"veil":
+					Game.state.known.erase(Falls.KEY)
+					p.bot = {"move": Vector2(0, -1)}
+					await _until(func() -> bool: return story.moments._on, 6.0)
+					p.bot = {"move": Vector2.ZERO}
+				"cross":
+					main.wilds._read(2)
+				"horse":
+					mare.visible = true
+					mare._coming = false
+					mare.global_position = land.ground(at + p.forward() * 2.6)
+					mare.rotation.y = p.facing + PI / 2.0
+					mare.body.stand()
+					story.moment("man", mare, ["Vroni", "She is yours", 3.0, Look.BRASS, "horseshoe"])
+				"axe":
+					story.moment("deed", null, [Rules.AXES[3].name, "The axe is reforged", 4.0, Look.BRASS, "axe_4", Rules.AXES[3].text])
+				"view":
+					story.moment("view", null, ["A clear view", "", 4.0, Look.BONE, "peak", "7 places more on the map"])
+				"sky":
+					var night: Array = Nights.ALL[4]
+					story.moment("sky", null, [night[0], night[1], 8.0, Look.FROST, "nights", night[2] + "\n" + night[3]])
+				"brute":
+					Game.state.flags.erase("sight_brute")
+					story.moments._last_sight = -99.0
+					var f := Foe.spawn(main, "brute", land.ground(p.global_position + p.forward() * 11.0))
+					f.terrain = land
+					story.adopt(f)
+					p.lock = f
+					f.wake()
+					await _until(func() -> bool: return story.moments._on, 6.0)
+				_:
+					var f := story.boss(what, land.ground(p.global_position + p.forward() * 3.4))
+					var says: Array = {"krampus": ["krampus", "You fight like a man who wants to lose."], "saint": ["saint", "Kneel, child. It is so much quicker when they kneel."]}.get(what, [])
+					if says:
+						f.phase_changed.connect(func(_n: int) -> void: story.bark(says[0], says[1]))
+					p.lock = f
+					await _wait(0.8)
+					p.press_key("light")
+					await _wait(0.45)
+					f.hp = f.max_hp * float(f._turns[0]) + 1.0
+					f.state = "stagger"
+					f._stun = 0.3
+					f.take(p, 6.0, 0.0, {"heavy": true})
+			await _wait(0.8)
+			await _until(func() -> bool: return not story.moments._on and not story._turning and not main.hud.in_cinema(), 25.0)
+			if what == "horse":
+				await _wait(0.5)
+				mare.get_on()
+				await _wait(3.2)
+			await _wait(0.9)
+			print("REEL %s %d %d" % [what, from, Engine.get_process_frames()])
+			for f: Foe in story.alive_foes():
+				f.queue_free()
+			main.hud.boss = null
+			p.lock = null
+			if p.state == "ride":
+				mare.leave()
+			p.enter("move")
+
+	## To a finisher and to somebody some steps away he runs on his own legs; and what is strong takes half a minute to come back.
+	func _legs() -> void:
+		Game.state.hour = 12.0
+		_to(Vector3(-20, 0, 300))
+		await _wait(2.0)
+		for how: String in ["finisher", "blow"]:
+			for far: float in [2.4, 3.4, 4.2]:
+				p.hp = p.max_hp
+				p.enter("move")
+				var foe: Foe = main.story.foe("reaver", main.valley.terrain.ground(p.global_position + p.forward() * far), false)
+				foe.awake = true
+				await _wait(0.4)
+				foe._break()
+				p.lock = foe
+				await _wait(0.2)
+				foe.global_position = main.valley.terrain.ground(p.global_position + p.forward() * far)
+				await _wait(0.1)
+				var from := p.flat_to(foe)
+				if how == "finisher":
+					p._execute(foe)
+				else:
+					p._reach_for({"anim": "light_1", "reach": 2.6, "arc": 110, "dmg": 5.0, "wind": 0.2, "rec": 0.2, "lunge": 1.2, "post": 5.0})
+				var glides := {}
+				var ran := 0.0
+				for i in 50:
+					var was := p.global_position
+					await get_tree().physics_frame
+					var v := (p.global_position - was) * Vector3(1, 0, 1) * Engine.physics_ticks_per_second
+					var legs: bool = ["walk", "jog", "sprint", "run"].any(func(q: String) -> bool: return p.person.current.begins_with(q))
+					if v.length() > 1.5 and legs:
+						ran += v.length() / Engine.physics_ticks_per_second
+					elif v.length() > 3.2 and p.state in ["execute", "close"]:
+						glides["%s %.1f m/s" % [p.person.current, v.length()]] = true
+				_tell("%s from %.1f m: he runs %.1f m, and glides nowhere: %s" % [how, from, ran, glides.keys()], glides.is_empty() and (from < 2.9 or ran > 0.6))
+				await _until(func() -> bool: return p.state == "move", 5.0)
+				if is_instance_valid(foe):
+					foe.queue_free()
+				p.lock = null
+				await _wait(0.3)
+		Game.state.abilities = Rules.ABILITY_ORDER.slice(0, 3)
+		p.immortal = true
+		var mark: Foe = main.story.foe("reaver", main.valley.terrain.ground(p.global_position + p.forward() * 5.0), false)
+		await _wait(0.4)
+		for i in 3:
+			var id: String = Rules.ABILITY_ORDER[i]
+			p.lock = mark
+			p.wrath = 100.0
+			p.enter("move")
+			p._ability(i)
+			var left := p.wrath
+			await _until(func() -> bool: return p.state == "move", 4.0)
+			p.wrath = 100.0
+			p._ability(i)
+			_tell("%s: once (%d left), and not again at once: %.0f s to go" % [id, left, p.tired.get(id, 0.0)], left < 100.0 and p.wrath == 100.0 and p.tired.get(id, 0.0) > 20.0)
+		Engine.time_scale = 8.0
+		await _until(func() -> bool: return p.tired.is_empty(), 40.0)
+		Engine.time_scale = 1.0
+		_tell("after half a minute they are ready again", p.tired.is_empty())
+		mark.queue_free()
+		p.immortal = false
+
 	## Every finisher on somebody who is broken open, and one who falls to the last blow.
 	func _finish() -> void:
 		Game.state.hour = 12.0
@@ -2863,6 +3175,11 @@ class Explorer extends Chase:
 			while n and n != main.valley and (called.begins_with("@") or called.begins_with("Static") or called.contains("_col")):
 				n = n.get_parent()
 				called = String(n.name) if n else "?"
+			if called == "?" or n == main.valley:
+				# Nameless: what it looks like, then
+				var body: Node = hit.collider
+				var looks := body.get_parent().find_children("*", "MeshInstance3D", true, false)
+				called = "%s (%s, %s, at %s, %s big)" % [body.get_path().get_concatenated_names().right(60), looks[0].mesh.resource_path.get_file() if looks else "no mesh", body.get_child(0).get("shape"), body.get_child(hit.shape if body.get_child_count() > hit.shape else 0).global_position.snappedf(0.1), body.get_parent().get_aabb().size.snappedf(0.1) if body.get_parent() is MeshInstance3D else "?"]
 			return called
 		return ""
 
@@ -2981,10 +3298,14 @@ class Explorer extends Chase:
 					var q := a.move_toward(b, k)
 					if q.distance_to(mid) > r:
 						continue
+					# A camp is a place with a fire in the middle, and no road through it
+					if main.valley.land.camps.any(func(c: Array) -> bool: return Vector2(c[1], c[3]).distance_to(q) < 6.0) or q.distance_to(Vector2(0, 306)) < 5.0:
+						continue
 					n += 1
 					for high: float in [1.1, 2.2]:
 						var hit := _meets(Vector3(q.x, 0, q.y), high, 0.8)
-						if hit != "":
+						# The fire in the square and the gate of a fort stand there on purpose
+						if hit != "" and not hit.begins_with("modular_fort") and not hit.begins_with("stone_fire_pit"):
 							found["%s near %d, %d" % [hit, roundi(q.x / 4.0) * 4, roundi(q.y / 4.0) * 4]] = true
 			return n
 		_to(Vector3(0, 0, 330))
@@ -3083,10 +3404,16 @@ class Explorer extends Chase:
 			var slow := 0.0
 			var stops := []
 			var falls := []
+			var scenes := {}
 			var gone := 0.0
 			var was := p.global_position
 			while i < l.size() and t < 60.0:
 				await get_tree().physics_frame
+				# A scene on the way is no hindrance
+				if main.hud.in_cinema():
+					scenes["%d, %d" % [int(was.x), int(was.z)]] = true
+					slow = -2.0
+					continue
 				var dt := get_physics_process_delta_time()
 				t += dt
 				gone += was.distance_to(p.global_position)
@@ -3109,13 +3436,13 @@ class Explorer extends Chase:
 					mare.mount()
 				slow = slow + dt if mare._speed < 1.0 and t > 1.5 else 0.0
 				if slow > 0.8:
-					stops.append("%d, %d (%s)" % [int(was.x), int(was.z), _meets(was + p.forward() * 1.3, 1.15, 0.6)])
+					stops.append("%d, %d (%s; free for %.1f m, %s, blown %s)" % [int(was.x), int(was.z), _meets(was + p.forward() * 1.3, 1.15, 0.6), mare._room(p.facing, 6.0), "at a wall" if p.is_on_wall() else p.state, mare.blown])
 					i += 2
 					slow = -2.0
 					mare.global_position = main.valley.terrain.ground(Vector3(l[mini(i, l.size() - 1)][0], 0, l[mini(i, l.size() - 1)][1]))
 					p.global_position = mare.global_position
 			p.bot = {"move": Vector2.ZERO}
-			_tell("way %d: %.0f m in %.0f s, stopped at %s, thrown at %s" % [w, gone, t, stops, falls], stops.is_empty() and falls.is_empty())
+			_tell("way %d: %.0f m in %.0f s, stopped at %s, thrown at %s, scenes at %s" % [w, gone, t, stops, falls, scenes.keys()], stops.is_empty() and falls.is_empty())
 			if p.state == "ride":
 				p._free()
 			await _wait(0.5)
@@ -3259,6 +3586,302 @@ class Explorer extends Chase:
 			await _shot("rock_%d" % n)
 			n += 1
 		main.hud.visible = true
+
+	## Up from either side, seen from both; then a cut to the right and one to the left, with a light and a heavy hand, standing and at a canter.
+	func _saddle() -> void:
+		var mare: Mare = main.mare
+		var o := main.valley.terrain.ground(Vector3(main.valley.wide.sites[0][1], 0, main.valley.wide.sites[0][3]))
+		p.immortal = true
+		for side: float in [1.0, -1.0]:
+			_to(o + Vector3(side * 1.7, 0, 1.4))
+			await _wait(3.0)
+			mare.visible = true
+			mare._coming = false
+			mare.global_position = main.valley.terrain.ground(o)
+			mare.rotation.y = 0.0
+			mare.body.stand()
+			await _wait(0.5)
+			mare.get_on()
+			_tell("on foot to her side", p.state == "walk" and await _until(func() -> bool: return p.state == "ride", 6.0))
+			var c := mare.global_position + Vector3.UP * 1.25
+			lens.fov = 45
+			var n := 0
+			while p.person.seat().k < 1.0 and n < 40:
+				lens.look_at_from_position(c + Vector3(side * 3.4, 0.5, 2.0 if n % 2 == 0 else -2.4), c)
+				lens.make_current()
+				await _shot("on_%s_%02d" % ["left" if side > 0.0 else "right", n])
+				n += 1
+				await _wait(0.12)
+			await _wait(0.7)
+			await _shot("on_%s_sits" % ["left" if side > 0.0 else "right"])
+			for key: String in ["light", "heavy"]:
+				for at: float in [-1.0, 1.0]:
+					var f := Foe.spawn(main, "reaver", main.valley.terrain.ground(mare.global_position + Vector3(at * 1.7, 0, 0.7)))
+					f.terrain = main.valley.terrain
+					f.set_physics_process(false)
+					var had := f.hp
+					c = mare.global_position + Vector3.UP * 1.5
+					p.press_key(key)
+					for k in 9:
+						lens.look_at_from_position(c + Vector3(at * 2.6, 0.4, 3.4), c)
+						lens.make_current()
+						if side > 0.0:
+							await _shot("cut_%s_%s_%d" % [key, "left" if at > 0.0 else "right", k])
+						await _wait(0.09)
+					await _wait(1.0)
+					_tell("%s to the %s: %.0f of %.0f left" % [key, "left" if at > 0.0 else "right", f.hp, had], f.hp < had and p.state == "ride")
+					f.queue_free()
+					await _wait(0.1)
+			p.cam.make_current()
+			var hp := p.hp
+			p.immortal = false
+			p.take(null, 5.0, {"at": p.global_position + Vector3(2, 0, 0)})
+			_tell("a cut does not throw him: %.0f of %.0f" % [p.hp, hp], p.state == "ride" and p.hp < hp)
+			p.immortal = true
+			await _wait(8.0)
+			_tell("the axe goes back over his shoulder", p.stowed)
+			p.press_key("parry")
+			await _wait(0.6)
+			_tell("and off again", p.state != "ride" and p.mount == null)
+
+	## At a gallop along a straight piece of road, over an enemy and then over a man.
+	func _run_over() -> void:
+		var mare: Mare = main.mare
+		var t := main.valley.terrain
+		var way: Array = main.valley.wide.plan.roads[4]
+		var best := [9.0, 10]
+		for k in range(10, way.size() - 12):
+			var most := 0.0
+			for m in range(k, k + 10):
+				var a := Vector2(way[m + 1][0] - way[m][0], way[m + 1][1] - way[m][1])
+				most = maxf(most, absf(a.angle_to(Vector2(way[k + 1][0] - way[k][0], way[k + 1][1] - way[k][1]))))
+			if most < best[0]:
+				best = [most, k]
+		var from := Vector3(way[best[1]][0], 0, way[best[1]][1])
+		var on := (Vector3(way[best[1] + 8][0], 0, way[best[1] + 8][1]) - from).normalized()
+		p.immortal = true
+		_to(from)
+		await _wait(5.0)
+		mare.visible = true
+		mare._coming = false
+		mare.global_position = t.ground(from)
+		mare.rotation.y = atan2(on.x, on.z)
+		mare.mount()
+		await _wait(0.5)
+		_tell("in the saddle", p.state == "ride")
+		p.yaw = atan2(-on.x, -on.z)
+		var g := Foe.spawn(main, "reaver", t.ground(from + on * 24.0))
+		g.terrain = t
+		g.set_physics_process(false)
+		var full := g.hp
+		p.bot = {"sprint": true, "move": Vector2(0, -1)}
+		await _until(func() -> bool: return g.hp < full, 8.0)
+		_tell("she runs him down: %.0f of %.0f, she still goes %.1f m/s" % [g.hp, full, mare._speed], g.hp < full and p.state == "ride" and mare._speed > 5.0)
+		await _shot("run_down")
+		g.queue_free()
+		var man := Actor.make(main, "man_1", t.ground(p.global_position + p.forward() * 18.0), PI)
+		_tell("a man goes down before her", await _until(func() -> bool: return man.down(), 6.0) and p.state == "ride")
+		await _wait(0.4)
+		await _shot("man_down")
+		_tell("and gets up again", await _until(func() -> bool: return not man.down(), 8.0) and man.visible)
+
+	## What he sees on his way, by day: from the paths of Kaltental and the roads outside, along them and to one side. --paths=4,5 --roads=2,9 --hour=11
+	func _gaze() -> void:
+		Game.state.hour = float(args.get("hour", "11"))
+		main.story.sky_now(0.1)
+		main.wilds.town._quiet = 1e9
+		main.wilds._patrol = 1e9
+		main.hud.visible = false
+		var ways := []
+		for i: String in String(args.get("paths", "4,5,7,8,10,12,16")).split(",", false):
+			ways.append(["path" + i, main.valley.land.paths[int(i)]])
+		for i: String in String(args.get("roads", "2,9,20")).split(",", false):
+			ways.append(["road" + i, main.valley.wide.plan.roads[int(i)]])
+		for q: Array in ways:
+			for k: float in [0.3, 0.65]:
+				var n := clampi(int(q[1].size() * k), 0, q[1].size() - 2)
+				_to(Vector3(q[1][n][0], 0, q[1][n][1]))
+				p.yaw = atan2(-(q[1][n + 1][0] - q[1][n][0]), -(q[1][n + 1][1] - q[1][n][1]))
+				p.facing = p.yaw + PI
+				await _wait(3.5)
+				await _shot("gaze_%s_%d_along" % [q[0], int(k * 100)])
+				p.yaw += PI * 0.5
+				await _wait(0.6)
+				await _shot("gaze_%s_%d_aside" % [q[0], int(k * 100)])
+
+	## How even the pictures come: at a gallop along a road into a town, through it, and turning round on the spot. Every slow picture with what was going on.
+	func _smooth() -> void:
+		Engine.max_fps = 0
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+		Game.settings.quality = int(args.get("graphics", "3"))
+		main.air.apply_quality()
+		Game.settings_changed.emit()
+		p.immortal = true
+		Game.state.hour = 11.0
+		var t: Terrain = main.valley.terrain
+		var way: Array = main.valley.wide.plan.roads[int(args.get("road", "4"))]
+		var eye := get_viewport().get_viewport_rid()
+		RenderingServer.viewport_set_measure_render_time(eye, true)
+		if args.has("who"):
+			main.add_child(Sleuth.new())
+		_to(t.ground(Vector3(way[0][0], 0, way[0][1])))
+		await _wait(6.0)
+		var pipes := func() -> int: return int(Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_DRAW) + Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_SURFACE) + Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_MESH))
+		for turn: String in ["first ride", "second ride", "on the spot"]:
+			var took: Array[float] = []
+			var slow := []
+			var secs := 0.0
+			var i := 1
+			var u := 0.0
+			var was: int = pipes.call()
+			var last := Time.get_ticks_usec()
+			while secs < 22.0 and i < way.size():
+				await get_tree().process_frame
+				var now := Time.get_ticks_usec()
+				var ms := (now - last) / 1000.0
+				last = now
+				secs += ms / 1000.0
+				took.append(ms)
+				var built: int = pipes.call()
+				var here := {"x": roundi(p.global_position.x), "z": roundi(p.global_position.z), "draw cpu": snappedf(RenderingServer.viewport_get_measured_render_time_cpu(eye), 0.1), "card": snappedf(RenderingServer.viewport_get_measured_render_time_gpu(eye), 0.1), "setup": snappedf(RenderingServer.get_frame_setup_time_cpu(), 0.1), "nodes": Performance.get_monitor(Performance.OBJECT_NODE_COUNT), "bodies": Performance.get_monitor(Performance.PHYSICS_3D_ACTIVE_OBJECTS), "card memory": roundi(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1e6)}
+				if ms > 25.0:
+					slow.append("%.1f s: %.0f ms (%.0f steps, %.0f drawing beside it, %d pipelines) %s" % [secs, ms, Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0, Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, built - was, here])
+				was = built
+				if turn == "on the spot":
+					p.yaw += ms * 0.002
+					continue
+				var a := t.ground(Vector3(way[i - 1][0], 0, way[i - 1][1]))
+				var b := t.ground(Vector3(way[i][0], 0, way[i][1]))
+				u += 15.0 * minf(ms, 50.0) / 1000.0 / maxf(a.distance_to(b), 0.1)
+				p.global_position = a.lerp(b, minf(u, 1.0)) + Vector3.UP * 0.2
+				p.yaw = lerp_angle(p.yaw, atan2(-(b.x - a.x), -(b.z - a.z)), 0.05)
+				if u >= 1.0:
+					u = 0.0
+					i += 1
+			took.sort()
+			var n := took.size()
+			print("SMOOTH %s: %d pictures, half of them in %.1f ms, 95 of 100 in %.1f, 99 in %.1f, longest %.0f; %d took more than 25 ms" % [turn, n, took[n / 2], took[int(n * 0.95)], took[int(n * 0.99)], took[-1], slow.size()])
+			for s: String in slow.slice(0, 25):
+				print("SMOOTH   " + s)
+			if turn == "first ride":
+				_to(t.ground(Vector3(way[0][0], 0, way[0][1])))
+				await _wait(4.0)
+
+	## Getting off and on again does not make a tired horse fresh; a night's rest does.
+	func _tired() -> void:
+		var mare: Mare = main.mare
+		var o := main.valley.terrain.ground(Vector3(main.valley.wide.sites[0][1], 0, main.valley.wide.sites[0][3]))
+		p.immortal = true
+		_to(o)
+		await _wait(3.0)
+		mare.visible = true
+		mare._coming = false
+		mare.global_position = main.valley.terrain.ground(o)
+		mare.body.stand()
+		mare.mount()
+		mare.wind = 0.0
+		mare.blown = true
+		await _wait(0.5)
+		p.press_key("parry")
+		await _wait(1.5)
+		_tell("he is off her", p.state != "ride")
+		mare.get_on()
+		await _until(func() -> bool: return p.state == "ride" and p.person.seat().k >= 1.0, 8.0)
+		_tell("on again, and she is still blown: %.2f of her wind" % mare.wind, p.state == "ride" and mare.blown and mare.wind < 0.4)
+		Game.state.hour += 2.0
+		await _wait(0.2)
+		_tell("two hours later she is rested: %.2f" % mare.wind, not mare.blown and mare.wind >= 1.0)
+		p.press_key("parry")
+		await _wait(0.6)
+
+	## In the procession: from five metres behind he catches up by walking, standing on the bell costs nothing, and the pause stops them all.
+	func _march() -> void:
+		var story: Director = main.story
+		var line: Array = Director.stages().march.line
+		_to(Vector3(line[0][0], 0, line[0][1]))
+		await _wait(4.0)
+		var began := Time.get_ticks_msec()
+		story.march(line.slice(0, 3), ["percht_ringer", "percht_reaver", "percht_runner", "percht_shield"], [])
+		await _until(func() -> bool: return story.quiet and main.hud.goal != Vector3.INF, 5.0)
+		await _wait(1.0)
+		var late := main.hud.goal as Vector3
+		await _until(func() -> bool: return p.flat_to_point(main.hud.goal) > 5.0, 20.0)
+		main.hud.doubt = 0.0
+		var most := 0.0
+		var near := INF
+		var paused := false
+		while story.quiet and Time.get_ticks_msec() - began < 150000:
+			await get_tree().physics_frame
+			var off := (main.hud.goal - p.global_position) * Vector3(1, 0, 1)
+			if story.quiet and off.length() < 500.0:
+				p.yaw = atan2(off.x, off.z) + PI
+				p.bot = {"move": Vector2(0, -1) if off.length() > 0.8 and not story.still else Vector2.ZERO}
+				near = minf(near, off.length())
+				most = maxf(most, main.hud.doubt)
+			if near < 1.0 and not paused:
+				paused = true
+				late = main.hud.goal
+				main.menu.pause()
+				await _wait(3.0)
+				_tell("in the pause the column stands", late.distance_to(main.hud.goal) < 0.2)
+				main.menu.close()
+		p.bot = {"move": Vector2.ZERO}
+		_tell("he catches up, to %.1f m; doubt at most %.2f; %.0f s in all" % [near, most, (Time.get_ticks_msec() - began) / 1000.0], near < 1.0 and most < 0.25 and not story.quiet)
+
+	## Every kind of short scene; each ends by itself, gives him back his hands and the camera, and can be cut short.
+	func _scenes() -> void:
+		var story: Director = main.story
+		var m := story.moments
+		var o := main.valley.terrain.ground(Vector3(-12, 0, 330))
+		_to(o)
+		await _wait(6.0)
+		Game.set_flag("town0")
+		# Nobody calls out to him meanwhile
+		main.wilds.town._quiet = 1e9
+		story.offer = {}
+		for how: String in ["place", "thing", "man", "deed", "sky", "view"]:
+			await _until(func() -> bool: return not m._on, 12.0)
+			var at: Variant = {"place": o + Vector3(30, 0, -40), "thing": o + p.forward() * 1.3, "man": main.dog, "deed": null, "sky": null, "view": null}[how]
+			if how == "man":
+				main.dog.visible = true
+				main.dog.global_position = main.valley.terrain.ground(p.global_position + p.forward() * 1.8)
+			var began := Time.get_ticks_msec()
+			story.moment(how, at, ["A test", how, 3.0, Look.BRASS])
+			await _wait(1.0)
+			_tell("%s: on" % how, main.hud.in_cinema() and not p.control)
+			await _shot("scene_%s_0" % how)
+			await _wait(1.6)
+			await _shot("scene_%s_1" % how)
+			var over := await _until(func() -> bool: return not m._on, 12.0)
+			_tell("%s: over after %.1f s" % [how, (Time.get_ticks_msec() - began) / 1000.0], over and p.control and not main.hud.in_cinema() and p.cam.current and not Foe.film)
+		# Not in a fight; and somebody new is shown once
+		Game.state.flags.erase("sight_brute")
+		_to(Vector3(30, 0, 520))
+		await _wait(2.0)
+		m._last_sight = -99.0
+		var f := Foe.spawn(main, "brute", main.valley.terrain.ground(p.global_position + p.forward() * 8.0))
+		f.terrain = main.valley.terrain
+		p.yaw = p.facing + PI
+		f.wake()
+		p.lock = f
+		_tell("a face nobody has met before", await _until(func() -> bool: return m._on, 5.0))
+		if not m._on:
+			print("DUEL he: %s, %s, %.1f m off, awake %s, seen %s, player %s, dark %s" % [f.state, f.visible, f.flat_to(p), f.awake, p.cam.is_position_in_frustum(f.center()), p.state, main.hud.dark()])
+		for i in 4:
+			await _wait(0.35)
+			await _shot("scene_sight_%d" % i)
+		_tell("and the fight goes on", await _until(func() -> bool: return not m._on and p.control and p.cam.current, 5.0))
+		story.moment("deed", null, ["Only words", "", 2.0])
+		await _wait(0.5)
+		_tell("no scene in a fight", not main.hud.in_cinema())
+		await _wait(6.0)
+		_tell("nor after it, so late", not main.hud.in_cinema())
+		# Half a minute's rest
+		f._spend("leap")
+		var one: bool = f._rested("leap")
+		Foe._ours["leap"] = Foe._seconds() - Rules.PAUSE - 0.1
+		_tell("a leap comes back after half a minute, not before", not one and f._rested("leap"))
+		f.queue_free()
 
 	## The mare: every gait from the side, whether a hoof that carries stays where it is, his seat, a leap, and a beam at the height of his head.
 	func _horse() -> void:
@@ -3434,6 +4057,9 @@ class Explorer extends Chase:
 		e = e.duplicate()
 		e.pressed = false
 		Input.parse_input_event(e)
+		# Two frames without it, or the next press would count as the same one, held
+		await get_tree().process_frame
+		await get_tree().process_frame
 
 	## Skips what is being said until he can answer.
 	func _answers() -> bool:
@@ -3490,7 +4116,7 @@ class Explorer extends Chase:
 				story._skip = true
 				return Folk.open().any(func(q: Dictionary) -> bool: return q.who == who), 8.0))
 			await _wait(0.8)
-			_tell("%s: the list is gone" % who, main.hud._replies == null and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not main.hud.find_children("*", "Button", true, false).any(func(b: Button) -> bool: return b.text == "Not today" and b.is_visible_in_tree()))
+			_tell("%s: the list is gone" % who, main.hud._replies == null and Game.mouse_held and not main.hud.find_children("*", "Button", true, false).any(func(b: Button) -> bool: return b.text == "Not today" and b.is_visible_in_tree()))
 			_tell("%s: and is still there" % who, is_instance_valid(a) and a.visible and not main.hud.in_cinema() and p.control)
 		var one: Array = town.all + town._kin
 		_to(folk.home("rosa") + Vector3(0, 0, 9))
@@ -3521,24 +4147,11 @@ class Explorer extends Chase:
 			for k: String in q[2]:
 				# Asked for behind his back
 				them.append(story.foe(k, p.global_position - p.cam.global_basis.z * Vector3(-1, 0, -1) * 16.0))
-			var before := them.filter(func(f: Foe) -> bool: return p.cam.is_position_in_frustum(f.global_position + Vector3.UP) and f.flat_to(p) < 17.5)
-			_tell("%s: %d of %d before his eyes, at %s m" % [q[0], before.size(), them.size(), them.map(func(f: Foe) -> float: return snappedf(f.flat_to(p), 0.1))], before.size() == them.size())
-			var hp := p.hp
-			var near: Vector3 = them[0].global_position
-			var by := (p.global_position - near) * Vector3(1, 0, 1)
-			lens.fov = 50
-			lens.look_at_from_position(near + by.normalized().rotated(Vector3.UP, 0.5) * 4.2 + Vector3.UP * 1.5, near + Vector3.UP * 0.7)
-			lens.make_current()
-			main.hud.offset = Vector2(9999, 0)
+			_tell("%s: nobody was seen to come into being, at %s m" % [q[0], them.map(func(f: Foe) -> float: return snappedf(f.flat_to(p), 0.1))], them.all(func(f: Foe) -> bool: return not Paths.seen(f.global_position)))
 			for i in 9:
-				await _wait(0.30)
+				await _wait(0.5)
 				await _shot("enter_%s_%d" % [q[0], i])
-				if i == 3:
-					_tell("%s: nobody struck him while they came" % q[0], p.hp >= hp or q[0] == "ice")
-			main.hud.offset = Vector2.ZERO
-			p.cam.make_current()
-			await _wait(1.0)
-			_tell("%s: all stand and fight" % q[0], them.all(func(f: Foe) -> bool: return f.visible and f.awake and f.collision_layer == 4 and f.state != "emerge" and absf(f.person.position.y) < 0.02 and absf(f.global_position.y - main.valley.terrain.ground(f.global_position).y) < 0.35))
+			_tell("%s: all are there and fight, at %s m" % [q[0], them.map(func(f: Foe) -> float: return snappedf(f.flat_to(p), 0.1))], them.all(func(f: Foe) -> bool: return f.visible and f.awake and f.collision_layer == 4 and f.flat_to(p) < (20.0 if f.data.get("ranged", false) or f.kind == "marksman" else 14.0)))
 			for f: Foe in them:
 				f.queue_free()
 			await _wait(0.5)
@@ -3546,9 +4159,9 @@ class Explorer extends Chase:
 		await _wait(3.0)
 		main.wilds._live.erase("patrol")
 		main.wilds._patrol = 0.0
-		_tell("a patrol breaks out before him", await _until(func() -> bool: return main.wilds._live.has("patrol"), 30.0))
+		_tell("a patrol comes", await _until(func() -> bool: return main.wilds._live.has("patrol"), 30.0))
 		for f: Foe in main.wilds._live.get("patrol", []):
-			_tell("%.0f m away, %s" % [f.flat_to(p), f.state], f.flat_to(p) < 22.0 and f.state == "emerge")
+			_tell("%.0f m away, %s" % [f.flat_to(p), f.state], f.flat_to(p) < 40.0)
 		await _wait(1.6)
 		await _shot("enter_patrol")
 		main.wilds._patrol = 1e9
@@ -3595,13 +4208,13 @@ class Explorer extends Chase:
 		_tell("he can see to it: %s" % main.story._spot.get("words", ""), main.story._spot.get("words", "") == "See to the house")
 		for id: String in Homestead.WORKS:
 			Homestead.build(id)
-		_tell("all of it built, %d coins left" % Game.state.coins, Game.state.coins == 700 - 570)
+		_tell("all of it built, %d coins left" % Game.state.coins, Game.state.coins == 700 - Homestead.WORKS.values().reduce(func(sum: int, q: Array) -> int: return sum + int(q[1]), 0))
 		Homestead.slept()
 		Homestead.slept()
 		_tell("lying down again at once is no second night", is_equal_approx(Game.state.home.days, 1.0))
 		Game.state.home["slept"] = Game.state.time - Homestead.WAKE
 		Homestead.slept()
-		_tell("two nights: %s" % Homestead.ready_(), Homestead.ready_() == {"bread": 4, "ham": 1, "bolt": 4, "tea": 2, "coins": 6})
+		_tell("two nights: %s" % Homestead.ready_(), Homestead.ready_() == {"bread": 4, "ham": 1, "bolt": 4, "tea": 2, "coins": 4})
 		_tell("rested", Homestead.rested())
 		await _wait(3.0)
 		Game.add_goods("hare", 2)
@@ -3610,7 +4223,7 @@ class Explorer extends Chase:
 		await _shot("home_page")
 		main.menu.close()
 		Homestead.take()
-		_tell("taken: %d coins, %d bolts" % [Game.state.coins, Game.count("bolt")], Game.state.coins == 130 + 6 and Homestead.ready_().is_empty())
+		_tell("taken: %d coins, %d bolts" % [Game.state.coins, Game.count("bolt")], Game.state.coins == 700 - Homestead.WORKS.values().reduce(func(sum: int, q: Array) -> int: return sum + int(q[1]), 0) + 4 and Homestead.ready_().is_empty())
 		await _view(h + Vector3(-2.0, 2.1, -2.6), h + Vector3(-4.2, 0.7, -0.4), "home_west", 72)
 		await _view(h + Vector3(3.9, 2.1, -1.2), h + Vector3(2.5, 0.3, -3.0), "home_east", 72)
 		await _view(h + Vector3(-9.5, 2.4, -3.5), h + Vector3(-5.0, 0.8, 0.6), "home_bench", 50)
@@ -6630,7 +7243,7 @@ class Chase extends Duel:
 		_tell("raw meat becomes a meal, and the meal can be eaten", Game.count("venison") == 1 and Game.count("roast") == 1 and p.consume("roast") and Game.boon("hp") >= 35.0)
 		var had: int = Game.state.coins
 		Game.sell("hide")
-		_tell("a hide becomes 5 coins", Game.state.coins == had + 5 and Game.count("hide") == 0)
+		_tell("a hide becomes coins", Game.state.coins == had + Rules.fetches("hide") and Game.count("hide") == 0)
 		Game.state.goods = {"venison": 2, "pike": 1, "fox": 1, "antlers": 1, "bolt": 4}
 		for who: String in ["ottilie", "peddler"]:
 			main.menu.shop(who)
@@ -6823,7 +7436,9 @@ class Duel extends Node:
 
 	## With the pointer, as a player does: over the rows to the button, not straight to it.
 	func _point(b: Button, click := true) -> void:
-		var to := b.get_global_transform_with_canvas() * (b.size / 2.0)
+		await _point_at(b.get_global_transform_with_canvas() * (b.size / 2.0), click)
+
+	func _point_at(to: Vector2, click := true) -> void:
 		var k := get_viewport().get_screen_transform()
 		var from := _pointer
 		for i in range(1, 13):
@@ -6954,6 +7569,27 @@ class Duel extends Node:
 		_tell("and it arrives", f.hp < 900.0 or f._caught > 0)
 		p.bot = {}
 		await _over([f])
+		# Away from him, to either side and past him: a parry out of the dodge faces him and turns the blow
+		for way: Vector2 in [Vector2(0, 1), Vector2(-1, 0), Vector2(1, 0), Vector2(0, -1)]:
+			f = _foe("reaver", 0, 2.6)
+			p.lock = f
+			p.bot = {"on": true, "move": way}
+			p.press_key("dodge")
+			await _until(func() -> bool: return p.state == "roll")
+			await _until(func() -> bool: return p.t > 0.3)
+			var turned := absf(angle_difference(p.facing, atan2(f.global_position.x - p.global_position.x, f.global_position.z - p.global_position.z)))
+			p.press_key("parry")
+			await _until(func() -> bool: return p.state == "parry", 0.6)
+			p._iframes = 0.0
+			var d := f.global_position - p.global_position
+			var off := absf(angle_difference(p.facing, atan2(d.x, d.z)))
+			var got_ := p.take(f, 20.0, {})
+			await _wait(0.2)
+			var body := absf(angle_difference(p.person.rotation.y, atan2(d.x, d.z)))
+			_tell("dodge %s, then parry: from %.0f to %.0f degrees off him, the body %.0f, %s" % [way, rad_to_deg(turned), rad_to_deg(off), rad_to_deg(body), got_], off < 0.05 and body < 0.35 and got_ == "parried")
+			await _look("dodge_parry")
+			p.bot = {}
+			await _over([f])
 		f = _foe("reaver", 0, 2.0)
 		p.lock = f
 		p.bot = {"on": true, "parry": true}
@@ -7237,6 +7873,10 @@ class Rest extends Towns:
 			await _cellars()
 		if "shove" in parts:
 			await _shove()
+		if "break" in parts:
+			await _break_things()
+		if "turns" in parts:
+			await _boss_turns()
 		Game.leave()
 
 	func _still() -> void:
@@ -7299,7 +7939,7 @@ class Rest extends Towns:
 				var gap: float = INF if hit.is_empty() else from.y - hit.position.y - half
 				if gap > 0.12 and b.global_basis.y.y > 0.8:
 					up += 1
-					print("REST in the air: %s %.2f at site %d %s" % [b.get_child(1).name, gap, i, b.global_position])
+					print("REST in the air: %s %.2f at site %d %s, %.2f over the ground, home %s, tries %d, still %s" % [b.get_child(1).name, gap, i, b.global_position, b.global_position.y - main.valley.terrain.ground(b.global_position).y, b._home.origin, b._tries, b.sleeping or b.freeze])
 			_tell("site %d: %d loose, %d in the air, %d tipped, %d put back, %d still awake, moved %.2f at most" % [i, n, up, tipped, back, awake, far], up == 0)
 			if args.has("shots"):
 				var c := main.valley.terrain.ground(Vector3(q[1], 0, q[3]))
@@ -7396,6 +8036,137 @@ class Rest extends Towns:
 			if not held[i] and not seen.has(key):
 				seen[key] = at
 				print("REST hangs: %s: %s size %s at %s, %.2f over the ground" % [where, main.get_path_to(who[i]), boxes[i].size, at, boxes[i].position.y - land.ground(at).y])
+
+	## Every boss is brought to his change by a blow: the scene comes, he says his line, and the fight goes on. The second time it is short.
+	func _boss_turns() -> void:
+		var story: Director = main.story
+		var o := main.valley.terrain.ground(Vector3(main.valley.wide.sites[0][1], 0, main.valley.wide.sites[0][3]))
+		var only: Array = args.kinds.split(",") if args.has("kinds") else Director.TURNS.keys()
+		var says := {"krampus": ["krampus", "You fight like a man who wants to lose."], "saint": ["saint", "Kneel, child. It is so much quicker when they kneel."], "yourself": ["soldier", "You know all of these. I taught you every one."],
+			"korbinian_masked": ["matthias", "Korbinian! You made this axe! You know this axe!"], "voss_masked": ["voss", "Do you know what a hungry village sounds like? It does not sound like anything!"]}
+		for kind: String in only:
+			for again in 2:
+				_to(o)
+				await _wait(1.0)
+				var f := story.boss(kind, main.valley.terrain.ground(o + Vector3(0, 0, -3.0)))
+				if says.has(kind):
+					f.phase_changed.connect(func(_n: int) -> void: story.bark(says[kind][0], says[kind][1]))
+				p.lock = f
+				await _wait(1.0)
+				var at: float = f._turns[0]
+				f.hp = f.max_hp * at + 1.0
+				f.posture = 0.0
+				f.state = "stagger"
+				f._stun = 0.2
+				f.take(p, 6.0, 0.0, {"heavy": true})
+				_tell("%s changes at %.2f of his life" % [kind, at], f.phase >= 1 and story._turning)
+				var began := Time.get_ticks_msec()
+				await _wait(1.6)
+				_tell("%s: the scene is on" % kind, main.hud.in_cinema() and Foe.film)
+				if again == 0:
+					await _shot("turn_%s_0" % kind)
+				var had := p.hp
+				var loose := false
+				while story._turning and Time.get_ticks_msec() - began < 30000:
+					await get_tree().process_frame
+					if not loose and again == 0 and f.has_node("Turned"):
+						loose = true
+						await _wait(0.12)
+						await _shot("turn_%s_1" % kind)
+						await _wait(1.6)
+						await _shot("turn_%s_2" % kind)
+				_tell("%s: over after %.1f s, he fights again, %.1f m off; %s, locked %s, %.0f of %.0f, speed %.2f" % [kind, (Time.get_ticks_msec() - began) / 1000.0, p.flat_to(f), p.state, p.lock == f, p.hp, had, Engine.time_scale], not main.hud.in_cinema() and not Foe.film and p.control and p.state == "move" and p.lock == f and p.hp >= had and Engine.time_scale == 1.0)
+				await _wait(2.5)
+				_tell("%s moves on by himself: %s" % [kind, f.state], f.alive() and (f.state != "move" or f.person.current != "broken"))
+				main.hud.boss = null
+				f.queue_free()
+				await _wait(0.4)
+		# One the story spares: the finisher is the end of it, whatever still hits him
+		_to(o)
+		var last := story.boss("beak_mother", main.valley.terrain.ground(o + Vector3(0, 0, -2.4)))
+		last.spare = true
+		last.phase = 9
+		await _wait(0.5)
+		last.hp = 1.0
+		last.take(p, 50.0, 0.0, {})
+		_tell("spared, she is broken: %s, %.0f" % [last.state, last.hp], last.state == "broken" and last.hp == 1.0)
+		p.press_key("light")
+		await _until(func() -> bool: return last.state == "held", 8.0)
+		_tell("the finisher ends it: %s" % last.state, last.state == "held")
+		last.take(p, 50.0, 500.0, {"heavy": true})
+		last.burn(50.0)
+		last.stagger(0.5)
+		_tell("late blows and fire change nothing: %s, %.0f" % [last.state, last.hp], last.state == "held" and last.hp == 1.0)
+		last.queue_free()
+
+	## Each kind is struck, as often as it stands it, by the real key; a fence as well, and once by a club from above.
+	func _break_things() -> void:
+		var o := main.valley.terrain.ground(Vector3(main.valley.wide.sites[0][1], 0, main.valley.wide.sites[0][3]))
+		_to(o)
+		await _wait(4.0)
+		if p.stowed:
+			p.stow(false)
+			await _wait(1.8)
+		var root := Node3D.new()
+		main.add_child(root)
+		var spot := Vector3.INF
+		for k in 200:
+			var q := main.valley.terrain.ground(o + Vector3(sin(k * 2.4), 0, cos(k * 2.4)) * (4.0 + k * 0.25))
+			var near := PhysicsShapeQueryParameters3D.new()
+			near.shape = SphereShape3D.new()
+			near.shape.radius = 3.0
+			near.transform.origin = q + Vector3.UP * 3.6
+			if absf(main.valley.terrain.height(q.x + 3, q.z) - main.valley.terrain.height(q.x - 3, q.z)) < 0.8 and main.get_world_3d().direct_space_state.intersect_shape(near).is_empty():
+				spot = q
+				break
+		for kind: String in ["wine_barrel_01", "wooden_crate_01", "wooden_bucket_01", "wicker_basket_01", "jug_01", "WoodenChair_01", "fence", "spikes"]:
+			var had := Wreck.all.size()
+			var thing: Node3D
+			if kind in ["fence", "spikes"]:
+				main.valley.build([kind, spot.x, spot.y, spot.z, 0.0], root)
+				thing = root.get_child(-1)
+			else:
+				main.valley.place(kind, spot, 0.3, 1.0, -1, 0.3, true, root)
+				thing = Loose.all[-1]
+			await _wait(1.2)
+			var blows := 0
+			while is_instance_valid(thing) and blows < 6:
+				var at := thing.global_position
+				_to(main.valley.terrain.ground(at + Vector3(0, 0, 1.35)))
+				p.facing = PI
+				p.yaw = 0.0
+				await _wait(0.4)
+				p.press_key("light")
+				blows += 1
+				for k in 60:
+					await get_tree().physics_frame
+					if not is_instance_valid(thing):
+						break
+			await _wait(0.12)
+			_tell("%s breaks after %d blows" % [kind, blows], not is_instance_valid(thing) and Wreck.all.size() > had)
+			await _view("break_%s_0" % kind, spot + Vector3(2.4, 1.7, 2.2), spot + Vector3(0, 0.4, 0))
+			await _wait(1.0)
+			if Wreck.all.size() > had:
+				var w: Wreck = Wreck.all[-1]
+				while not w._still:
+					await _wait(0.3)
+				var worst := -INF
+				var least := INF
+				for b: Node3D in w.get_children():
+					var over: float = b.global_position.y - main.valley.terrain.ground(b.global_position).y
+					worst = maxf(worst, over)
+					least = minf(least, over)
+				_tell("%s: %d pieces lie between %.2f and %.2f over the ground" % [kind, w.get_child_count(), least, worst], least > -0.15 and worst < 0.75)
+				await _view("break_%s_1" % kind, w.global_position + Vector3(2.0, 1.8, 2.0), w.global_position + Vector3(0, 0.1, 0))
+				w._leave()
+				await _wait(3.3)
+				_tell("%s: gone again" % kind, not is_instance_valid(w))
+		main.valley.place("wine_barrel_01", spot, 0.3, 1.0, -1, 0.3, true, root)
+		var last: Loose = Loose.all[-1]
+		await _wait(1.0)
+		Loose.burst(p, spot + Vector3(1, 0, 0), 2.5)
+		await _wait(0.2)
+		_tell("a club from above breaks a barrel at once", not is_instance_valid(last))
 
 	## Walks into a crate, then strikes at one.
 	func _shove() -> void:

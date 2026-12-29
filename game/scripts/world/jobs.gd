@@ -115,7 +115,7 @@ static func _raid(folk: Folk, i: int, rng: RandomNumberGenerator) -> Dictionary:
 	var t: Array = RAIDS[rng.randi() % RAIDS.size()]
 	var m: int = Game.state.mission
 	var kinds: Array = [["runner", "runner", "reaver"], ["reaver", "marksman", "runner"], ["shield", "runner", "runner"]] if m < 8 else [["reaver", "ringer", "runner", "runner"], ["brute", "runner", "marksman"], ["shield", "reaver", "marksman", "runner"]]
-	return _job(i, t[1], t[2], "camp", 18 + mini(m, 20) / 2 + rng.randi() % 5, 75, [{"at": at, "foes": kinds[rng.randi() % kinds.size()], "thing": t[0], "next": "Clear the road near %s" % folk.places()[i][0]}, {"board": i, "next": "Fetch your pay from the board at %s" % folk.places()[i][0]}])
+	return _job(i, t[1], t[2], "camp", 11 + mini(m, 20) / 4 + rng.randi() % 4, 75, [{"at": at, "foes": kinds[rng.randi() % kinds.size()], "thing": t[0], "next": "Clear the road near %s" % folk.places()[i][0]}, {"board": i, "next": "Fetch your pay from the board at %s" % folk.places()[i][0]}])
 
 
 ## Level ground, with nothing else on it.
@@ -142,7 +142,7 @@ static func _parcel(folk: Folk, i: int, rng: RandomNumberGenerator) -> Dictionar
 	var close := others.slice(0, 3).filter(func(k: int) -> bool: return far.call(k) < 6500.0)
 	var to: int = close[rng.randi() % close.size()] if not close.is_empty() else others[0]
 	var t: Array = PARCELS[rng.randi() % PARCELS.size()]
-	var q := _job(i, t[0] % folk.places()[to][0], t[1], "letter", 10 + int(far.call(to) / 360.0), 50, [{"board": to, "next": "Carry it to the board at %s" % folk.places()[to][0]}])
+	var q := _job(i, t[0] % folk.places()[to][0], t[1], "letter", 6 + int(far.call(to) / 600.0), 50, [{"board": to, "next": "Carry it to the board at %s" % folk.places()[to][0]}])
 	# On foot along the road without a rest, or on the mare with time to spare
 	q.time = far.call(to) * 1.3 / 6.5 + 60.0
 	return q
@@ -153,7 +153,7 @@ static func _want(i: int, rng: RandomNumberGenerator) -> Dictionary:
 	var w: Array = WANTS[kind]
 	var n: int = w[1] + rng.randi() % 3
 	var what: String = {"meat": "pieces of game", "pelt": "hides or furs", "fish": "fish", "ore": "pieces of silver ore"}[kind]
-	return _job(i, w[2], w[3], w[0], n * {"meat": 7, "pelt": 8, "fish": 6, "ore": 5}[kind], 55, [{"bring": kind, "n": n, "board": i, "next": "Bring %d %s to the board" % [n, what]}])
+	return _job(i, w[2], w[3], w[0], n * {"meat": 4, "pelt": 5, "fish": 4, "ore": 3}[kind], 55, [{"bring": kind, "n": n, "board": i, "next": "Bring %d %s to the board" % [n, what]}])
 
 
 static func _job(from: int, name: String, text: String, icon: String, coins: int, xp: int, steps: Array) -> Dictionary:
@@ -165,7 +165,7 @@ static func take(folk: Folk, q: Dictionary) -> void:
 		q.till = Game.state.time + q.time
 	Game.state.job = q
 	Game.state.tasks["job"] = 0
-	folk.story.hud.banner(q.name, "Work taken on", 3.4, Look.BONE, q.icon, q.steps[0].next)
+	folk.story.moment("deed", null, [q.name, "Work taken on", 3.4, Look.BONE, q.icon, q.steps[0].next])
 	Sound.play("name", -9.0)
 	folk.wilds.save()
 
@@ -192,7 +192,7 @@ static func hand_in(folk: Folk) -> void:
 	if RANKS.has(n):
 		Game.state.points += 1
 		folk.story.hud.gain("A skill point", Look.BRASS, "points")
-		folk.story.hud.banner(RANKS[n], "%d pieces of work done" % n, 4.0, Look.BRASS, "points")
+		folk.story.moment("deed", null, [RANKS[n], "%d pieces of work done" % n, 4.0, Look.BRASS, "points"])
 	folk.wilds.save()
 
 

@@ -139,5 +139,5 @@ func ride(i: int) -> void:
 	var ahead := Vector3(sin(q[2]), 0, cos(q[2]))
 	var side := ahead.cross(Vector3.UP) * float(q[3])
 	await wilds.travel({"at": where(i) + side * 3.6 - ahead * 1.5, "face": q[2] + PI if i != HOME else 0.0, "name": title(i, wilds), "by": "wagon", "fare": price(metres), "there": func() -> void:
-		wilds.story.hud.banner(title(i, wilds), "%s km by wagon" % String.num(metres / 1000.0, 1), 3.0, Look.BRASS, "wheel")
+		wilds.story.moment("place", where(i) + ahead * 25.0, [title(i, wilds), "%s km by wagon" % String.num(metres / 1000.0, 1), 3.0, Look.BRASS, "wheel"])
 		wilds.story.bark(LINES.there[0], LINES.there[1], "Sepp the driver")})

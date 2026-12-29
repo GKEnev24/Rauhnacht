@@ -9,7 +9,10 @@ const MOODS := {
 	"forest": {"zenith": Color("091225"), "horizon": Color("294252"), "stars": 0.4, "cloud": 0.6, "moon": 1.74, "moon_c": Color("a5c3e8"), "ambient": Color("597688"), "ambient_e": 1.42, "fog": Color("233643"), "fog_d": 0.0038, "vol": 0.01, "snow": 0.25, "gust": 0.15, "sat": 0.84},
 	"lake": {"zenith": Color("0a1c3d"), "horizon": Color("416388"), "stars": 1.1, "cloud": 0.25, "moon": 2.09, "moon_c": Color("b5cdf8"), "ambient": Color("6d8bb3"), "ambient_e": 0.68, "fog": Color("2b435c"), "fog_d": 0.0016, "vol": 0.005, "snow": 0.2, "gust": 0.35, "sat": 0.86},
 	"blizzard": {"zenith": Color("24324f"), "horizon": Color("596c88"), "stars": 0.0, "cloud": 1.0, "moon": 0.86, "moon_c": Color("a8b8d4"), "ambient": Color("788aa7"), "ambient_e": 1.35, "fog": Color("647999"), "fog_d": 0.030, "vol": 0.040, "snow": 1.0, "gust": 1.0, "sat": 0.72},
-	"dread": {"zenith": Color("12090e"), "horizon": Color("592825"), "stars": 0.0, "cloud": 1.0, "moon": 1.78, "moon_c": Color("c69c92"), "ambient": Color("6c575e"), "ambient_e": 1.28, "fog": Color("513331"), "fog_d": 0.0034, "vol": 0.011, "snow": 0.55, "gust": 0.5, "sat": 0.88},
+	# Red low in the sky and in nothing else: the snow stays white, or it all turns to brown
+	"dread": {"zenith": Color("0f1220"), "horizon": Color("6e2f2a"), "stars": 0.0, "cloud": 0.9, "moon": 1.70, "moon_c": Color("c0bccb"), "ambient": Color("6f748d"), "ambient_e": 1.32, "fog": Color("3b3440"), "fog_d": 0.0024, "vol": 0.007, "snow": 0.45, "gust": 0.45, "sat": 0.96},
+	# The same by day: a lid of cloud with a sore edge
+	"omen": {"zenith": Color("5d6b82"), "horizon": Color("d9a48c"), "stars": 0.0, "cloud": 0.85, "moon": 1.9, "moon_c": Color("ffe0c6"), "ambient": Color("aab4c8"), "ambient_e": 1.45, "fog": Color("b3a9a9"), "fog_d": 0.0022, "vol": 0.005, "snow": 0.30, "gust": 0.35, "sat": 1.0, "day": 0.9, "dir": Vector3(0.6, 0.32, 0.5)},
 	"cave": {"zenith": Color("000000"), "horizon": Color("020304"), "stars": 0.0, "cloud": 1.0, "moon": 0.00, "moon_c": Color("a8c0f0"), "ambient": Color("596c8d"), "ambient_e": 1.15, "fog": Color("090c10"), "fog_d": 0.018, "vol": 0.016, "snow": 0.0, "gust": 0.0, "sat": 0.88},
 	"ice_cave": {"zenith": Color("000000"), "horizon": Color("04121c"), "stars": 0.0, "cloud": 1.0, "moon": 0.00, "moon_c": Color("a8c0f0"), "ambient": Color("6a9ecf"), "ambient_e": 0.84, "fog": Color("102b40"), "fog_d": 0.010, "vol": 0.015, "snow": 0.05, "gust": 0.0, "sat": 0.88},
 	"nave": {"zenith": Color("000000"), "horizon": Color("060404"), "stars": 0.0, "cloud": 1.0, "moon": 0.00, "moon_c": Color("a8c0f0"), "ambient": Color("677186"), "ambient_e": 0.94, "fog": Color("1b120e"), "fog_d": 0.006, "vol": 0.011, "snow": 0.0, "gust": 0.0, "sat": 0.94},
@@ -250,6 +253,8 @@ func apply_quality() -> void:
 	var vp := get_viewport()
 	vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_DISABLED, Viewport.MSAA_DISABLED, Viewport.MSAA_2X][q]
 	vp.use_debanding = true
+	# How sharp the ground and the walls stay where one looks along them: 2, 4, 8 and 16 samples
+	vp.anisotropic_filtering_level = [Viewport.ANISOTROPY_2X, Viewport.ANISOTROPY_4X, Viewport.ANISOTROPY_8X, Viewport.ANISOTROPY_16X][q]
 	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_SMAA if q >= 1 else Viewport.SCREEN_SPACE_AA_FXAA
 	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if q <= 1 else Viewport.SCALING_3D_MODE_BILINEAR
 	vp.scaling_3d_scale = [0.67, 0.85, 1.0, 1.0][q]

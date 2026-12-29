@@ -3,8 +3,11 @@ extends Node3D
 ## Kaltental: ground, forest, rocks, the lake, and everything people have built.
 
 const CHUNK := 64.0
-const ROCKS: Array = [["boulder_01", -1, 0.9], ["rock_moss_set_01", 0, 0.9], ["namaqualand_boulder_04", -1, 0.9], ["rock_moss_set_02", 2, 0.9], ["rock_face_02", -1, 0.8], ["rock_face_01", -1, 0.8], ["namaqualand_cliff_02", -1, 0.7], ["mountainside", -1, 0.7],
-	["tree_stump_01", -1, 0.8], ["tree_stump_02", -1, 0.8], ["root_cluster_01", -1, 0.7], ["dry_branches_medium_01", 1, 0.6]]
+const ROCKS: Array = [["boulder_01", -1, 0.9], ["rock_moss_set_01", 0, 0.9], ["namaqualand_boulder_04", -1, 0.9], ["rock_moss_set_02", 2, 0.9], ["namaqualand_boulder_04", -1, 0.8, 1.5], ["boulder_01", -1, 0.8, 2.2], ["namaqualand_boulder_04", -1, 0.7, 4.0], ["boulder_01", -1, 0.7, 5.0],
+	["tree_stump_01", -1, 0.8], ["tree_stump_02", -1, 0.8], ["dead_tree_trunk", -1, 0.7], ["dry_branches_medium_01", 1, 0.6]]
+## From here to LITTER they are great rocks on the slopes: closed boulders at a multiple of their size, never the scanned sheets of a cliff, which show
+## that there is nothing behind them.
+const CRAG := 4
 ## From here on the ROCKS are wood; the last of them is too thin to stop anybody.
 const LITTER := 8
 const LIT := {"house_a": 1, "house_b": 1, "house_c": 1, "house_d": 1, "inn": 2, "manor": 2, "smithy": 1, "church": 1}
@@ -354,13 +357,20 @@ func _rocks() -> void:
 		var o: Vector3 = l[1].origin
 		groups.get_or_add([Vector2i(floori(o.x / 32.0), floori(o.z / 32.0)), l[0]], []).append(l[1])
 	_litter.clear()
+	var hulls := {}
 	for r: Array in ROCKS:
 		var node := Mats.prop(r[0], r[2], r[1])
 		var m := _first_mesh(node)
-		var hull: Shape3D = m.mesh.create_convex_shape(true, true) if _stones.size() < 4 else m.mesh.create_trimesh_shape()
+		var stuff: ShaderMaterial = m.get_surface_override_material(0)
+		if not hulls.has(r[0]):
+			hulls[r[0]] = m.mesh.create_convex_shape(true, true) if _stones.size() < LITTER else m.mesh.create_trimesh_shape()
+		if r.size() > 3:
+			# Water runs down a rock of this size and freezes on it
+			stuff = stuff.duplicate()
+			stuff.shader = load("res://shaders/scan_face.gdshader")
 		if r[0].begins_with("namaqualand"): # red desert rock, greyed for the Alps
-			(m.get_surface_override_material(0) as ShaderMaterial).set_shader_parameter("tint", Color(0.62, 0.76, 0.96))
-		_stones.append([m.mesh, m.get_surface_override_material(0), m.transform.basis, hull])
+			stuff.set_shader_parameter("tint", Color(0.62, 0.76, 0.96))
+		_stones.append([m.mesh, stuff, m.transform.basis.scaled(Vector3.ONE * (r[3] if r.size() > 3 else 1.0)), hulls[r[0]]])
 		node.free()
 	for key: Array in groups:
 		lay({key[1]: groups[key]}, self)
@@ -371,9 +381,16 @@ func lay(all: Dictionary, parent: Node3D) -> void:
 	for kind: int in all:
 		var s: Array = _stones[kind]
 		var box: AABB = s[0].get_aabb()
-		var xf: Array = all[kind].map(func(t: Transform3D) -> Transform3D:
+		var rows: Array = all[kind]
+		var xf: Array = rows.map(func(t: Transform3D) -> Transform3D:
+			if kind >= CRAG and kind < LITTER:
+				t = _bedded(t, box.size.x * s[2].get_scale().x * t.basis.get_scale().x * 0.5)
 			var u := t * Transform3D(s[2], Vector3.ZERO)
 			return u.translated(Vector3.DOWN * _gap(u, box)))
+		if kind >= CRAG and kind < LITTER:
+			xf = xf.filter(func(u: Transform3D) -> bool: return not _on_road(u, box))
+			if xf.is_empty():
+				continue
 		_multimesh(s[0], xf, [s[1]], 0.0, 160.0 if kind < 4 else (90.0 if kind >= LITTER else 700.0), parent)
 		if kind == LITTER + 3:
 			continue
@@ -385,6 +402,25 @@ func lay(all: Dictionary, parent: Node3D) -> void:
 			c.shape = s[3]
 			c.transform = t
 			body.add_child(c)
+
+
+## Whether a road goes through something so wide.
+func _on_road(u: Transform3D, box: AABB) -> bool:
+	for i in 7:
+		for k in 7:
+			var p := u * (box.position + box.size * Vector3(i / 6.0, 0.5, k / 6.0))
+			if terrain.ways(p.x, p.z).r > 0.35:
+				return true
+	return false
+
+
+## A great rock lies back into its slope, a quarter of it in the ground, and no two turn the same side to the valley. r: half its width.
+func _bedded(t: Transform3D, r: float) -> Transform3D:
+	var o := t.origin
+	var fall := Vector3(terrain.height(o.x - r, o.z) - terrain.height(o.x + r, o.z), 2.0 * r, terrain.height(o.x, o.z - r) - terrain.height(o.x, o.z + r))
+	var up := Vector3.UP.slerp(fall.normalized(), 0.85)
+	o.y = terrain.height(o.x, o.z) - r * 0.35
+	return Transform3D(Basis(Quaternion(Vector3.UP, up)) * Basis(Vector3.UP, fposmod(o.x * 7.3 + o.z * 3.1, TAU)) * t.basis, o)
 
 
 ## How far the underside of a thing hangs over the lowest ground beneath it.
@@ -481,6 +517,9 @@ func build(b: Array, parent: Node3D = self, base := false) -> void:
 		m.add_child(o)
 	if b[0] in ["fence", "stone_wall", "palisade", "spikes", "grave", "woodpile", "tent", "cage", "effigy"]:
 		m.visibility_range_end = 260.0
+	if Loose.MADE.has(b[0]):
+		m.set_meta("made", b[0])
+		m.add_to_group("frail")
 	if b[0] == "cage":
 		_gibbet(m)
 	if LIT.has(b[0]):

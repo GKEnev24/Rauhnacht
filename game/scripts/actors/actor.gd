@@ -107,6 +107,7 @@ func put(p: Vector3, face: float, pose: String) -> void:
 	_goal = Vector3.INF
 	_then = []
 	_held = []
+	_fell = 0.0
 	global_position = p
 	facing = face
 	rotation.y = face
@@ -121,6 +122,9 @@ func halt() -> void:
 	if _leaving:
 		queue_free()
 		return
+	if _fell > 0.0:
+		_fell = 0.0
+		person.loop(rest, 0.2)
 	if _goal == Vector3.INF:
 		return
 	if fresh > 0.0 and not _then.is_empty():
@@ -170,6 +174,52 @@ func _arrive() -> void:
 	arrived.emit()
 
 
+## Run over by a horse: down on his back, up again after a while, and on with whatever he was doing.
+var _fell := 0.0
+var _thrown := Vector3.ZERO
+
+const LIES := 1.5
+
+
+func bowl_over(way: Vector3, fast: float) -> void:
+	facing = atan2(-way.x, -way.z)
+	rotation.y = facing
+	_thrown = way * clampf(fast * 0.55, 2.5, 7.0)
+	_fell = LIES + person.length("getup") / 1.3
+	_once = 0.0
+	person.play("knockdown", 0.06, 1.2)
+	Sound.play_at("hit_flesh", self, 0.0, 0.7)
+	Sound.play_at("grunt", self, 0.0, randf_range(0.95, 1.2), 40.0)
+	if not Rooms.under_roof(global_position):
+		Fx.snow(self, global_position + Vector3.UP * 0.3, 30, 1.4)
+
+
+func down() -> bool:
+	return _fell > 0.0
+
+
+func child() -> bool:
+	return person.bone_position("head").y - global_position.y < 1.3
+
+
+func _lie(dt: float) -> void:
+	var was := _fell
+	_fell -= dt
+	var to := global_position + _thrown * dt
+	if _thrown.length() > 0.1 and Paths.open(to):
+		global_position = to
+		_drop()
+	else:
+		_thrown = Vector3.ZERO
+	_thrown = _thrown.move_toward(Vector3.ZERO, 9.0 * dt)
+	var up := person.length("getup") / 1.3
+	if was > up and _fell <= up:
+		person.play("getup", 0.2, 1.3)
+	if _fell <= 0.0:
+		_from = Vector3.INF
+		person.loop(rest, 0.3)
+
+
 ## Goes away for good: off the scene on foot, and gone only once nobody can see it.
 func leave(speed := 1.9) -> void:
 	_leaving = true
@@ -185,6 +235,8 @@ func flat_to_point(p: Vector3) -> float:
 
 ## A gesture, then back to resting.
 func act(anim: String, speed := 1.0) -> void:
+	if _fell > 0.0:
+		return
 	if seated():
 		if anim != "talk":
 			return
@@ -220,6 +272,9 @@ func _depart(dt: float) -> void:
 
 
 func _physics_process(dt: float) -> void:
+	if _fell > 0.0:
+		_lie(dt)
+		return
 	_attend()
 	fresh -= dt
 	if _leaving:

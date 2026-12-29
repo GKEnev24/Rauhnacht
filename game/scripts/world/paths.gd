@@ -1,13 +1,16 @@
 class_name Paths
 extends Node3D
 ## Where one can walk: a map of the ground round the player, felt out with rays a little each frame, in the valley and in every room.
+## When he moves on, what is known of it moves with him and only the new strip is felt out: at a gallop he would outrun it otherwise.
 ## Everyone who moves on their own asks it the way. It also knows which places the player cannot see.
 
 const CELL := 0.75
 const SIDE := 97
 const HALF := 48
 const STEP := 0.62
-const PER_FRAME := 90
+## Microseconds of a picture that it may take; more while there is no map at all.
+const MAY := 900
+const MAY_AT_FIRST := 3500
 
 static var it: Paths
 
@@ -21,6 +24,8 @@ var _ny := PackedFloat32Array()
 var _nat := Vector2i.ZERO
 var _open: Array[Vector2i] = []
 var _head := 0
+## The next row to be taken over from the map there is; SIDE when that is done or there is nothing to take.
+var _row := SIDE
 var _age := 0.0
 var _body := CapsuleShape3D.new()
 
@@ -50,19 +55,25 @@ func _physics_process(dt: float) -> void:
 		var lost := _map == null or absf(p.y - _level) > 25.0 or maxi(absi(off.x), absi(off.y)) > 30
 		if lost:
 			_map = null
-		if lost or maxi(absi(off.x), absi(off.y)) > 14 or _age > 5.0:
-			_begin(p)
+		var moved := maxi(absi(off.x), absi(off.y)) > 14
+		# Now and then everything anew, for doors and what has been broken; not while he is on his way
+		if lost or moved or _age > 5.0:
+			_begin(p, moved and not lost)
 	if _next:
-		# A new place is felt out at once; the rest of the time it costs next to nothing
-		_feel(PER_FRAME if _map else PER_FRAME * 12)
+		var till := Time.get_ticks_usec() + (MAY if _map else MAY_AT_FIRST)
+		_take_over(till)
+		if _row >= SIDE:
+			_feel(till)
 
 
-func _begin(p: Vector3) -> void:
+func _begin(p: Vector3, keep: bool) -> void:
 	var from := p + Vector3.UP * 0.8
 	var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 5.0, 1))
 	if hit.is_empty():
 		return
-	_age = 0.0
+	if not keep:
+		_age = 0.0
+	_row = 0 if keep else SIDE
 	_nat = _cell(p)
 	_next = AStarGrid2D.new()
 	_next.region = Rect2i(_nat - Vector2i(HALF, HALF), Vector2i(SIDE, SIDE))
@@ -83,14 +94,33 @@ static func _i(c: Vector2i, mid: Vector2i) -> int:
 	return (c.y - mid.y + HALF) * SIDE + c.x - mid.x + HALF
 
 
-func _feel(n: int) -> void:
+## What both maps have in common, row by row. From the old one's edge it goes on.
+func _take_over(till: int) -> void:
+	var off := _nat - _at
+	while _row < SIDE and Time.get_ticks_usec() < till:
+		var z := _row + off.y
+		if z >= 0 and z < SIDE:
+			for x in range(maxi(0, -off.x), mini(SIDE, SIDE - off.x)):
+				var y := _y[z * SIDE + x + off.x]
+				var c := _nat + Vector2i(x - HALF, _row - HALF)
+				if y == INF or not is_finite(y) and c == _nat:
+					continue
+				_ny[_row * SIDE + x] = y
+				if is_finite(y):
+					_next.set_point_solid(c, false)
+					if z == 0 or z == SIDE - 1 or x + off.x == 0 or x + off.x == SIDE - 1:
+						_open.append(c)
+		_row += 1
+
+
+func _feel(till: int) -> void:
 	var space := get_world_3d().direct_space_state
 	var ray := PhysicsRayQueryParameters3D.new()
 	ray.collision_mask = 1
 	var fit := PhysicsShapeQueryParameters3D.new()
 	fit.shape = _body
 	fit.collision_mask = 1
-	while n > 0 and _head < _open.size():
+	while _head < _open.size() and Time.get_ticks_usec() < till:
 		var c := _open[_head]
 		_head += 1
 		var y := _ny[_i(c, _nat)]
@@ -98,7 +128,6 @@ func _feel(n: int) -> void:
 			var q := c + d
 			if maxi(absi(q.x - _nat.x), absi(q.y - _nat.y)) > HALF or _ny[_i(q, _nat)] != INF:
 				continue
-			n -= 1
 			var at := Vector3((q.x + 0.5) * CELL, y, (q.y + 0.5) * CELL)
 			ray.from = at + Vector3.UP * 1.0
 			ray.to = at + Vector3.DOWN * 1.2
@@ -242,34 +271,6 @@ static func seen(p: Vector3, far := 85.0) -> bool:
 		if space.intersect_ray(PhysicsRayQueryParameters3D.create(cam.global_position, q, 1)).is_empty():
 			return true
 	return false
-
-
-## A walkable place in the picture, in front of the player and with nothing before it, or INF. fits(place) may turn one down.
-static func ahead(least: float, most: float, fits: Callable) -> Vector3:
-	if it == null or it._map == null:
-		return Vector3.INF
-	var cam := it.get_viewport().get_camera_3d()
-	var me := it.player.global_position
-	var home := it._near(_cell(me))
-	if cam == null or not it._map.is_in_boundsv(home):
-		return Vector3.INF
-	var way := -cam.global_basis.z * Vector3(1, 0, 1)
-	var space := it.get_world_3d().direct_space_state
-	for i in 70:
-		# Straight before him first, then further to the sides
-		var a := randf_range(-1.0, 1.0) * lerpf(0.2, 0.65, i / 70.0)
-		var c := _cell(me + way.normalized().rotated(Vector3.UP, a) * randf_range(least, most))
-		if not it._free(c):
-			continue
-		var at := it._place(c)
-		var chest := at + Vector3.UP * 1.1
-		if absf(at.y - me.y) > 4.0 or not fits.call(at) or not cam.is_position_in_frustum(chest):
-			continue
-		if not space.intersect_ray(PhysicsRayQueryParameters3D.create(cam.global_position, chest, 1)).is_empty():
-			continue
-		if not it._map.get_id_path(c, home).is_empty():
-			return at
-	return Vector3.INF
 
 
 ## A walkable place out of sight near a point, or INF. Tries the far side of things and the ground behind the camera.

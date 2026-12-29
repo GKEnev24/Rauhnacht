@@ -34,6 +34,7 @@ var burning := 0.0
 var push := Vector3.ZERO
 ## Speed that the move itself gives the body, over and above being pushed.
 var _carry := 0.0
+const STEPPING := ["attack", "parry", "charge", "cast", "hit", "execute", "stagger", "broken"]
 var _lunge := 0.0
 var _hit: Array = []
 var _struck := {}
@@ -177,8 +178,8 @@ func strike_step(dt: float, target: Fighter) -> bool:
 	trail.on = t > h0 - 0.12 and t < _hit[1] + 0.10
 	if t >= h0 and before < h0:
 		on_swing()
-		_ring_out()
-		Loose.strike(self, 1.5 + 0.7 * size)
+		if not Loose.strike(self, 1.5 + 0.7 * size):
+			_ring_out()
 	if t >= h0 and t <= _hit[1] + 0.05:
 		on_strike_window()
 	return t > _hit[1] + move.get("rec", 0.4)
@@ -251,6 +252,8 @@ func settle(dt: float, want: Vector3) -> void:
 	velocity.x = (want.x + push.x + sin(facing) * _carry) * pace
 	velocity.z = (want.z + push.z + cos(facing) * _carry) * pace
 	_carry = 0.0
+	# Whatever moves the body in the middle of something else, a lunge, a blow taken, the rest of a run: the feet step after it
+	person.tread((Vector3(want.x + push.x, 0, want.z + push.z) * pace * dt) if alive() and is_on_floor() and state in STEPPING else Vector3.ZERO, dt)
 	if state != "scene" and alive():
 		_make_way()
 	person.grounded = is_on_floor() and alive()
@@ -269,6 +272,10 @@ func settle(dt: float, want: Vector3) -> void:
 			var more := flat.dot(way) * 0.8 - thing.linear_velocity.dot(way)
 			if more > 0.0:
 				thing.shove(way * more * 0.4, hit.get_position())
+		# Whoever is thrown against a thing goes through it, and so does a giant at a run
+		var frail: Node3D = thing if thing else (hit.get_collider() as Node3D).get_parent_node_3d() if hit.get_collider() is StaticBody3D else null
+		if frail and (thing or frail.is_in_group("frail")) and _flung(flat):
+			Loose.wear(frail, 3, flat.limit_length(3.0))
 	person.rotation.y = facing
 	if weapon:
 		_twist = move_toward(_twist, deg_to_rad(TWIST.get(person.current, 0.0)), dt * 9.0)
@@ -278,12 +285,17 @@ func settle(dt: float, want: Vector3) -> void:
 			weapon.transform = _grip * Transform3D(Basis(Vector3.UP, _twist), Vector3.ZERO)
 
 
+## Whether he goes so fast, against his will or by his weight, that wood gives way.
+func _flung(_flat: Vector3) -> bool:
+	return false
+
+
 ## People are solid: whoever walks into one slides round.
 func _make_way() -> void:
 	for a: Node3D in get_tree().get_nodes_in_group("actors"):
 		var off := (global_position - a.global_position) * Vector3(1, 0, 1)
 		var l := off.length()
-		if l < radius + 0.32 and l > 0.01 and absf(a.global_position.y - global_position.y) < 1.2 and a.visible:
+		if l < radius + 0.32 and l > 0.01 and absf(a.global_position.y - global_position.y) < 1.2 and a.visible and not (a is Actor and a.down()):
 			var n := off / l
 			var v := Vector3(velocity.x, 0, velocity.z)
 			v = v - n * minf(v.dot(n), 0.0) + n * minf((radius + 0.32 - l) * 9.0, 2.2)

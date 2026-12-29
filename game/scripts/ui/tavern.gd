@@ -6,7 +6,7 @@ extends Control
 ## An answer: a button on the side counts from 0, a place on the table from 100.
 signal picked(what: int)
 
-const PURSE := 30
+const PURSE := 20
 const DIE := 0.034
 ## Which side of a die is up when it is turned like this (see die.gdshader).
 const UP := {1: Vector3.UP, 6: Vector3.DOWN, 2: Vector3.RIGHT, 5: Vector3.LEFT, 3: Vector3.BACK, 4: Vector3.FORWARD}

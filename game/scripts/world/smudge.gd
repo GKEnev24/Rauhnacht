@@ -234,10 +234,10 @@ func _end() -> void:
 	var n := nights()
 	if n == Nights.ALL.size():
 		Game.state.points += 2
-		story.hud.banner("Twelve smoking nights", "Two skill points", 7.0, Look.BRASS, "smudge", "For twelve nights the house has smelled of resin. Nothing is under the bed, nothing is behind the stove, and nobody sits at the wheel.")
+		story.moment("deed", null, ["Twelve smoking nights", "Two skill points", 7.0, Look.BRASS, "smudge", "For twelve nights the house has smelled of resin. Nothing is under the bed, nothing is behind the stove, and nobody sits at the wheel."])
 		story.bark(LAST[0], LAST[1])
 	else:
-		story.hud.banner("The house is smoked", "%d of %d nights" % [n, Nights.ALL.size()] if n < Nights.ALL.size() else "", 5.0, Look.BRASS, "smudge", "Until the smell has gone out of his coat, blows do less harm and wounds close sooner.")
+		story.moment("deed", null, ["The house is smoked", "%d of %d nights" % [n, Nights.ALL.size()] if n < Nights.ALL.size() else "", 5.0, Look.BRASS, "smudge", "Until the smell has gone out of his coat, blows do less harm and wounds close sooner."])
 		var d: Array = DONE[(n - 1) % DONE.size()]
 		story.bark(d[0], d[1])
 	story.main.wilds.save()

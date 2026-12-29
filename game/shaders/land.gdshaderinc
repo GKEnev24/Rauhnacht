@@ -29,10 +29,11 @@ float wide_height(vec2 w) {
 	float rough_ = (0.9 + 13.0 * max(k.x * 2.0 - 1.01, 0.0)) * smoothstep(0.30, 0.49, k.x) * (0.08 + 0.92 * smoothstep(0.06, 0.28, k.y));
 	return wide_smooth(w) + textureLod(detail_tex, w / 512.0, 0.0).r * rough_;
 }
+const float SEAM = 32.0; // as in terrain.gd
 float height(vec2 w) {
 	float a = beyond(w);
-	float v = a < 96.0 ? textureLod(height_tex, (w + size * 0.5) / size, 0.0).r : 0.0;
-	return a <= 0.0 ? v : mix(v, wide_height(w), smoothstep(0.0, 96.0, a));
+	float v = a < SEAM ? textureLod(height_tex, (w + size * 0.5) / size, 0.0).r : 0.0;
+	return a <= 0.0 ? v : mix(v, wide_height(w), smoothstep(0.0, SEAM, a));
 }
 // Trodden, shaded by trees, near water
 vec3 ways(vec2 w) {

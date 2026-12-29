@@ -53,7 +53,7 @@ func close() -> void:
 		return
 	hide_all()
 	get_tree().paused = false
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	Game.hold_mouse(true)
 	closed.emit()
 
 
@@ -66,7 +66,7 @@ func _show(what: String, dim := 0.86) -> void:
 	open = what
 	_dim.color.a = dim
 	_dim.visible = dim > 0.0 or what == "death"
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	Game.hold_mouse(false)
 	if what != "title":
 		get_tree().paused = true
 
@@ -89,6 +89,9 @@ func _unhandled_input(e: InputEvent) -> void:
 				pass
 			_:
 				close()
+	elif open == "wait" and e.is_action_pressed("wait"):
+		get_viewport().set_input_as_handled()
+		close()
 	elif open == "journal":
 		for i in TABS.size():
 			if e.is_action_pressed(TABS[i].to_lower()):
@@ -97,6 +100,16 @@ func _unhandled_input(e: InputEvent) -> void:
 				return
 		if e is InputEventJoypadButton and e.pressed and e.button_index in [JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER]:
 			journal(posmod(_tab + (1 if e.button_index == JOY_BUTTON_RIGHT_SHOULDER else -1), TABS.size()))
+	elif open == "shop" and not e.is_echo():
+		var pad: bool = e is InputEventJoypadButton and e.pressed
+		var way := int(e.is_action_pressed("right") and not e is InputEventJoypadMotion or pad and e.button_index == JOY_BUTTON_RIGHT_SHOULDER) \
+				- int(e.is_action_pressed("left") and not e is InputEventJoypadMotion or pad and e.button_index == JOY_BUTTON_LEFT_SHOULDER)
+		if way:
+			get_viewport().set_input_as_handled()
+			var all := _counters(_keeper)
+			_counter = all[posmod(all.find(_counter) + way, all.size())]
+			Sound.play("ui_move", -6.0)
+			shop(_keeper)
 
 
 func _column(width: float, anchor := 0.0, left := 140.0) -> VBoxContainer:
@@ -246,7 +259,7 @@ func pause() -> void:
 	_add(v, "b6", "Fighting", fighting)
 	if story and story.main.wilds and story.main.wilds.may_wait():
 		_add(v, "glass", "Pass the time", pass_time)
-	_add(v, "photo", "Take a picture", photo)
+	_add(v, "photo", "Photo mode", photo)
 	_add(v, "settings", "Settings", func() -> void: settings())
 	_add(v, "reload", "Reload checkpoint", func() -> void: retry.emit())
 	_add(v, "quit", "Quit to title", func() -> void: to_title.emit())
@@ -369,7 +382,7 @@ const SETTINGS := [
 	["words", "Graphics", "quality", ["Low", "Medium", "High", "Ultra"], ["For older graphics cards. Short sight for trees and shadows.", "Fewer trees close by and simpler shadows.", "The best picture for its price. Start here.", "Everything at once, with the softest shadows and the smoothest edges. It asks much more of the graphics card."]],
 	["words", "Frame limit", "fps", ["30", "60", "120", "Screen"], "The most pictures the game draws in a second, and never more than the screen can show. A lower limit keeps the graphics card cooler and quieter."],
 	["words", "Full screen", "fullscreen", ["Off", "On"], "Off puts the game in a window."],
-	["words", "Vertical sync", "vsync", ["Off", "On"], "Stops the picture from tearing when the view turns."],
+	["words", "Vertical sync", "vsync", ["Off", "On"], "Stops the picture from tearing and keeps every movement even. Best left on."],
 	["Sound"],
 	["share", "Master volume", "master", [0.0, 1.0], "Everything you hear."],
 	["share", "Music", "music", [0.0, 1.0], "Strings, bells and drums."],
@@ -446,7 +459,7 @@ func settings() -> void:
 
 const HANDS := [
 	[["Walking"], ["forward", "Forward", "go_up"], ["back", "Back", "go_down"], ["left", "Left", "go_left"], ["right", "Right", "go_right"], ["sprint", "Sprint", "r4"], ["sneak", "Walk softly", "sneak"], ["interact", "Use, talk, rest", "use"],
-		["Books"], ["map", "Map", "map"], ["skills", "Skills", "skills"], ["quests", "Quests", "quests"], ["inventory", "Inventory", "inventory"], ["wait", "Pass the time", "hour"], ["photo", "Take a picture", "photo"]],
+		["Books"], ["map", "Map", "map"], ["skills", "Skills", "skills"], ["quests", "Quests", "quests"], ["inventory", "Inventory", "inventory"], ["wait", "Pass the time", "hour"], ["photo", "Photo mode", "photo"]],
 	[["Fighting"], ["light", "Light attack", "axe_1"], ["heavy", "Heavy attack", "b6"], ["dodge", "Dodge", "dodge"], ["parry", "Parry", "b2"], ["lock", "Lock on", "target"], ["heal", "Drink a flask", "flask"], ["aim", "Raise the crossbow", "crossbow"], ["stow", "Stow or draw the axe", "blade"],
 		["Powers"], ["ability_1", "chain"], ["ability_2", "ember"], ["ability_3", "frost"], ["ability_4", "hour"]]]
 
@@ -551,6 +564,18 @@ func _called(action: String) -> String:
 
 # ---- Journal ----
 
+## The head of one page of a book; the open one is brass and has a mark under it.
+func _leaf(words: String, id: String, on: bool, what: Callable) -> Button:
+	var b := Look.mark(Look.button(words, 34, true), id, 36, Look.BRASS if on else Look.DIM)
+	b.add_theme_constant_override("h_separation", 10)
+	if on:
+		for st: String in ["font_color", "font_focus_color", "font_hover_color"]:
+			b.add_theme_color_override(st, Look.BRASS)
+		b.draw.connect(func() -> void: Look.diamond(b, Vector2(b.size.x / 2, b.size.y + 14), 7.0, Look.BRASS))
+	b.pressed.connect(what)
+	return b
+
+
 func journal(tab := 0) -> void:
 	_from_title = false
 	_tab = tab
@@ -567,13 +592,7 @@ func journal(tab := 0) -> void:
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 10)
 	for i in TABS.size():
-		var b := Look.mark(Look.button(TABS[i], 34, true), TABS[i].to_lower(), 36, Look.BRASS if i == tab else Look.DIM)
-		b.add_theme_constant_override("h_separation", 10)
-		if i == tab:
-			for st: String in ["font_color", "font_focus_color", "font_hover_color"]:
-				b.add_theme_color_override(st, Look.BRASS)
-			b.draw.connect(func() -> void: Look.diamond(b, Vector2(b.size.x / 2, b.size.y + 14), 7.0, Look.BRASS))
-		b.pressed.connect(func() -> void: journal(i))
+		var b := _leaf(TABS[i], TABS[i].to_lower(), i == tab, func() -> void: journal(i))
 		if not Game.gamepad:
 			top.add_child(Look.cap(Look.key(TABS[i].to_lower()), 17))
 		top.add_child(b)
@@ -1048,36 +1067,15 @@ func journey(way: PackedVector2Array, by: String, goal: String, fare := 0) -> Di
 	return end
 
 
-## How long he wants to wait: the hours are counted off, and the sky says what they will bring.
+## A clock that he turns to the hour he wants; then it runs, while he waits.
 func pass_time() -> void:
-	_show("wait", 0.72)
-	_shade_left()
-	var v := _column(700)
-	v.add_child(Look.label("Pass the time", 64, Look.BONE, "caps"))
-	v.add_child(Look.para("You wait where you are. It does not heal you, as a bed does, and out on the roads the night is not always quiet.", 25, Look.DIM))
-	v.add_child(Look.gap(14))
-	var now := Town.hour()
-	var hours := [1]
-	var line := Look.label("", 34, Look.BRASS, "caps")
-	var tell := func() -> void:
-		var h := fposmod(now + hours[0], 24.0)
-		line.text = "Until %d:%02d, %s" % [int(h), int(h * 6.0) % 6 * 10, "night" if h < 5.5 or h >= 18.5 else ("early morning" if h < 8.5 else ("day" if h < 14.0 else ("afternoon" if h < 16.5 else "evening")))]
-	var count := Dial.words("glass", "Hours", range(1, 25).map(func(i: int) -> String: return "1 hour" if i == 1 else "%d hours" % i), 0)
-	count.changed.connect(func(to: Variant) -> void:
-		hours[0] = int(to) + 1
-		tell.call())
-	tell.call()
-	v.add_child(line)
-	v.add_child(count)
-	v.add_child(Look.gap(10))
-	var go := func(h: float) -> void:
+	_show("wait", 0.78)
+	var clock := Clock.new()
+	_root.add_child(Look.fill(clock))
+	clock.chosen.connect(func(hours: float) -> void:
+		clock.run(story.hud)
 		close()
-		story.main.wilds.pass_time(h)
-	_add(v, "done", "Wait so long", func() -> void: go.call(float(hours[0])))
-	for q: Array in [["resume", "Until morning", 7.0], ["peak", "Until noon", 12.0], ["hour", "Until evening", 17.0], ["nights", "Until midnight", 0.0]]:
-		_add(v, q[0], q[1], func() -> void: go.call(fposmod(q[2] - now - 0.02, 24.0) + 0.02), 28)
-	_add(v, "back", "Not now", close, 28)
-	_focus_first(v)
+		story.main.wilds.pass_time(hours, clock))
 
 
 func _may_travel() -> bool:
@@ -1609,6 +1607,11 @@ func _axe_page(side: Control) -> void:
 # ---- Trade ----
 
 var _keeper := ""
+## The page of the shop that is open: "buy", "sell" or "play".
+var _counter := "buy"
+const COUNTERS := {"buy": ["Buy", "trade"], "sell": ["Sell", "coins"], "play": ["Play", "dice"]}
+## What came of the service he has just paid for: [which, words]
+var _came := ["", ""]
 
 
 ## Opens the page that is open once more, with what has changed.
@@ -1619,8 +1622,17 @@ func _again() -> void:
 		journal(3)
 
 
-## What a trader has, and what they pay for.
+## The pages that a trader has: everybody buys silver, not everybody has a table.
+static func _counters(who: String) -> Array:
+	return ["buy", "sell", "play"] if Rules.SHOPS[who].has("tables") else ["buy", "sell"]
+
+
+## What a trader has, what they pay for, and what is played at their table: a page for each.
 func shop(who: String) -> void:
+	if open != "shop":
+		_came = ["", ""]
+	if open == "" or not _counter in _counters(who):
+		_counter = "buy"
 	_keeper = who
 	_tab = 3
 	_show("shop", 0.90)
@@ -1647,17 +1659,37 @@ func shop(who: String) -> void:
 		top.add_child(Look.label(str(q[2]), 32, q[3], "text", 600))
 	v.add_child(top)
 	v.add_child(Look.rule())
+	var turn := HBoxContainer.new()
+	turn.add_theme_constant_override("separation", 18)
+	var pages := _counters(who)
+	turn.add_child(Look.cap("LB" if Game.gamepad else Look.key("left"), 17))
+	for page: String in pages:
+		turn.add_child(_leaf(COUNTERS[page][0], COUNTERS[page][1], page == _counter, func() -> void:
+			_counter = page
+			shop(who)))
+	turn.add_child(Look.cap("RB" if Game.gamepad else Look.key("right"), 17))
+	v.add_child(turn)
+	v.add_child(Look.gap(4))
 	var body := HBoxContainer.new()
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_theme_constant_override("separation", 40)
 	v.add_child(body)
+	_book(body, "shop_" + who if _counter == "buy" else _counter + "_" + who, {"buy": _on_sale, "sell": _on_offer, "play": _at_table}[_counter].call(who))
+	v.add_child(Look.rule())
+	var foot := HBoxContainer.new()
+	foot.add_child(Look.hint("pause", "Leave", 21))
+	v.add_child(foot)
+
+
+func _on_sale(who: String) -> Array:
+	var s: Dictionary = Rules.SHOPS[who]
 	var rows := []
 	for part: String in s.goods:
 		rows.append([part])
 		for id: String in s.goods[part]:
 			var own := Game.owns(id)
 			var words := ("On the tree" if Yule.hung(id) else "Yours") if own else "%d coins" % Rules.asks(id)
-			rows.append([id, Rules.GOODS[id].name, words, Look.BONE if own or Game.state.coins >= Rules.asks(id) else Look.FAINT, func(side: Control) -> void: _good_page(side, id, true), id])
+			rows.append([id, Rules.GOODS[id].name, words, Look.BONE if own or Game.state.coins >= Rules.asks(id) else Look.FAINT, func(side: Control) -> void: _good_page(side, id, true), Rules.GOODS[id].get("icon", id)])
 	if who == "korbinian":
 		rows.append(["Your axe"])
 		rows.append(["axe", Rules.AXES[Game.state.axe - 1].name, "Finished" if Game.state.axe >= 5 else "%d silver ore" % Rules.forging(), Look.BONE, _axe_page, "axe_%d" % Game.state.axe])
@@ -1674,36 +1706,52 @@ func shop(who: String) -> void:
 				Sound.play("level", -4.0)
 				shop(who), 28)
 			b.disabled = Game.state.ore < need, "flask"])
+	return rows
+
+
+func _on_offer(who: String) -> Array:
+	var s: Dictionary = Rules.SHOPS[who]
 	# Silver is money everywhere
-	rows.append(["You sell"])
+	var rows := [["Silver"]]
 	rows.append(["sell", "Silver ore", "%d coins each" % Rules.pays(), Look.BONE if Game.state.ore > 0 else Look.FAINT, func(side: Control) -> void:
 		_page(side, "ore", "You have %d" % Game.state.ore, "Sell silver ore", "It is weighed twice, and each piece brings %d coins. Korbinian needs it for the axe, and Hanne for another flask." % Rules.pays())
-		for n: int in [1, 5]:
-			var b := _add(side, "coins", "Sell %s for %d coins" % ["one" if n == 1 else "five", n * Rules.pays()], func() -> void:
+		for n: int in [1, 5] + ([Game.state.ore] if Game.state.ore > 1 and Game.state.ore != 5 else []):
+			var b := _add(side, "coins", "Sell %s for %d coins" % [{1: "one", 5: "five"}.get(n, "all %d" % n), n * Rules.pays()], func() -> void:
 				Game.sell_ore(n)
 				Sound.play("coins", -4.0)
 				shop(who), 28)
 			b.disabled = Game.state.ore < n, "ore"])
 	var wanted := Rules.GOODS.keys().filter(func(id: String) -> bool: return Game.count(id) > 0 and Rules.GOODS[id].kind in s.get("takes", []))
+	if s.has("takes"):
+		rows.append(["What you carry"])
 	for id: String in wanted:
-		rows.append(["sell_" + id, "%s (%d)" % [Rules.GOODS[id].name, Game.count(id)], "%d coins each" % Rules.fetches(id), Look.BONE, func(side: Control) -> void:
+		rows.append(["sell_" + id, "%s (%d)" % [Rules.GOODS[id].name, Game.count(id)], Rules.coins(Rules.fetches(id)) + " each", Look.BONE, func(side: Control) -> void:
 			_page(side, id, "You have %d" % Game.count(id), Rules.GOODS[id].name, Rules.GOODS[id].text)
-			_add(side, "coins", "Sell one for %d coins" % Rules.fetches(id), func() -> void:
+			_add(side, "coins", "Sell one for " + Rules.coins(Rules.fetches(id)), func() -> void:
 				Game.sell(id)
 				Sound.play("coins", -4.0)
-				shop(who), 28), id])
-	if s.has("tables"):
-		rows.append(["At the table"])
+				shop(who), 28)
+			var n := Game.count(id)
+			if n > 1:
+				_add(side, "coins", "Sell all %d for %s" % [n, Rules.coins(Rules.fetches(id) * n)], func() -> void:
+					for i in n:
+						Game.sell(id)
+					Sound.play("coins", -4.0)
+					shop(who), 28), id])
+	if s.has("takes") and wanted.is_empty():
+		rows.append(["Nothing that is wanted here: %s" % ", ".join(s.takes.map(func(kind: String) -> String: return {"meat": "game", "fish": "fish", "pelt": "hides and furs", "herb": "herbs"}[kind]))])
+	return rows
+
+
+func _at_table(who: String) -> Array:
+	var s: Dictionary = Rules.SHOPS[who]
+	var rows := [["At the table"]]
 	for game: String in s.get("tables", []):
 		var g: Array = Tavern.GAMES[game]
 		rows.append([game, g[0], "for coins", Look.BONE, func(side: Control) -> void:
 			_page(side, g[1], "A game for coins", g[0], g[2])
 			_add(side, g[1], "Sit down", func() -> void: table(game, who), 28), g[1]])
-	_book(body, "shop_" + who, rows)
-	v.add_child(Look.rule())
-	var foot := HBoxContainer.new()
-	foot.add_child(Look.hint("pause", "Leave", 21))
-	v.add_child(foot)
+	return rows
 
 
 ## The notices on the board of a place: what he has taken on, and what else there is.
@@ -1855,6 +1903,7 @@ func _horse_page(side: Control, id: String, selling: bool) -> void:
 			if Stable.buy(id):
 				Sound.play("coins", -4.0)
 				_led_out(selling)
+				story.moment("man", story.main.mare, [Stable.HORSES[id].name, "She is yours", 3.0, Look.BRASS, "horseshoe"])
 				story.bark(Stable.LINES.sold[0], Stable.LINES.sold[1], "The horse dealer")
 				if first:
 					story.hud.tip("interact", "Hold to whistle for your horse", 9.0), 28).disabled = Game.state.coins < cost
@@ -1920,6 +1969,7 @@ func home() -> void:
 				_add(side, "coins", "Build it for %d coins" % q[1] if Game.state.coins >= q[1] else "Costs %d coins. You have %d" % [q[1], Game.state.coins], func() -> void:
 					if Homestead.build(id):
 						Sound.play("forge", -6.0)
+						story.moment("deed", null, [q[0], "Built", 3.0, Look.BRASS, q[2]])
 						_kept(), 28).disabled = Game.state.coins < q[1], q[2]])
 	_book(body, "home", rows)
 
@@ -1962,6 +2012,33 @@ func _good_row(id: String) -> Array:
 	return [id, g.name, str(Game.count(id)) if not g.kind in Rules.KEPT else "", Look.BONE, func(s: Control) -> void: _good_page(s, id, false), id]
 
 
+func _here() -> Vector2:
+	return Vector2(player.global_position.x, player.global_position.z) if player else Vector2.ZERO
+
+
+## What is done for him at the counter; says what came of it.
+func _served(id: String) -> String:
+	match id:
+		"round":
+			var q := Waysides.rumour(_here())
+			if q.is_empty():
+				return "Nobody knows anything new"
+			Fog.reveal(q[0], q[1], Fog.BELL * 0.6)
+			var d := Vector2(q[0], q[1]) - _here()
+			return "%s, %.1f km to the %s. It is on your map now" % [q[2], d.length() / 1000.0, ["east", "south-east", "south", "south-west", "west", "north-west", "north", "north-east"][wrapi(roundi(d.angle() / (PI / 4.0)), 0, 8)]]
+		"bath":
+			Game.state.drunk = 0.0
+			Game.state.home["rested"] = maxf(float(Game.state.home.get("rested", 0.0)), Game.state.time + 1800.0)
+			if player:
+				player.hp = player.max_hp
+			return "Clean, warm and rested"
+		"lesson":
+			var was: int = Game.state.level
+			Game.add_xp(60)
+			return "You have learned something" if Game.state.level == was else "You have learned something. A skill point is waiting"
+	return ""
+
+
 ## In plain numbers what a thing does.
 static func effects(id: String) -> Array:
 	var g: Dictionary = Rules.GOODS[id]
@@ -1980,6 +2057,10 @@ static func effects(id: String) -> Array:
 			out.append(["r2", "Breath comes back %d%% %s" % [roundi(absf(n) * 100.0), "faster" if n > 0.0 else "slower"]])
 		else:
 			out.append([says[k][0], says[k][1] % roundi(n if k in ["hp", "breath"] else n * 100.0)])
+	match id:
+		"round": out.append(["map", "Shows a place that you have not seen"])
+		"bath": out.append_array([["heart", "All your health"], ["hour", "A quarter more experience for half an hour"]])
+		"lesson": out.append(["xp", "+60 experience"])
 	if g.kind in ["food", "drink", "edge", "smoke", "pipe"]:
 		out.append(["y5", "Lasts %d minutes" % roundi(Rules.LASTS * (2.0 if Game.has("m3") else 1.0) / 60.0)])
 	if g.has("drunk"):
@@ -1994,7 +2075,7 @@ static func effects(id: String) -> Array:
 func _good_page(side: Control, id: String, buying: bool) -> void:
 	var g: Dictionary = Rules.GOODS[id]
 	var gear: bool = g.kind in Rules.GEAR
-	var kind: String = {"herb": "For the coals or the pipe", "leaf": "For the pipe", "pipe": "In the pipe", "smoke": "In his coat", "weapon": "Weapon", "body": "Armor for the body", "arms": "Armor for the arms", "food": "Food", "drink": "Drink", "edge": "For the blade", "now": "Works at once", "tool": "Yours for good", "ammo": "For the crossbow", "meat": "Raw meat", "fish": "Fish", "pelt": "To sell", "trim": "For the tree at home"}[g.kind]
+	var kind: String = {"herb": "For the coals or the pipe", "leaf": "For the pipe", "pipe": "In the pipe", "smoke": "In his coat", "weapon": "Weapon", "body": "Armor for the body", "arms": "Armor for the arms", "food": "Food", "drink": "Drink", "edge": "For the blade", "now": "Works at once", "tool": "Yours for good", "service": "Here and now", "ammo": "For the crossbow", "meat": "Raw meat", "fish": "Fish", "pelt": "To sell", "trim": "For the tree at home"}[g.kind]
 	if gear:
 		for l: Label in [Look.label(kind, 22, Look.BRASS, "caps"), Look.para(g.name, 42, Look.BONE, "caps")]:
 			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -2002,16 +2083,20 @@ func _good_page(side: Control, id: String, buying: bool) -> void:
 		side.add_child(_axe_view(g.mesh, true) if g.kind == "weapon" else _worn_view(id))
 		side.add_child(Look.para(g.text, 24, Look.DIM))
 	else:
-		_page(side, id, kind, g.name, g.text.replace("{aim}", Look.said("aim")))
+		_page(side, g.get("icon", id), kind, g.name, g.text.replace("{aim}", Look.said("aim")))
 	side.add_child(Look.rule())
 	if g.has("sells"):
-		side.add_child(_noted("coins", "Fetches %d coins" % Rules.fetches(id), Look.BONE))
+		side.add_child(_noted("coins", "Fetches " + Rules.coins(Rules.fetches(id)), Look.BONE))
 	for e: Array in effects(id):
 		side.add_child(_noted(e[0], e[1], Look.BONE))
 	if buying and not Game.owns(id):
 		var full: bool = g.has("fill") and player != null and player.flasks >= player.full_flasks()
 		var b := _add(side, "coins", "Your flasks are full" if full else ("Buy for %d coins" % Rules.asks(id) if Game.state.coins >= Rules.asks(id) else "Costs %d coins. You have %d" % [Rules.asks(id), Game.state.coins]), func() -> void: _buy(id), 28)
-		b.disabled = full or Game.state.coins < Rules.asks(id)
+		b.disabled = full or Game.state.coins < Rules.asks(id) or id == "round" and Waysides.rumour(_here()).is_empty()
+		if g.kind in ["food", "drink", "ammo", "herb", "leaf", "edge"] and Game.state.coins >= Rules.asks(id) * 5:
+			_add(side, "coins", "Buy five for %d coins" % (Rules.asks(id) * 5), func() -> void: _buy(id, 5), 28)
+		if _came[0] == id:
+			side.add_child(_noted("done", _came[1], Look.BRASS))
 		# What is missing can be had for silver, here and now
 		var short := ceili(float(Rules.asks(id) - Game.state.coins) / Rules.pays())
 		if short > 0:
@@ -2063,11 +2148,17 @@ func _at_odds() -> bool:
 	return player != null and player.fighting()
 
 
-func _buy(id: String) -> void:
+func _buy(id: String, n := 1) -> void:
 	if not Game.buy(id):
 		Sound.play("deny", -8.0)
 		return
+	for i in n - 1:
+		Game.buy(id)
 	Sound.play("coins", -4.0)
+	if Rules.GOODS[id].kind in ["weapon", "body", "arms"]:
+		story.moment("deed", null, [Rules.GOODS[id].name, "Yours for good", 3.0, Look.BRASS, id])
+	if Rules.GOODS[id].kind == "service":
+		_came = [id, _served(id)]
 	if Rules.GOODS[id].has("fill") and player:
 		player.consume(id)
 	_again()

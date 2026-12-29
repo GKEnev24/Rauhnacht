@@ -1,6 +1,7 @@
 class_name Cover
 extends Node3D
-## Grass, ferns, branches and stones on the open ground, grown in squares around the camera.
+## Grass, ferns, branches and stones on the open ground, in squares around the camera. Where each blade stands is worked out beside the
+## game, because a rider needs nine new squares every second.
 
 const CELL := 12.0
 ## file, how it looks, how far it shows
@@ -14,7 +15,9 @@ const DENSITY := [0.0, 0.5, 1.0, 1.35]
 var terrain: Terrain
 var _meshes := {}
 var _cells := {}
-var _wait: Array[Vector2i] = []
+var _asked := {}
+var _done := []
+var _lock := Mutex.new()
 var _at := Vector2i(99999, 0)
 var _blocks := {}
 
@@ -54,25 +57,42 @@ func _process(_dt: float) -> void:
 		return
 	var here := Vector2i(floori(cam.global_position.x / CELL), floori(cam.global_position.z / CELL))
 	if here != _at:
-		var far := here - _at
 		_at = here
-		_wait.clear()
+		var want: Array[Vector2i] = []
 		for x in range(-4, 5):
 			for z in range(-4, 5):
 				var c := here + Vector2i(x, z)
-				if not _cells.has(c) and Vector2(x, z).length() < 4.4:
-					_wait.append(c)
-		_wait.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return (a - here).length_squared() < (b - here).length_squared())
+				if not _cells.has(c) and not _asked.has(c) and Vector2(x, z).length() < 4.4:
+					want.append(c)
+		want.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return (a - here).length_squared() < (b - here).length_squared())
 		for c: Vector2i in _cells.keys():
 			if (c - here).length() > 5.5:
 				_cells[c].queue_free()
 				_cells.erase(c)
-		if far.length() > 3:
-			for c in _wait:
-				_grow(c)
-			_wait.clear()
-	if not _wait.is_empty():
-		_grow(_wait.pop_front())
+		for c in want:
+			_asked[c] = WorkerThreadPool.add_task(_ask.bind(c, DENSITY[Game.settings.quality]))
+	for i in 2:
+		_lock.lock()
+		var made: Array = _done.pop_front() if not _done.is_empty() else []
+		_lock.unlock()
+		if made.is_empty():
+			break
+		WorkerThreadPool.wait_for_task_completion(_asked[made[0]])
+		_asked.erase(made[0])
+		if (made[0] - here).length() < 5.5:
+			_set_down(made[0], made[1])
+
+
+func _exit_tree() -> void:
+	for id: int in _asked.values():
+		WorkerThreadPool.wait_for_task_completion(id)
+
+
+func _ask(c: Vector2i, dense: float) -> void:
+	var made := _grow(c, dense)
+	_lock.lock()
+	_done.append([c, made])
+	_lock.unlock()
 
 
 func _free_at(c: Vector2i, p: Vector3) -> bool:
@@ -83,14 +103,12 @@ func _free_at(c: Vector2i, p: Vector3) -> bool:
 	return true
 
 
-func _grow(c: Vector2i) -> void:
-	var root := Node3D.new()
-	add_child(root)
-	_cells[c] = root
+## Beside the game, so this only reads: what grows in a square, rows for a MultiMesh by kind and shape.
+func _grow(c: Vector2i, dense: float) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(c)
 	var out := {}
-	var tries := int(330 * DENSITY[Game.settings.quality])
+	var tries := int(330 * dense)
 	# Growth comes in patches: a few centres to each square, and strays between
 	var hubs := []
 	for i in 5:
@@ -127,15 +145,24 @@ func _grow(c: Vector2i) -> void:
 		elif kind == "namaqualand_stones_01":
 			size *= rng.randf_range(0.5, 1.5) * (0.6 if rng.randf() < 0.8 else 1.4)
 			p.y -= 0.02
-		out.get_or_add([kind, rng.randi() % list.size()], []).append(Transform3D(lean.scaled(Vector3.ONE * size), p - Vector3(c.x * CELL, 0, c.y * CELL)))
+		var key := [kind, rng.randi() % list.size()]
+		if not out.has(key):
+			out[key] = PackedFloat32Array()
+		out[key].append_array(Forest._row(Transform3D(lean.scaled(Vector3.ONE * size), p - Vector3(c.x * CELL, 0, c.y * CELL))))
+	return out
+
+
+func _set_down(c: Vector2i, out: Dictionary) -> void:
+	var root := Node3D.new()
+	add_child(root)
+	_cells[c] = root
 	root.position = Vector3(c.x * CELL, 0, c.y * CELL)
 	for key: Array in out:
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.mesh = _meshes[key[0]][key[1]]
-		mm.instance_count = out[key].size()
-		for i in out[key].size():
-			mm.set_instance_transform(i, out[key][i])
+		mm.instance_count = out[key].size() / 12
+		mm.buffer = out[key]
 		var n := MultiMeshInstance3D.new()
 		n.multimesh = mm
 		n.layers = Mirror.SMALL

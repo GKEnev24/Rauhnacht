@@ -54,7 +54,7 @@ Pick Story, Adventure or Hard; Adventure is a normal action-adventure, and you c
 | Map / skills / quests / inventory | M / K / J / I | Back, then LB and RB |
 | Pass the time | T | in the pause menu |
 | Hurry on, while travelling over the map | E | A |
-| Take a picture | P | in the pause menu |
+| Photo mode | P | in the pause menu |
 | Pause | Esc | Start |
 
 Every key and mouse button except Esc can be changed under Settings, Change the keys.

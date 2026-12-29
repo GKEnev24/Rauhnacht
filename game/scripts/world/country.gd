@@ -156,7 +156,7 @@ static func build(root: Node3D, spots: Array, i: int, ways: Waysides) -> void:
 					Sound.play_at("clack", p, 0.0, 0.7)
 					wagon.create_tween().tween_property(wagon, "transform", level, 0.5).set_trans(Tween.TRANS_BACK)
 				ways.story.bark(row[2][0], row[2][1], "A carter")
-				Game.add_coins(9)
+				Game.add_coins(5)
 				Game.add_xp(35)
 				ways.wilds.save(), 3.0, once))
 		"snare":
@@ -243,7 +243,7 @@ static func build(root: Node3D, spots: Array, i: int, ways: Waysides) -> void:
 						Waysides.know("camp%d" % c)
 				Game.add_xp(25)
 				Sound.play("choir", -14.0)
-				ways.story.hud.banner("A clear view", "", 4.0, Look.BONE, "peak", "%d places more on the map" % (Waysides.signs().size() - before)), 2.8)
+				ways.story.moment("view", null, ["A clear view", "", 4.0, Look.BONE, "peak", "%d places more on the map" % (Waysides.signs().size() - before)]), 2.8)
 
 
 static func _first(ways: Waysides, kind: String) -> void:
@@ -255,7 +255,7 @@ static func _first(ways: Waysides, kind: String) -> void:
 ## What lies in a hoard: coins always, and something with them.
 static func _find(rng: RandomNumberGenerator, rich: float) -> void:
 	Game.add_xp(15)
-	Game.add_coins(roundi(rng.randi_range(3, 7) * rich))
+	Game.add_coins(roundi(rng.randi_range(2, 4) * rich))
 	match rng.randi() % 6:
 		0: Game.add_ore(2)
 		1: Game.add_goods("schnapps", 1)

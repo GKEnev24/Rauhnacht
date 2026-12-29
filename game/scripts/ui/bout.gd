@@ -497,10 +497,10 @@ func _settle() -> void:
 		Game.add_coins(STAKE * (2 if pays else 1))
 		Game.add_xp(40)
 		Sound.play("victory", -6.0)
-		hud.banner("Won", "%s is counted out" % name_, 3.6, Look.BRASS, "fist")
+		ways.story.moment("deed", null, ["Won", "%s is counted out" % name_, 3.6, Look.BRASS, "fist"])
 		_won("bout", Waysides.BOUTS.size())
 	else:
-		hud.banner("Counted out", "%s helps you to your feet and keeps the coins" % name_, 3.6, Look.DIM, "fist")
+		ways.story.moment("deed", null, ["Counted out", "%s helps you to your feet and keeps the coins" % name_, 3.6, Look.DIM, "fist"])
 	finish()
 
 
