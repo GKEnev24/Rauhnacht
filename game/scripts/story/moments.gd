@@ -38,7 +38,7 @@ func play(how: String, at: Variant, words := [], once := "") -> void:
 	_run += 1
 	var run := _run
 	var left := PATIENCE
-	while not _may():
+	while not _may() or how in ["place", "view", "sky"] and _under_roof():
 		await get_tree().process_frame
 		if run != _run:
 			return
@@ -82,6 +82,11 @@ func stop() -> void:
 		Foe.film = false
 
 
+## From in there a town, the land or the sky would be a wall seen from close by.
+func _under_roof() -> bool:
+	return story.inside != "" or Rooms.it != null and is_instance_valid(Rooms.it.within)
+
+
 func _may() -> bool:
 	var p := story.player
 	return not get_tree().paused and p.alive() and p.control and p.state in ["move", "ride", "guard"] and not p.fighting() and not story.busy and not story.chasing and not story.quiet \
@@ -109,6 +114,7 @@ func _end() -> void:
 	story._move = {}
 	story._subject = null
 	story._attr.dof_blur_far_enabled = false
+	story._attr.dof_blur_near_enabled = false
 	story.air.film = 0.0
 	Person.close = false
 	story.hud.cinema(false)
@@ -229,6 +235,7 @@ func deed(what: String) -> void:
 	story._move = {}
 	story._subject = null
 	story._attr.dof_blur_far_enabled = false
+	story._attr.dof_blur_near_enabled = false
 	story.air.film = 0.0
 	Person.close = false
 	story.hud.cinema(false)

@@ -108,17 +108,17 @@ func _draw() -> void:
 	if names.is_empty():
 		var w := WIDE - 100.0
 		var k := (float(value) - low) / (high - low)
-		draw_rect(Rect2(from, y - 2, w, 4), Color(Look.BONE, 0.16))
-		draw_rect(Rect2(from, y - 2, w * k, 4), Look.BRASS if lit else Color(Look.BRASS, 0.6))
-		Look.diamond(self, Vector2(from + w * k, y), 8.0, Look.BONE if lit else Look.DIM)
-		draw_string(f, Vector2(size.x - 90, y + 8), "%d%%" % roundi(float(value) * 100), HORIZONTAL_ALIGNMENT_RIGHT, 74, 24, Look.BONE if lit else Look.DIM)
+		draw_rect(Rect2(from, y - 2, w, 4), Color(Look.INKED, 0.35) if lit else Color(Look.BONE, 0.16))
+		draw_rect(Rect2(from, y - 2, w * k, 4), Look.INKED if lit else Color(Look.BRASS, 0.6))
+		Look.diamond(self, Vector2(from + w * k, y), 8.0, Look.INKED if lit else Look.DIM)
+		draw_string(f, Vector2(size.x - 90, y + 8), "%d%%" % roundi(float(value) * 100), HORIZONTAL_ALIGNMENT_RIGHT, 74, 24, Look.INKED if lit else Look.DIM)
 	else:
-		draw_string(f, Vector2(from + 24, y + 3), names[value], HORIZONTAL_ALIGNMENT_CENTER, WIDE - 40, 25, Look.BONE if lit else Look.DIM)
+		draw_string(f, Vector2(from + 24, y + 3), names[value], HORIZONTAL_ALIGNMENT_CENTER, WIDE - 40, 25, Look.INKED if lit else Look.DIM)
 		for q: float in [-1.0, 1.0]:
 			var on: bool = lit and (value > 0 if q < 0 else value < names.size() - 1)
 			var c := Vector2(from + 4 if q < 0 else size.x - 16, y)
-			draw_polyline(PackedVector2Array([c + Vector2(-q * 5, -8), c + Vector2(q * 4, 0), c + Vector2(-q * 5, 8)]), Look.BRASS if on else Color(Look.FAINT, 0.6), 2.0, true)
+			draw_polyline(PackedVector2Array([c + Vector2(-q * 5, -8), c + Vector2(q * 4, 0), c + Vector2(-q * 5, 8)]), Look.INKED if on else Color(Look.FAINT, 0.6), 2.0, true)
 		# One mark for each word there is
 		var n := names.size()
 		for i in n:
-			draw_rect(Rect2(from + 4 + WIDE / 2 - n * 12 + i * 24, size.y - 10, 18, 2), Look.BRASS if i == value else Color(Look.BONE, 0.18))
+			draw_rect(Rect2(from + 4 + WIDE / 2 - n * 12 + i * 24, size.y - 10, 18, 2), (Look.INKED if lit else Look.BRASS) if i == value else Color(Look.INKED if lit else Look.BONE, 0.22))

@@ -97,6 +97,7 @@ The generated files are committed, so this is only needed after changing a scrip
     python tools/make_forts.py              what stands inside the walls of the forts and ruins; once, after make_towns.py
     python tools/make_clouds.py             the clouds over the unseen part of the map
     python tools/make_herbs.py              where the winter herbs grow; after make_steads.py
+    python tools/make_crags.py              turns the steep, even banks beside the valley's roads into rock; after ease_roads.py, may be run again
     python tools/make_roads.py              the lie of the roads, for the ruts in them; after make_wide.py
     python tools/make_face.py               pores, creases, freckles and stubble for every face
     python tools/make_audio.py              music and sound effects
@@ -108,6 +109,7 @@ The generated files are committed, so this is only needed after changing a scrip
     blender -b -P tools/blender/fire.py -- torch        and again with pyre; then:
     python tools/make_fx.py                 cracked ground, the sheet of flames
     python tools/make_icons.py              the icons of the menus and the display
+    python tools/make_carving.py            frames, parchment, cloth, shields, bars and the pointer of the screens; with a file name, a sheet of all of them
     blender -b -P tools/blender/buildings.py
     blender -b -P tools/blender/weapons.py
     python tools/make_boards.py             the boards and tables of the games for coins

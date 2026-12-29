@@ -37,6 +37,8 @@ var _voice := AudioStreamPlayer.new()
 var _index := {}
 var _talk := {}
 var _drift := Vector3.ZERO
+var _held := 0.0
+var _aside := 0.0
 var _aim_from := Vector3.ZERO
 var _move := {}
 var _beat := 0
@@ -154,6 +156,18 @@ func _process(dt: float) -> void:
 	_bedtime(dt)
 	_lips(dt)
 	if cam.current:
+		_held += dt
+		# A camera held by a hand, not by a stand: it breathes, less the longer the lens
+		var hand := 0.011 * cam.fov / 40.0
+		# The answers stand at the left: whoever waits for one is seen on the right
+		var want := 0.0
+		if hud._replies != null and is_instance_valid(_subject):
+			var head := cam.global_transform.affine_inverse() * _subject.bone_position("head")
+			var half := maxf(-head.z, 0.0) * tan(deg_to_rad(cam.fov / 2.0)) * 1.78
+			want = clampf(0.24 * half - head.x, 0.0, 0.5 * half)
+		_aside = lerpf(_aside, want, 1.0 - exp(-4.0 * dt))
+		cam.h_offset = -_aside + hand * (sin(_held * 0.83) + 0.45 * sin(_held * 1.97 + 1.3))
+		cam.v_offset = hand * (0.8 * sin(_held * 0.61 + 0.7) + 0.4 * sin(_held * 2.31))
 		if not _move.is_empty():
 			_move.t = minf(_move.t + dt / _move.secs, 1.0)
 			var k := smoothstep(0.0, 1.0, _move.t)
@@ -673,6 +687,19 @@ func uncine() -> void:
 		if a is Actor:
 			a.resume()
 	_attr.dof_blur_far_enabled = false
+	_attr.dof_blur_near_enabled = false
+
+
+## A long lens is sharp only where it looks: behind the face the country melts, and a shoulder before it too.
+func _focus(far: float, on := true) -> void:
+	on = on and Game.settings.quality >= 2
+	_attr.dof_blur_far_enabled = on
+	_attr.dof_blur_far_distance = far * 1.12 + 0.9
+	_attr.dof_blur_far_transition = 2.5 + far * 1.4
+	_attr.dof_blur_near_enabled = on and far > 1.6
+	_attr.dof_blur_near_distance = far * 0.52
+	_attr.dof_blur_near_transition = far * 0.25
+	_attr.dof_blur_amount = 0.075
 
 
 ## Cuts to a camera; with secs it glides from the first view to the second.
@@ -681,7 +708,7 @@ func shot(from: Vector3, look: Vector3, fov := 40.0, secs := 0.0, to := Vector3.
 	_subject = null
 	cam.near = 0.05
 	cam.fov = fov
-	_attr.dof_blur_far_enabled = false
+	_focus(from.distance_to(look), fov <= 46.0 and from.distance_to(look) < 7.0)
 	cam.global_position = from
 	cam.look_at(look)
 	_drift = Vector3.ZERO
@@ -746,12 +773,18 @@ func _frame(who: String, rise := 0.0) -> void:
 	var look: Vector3
 	var size := clampf(body.global_basis.get_scale().y * body.skeleton.motion_scale, 0.8, 1.4)
 	var mid := (a + b) * 0.5
+	# Over the shoulder of whoever listens, with a longer lens
+	var past := b + n * 0.90 + perp * 0.48 + Vector3.UP * 0.09
 	var wide := mid + perp * (maxf(d.length(), 1.5) * 1.15 + 1.2) + n * 0.5 + Vector3.UP * 0.06
 	# Both of them in the picture now and then, but only where nothing stands between
 	if both and _beat % 5 == 0 and d.length() < 5.0 and _clear(a, wide) and _clear(b, wide):
 		pos = wide
 		look = mid + Vector3.DOWN * 0.18
 		cam.fov = 38
+	elif both and _beat % 5 in [1, 3] and d.length() > 1.1 and d.length() < 4.5 and absf(a.y - b.y) < 0.45 and _clear(b, past) and _clear(a, past) and not _hidden(past, a, who, other):
+		pos = past
+		look = a + perp * 0.10 + Vector3.DOWN * 0.05
+		cam.fov = clampf(74.0 / (d.length() + 0.9), 19.0, 34.0)
 	elif here(who) and cast[who] is Actor and cast[who].rest == "knockdown":
 		# On their back: film from above
 		pos = a + n * 0.45 + perp * 0.55 + Vector3.UP * 1.0
@@ -770,7 +803,7 @@ func _frame(who: String, rise := 0.0) -> void:
 	pos.y -= low
 	_beat += 1
 	# Somebody in the way? Try the other side, then step closer
-	if _hidden(pos, a, who):
+	if pos != past and _hidden(pos, a, who):
 		for t: Vector3 in [a + n.rotated(Vector3.UP, -0.42 * side) * 1.35 * size, a + n.rotated(Vector3.UP, 1.1 * side) * 1.2 * size, a + n.rotated(Vector3.UP, -1.1 * side) * 1.2 * size, a + n * 0.75 * size]:
 			t.y -= low
 			if not _hidden(t, a, who):
@@ -793,10 +826,7 @@ func _frame(who: String, rise := 0.0) -> void:
 	_drift = (look - pos).normalized() * 0.035
 	# A candle on the table right before the lens would fill the picture
 	cam.near = 0.3
-	_attr.dof_blur_far_enabled = Game.settings.quality >= 2
-	_attr.dof_blur_far_distance = pos.distance_to(a) + 1.4
-	_attr.dof_blur_far_transition = 5.0
-	_attr.dof_blur_amount = 0.07
+	_focus(pos.distance_to(a))
 
 
 func _pictured(who: String) -> bool:
@@ -813,11 +843,11 @@ func _clear(a: Vector3, b: Vector3) -> bool:
 	return _between(a, b).is_empty()
 
 
-func _hidden(from: Vector3, face: Vector3, who: String) -> bool:
+func _hidden(from: Vector3, face: Vector3, who: String, but := "") -> bool:
 	var line := (face - from) * Vector3(1, 0, 1)
 	for k: String in cast.keys() + [player.person.who]:
 		var b := _body(k)
-		if k == who or b == null:
+		if k in [who, but] or b == null:
 			continue
 		var wide := 0.36 * b.global_basis.get_scale().x * b.skeleton.motion_scale
 		var p := (b.global_position - from) * Vector3(1, 0, 1)
@@ -906,8 +936,25 @@ func say(who: String, text: String, mood := "", film := true) -> void:
 	hud.subtitle(called.get(who, NAMES[who]), text)
 	var left := _voice_line(who, text) + 0.28
 	var shown := hud.in_cinema() and _pictured(who)
+	# While somebody speaks for long, the picture goes to the one who listens, and comes back for the end
+	var hears := _prev if _prev != "" and _prev != who else (player.person.who if who != player.person.who else "")
+	var long := left
+	var looks := 0
+	if not (film and shown and long > 5.2 and not bowed and _head(hears) != Vector3.INF and _head(hears).distance_to(_head(who)) < 6.0):
+		looks = 2
 	while left > 0.0 and not _skip:
 		await get_tree().process_frame
+		if looks == 0 and left < long * 0.58:
+			looks = 1
+			_frame(hears)
+			continue
+		if looks == 1:
+			if left < long * 0.58 - 1.7:
+				looks = 2
+				_frame(who)
+			if not get_tree().paused:
+				left -= get_process_delta_time()
+			continue
 		# Somebody who walks out of a held shot in the middle of a sentence is followed
 		if shown and (_move.is_empty() or _move.t >= 1.0) and not _pictured(who):
 			shown = false

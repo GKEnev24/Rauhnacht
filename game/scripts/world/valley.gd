@@ -60,9 +60,26 @@ func _ready() -> void:
 const HOME := Vector3(40.0, 15.5, 600.0)
 
 
+## Where he splits his wood: he stands at (41.6, 586.5) and the edge comes down here.
+const BLOCK := Vector2(42.5, 587.32)
+
+
 func _home() -> void:
 	_rooms_near = Node3D.new()
 	add_child(_rooms_near)
+	var block := terrain.ground(Vector3(BLOCK.x, 0, BLOCK.y))
+	for q: Array in [[Contest._drum(0.31, 0.36, 0.30, 20), "bark", 0.08, Vector3.ZERO, 0.3], [Contest._drum(0.295, 0.366, 0.285, 20), "cutwood", 0.08, Vector3.ZERO, 0.0],
+			[Contest._drum(0.085, 0.50, 0.08, 14), "bark", 0.345, Vector3(PI / 2.0, -0.671, 0), 0.1], [Contest._drum(0.077, 0.506, 0.073, 14), "cutwood", 0.345, Vector3(PI / 2.0, -0.671, 0), 0.0]]:
+		Contest._part(self, q[0], q[1], block + Vector3.UP * q[2], q[3], q[4])
+	var body := StaticBody3D.new()
+	body.collision_mask = 0
+	var round_ := CollisionShape3D.new()
+	round_.shape = CylinderShape3D.new()
+	round_.shape.radius = 0.31
+	round_.shape.height = 0.8
+	round_.position = block
+	body.add_child(round_)
+	add_child(body)
 	for q: Array in [["GothicCommode_01", -4.0, 0.3, PI / 2, 0.85], ["spinning_wheel_01", -3.4, -2.5, 0.8, 1.0],
 			["scandinavian_masonry_heater", 1.7, 2.75, 0.0, 1.0], ["wicker_basket_01", 2.7, 2.6, 0.4, 1.0], ["wooden_bookshelf_worn", -0.82, 2.45, PI / 2, 0.95],
 			["WoodenTable_01", 2.95, -0.4, PI / 2, 1.36], ["painted_wooden_bench", 4.0, -0.4, -PI / 2, 1.05], ["wooden_stool_01", 2.2, -0.9, 0.5, 1.0], ["wooden_stool_01", 2.25, 0.35, 2.1, 1.0],

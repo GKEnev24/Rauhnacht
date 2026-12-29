@@ -1,13 +1,11 @@
 class_name Hud
 extends CanvasLayer
 ## Everything drawn over play. The screen is divided into fixed zones so no two elements can meet:
-## top left objective, top middle compass or boss, top right gains, centre banners, lower middle prompt then subtitles,
-## bottom left the small map over the vitals, bottom right abilities.
+## top left the objective and below it what is taught, top middle compass or boss, top right experience, centre banners,
+## lower middle subtitles over the carved bar with life, breath and powers, bottom left what is gained, bottom right what can be done here.
 
 const PIP := {"home": "house", "stop": "wheel", "yard": "horseshoe", "nook": "pipe", "ask": "subtitles", "herb": "juniper", "fir": "fir", "shrine": "bell", "camp": "camp", "hunt": "board", "name": "names", "cross": "cross", "seam": "ore", "chest": "chest", "trouble": "voice", "smith": "sfx", "talk": "subtitles", "hole": "fisher", "beast": "hunter", "task": "quests", "wagon": "letter", "trail": "paw", "rink": "stock", "butts": "target", "ride": "horseshoe", "run": "sledge", "bout": "fist", "gate": "horseshoe",
 	"lantern": "lamp", "cache": "dig", "cart": "wheel", "snare": "snare", "robbers": "camp", "cairn": "cairn", "well": "spring", "logs": "log", "feeder": "hayrack", "view": "peak"}
-const MARK := {"home": Color("e8b878"), "stop": Color("c8b48c"), "yard": Look.BRASS, "nook": Color("9fb08a"), "ask": Color("f0d890"), "herb": Color("9fb08a"), "fir": Color("a8c090"), "goal": Look.BLOOD, "shrine": Look.BRASS, "camp": Color("c9583a"), "hunt": Color("d8d2c4"), "name": Look.FROST, "cross": Look.BONE, "seam": Look.FROST, "chest": Look.BRASS, "trouble": Look.BLOOD, "smith": Look.BRASS, "talk": Look.BONE, "hole": Look.FROST, "beast": Color("c8a878"), "task": Color("e8d9a8"), "wagon": Look.BONE, "trail": Color("c8a878"), "rink": Look.FROST, "butts": Look.BRASS, "ride": Look.BRASS, "run": Look.FROST, "bout": Look.BRASS, "gate": Look.BRASS,
-	"lantern": Color("e0b070"), "cache": Look.BRASS, "cart": Look.BONE, "snare": Color("c8a878"), "robbers": Color("c9583a"), "cairn": Look.BONE, "well": Look.FROST, "logs": Color("c8a878"), "feeder": Color("a8c090"), "view": Look.FROST}
 
 ## A choice is put to the player: whatever hurries must stop.
 signal asked
@@ -39,7 +37,7 @@ var _shade := ColorRect.new()
 var _mat := Mats.shader("wound")
 var _objective := VBoxContainer.new()
 var _gains := VBoxContainer.new()
-var _prompt := CenterContainer.new()
+var _prompt := HBoxContainer.new()
 var _prompt_text := ""
 var _subs := VBoxContainer.new()
 var _subs_tween: Tween
@@ -50,7 +48,7 @@ var _banner := VBoxContainer.new()
 ## Where the title of a little film stands, and whether one is on.
 const LOW := 690.0
 var _low := false
-var _tip := CenterContainer.new()
+var _tip := VBoxContainer.new()
 var _skip := MarginContainer.new()
 var _black := ColorRect.new()
 var _fades := 0
@@ -103,14 +101,17 @@ func _ready() -> void:
 	_objective.add_theme_constant_override("separation", 4)
 	_place(_follow, Vector2(0, 0), Vector2(64, 120), Vector2(410, 100))
 	_place(_was, Vector2(0, 0), Vector2(64, 46), Vector2(410, 200))
-	_place(_gains, Vector2(1, 0), Vector2(-424, 46), Vector2(360, 330))
-	_gains.add_theme_constant_override("separation", 6)
-	_place(_banner, Vector2(0.5, 0), Vector2(-530, 230), Vector2(1060, 230))
+	_place(_gains, Vector2(0, 1), Vector2(100, -440), Vector2(360, 340))
+	_gains.alignment = BoxContainer.ALIGNMENT_END
+	_gains.add_theme_constant_override("separation", 8)
+	_place(_banner, Vector2(0.5, 0), Vector2(-400, 230), Vector2(800, 230))
+	_banner.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_banner.alignment = BoxContainer.ALIGNMENT_CENTER
-	_place(_tip, Vector2(0.5, 1), Vector2(-700, -396), Vector2(1400, 64))
-	_place(_prompt, Vector2(0.5, 1), Vector2(-480, -318), Vector2(960, 54))
-	_place(_subs, Vector2(0.5, 1), Vector2(-660, -252), Vector2(1320, 180))
-	_subs.alignment = BoxContainer.ALIGNMENT_BEGIN
+	_place(_tip, Vector2(0, 0), Vector2(52, 200), Vector2(500, 40))
+	_place(_prompt, Vector2(1, 1), Vector2(-864, -164), Vector2(800, 54))
+	_prompt.alignment = BoxContainer.ALIGNMENT_END
+	_place(_subs, Vector2(0.5, 1), Vector2(-490, -340), Vector2(980, 228))
+	_subs.alignment = BoxContainer.ALIGNMENT_END
 	_subs.add_theme_constant_override("separation", 0)
 	_speaker = Look.label("", 26, Look.BRASS.lightened(0.25), "caps", 600)
 	_speaker.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -267,6 +268,8 @@ func _needed() -> bool:
 	_had = has
 	if player.small:
 		return false
+	if player.stamina < player.max_stamina() - 1.0 or player.mount and player.mount.body:
+		return true
 	if changed or player.run_only or player.hp < player.max_hp - 0.5 or player.lock or doubt >= 0.0 or _tip.get_child_count() > 0 or not _refused.is_empty() or boss and is_instance_valid(boss) and boss.alive():
 		return true
 	for o: Node in get_tree().get_nodes_in_group("fighters"):
@@ -318,7 +321,11 @@ func _process(dt: float) -> void:
 		c.modulate.a = _vitals
 	if player and is_instance_valid(player):
 		_count(dt)
-		_gains.offset_top = 46.0 + 92.0 * _earning()
+		# Above the small map, if he wants one
+		var up := 300.0 if Game.settings.small_map else 0.0
+		_gains.offset_top = -440.0 - up
+		_gains.offset_bottom = -100.0 - up
+		_tip.offset_top = maxf(190.0, 74.0 + (_objective.get_combined_minimum_size().y if _objective.visible else 0.0) + (_follow.get_combined_minimum_size().y + 18.0 if _followed != "" else 0.0))
 		_ghost = move_toward(_ghost, player.hp, dt * 45.0) if _ghost > player.hp else player.hp
 		_mat.set_shader_parameter("low", clampf(1.0 - player.hp / (player.max_hp * 0.35), 0.0, 1.0) if player.alive() and not _cine else 0.0)
 		_mat.set_shader_parameter("hour", clampf(player.hour, 0.0, 1.0))
@@ -341,7 +348,9 @@ func _bar(at: Vector2, w: float, h: float, k: float, color: Color, ghost := -1.0
 	var frame := Rect2(at - Vector2(3, 3), Vector2(w + 6, h + 6))
 	_paint.draw_rect(frame, Color(0.02, 0.02, 0.025, 0.74 * a))
 	if h > 7.0:
-		_paint.draw_rect(frame, Color(Look.BRASS, 0.42 * a), false, 1.0)
+		_paint.draw_rect(frame.grow(2), Color(0.05, 0.03, 0.015, a), false, 5.0)
+		_paint.draw_rect(frame.grow(2), Color(0.60, 0.42, 0.17, a), false, 3.0)
+		_paint.draw_line(frame.position + Vector2(-2, -3), frame.position + Vector2(frame.size.x + 2, -3), Color(0.95, 0.78, 0.45, 0.8 * a), 1.0)
 	if ghost > k:
 		_paint.draw_rect(Rect2(at, Vector2(w * clampf(ghost, 0, 1), h)), Color(0.85, 0.72, 0.5, 0.65 * a))
 	var f := w * clampf(k, 0, 1)
@@ -358,7 +367,7 @@ const BROW := 170.0
 
 ## Darkens the picture softly behind something that must be read.
 func _behind(r: Rect2, a: float, wide := 0.35, high := 0.9) -> void:
-	a *= lerpf(0.25, 1.0, smoothstep(0.5, 1.25, r.end.y / BROW))
+	a *= lerpf(0.7, 1.0, smoothstep(0.5, 1.25, r.end.y / BROW))
 	if a > 0.01 and r.size.x > 1.0:
 		_paint.draw_texture_rect(Look.soft(), r.grow_individual(r.size.x * wide, r.size.y * high, r.size.x * wide, r.size.y * high), false, Color(1, 1, 1, a))
 
@@ -370,13 +379,14 @@ func _behind_words() -> void:
 				_behind(c.get_global_rect(), c.modulate.a * _vitals * (1.0 if box == _prompt else 0.8), 0.25, 0.8)
 	for c: Control in _answers.get_children():
 		if not c.is_queued_for_deletion():
-			_behind(Rect2(c.global_position, c.get_combined_minimum_size()), _vitals, 0.2, 0.55)
+			# The row is as wide as its box, the words stand at its right end
+			_behind((c.get_child(0) as Control).get_global_rect().merge((c.get_child(-1) as Control).get_global_rect()), _vitals, 0.2, 0.55)
 	for l: Label in _gains.get_children():
-		var w := l.get_theme_font("font").get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 25).x
+		var w := l.get_theme_font("font").get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 27).x
 		var r := l.get_global_rect()
-		_behind(Rect2(r.end.x - w, r.position.y, w, r.size.y), l.modulate.a * _vitals * 0.75, 0.3, 0.6)
+		_behind(Rect2(r.position.x - 40.0, r.position.y, w + 40.0, r.size.y), l.modulate.a * _vitals * 0.8, 0.25, 0.6)
 		if l.has_meta("icon"):
-			Look.sign(_paint, l.get_meta("icon"), Vector2(r.end.x - w - 24, r.get_center().y), 14.0, Color(l.get_theme_color("font_color"), l.modulate.a * _vitals))
+			Look.sign(_paint, l.get_meta("icon"), Vector2(r.position.x - 24.0, r.get_center().y), 17.0, Color(Look.BONE, l.modulate.a * _vitals))
 	for c: Control in _banner.get_children():
 		if c is Label and not c.is_queued_for_deletion():
 			var w: float = c.get_theme_font("font").get_string_size(c.text, HORIZONTAL_ALIGNMENT_LEFT, -1, c.get_theme_font_size("font_size")).x
@@ -395,12 +405,12 @@ func _text(at: Vector2, s: String, size: int, color: Color, kind := "text", alig
 	var f := Look.font(kind, 550)
 	var w := f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
 	var p := at - Vector2(w * 0.5 * align, 0)
-	_paint.draw_string_outline(f, p, s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, 5, Color(0, 0, 0, 0.6 * color.a))
+	_paint.draw_string_outline(f, p, s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, 5, Color(0, 0, 0, 0.8 * color.a))
 	_paint.draw_string(f, p, s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, color)
 
 
 func _draw_play() -> void:
-	_paint.draw_texture_rect(Look.brow(), Rect2(0, 0, _paint.size.x, BROW), false, Color(1, 1, 1, _vitals))
+	_paint.draw_texture_rect(Look.brow(), Rect2(0, 0, _paint.size.x, BROW), false, Color(1, 1, 1, 0.35 * _vitals))
 	_behind_words()
 	if player == null or not is_instance_valid(player) or _vitals <= 0.01:
 		return
@@ -409,12 +419,12 @@ func _draw_play() -> void:
 	if _roams:
 		pass
 	elif _tick > 0.0:
-		Look.sign(_paint, "done", Vector2(40, 67), 15.0, Color(Look.BRASS, a * minf(_tick * 3.0, 1.0)))
+		_pin(Vector2(40, 66), 16.0, "done", Color("e6b83a"), a * minf(_tick * 3.0, 1.0), Look.INKED)
 	elif _task != "" and _objective.get_child_count() > 0:
-		Look.sign(_paint, "story", Vector2(40, 67), 15.0, Color(Color("e0402f"), a * _objective.get_child(-1).modulate.a))
+		_pin(Vector2(40, 66), 16.0, "story", RED, a * _objective.get_child(-1).modulate.a)
 	if _followed != "":
 		_follow.position.y = 46.0 + maxf(_objective.get_combined_minimum_size().y, 30.0) + 18.0
-		Look.sign(_paint, aim[2], Vector2(40, _follow.position.y + 18.0), 14.0, Color(aim[3], a))
+		_pin(Vector2(40, _follow.position.y + 17.0), 15.0, aim[2], GOLD, a, Look.INKED)
 	_draw_ring(Vector2(s.x - 100, 82), a * _earning())
 	_draw_blows(s / 2.0, a)
 	if player.state == "aim":
@@ -428,11 +438,6 @@ func _draw_play() -> void:
 		Look.sign(_paint, "points", at + Vector2(-22, 0), 11.0, Color(Look.BRASS, k))
 		Look.draw_key(_paint, Look.key("skills"), at + Vector2(wide / 2, 0), 27.0, k)
 		_text(at + Vector2(wide + 12, 7), words, 22, Color(Look.BONE, 0.85 * k))
-	if player.mount and player.mount.body:
-		# In the saddle it is her wind that counts
-		_bar(Vector2(64, s.y - 138), 1.6 * player.max_stamina(), 5, player.mount.wind, Color("b9ad8c") if not player.mount.blown else Color("b0604a"))
-	elif player.stamina < player.max_stamina() - 1.0:
-		_bar(Vector2(64, s.y - 138), 1.6 * player.max_stamina(), 5, player.stamina / player.max_stamina(), Color("b9ad8c"))
 	# Bars and powers step back when nothing calls for them
 	_vitals = a * _near
 	if _vitals > 0.01:
@@ -449,36 +454,90 @@ func _draw_play() -> void:
 	_draw_world(s, a)
 
 
+const RED := Color(0.72, 0.09, 0.07)
+const BLUE := Color(0.13, 0.24, 0.52)
+const GOLD := Color(0.95, 0.70, 0.20)
+## The openings of the carved bar (tools/make_carving.py), measured from its corner.
+const BAR := Vector2(430, 74)
+const HAND := Rect2(7, 25, 42, 42)
+const SLIP := Rect2(58, 25, 60, 22)
+const LIFE := Rect2(127, 25, 245, 22)
+const WIND := Rect2(58, 55, 314, 11)
+const DRINK := Rect2(381, 25, 42, 42)
+
+
+func _pin(at: Vector2, r: float, id: String, field: Color, a: float, sign_ := Look.BONE) -> void:
+	Look.pin(_paint, at, r, id, Color(field, a), Color(sign_, a))
+
+
+## Fills one opening of the bar as far as k; ghost is what was lost a moment ago.
+func _pour(o: Vector2, r: Rect2, id: String, k: float, a: float, ghost := 0.0) -> void:
+	r.position += o
+	if ghost > k:
+		_paint.draw_rect(Rect2(r.position, Vector2(r.size.x * clampf(ghost, 0, 1), r.size.y)), Color(0.85, 0.72, 0.5, 0.75 * a))
+	var w := r.size.x * clampf(k, 0, 1)
+	if w > 0.5:
+		var t := Look.piece("fill_" + id)
+		_paint.draw_texture_rect_region(t, Rect2(r.position, Vector2(w, r.size.y)), Rect2(0, 0, minf(w, t.get_width()), t.get_height()), Color(1, 1, 1, a))
+
+
+## One carved bar: what he holds, wrath or the breath of his horse, life, breath, and the flask. Beside it on the left what works in
+## him, on the right what he can do.
 func _draw_vitals(s: Vector2) -> void:
 	var a := _vitals
-	var o := Vector2(64, s.y - 118)
-	_bar(o, 2.7 * player.max_hp, 15, player.hp / player.max_hp, Color("a3201a"), _ghost / player.max_hp)
-	Look.sign(_paint, "r6" if player.hp < player.max_hp * 0.35 else "heart", o + Vector2(-22, 7), 13.0, Color(Color("d8392c"), a))
-	if not Game.state.abilities.is_empty():
-		var short := 0.0
-		for k: String in _refused:
-			if k != "heal":
-				short = maxf(short, _refused[k])
-		Look.sign(_paint, "winter", o + Vector2(-22, 32), 10.0, Color(Color("7db8dc"), a))
-		_bar(o + Vector2(0, 28), 230, 8, player.wrath / 100.0, Color("5f9fc9").lerp(Color("d0261a"), short))
+	var o := Vector2(roundf(s.x / 2.0 - BAR.x / 2.0), s.y - 22.0 - BAR.y)
+	_paint.draw_rect(Rect2(o + Vector2(3, 21), Vector2(BAR.x - 6, BAR.y - 24)), Color(0.035, 0.028, 0.024, 0.94 * a))
+	var hold := "fist" if player.unarmed or player.small else ("axe_%d" % Game.state.axe if Game.state.weapon == "axe" else String(Game.state.weapon))
+	for r: Rect2 in [HAND, DRINK]:
+		_paint.draw_rect(Rect2(o + r.position, r.size), Color(0.10, 0.17, 0.31, a) if r == HAND and not player.stowed or r == DRINK and player.flasks > 0 else Color(0.12, 0.115, 0.11, a))
+	Look.sign(_paint, hold, o + HAND.get_center(), 18.0, Color(Look.BONE, a * (0.5 if player.stowed else 1.0)))
+	Look.sign(_paint, "flask", o + DRINK.get_center(), 18.0, Color(Look.BONE, a * (1.0 if player.flasks > 0 else 0.35)))
+	var ridden: bool = player.mount and player.mount.body
+	if ridden:
+		_pour(o, SLIP, "mare" if not player.mount.blown else "life", player.mount.wind, a)
+	elif not Game.state.abilities.is_empty():
+		_pour(o, SLIP, "wrath", player.wrath / 100.0, a)
+	else:
+		_paint.draw_texture_rect(Look.piece("fill_none"), Rect2(o + SLIP.position, SLIP.size), false, Color(1, 1, 1, a))
+	_pour(o, LIFE, "life", player.hp / player.max_hp, a, _ghost / player.max_hp)
+	_pour(o, WIND, "wind", player.stamina / player.max_stamina(), a)
+	for k: String in _refused:
+		var r := DRINK if k == "heal" else SLIP
+		_paint.draw_rect(Rect2(o + r.position, r.size), Color(0.85, 0.12, 0.08, 0.65 * a * _refused[k]))
+	_paint.draw_texture_rect(Look.piece("bar"), Rect2(o, BAR), false, Color(1, 1, 1, a))
+	var f := Look.font("text", 600)
+	var n := o + DRINK.end - Vector2(27, 5)
+	_paint.draw_string_outline(f, n, str(player.flasks), HORIZONTAL_ALIGNMENT_RIGHT, 24, 21, 6, Color(0, 0, 0, a))
+	_paint.draw_string(f, n, str(player.flasks), HORIZONTAL_ALIGNMENT_RIGHT, 24, 21, Color(Look.BONE, a))
+	Look.draw_key(_paint, Look.key("heal"), o + Vector2(DRINK.get_center().x, BAR.y + 4), 24.0, a)
 	# What he ate and drank, each in a ring that runs out
-	var m := o + Vector2(-8, -34)
+	var m := o + Vector2(-34, 46)
 	for kind: String in Game.state.meal:
 		var e: Array = Game.state.meal[kind]
-		_paint.draw_circle(m, 19, Color(0.02, 0.02, 0.025, 0.7 * a), true, -1, true)
-		_paint.draw_arc(m, 19, -PI / 2, -PI / 2 + TAU * clampf(e[1] / (Rules.LASTS * (2.0 if Game.has("m3") else 1.0)), 0.01, 1.0), 40, Color(Look.BRASS, 0.85 * a), 2.0, true)
-		Look.sign(_paint, e[0], m, 11.0, Color(Look.BONE, a))
-		m.x += 48
-	var r := Vector2(s.x - 92, s.y - 84)
-	_round(r, 34, "flask", "heal", player.flasks > 0, 1.0, str(player.flasks))
-	var x := r.x - 96
-	for i in range(3, -1, -1):
+		var left := clampf(e[1] / (Rules.LASTS * (2.0 if Game.has("m3") else 1.0)), 0.01, 1.0)
+		_paint.draw_texture_rect(Look.piece("medal_gold"), Rect2(m - Vector2(23, 23), Vector2(46, 46)), false, Color(1, 1, 1, a))
+		_spent(m, 20.0, 1.0 - left, a)
+		Look.sign(_paint, e[0], m, 13.0, Color(Look.BONE, a))
+		m.x -= 54
+	var x := o.x + BAR.x + 44.0
+	for i in Rules.ABILITY_ORDER.size():
 		var id: String = Rules.ABILITY_ORDER[i]
 		if id in Game.state.abilities:
 			var c := Rules.cost(id)
-			var left: float = player.tired.get(id, 0.0)
-			_round(Vector2(x, r.y), 28, id, "ability_%d" % (i + 1), player.wrath >= c and left <= 0.0, 1.0 - left / Rules.PAUSE if left > 0.0 else clampf(player.wrath / c, 0, 1), str(ceili(left)) if left > 0.0 else "")
-			x -= 76
+			var wait: float = player.tired.get(id, 0.0)
+			_round(Vector2(x, o.y + 46.0), 26, id, "ability_%d" % (i + 1), player.wrath >= c and wait <= 0.0, 1.0 - wait / Rules.PAUSE if wait > 0.0 else clampf(player.wrath / c, 0, 1), str(ceili(wait)) if wait > 0.0 else "")
+			x += 66
+
+
+## A shadow that goes round a medal like the hand of a clock: the part that is used up.
+func _spent(at: Vector2, r: float, k: float, a: float) -> void:
+	if k <= 0.01:
+		return
+	var pts := PackedVector2Array([at])
+	var n := maxi(int(k * 40.0), 2)
+	for i in n + 1:
+		pts.append(at + Vector2.from_angle(-PI / 2 + TAU * minf(k, 0.999) * i / n) * r)
+	_paint.draw_colored_polygon(pts, Color(0.02, 0.02, 0.025, 0.62 * a))
 
 
 ## 0 to 1: whether the ring of the level is on the screen.
@@ -493,8 +552,9 @@ func _draw_ring(at: Vector2, a: float) -> void:
 	var up := _risen > 0.0
 	var flash := clampf((_risen - 5.0), 0.0, 1.0)
 	_behind(Rect2(at + Vector2(-300, -30), Vector2(330, 60)), a * 0.75, 0.15, 0.6)
-	_paint.draw_circle(at, 37, Color(0.02, 0.02, 0.025, 0.85 * a), true, -1, true)
-	_paint.draw_circle(at, 30, Color(Look.BRASS, (0.10 + 0.6 * flash) * a), true, -1, true)
+	_paint.draw_circle(at, 40, Color(0.02, 0.02, 0.025, 0.85 * a), true, -1, true)
+	_paint.draw_texture_rect(Look.piece("medal_blue"), Rect2(at - Vector2(34, 34), Vector2(68, 68)), false, Color(1, 1, 1, a))
+	_paint.draw_circle(at, 30, Color(Look.BRASS, 0.6 * flash * a), true, -1, true)
 	_paint.draw_arc(at, 34, 0, TAU, 64, Color(Look.BONE, 0.16 * a), 3.0, true)
 	_paint.draw_arc(at, 34, -PI / 2, -PI / 2 + TAU * maxf(fmod(_ring, 1.0), 0.001), 64, Color(Look.BRASS, a), 4.0, true)
 	if flash > 0.0:
@@ -549,24 +609,17 @@ func _round(at: Vector2, r: float, id: String, action: String, ready_: bool, k: 
 	_ready_was[id] = ready_
 	var no: float = _refused.get(action, 0.0)
 	at.x += sin(no * 26.0) * 6.0 * no
-	_paint.draw_circle(at, r + 3, Color(0.02, 0.02, 0.025, 0.80 * a), true, -1, true)
-	if ready_:
-		_paint.draw_circle(at, r - 3, Color(Look.BRASS, 0.16 * a), true, -1, true)
-	_paint.draw_arc(at, r, 0, TAU, 48, Color(Look.BONE, 0.16 * a), 2.0, true)
-	_paint.draw_arc(at, r, -PI / 2, -PI / 2 + TAU * k, 48, Color(Look.BRASS if ready_ else Look.FROST.darkened(0.35), a), 3.0, true)
+	_paint.draw_texture_rect(Look.piece("medal_blue" if ready_ else "medal_grey"), Rect2(at - Vector2(r, r), Vector2(r, r) * 2.0), false, Color(1, 1, 1, a))
+	Look.sign(_paint, id, at, r * 0.62, Color(Look.BONE if ready_ else Color("8b8579"), a))
+	if not ready_:
+		_spent(at, r - 3.0, 1.0 - k, a)
 	if no > 0.0:
-		_paint.draw_arc(at, r, 0, TAU, 48, Color(Color("d8392c"), no * a), 3.0, true)
+		_paint.draw_arc(at, r - 1.0, 0, TAU, 48, Color(Color("d8392c"), no * a), 3.0, true)
 	if _pulse.has(id):
-		_paint.draw_arc(at, r + 26 * (1.0 - _pulse[id]), 0, TAU, 48, Color(Look.BRASS, _pulse[id] * a), 2.0, true)
-	Look.sign(_paint, id, at, r * 0.66, Color(Look.BONE if ready_ else Color("8b8579"), a))
-	# The key stands on the rim, on a cap of its own
-	var f := Look.font("text", 600)
-	Look.draw_key(_paint, Look.key(action), at + Vector2(0, r + 9), 27.0, a)
+		_paint.draw_arc(at, r + 26 * (1.0 - _pulse[id]), 0, TAU, 48, Color(GOLD, _pulse[id] * a), 2.0, true)
+	Look.draw_key(_paint, Look.key(action), at + Vector2(0, r + 6), 24.0, a)
 	if n != "":
-		var p := at + Vector2(r, -r) * 0.78
-		_paint.draw_circle(p, 14, Color(0.02, 0.02, 0.025, 0.95 * a), true, -1, true)
-		_paint.draw_arc(p, 14, 0, TAU, 28, Color(Look.BRASS if ready_ else Look.BLOOD, a), 1.5, true)
-		_paint.draw_string(f, p + Vector2(-14, 7), n, HORIZONTAL_ALIGNMENT_CENTER, 28, 21, Color(Look.BONE, a))
+		_text(at + Vector2(0, 9), n, 27, Color(Look.BONE, a), "text", 1)
 
 
 func _draw_boss(s: Vector2) -> void:
@@ -575,7 +628,7 @@ func _draw_boss(s: Vector2) -> void:
 	_boss_ghost = maxf(move_toward(_boss_ghost, k, get_process_delta_time() * 0.12), k)
 	var at := Vector2(s.x / 2 - w / 2, 92)
 	_behind(Rect2(s.x / 2 - 200, 30, 400, 40), _vitals * 0.8, 0.4, 0.8)
-	Look.sign(_paint, "story", Vector2(s.x / 2 - Look.font("caps", 550).get_string_size(boss.data.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 30).x / 2 - 30, 52), 16.0, Color(Color("e0402f"), _vitals))
+	_pin(Vector2(s.x / 2 - Look.font("caps", 550).get_string_size(boss.data.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 34).x / 2 - 34, 50), 18.0, "story", RED, _vitals)
 	_text(Vector2(s.x / 2, 62), boss.data.name, 34, Color(Look.BONE, _vitals), "caps", 1)
 	_bar(at, w, 11, k, Color("8f1a15"), _boss_ghost)
 	var p := boss.posture / boss.max_posture
@@ -584,61 +637,75 @@ func _draw_boss(s: Vector2) -> void:
 		_paint.draw_rect(Rect2(s.x / 2 - pw / 2, 112, pw, 5), Color(Color("e0a33c") if boss.state != "broken" else Color.WHITE, _vitals))
 
 
+## Half of what the strip of the compass shows, in radians.
+const SIGHT := 1.2
+
+
 func _draw_compass(s: Vector2) -> void:
-	var w := minf(640.0, s.x - 1000.0)
-	var c := Vector2(s.x / 2, 62)
-	var a := _vitals * 0.95
+	var w := 292.0
+	var c := Vector2(roundf(s.x / 2), 62)
+	var a := _vitals
 	var head := player.yaw + PI
-	_behind(Rect2(c + Vector2(-w / 2, -12), Vector2(w, 34)), a * 0.8, 0.08, 0.9)
-	_paint.draw_line(c + Vector2(-w / 2, 12), c + Vector2(w / 2, 12), Color(Look.BONE, 0.30 * a), 1.0)
+	_paint.draw_texture_rect(Look.piece("plate"), Rect2(c - Vector2(186, 24), Vector2(372, 48)), false, Color(1, 1, 1, a))
 	for i in 24:
 		var d := angle_difference(head, i * TAU / 24.0)
-		if absf(d) < 1.2:
-			var x := c.x - d / 1.2 * w / 2
-			var f := (1.0 - pow(absf(d) / 1.2, 3)) * a
-			if i % 6 == 0:
-				_text(Vector2(x, c.y + 4), ["S", "E", "N", "W"][i / 6], 20, Color(Look.BONE, f), "caps", 1)
+		if absf(d) < SIGHT:
+			var x := c.x - d / SIGHT * w / 2
+			var f := (1.0 - pow(absf(d) / SIGHT, 4)) * a
+			if i % 3 == 0:
+				var l: String = ["S", "SE", "E", "NE", "N", "NW", "W", "SW"][i / 3]
+				var font_ := Look.font("caps", 600)
+				var tall := 25 if l.length() == 1 else 17
+				_paint.draw_string(font_, Vector2(x - 30, c.y + (8 if l.length() == 1 else 5)), l, HORIZONTAL_ALIGNMENT_CENTER, 60, tall, Color(Look.INKED, f))
 			else:
-				_paint.draw_line(Vector2(x, c.y + 6), Vector2(x, c.y + 12), Color(Look.BONE, 0.45 * f), 1.0)
-	_draw_clock(c + Vector2(w / 2 + 52, 4), a)
+				_paint.draw_line(Vector2(x, c.y - 4), Vector2(x, c.y + 5), Color(Look.INKED, 0.5 * f), 1.5)
+	_draw_clock(c + Vector2(230, 4), a)
 	for m: Array in marks:
 		if typeof(m[1]) == TYPE_OBJECT and not is_instance_valid(m[1]):
 			continue
 		var v: Vector3 = (m[1].global_position if m[1] is Node3D else m[1]) - player.global_position
 		if v.length() < m[2]:
-			_pip(c, w, head, v, MARK[m[0]], PIP[m[0]], 9.0, a)
+			_pip(c, w, head, v, FIELD.get(m[0], SLATE), PIP[m[0]], 11.0, a)
 	# His own marks: the last one always, the others when he is near
 	for i in Game.state.marks.size():
 		var m: Array = Game.state.marks[i]
 		var v := Vector3(m[0], player.global_position.y, m[1]) - player.global_position
 		var last: bool = i == Game.state.marks.size() - 1
 		if (last or v.length() < 1200.0) and not (last and Game.state.track == "mark"):
-			_pip(c, w, head, v, Look.FROST, "flag", 9.0, a, last)
+			_pip(c, w, head, v, BLUE, "flag", 11.0, a, last)
 	if goal != Vector3.INF and _followed != "":
-		_pip(c, w, head, goal - player.global_position, Color("e0402f"), "story", 9.0, a * 0.8)
+		_pip(c, w, head, goal - player.global_position, RED, "story", 11.0, a * 0.85)
 	if lead != Vector3.INF:
 		var v := lead - player.global_position
-		_pip(c, w, head, v, aim[3], aim[2], 12.0, a, true)
+		_pip(c, w, head, v, RED if aim[2] == "story" else GOLD, aim[2], 14.0, a, true)
 		if _sought > 0.0:
 			var x := c.x - clampf(angle_difference(head, atan2(v.x, v.z)), -1.15, 1.15) / 1.2 * w / 2
-			_paint.draw_arc(Vector2(x, c.y + 26), 15.0 + 30.0 * (1.0 - _sought), 0, TAU, 48, Color(aim[3], _sought * a), 2.0, true)
+			_paint.draw_arc(Vector2(x, c.y), 17.0 + 30.0 * (1.0 - _sought), 0, TAU, 48, Color(aim[3], _sought * a), 2.0, true)
 		if v.length() > 7.0:
 			var d := clampf(angle_difference(head, atan2(v.x, v.z)), -1.15, 1.15)
 			var wide := 48.0 if _rest > 0.0 else 30.0
-			_behind(Rect2(c.x - d / 1.2 * w / 2 - wide, c.y + 42, wide * 2.0, 41 if _rest > 0.0 else 22), a, 0.5, 0.6)
-			_text(Vector2(c.x - d / 1.2 * w / 2, c.y + 58), "%d m" % int(v.length()), 19, Color(Look.BONE, 0.85 * a), "text", 1)
+			_behind(Rect2(c.x - d / 1.2 * w / 2 - wide, c.y + 30, wide * 2.0, 41 if _rest > 0.0 else 22), a, 0.5, 0.6)
+			_text(Vector2(c.x - d / 1.2 * w / 2, c.y + 47), "%d m" % int(v.length()), 22, Color(Look.BONE, a), "text", 1)
 			if _rest > 0.0:
-				_text(Vector2(c.x - d / 1.2 * w / 2, c.y + 77), "%s km in all" % String.num((v.length() + _rest) / 1000.0, 1), 17, Color(Look.BONE, 0.72 * a), "text", 1)
+				_text(Vector2(c.x - d / 1.2 * w / 2, c.y + 68), "%s km in all" % String.num((v.length() + _rest) / 1000.0, 1), 19, Color(Look.BONE, 0.9 * a), "text", 1)
+
+
+## What stands in blue, red or gold on the compass; everything else hangs there in grey.
+const SLATE := Color(0.33, 0.35, 0.38)
+const FIELD := {"home": BLUE, "stop": BLUE, "yard": BLUE, "nook": Color(0.16, 0.30, 0.17), "ask": GOLD, "talk": GOLD, "task": GOLD, "camp": RED, "trouble": RED, "robbers": RED, "hunt": RED, "shrine": Color(0.80, 0.77, 0.68), "cross": Color(0.80, 0.77, 0.68), "herb": Color(0.16, 0.30, 0.17), "fir": Color(0.16, 0.30, 0.17), "chest": Color(0.55, 0.36, 0.12)}
+
+
+## Words and signs on a light shield are dark.
+static func _sign_on(field: Color) -> Color:
+	return Look.INKED if field.get_luminance() > 0.45 else Look.BONE
 
 
 func _pip(c: Vector2, w: float, head: float, v: Vector3, color: Color, id: String, r: float, a: float, clamp_ := false) -> void:
 	var d := angle_difference(head, atan2(v.x, v.z))
 	if clamp_:
 		d = clampf(d, -1.15, 1.15)
-	if absf(d) < 1.2:
-		var p := Vector2(c.x - d / 1.2 * w / 2, c.y + 26)
-		_paint.draw_circle(p, r + 3.0, Color(0.02, 0.02, 0.025, 0.75 * a), true, -1, true)
-		Look.sign(_paint, id, p, r, Color(color, a))
+	if absf(d) < SIGHT:
+		_pin(Vector2(c.x - d / SIGHT * w / 2, c.y - 1.0), r, id, color, a, _sign_on(color))
 
 
 func _draw_world(s: Vector2, a: float) -> void:
@@ -663,8 +730,8 @@ func _draw_world(s: Vector2, a: float) -> void:
 		if d < 45.0 and not cam.is_position_behind(p):
 			var q := cam.unproject_position(p)
 			var k := a * smoothstep(45.0, 32.0, d) * 0.9
-			_paint.draw_circle(q, 15.0, Color(0.02, 0.02, 0.025, 0.55 * k), true, -1, true)
-			Look.sign(_paint, PIP[m[0]], q, 11.0, Color(MARK[m[0]], k))
+			var field: Color = FIELD.get(m[0], SLATE)
+			_pin(q, 17.0, PIP[m[0]], field, k, _sign_on(field))
 	for o: Node in get_tree().get_nodes_in_group("fighters"):
 		var f := o as Foe
 		if f == null or f.team == 0 or not f.alive() or not f.visible or f == boss:
@@ -734,7 +801,7 @@ func prompt(action: String, words: String) -> void:
 	for c in _prompt.get_children():
 		c.queue_free()
 	if words != "":
-		_prompt.add_child(Look.hint(action, words, 28))
+		_prompt.add_child(Look.hint(action, words, 28, true))
 
 
 ## What he can say to whoever has spoken to him: one line until he holds the button, then every answer with its key.
@@ -748,7 +815,7 @@ func answers(words: Array, open_: bool) -> void:
 		return
 	_answers_for = k
 	if _answers.get_parent() == null:
-		_place(_answers, Vector2(0.5, 1), Vector2(300, -470), Vector2(560, 200))
+		_place(_answers, Vector2(1, 1), Vector2(-864, -470), Vector2(800, 290))
 		_answers.add_theme_constant_override("separation", 12)
 		_answers.alignment = BoxContainer.ALIGNMENT_END
 	for c in _answers.get_children():
@@ -756,10 +823,10 @@ func answers(words: Array, open_: bool) -> void:
 	if words.is_empty():
 		return
 	if not open_:
-		_answers.add_child(Look.hint("heavy", "Hold to answer", 27))
+		_answers.add_child(Look.hint("heavy", "Hold to answer", 27, true))
 		return
 	for i in words.size():
-		_answers.add_child(Look.hint("ability_%d" % (i + 1), words[i], 30))
+		_answers.add_child(Look.hint("ability_%d" % (i + 1), words[i], 30, true))
 
 
 ## The hour: sun or moon on their way across a small arch, at the end of the compass.
@@ -782,24 +849,30 @@ func _draw_clock(at: Vector2, a: float) -> void:
 
 
 func tip(action: String, words: String, secs := 7.0) -> void:
-	_tell(Look.hint(action, words, 26) if words != "" else null, secs)
+	if words == "":
+		_tell(null, secs)
+		return
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 18)
+	h.add_child(Look.cap(Look.key(action), 23))
+	var l := Look.ink(Look.para(words, 26))
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(l)
+	_tell(h, secs)
 
 
 ## A technique, the first time a fight calls for it.
 func lesson(q: Array) -> void:
-	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 20)
-	h.add_child(Look.pic(q[0], 64, Look.BRASS))
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 4)
-	h.add_child(v)
-	var top := HBoxContainer.new()
-	top.add_theme_constant_override("separation", 18)
-	top.add_child(Look.label(q[1], 30, Look.BRASS, "caps"))
-	top.add_child(Look.keys_of(q[2], 21))
-	v.add_child(top)
-	v.add_child(Look.label(q[3], 24))
-	_tell(h, 11.0)
+	v.add_theme_constant_override("separation", 8)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 14)
+	h.add_child(Look.pic(q[0], 54, Look.BONE))
+	h.add_child(Look.ink(Look.label(q[1], 32, Look.INKED, "caps", 600)))
+	v.add_child(h)
+	v.add_child(Look.keys_of(q[2], 22, true, true))
+	v.add_child(Look.ink(Look.para(q[3], 25)))
+	_tell(v, 11.0)
 
 
 func _tell(what: Control, secs: float) -> void:
@@ -807,7 +880,7 @@ func _tell(what: Control, secs: float) -> void:
 		c.queue_free()
 	if what == null:
 		return
-	var p := Look.panel(12)
+	var p := Look.panel(28, "paper", "frame")
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p.add_child(what)
 	_tip.add_child(p)
@@ -826,13 +899,13 @@ func banner(big: String, small := "", secs := 3.6, color := Look.BONE, id := "",
 	var parts: Array[Control] = []
 	_banner.offset_top = LOW if _low else 230.0 if id == "" or doubt >= 0.0 else 128.0
 	if id != "" and not _low:
-		var m := Look.medal(id, 100.0, color)
+		var m := Look.medal(id, 116.0, Look.BONE, "great_blue" if color == Look.FROST else ("great_gold" if color == Look.BRASS else "great_red"))
 		m.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		parts.append(m)
 	if small != "":
-		var u := Look.label(small, 24, Look.DIM, "caps")
+		var u := Look.label(small, 28, Look.BONE, "italic")
 		parts.append(u)
-	var b := Look.label(big, 68, color, "caps")
+	var b := Look.label(big, 62, Look.GOLD if color in [Look.BONE, Look.BRASS] else color, "caps")
 	parts.append(b)
 	parts.append(Look.ornament())
 	if words != "":
@@ -873,7 +946,8 @@ func cinema(on: bool, skippable := true, short := false) -> void:
 	if _low and not on:
 		create_tween().set_trans(Tween.TRANS_SINE).tween_property(_banner, "offset_top", 128.0, 0.6)
 	_low = on and short
-	_subs.offset_top = -112.0 if _low else -252.0
+	_subs.offset_top = -130.0 if _low else -340.0
+	_subs.offset_bottom = -8.0 if _low else -112.0
 	_cine = on
 	_skip.visible = on and skippable
 
@@ -943,8 +1017,7 @@ func gain(words: String, color := Look.DIM, id := "") -> void:
 		var c := _gains.get_child(0)
 		_gains.remove_child(c)
 		c.queue_free()
-	var l := Look.para(words, 25, color)
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	var l := Look.para(words, 27, Look.GOLD if color in [Look.BONE, Look.BRASS] else color.lightened(0.15))
 	if id != "":
 		l.set_meta("icon", id)
 	_gains.add_child(l)
@@ -1027,40 +1100,40 @@ func reply(name_: String, rows: Array, sure: int) -> int:
 	list.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	list.draw.connect(func() -> void:
 		# No box: the picture only grows darker towards its edge
-		var from := list.size.x - 900.0
-		list.draw_polygon(PackedVector2Array([Vector2(from, 0), Vector2(list.size.x, 0), list.size, Vector2(from, list.size.y)]), PackedColorArray([Color(0, 0, 0, 0), Color(0, 0, 0, 0.72), Color(0, 0, 0, 0.72), Color(0, 0, 0, 0)])))
+		var to := 980.0
+		list.draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(to, 0), Vector2(to, list.size.y), Vector2(0, list.size.y)]), PackedColorArray([Color(0, 0, 0, 0.78), Color(0, 0, 0, 0), Color(0, 0, 0, 0), Color(0, 0, 0, 0.78)])))
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 6)
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	list.add_child(v)
-	v.add_child(Look.label(name_, 32, Look.BRASS, "caps"))
-	v.add_child(Look.gap(6))
+	v.add_child(Look.label(name_, 34, Look.GOLD, "caps"))
+	v.add_child(Look.gap(8))
 	_said = -1
 	var shown := Time.get_ticks_msec()
 	for i in rows.size():
-		var h := HBoxContainer.new()
-		h.add_theme_constant_override("separation", 12)
-		if not Game.gamepad:
-			var c := Look.cap(str(i + 1), 18)
-			c.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			h.add_child(c)
-		var b := Look.mark(Look.button(rows[i][1], 27), rows[i][2], 26)
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		if rows[i].size() > 3 and rows[i][3]:
-			b.add_theme_color_override("font_color", Look.DIM)
+		var b := Look.mark(Look.dress(Button.new(), 29, false, "text"), rows[i][2], 27)
+		b.text = rows[i][1]
+		b.add_theme_color_override("font_color", Look.BONE if rows[i].size() < 4 or not rows[i][3] else Look.DIM)
+		# The leaf comes from the edge of the picture
+		var leaf := Look.glow()
+		leaf.expand_margin_left = 140.0
+		leaf.content_margin_left = 22
+		leaf.content_margin_top = 8
+		leaf.content_margin_bottom = 8
+		for st: String in ["hover", "focus", "pressed", "hover_pressed"]:
+			b.add_theme_stylebox_override(st, leaf)
 		# Whoever was still skipping words has not chosen yet
 		b.pressed.connect(func() -> void:
 			if Time.get_ticks_msec() - shown > 250:
 				_said = i)
-		h.add_child(b)
-		v.add_child(h)
+		v.add_child(b)
 		if i == 0:
 			b.grab_focus.call_deferred()
 	_replies = list
 	add_child(Look.fill(list))
-	v.set_anchors_and_offsets_preset(Control.PRESET_RIGHT_WIDE)
-	v.offset_left = -620
-	v.offset_right = -70
+	v.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
+	v.offset_left = 100
+	v.offset_right = 720
 	list.modulate.a = 0.0
 	list.create_tween().tween_property(list, "modulate:a", 1.0, 0.25)
 	_skip.visible = false
@@ -1093,10 +1166,12 @@ func _input(e: InputEvent) -> void:
 func _card(id: String, name_: String, words: String) -> Button:
 	var b := Look.dress(Button.new(), 30)
 	b.custom_minimum_size = Vector2(470, 440)
-	b.add_theme_stylebox_override("normal", Look.box(Color(0.03, 0.032, 0.038, 0.90), 0))
-	for st: String in ["hover", "focus", "pressed", "hover_pressed"]:
-		b.add_theme_stylebox_override(st, Look.box(Color(0.20, 0.03, 0.03, 0.94), 0, Look.BRASS))
-	b.draw.connect(Look.corners.bind(b))
+	for st: String in ["normal", "hover", "focus", "pressed", "hover_pressed"]:
+		b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
+	b.draw.connect(func() -> void:
+		Look.ground(b)
+		if b.has_focus():
+			b.draw_style_box(Look.slab("slot_on", Vector2(16, 16)), Rect2(Vector2.ZERO, b.size).grow(7)))
 	var m := MarginContainer.new()
 	for s: String in ["left", "right", "top", "bottom"]:
 		m.add_theme_constant_override("margin_" + s, 34)

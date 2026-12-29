@@ -9,6 +9,12 @@ const BRASS := Color("c79a55")
 const FROST := Color("8fc4e6")
 const INK := Color("08090b")
 
+## What is written on parchment and on gold leaf.
+const INKED := Color("2b1b0f")
+const PALE := Color("67553b")
+## The names of things, and whatever else shall shine.
+const GOLD := Color("f4cf7a")
+
 static var _f := {}
 
 
@@ -56,6 +62,39 @@ static func box(color := Color(0.03, 0.032, 0.038, 0.88), margin := 28, line := 
 	return s
 
 
+## A carved or painted piece; tools/make_carving.py makes them.
+static func piece(id: String) -> Texture2D:
+	var k := "piece_" + id
+	if not _f.has(k):
+		_f[k] = load("res://assets/carving/%s.png" % id)
+	return _f[k]
+
+
+## A piece that is stretched in its middle only: edge says how wide its rim is, sideways and upwards.
+static func slab(id: String, edge: Vector2, margin := 0.0) -> StyleBoxTexture:
+	var s := StyleBoxTexture.new()
+	s.texture = piece(id)
+	for q: Array in [[SIDE_LEFT, edge.x], [SIDE_RIGHT, edge.x], [SIDE_TOP, edge.y], [SIDE_BOTTOM, edge.y]]:
+		s.set_texture_margin(q[0], q[1])
+		s.set_content_margin(q[0], margin)
+	return s
+
+
+## Cloth or parchment in a gilded frame, behind whatever stands on it.
+static func ground(c: Control, what := "cloth", frame := "frame_thin") -> void:
+	var r := Rect2(Vector2.ZERO, c.size)
+	c.draw_texture_rect(piece(what), r.grow(-3), true)
+	if frame != "":
+		c.draw_style_box(slab(frame, Vector2(28, 28) if frame == "frame_thin" else Vector2(56, 56)), r)
+
+
+## Words on parchment: dark, and without the shadow that they need on a picture.
+static func ink(l: Label, color := INKED) -> Label:
+	l.add_theme_color_override("font_color", color)
+	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
+	return l
+
+
 ## The thinnest line that a small window still shows: one of its own pixels.
 static func hair() -> int:
 	var tree := Engine.get_main_loop() as SceneTree
@@ -63,22 +102,13 @@ static func hair() -> int:
 	return clampi(ceili(1.0 / maxf(k, 0.1) - 0.05), 1, 3)
 
 
-static func panel(margin := 28) -> PanelContainer:
+static func panel(margin := 28, what := "cloth", frame := "frame_thin") -> PanelContainer:
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", box(Color(0.03, 0.032, 0.038, 0.88), margin))
-	p.material = Mats.shader("panel")
-	p.draw.connect(corners.bind(p))
+	var s := StyleBoxEmpty.new()
+	s.set_content_margin_all(maxi(margin, 18))
+	p.add_theme_stylebox_override("panel", s)
+	p.draw.connect(ground.bind(p, what, frame))
 	return p
-
-
-## Brass at the four corners of a panel.
-static func corners(c: Control) -> void:
-	for x: float in [0.0, 1.0]:
-		for y: float in [0.0, 1.0]:
-			var at := Vector2(x, y) * c.size
-			var into := Vector2(1.0 - 2.0 * x, 1.0 - 2.0 * y)
-			c.draw_line(at, at + Vector2(18 * into.x, 0), BRASS, 2.0)
-			c.draw_line(at, at + Vector2(0, 18 * into.y), BRASS, 2.0)
 
 
 static func diamond(c: CanvasItem, at: Vector2, r: float, color: Color) -> void:
@@ -116,20 +146,9 @@ static func brow() -> Texture2D:
 	return _f["brow"]
 
 
-## The light on a chosen line: strong at its beginning and gone at its end, or strongest in the middle.
+## Gold leaf under a chosen line: torn at its ends, or cut like the hinges of a chest under a word that stands in the middle.
 static func glow(center := false) -> StyleBoxTexture:
-	var s := StyleBoxTexture.new()
-	var k := "glow%s" % center
-	if not _f.has(k):
-		var t := GradientTexture2D.new()
-		t.width = 512
-		t.height = 4
-		t.gradient = Gradient.new()
-		t.gradient.offsets = PackedFloat32Array([0.0, 0.5, 1.0] if center else [0.0, 0.008, 0.009, 1.0])
-		t.gradient.colors = PackedColorArray([Color(BLOOD, 0.0), Color(BLOOD, 0.55), Color(BLOOD, 0.0)] if center else [BLOOD, BLOOD, Color(BLOOD, 0.50), Color(BLOOD, 0.0)])
-		_f[k] = t
-	s.texture = _f[k]
-	return s
+	return slab("fleur", Vector2(30, 6)) if center else slab("leaf", Vector2(16, 8))
 
 
 static func button(text: String, size := 30, center := false) -> Button:
@@ -143,14 +162,14 @@ static func dress(b: Button, size: int, center := false, kind := "caps") -> Butt
 	b.add_theme_font_size_override("font_size", size)
 	b.add_theme_color_override("font_color", Color("bdb5a5"))
 	for st: String in ["font_hover_color", "font_focus_color", "font_pressed_color", "font_hover_pressed_color"]:
-		b.add_theme_color_override(st, BONE)
+		b.add_theme_color_override(st, INKED)
 	b.add_theme_color_override("font_disabled_color", Color(FAINT, 0.6))
 	b.alignment = HORIZONTAL_ALIGNMENT_CENTER if center else HORIZONTAL_ALIGNMENT_LEFT
 	var off := StyleBoxEmpty.new()
 	var on := glow(center)
 	for st: StyleBox in [off, on]:
-		st.content_margin_left = 20
-		st.content_margin_right = 20
+		st.content_margin_left = 34 if center else 22
+		st.content_margin_right = 34 if center else 22
 		st.content_margin_top = 7
 		st.content_margin_bottom = 7
 	for st: String in ["normal", "disabled"]:
@@ -239,29 +258,33 @@ static func key_name(code: int) -> String:
 
 
 ## A key cap followed by words.
-static func hint(action: String, words: String, size := 22) -> HBoxContainer:
-	return hint_key(key(action), words, size)
+static func hint(action: String, words: String, size := 22, last := false) -> HBoxContainer:
+	return hint_key(key(action), words, size, last)
 
 
-static func hint_key(k: String, words: String, size := 22) -> HBoxContainer:
+## last: the key stands behind the words, for what is written at the right edge.
+static func hint_key(k: String, words: String, size := 22, last := false) -> HBoxContainer:
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 12)
 	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	h.add_child(cap(k, size - 4))
 	if words != "":
 		h.add_child(label(words, size))
+	if last:
+		h.alignment = BoxContainer.ALIGNMENT_END
+		h.move_child(h.get_child(0), -1)
 	return h
 
 
 ## The keys of a technique in order: held together with the first, or one after another.
-static func keys_of(actions: Array, size := 18, held := true) -> HBoxContainer:
+static func keys_of(actions: Array, size := 18, held := true, paper := false) -> HBoxContainer:
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 7)
 	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	h.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	for i in actions.size():
 		if i > 0:
-			h.add_child(label("+" if held and actions[0] in ["parry", "sprint"] else "›", size + 4, DIM))
+			h.add_child(label("+" if held and actions[0] in ["parry", "sprint"] else "›", size + 4, DIM) if not paper else ink(label("+" if held and actions[0] in ["parry", "sprint"] else "›", size + 4)))
 		h.add_child(cap(key(actions[i]), size))
 	return h
 
@@ -300,18 +323,18 @@ static func key_width(k: String, h: float, pad := Game.gamepad) -> float:
 static func draw_key(c: CanvasItem, k: String, at: Vector2, h: float, a := 1.0, pad := Game.gamepad) -> void:
 	var f := font("text", 600)
 	var size := int(h * 0.64)
-	var ink := Color(0.03, 0.03, 0.035, 0.92 * a)
+	var dark := Color(0.03, 0.03, 0.035, 0.92 * a)
 	var w := key_width(k, h, pad)
 	var words := k
 	var color := Color(BONE, a)
 	if DRAWN.has(k):
-		c.draw_circle(at, h * 0.56, Color(ink, 0.7 * a), true, -1, true)
+		c.draw_circle(at, h * 0.56, Color(dark, 0.7 * a), true, -1, true)
 		Look.sign(c, DRAWN[k], at, h * 0.52, color)
 		return
 	if FACE.has(k) and pad or k in STICKS:
 		color = Color(FACE.get(k, BONE), a)
 		words = k.left(1)
-		c.draw_circle(at, h * 0.5, ink, true, -1, true)
+		c.draw_circle(at, h * 0.5, dark, true, -1, true)
 		c.draw_arc(at, h * 0.5 - 1.0, 0, TAU, 40, color, 2.0, true)
 		if k.ends_with("S"):
 			for i in 4:
@@ -323,11 +346,19 @@ static func draw_key(c: CanvasItem, k: String, at: Vector2, h: float, a := 1.0, 
 			c.draw_arc(at, h * 0.36, 0, TAU, 32, Color(color, 0.6 * a), 1.5, true)
 			size = int(h * 0.56)
 	else:
-		var s := box(ink, 0, Color(BONE, 0.65 * a))
-		s.border_width_bottom = maxi(int(h * 0.11), 2)
-		s.set_corner_radius_all(int(h * 0.18) if not k in ["LB", "RB", "LT", "RT"] else int(h * 0.42))
-		c.draw_style_box(s, Rect2(at - Vector2(w, h) / 2.0, Vector2(w, h)))
-		at.y -= h * 0.03
+		var r := Rect2(at - Vector2(w, h) / 2.0, Vector2(w, h))
+		color = Color(INKED, a)
+		if h < 30.0:
+			# Too small for the carved one: its shape in plain strokes
+			c.draw_rect(r.grow(1.5), Color(0.05, 0.04, 0.03, 0.9 * a))
+			c.draw_rect(r, Color(0.52, 0.48, 0.41, a))
+			c.draw_rect(Rect2(r.position, Vector2(w, h * 0.86)), Color(0.89, 0.87, 0.80, a))
+			size = int(h * 0.74)
+		else:
+			var s := slab("key", Vector2(11, 11))
+			s.modulate_color = Color(1, 1, 1, a)
+			c.draw_style_box(s, r)
+		at.y -= h * 0.06
 	c.draw_string(f, at + Vector2(-w / 2.0, (f.get_ascent(size) - f.get_descent(size)) / 2.0), words, HORIZONTAL_ALIGNMENT_CENTER, w, size, color)
 
 
@@ -377,19 +408,22 @@ static func pic(id: String, size: float, color := BONE) -> TextureRect:
 	return t
 
 
-## An icon in a ring of brass, for the head of a page.
-static func medal(id: String, size := 104.0, color := BONE) -> Control:
+## A sign on a shield, for the head of a page. color says how bright the sign is.
+static func medal(id: String, size := 104.0, color := BONE, field := "great_blue") -> Control:
 	var c := Control.new()
 	c.custom_minimum_size = Vector2(size, size)
 	c.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	c.draw.connect(func() -> void:
-		var m := c.size / 2.0
-		c.draw_circle(m, size / 2 - 1, Color(0.07, 0.06, 0.05), true, -1, true)
-		c.draw_arc(m, size / 2 - 2, 0, TAU, 64, BRASS, 2.0, true)
-		c.draw_arc(m, size / 2 - 7, 0, TAU, 64, Color(BRASS, 0.35), 1.0, true)
-		Look.sign(c, id, m, size * 0.31, color))
+		c.draw_texture_rect(piece(field), Rect2(c.size.x / 2 - size * 0.418, 0, size * 0.836, size), false)
+		Look.sign(c, id, Vector2(c.size.x / 2, size * 0.45), size * 0.27, color))
 	return c
+
+
+## A small shield with a sign on it, that stands with its middle at a place.
+static func pin(c: CanvasItem, at: Vector2, r: float, id: String, field: Color, sign_ := BONE) -> void:
+	c.draw_texture_rect(piece("pin_white"), Rect2(at - Vector2(r, r * 1.08), Vector2(r * 2.0, r * 2.3)), false, field)
+	Look.sign(c, id, at, r * 0.64, sign_)
 
 
 ## Puts an icon before the words of a button.
@@ -399,7 +433,7 @@ static func mark(b: Button, id: String, size := 30, color := BRASS) -> Button:
 	b.add_theme_constant_override("h_separation", 16)
 	b.add_theme_color_override("icon_normal_color", lit(id, color))
 	for st: String in ["hover", "focus", "pressed", "hover_pressed"]:
-		b.add_theme_color_override("icon_%s_color" % st, lit(id, BONE))
+		b.add_theme_color_override("icon_%s_color" % st, INKED if Press.made(id) == "" else Color("6e5a3c"))   # dark on the gold leaf
 	b.add_theme_color_override("icon_disabled_color", Color(FAINT, 0.6))
 	return b
 

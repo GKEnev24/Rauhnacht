@@ -269,6 +269,22 @@ func _reforge() -> void:
 
 # ---- Prologue: Christmas Eve ----
 
+## The same log since it got dark. Until he is told to do something else.
+func _split_wood() -> void:
+	var p := player.person
+	p.loop("hew", 0.0)
+	var was := 1.0
+	while p.current == "hew":
+		await Game.tick()
+		var now: float = p.player.current_animation_position
+		if was < Player.LANDS and now >= Player.LANDS and now < 0.5 and p.current == "hew":
+			var lip := g(Valley.BLOCK.x, Valley.BLOCK.y) + Vector3.UP * 0.42
+			Sound.play_at("chop", player, 0.0, randf_range(0.92, 1.06))
+			Fx.chips(player, lip, Vector3.UP)
+			Fx.snow(player, lip, 6, 0.4)
+		was = now
+
+
 func _eve() -> void:
 	Game.set_flag("no_rest")
 	var yard := g(40, 584)
@@ -278,9 +294,9 @@ func _eve() -> void:
 		Sound.music("hearth", 1.0)
 		stage(g(41.6, 586.5), 0.9)
 		cine()
-		player.person.loop("chop", 0.0)
+		_split_wood()
 		var l := actor("liesl", g(37.4, 591.5), 2.4, "idle")
-		shot(g(120, 430) + Vector3.UP * 46, g(40, 590) + Vector3.UP * 4, 42, 15.0, g(66, 548) + Vector3.UP * 17, g(40, 590) + Vector3.UP * 3)
+		shot(g(120, 430) + Vector3.UP * 46, g(40, 590) + Vector3.UP * 4, 42, 15.0, g(64, 550) + Vector3.UP * 29, g(40, 590) + Vector3.UP * 3)
 		fade_in(2.5)
 		await say("matthias", "The war took thirty years. It gave me back an axe, a bad leg, and holes where the winters should be.", "", false)
 		await say("matthias", "I asked it for one thing. That when I came home, she would still know me.", "", false)

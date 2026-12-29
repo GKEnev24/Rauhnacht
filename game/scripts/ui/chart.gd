@@ -344,7 +344,7 @@ func _draw_signs() -> void:
 ## A name on a slip of paper: under its seal, or above, right or left of it if that is free.
 func _name(text: String, p: Vector2, tall: int, lit: bool, taken: Array[Rect2], sheet: Rect2) -> void:
 	var f := Look.font("caps")
-	var s := Vector2(f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, tall).x + 18, tall + 6)
+	var s := Vector2(f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, tall).x + 52, tall + 18)
 	var best := Rect2()
 	for at: Vector2 in [Vector2(-s.x / 2, 21), Vector2(-s.x / 2, -21 - s.y), Vector2(23, -s.y / 2), Vector2(-23 - s.x, -s.y / 2), Vector2(-s.x / 2, 44), Vector2(-s.x / 2, -44 - s.y)]:
 		var r := Rect2(p + at, s)
@@ -354,22 +354,19 @@ func _name(text: String, p: Vector2, tall: int, lit: bool, taken: Array[Rect2], 
 	if best.size == Vector2.ZERO:
 		return
 	taken.append(best)
-	_signs.draw_rect(best, Look.BLOOD if lit else Color(PAPER, 0.92))
-	_signs.draw_rect(best, Color(INK, 0.7), false, 1.5)
-	_signs.draw_string(f, best.position + Vector2(9, (s.y + f.get_ascent(tall) - f.get_descent(tall)) / 2.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, tall, Look.BONE if lit else INK)
+	_signs.draw_style_box(Look.slab("scroll", Vector2(26, 8)), best)
+	_signs.draw_string(f, best.position + Vector2(24, (s.y - 10 + f.get_ascent(tall) - f.get_descent(tall)) / 2.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, tall, Look.BLOOD if lit else INK)
 
 
-## A wax seal with a sign pressed into it.
+## A small shield with a sign on it.
 static func seal(c: CanvasItem, at: Vector2, r: float, id: String, wax: Color) -> void:
-	c.draw_circle(at, r + 1.5, INK, true, -1, true)
-	c.draw_circle(at, r - 1.0, wax, true, -1, true)
-	Look.sign(c, id, at, r * 0.70, Color("f6ead2") if wax.get_luminance() < 0.3 else INK)
+	Look.pin(c, at, r * 1.18, id, wax, Color("f6ead2") if wax.get_luminance() < 0.45 else INK)
 
 
 ## The arrow that stands for the player.
 static func you(c: CanvasItem, p: Vector2, facing: float) -> void:
 	var d := Vector2(sin(facing), cos(facing))
 	var n := Vector2(-d.y, d.x)
-	for q: Array in [[1.45, INK], [1.0, Color.WHITE]]:
+	for q: Array in [[1.45, INK], [1.0, Color("ffc84a")]]:
 		var z: float = q[0]
 		c.draw_colored_polygon(PackedVector2Array([p + d * 16 * z, p - d * 10 * z + n * 10 * z, p - d * 5 * z, p - d * 10 * z - n * 10 * z]), q[1])

@@ -83,6 +83,8 @@ var _peaks := MeshInstance3D.new()
 var _lens := ColorRect.new()
 ## Colour grading: what black, dark, middle, light and white become. The dark takes the colour of the sky, the light that of sun and moon.
 const GREYS := [0.0, 0.22, 0.5, 0.80, 1.0]
+## By day the shadows are deep and the snow is bright; by night nothing is taken from the dark.
+const DEEP := [0.0, 0.135, 0.425, 0.835, 1.0]
 var _grade := GradientTexture1D.new()
 ## How dark it is outside, for whatever shines by itself; and how thick the mist lies in the hollows
 var night := 0.0
@@ -350,7 +352,7 @@ func _blend(k: float) -> void:
 	env.fog_depth_end = 6.0 / _now.fog_d
 	env.volumetric_fog_density = _now.vol
 	env.adjustment_saturation = _now.sat
-	_graded(_now.ambient.lerp(_now.zenith, 0.35), _now.moon_c)
+	_graded(_now.ambient.lerp(_now.zenith, 0.35), _now.moon_c, _now.day)
 	night = (1.0 - smoothstep(0.0, 0.5, _now.day)) * (1.0 if _moon.visible else 0.0)
 	# Thickest while the sun is low, thin at noon, and gone in a wind
 	mist = lerpf(0.045, 0.022 if _dir.y < 0.3 else 0.006, _now.day) * (1.0 - smoothstep(0.2, 0.7, _now.gust))
@@ -367,15 +369,16 @@ func _blend(k: float) -> void:
 	_bounce.light_color = _now.moon_c.lerp(_now.ambient, 0.5)
 
 
-func _graded(dark: Color, light: Color) -> void:
+func _graded(dark: Color, light: Color, day: float) -> void:
 	# Only the colour of the two, not how bright they are
 	var pure := func(c: Color, much: float) -> Vector3:
 		var v := Vector3(c.r, c.g, c.b) / maxf(c.get_luminance(), 0.01)
 		return Vector3.ONE.lerp(v.clampf(0.5, 1.7), much)
-	var low: Vector3 = pure.call(dark, 0.20)
+	var low: Vector3 = pure.call(dark, lerpf(0.20, 0.10, day))
 	var high: Vector3 = pure.call(light, 0.13)
 	var c := PackedColorArray()
-	for g: float in GREYS:
+	for i in GREYS.size():
+		var g := lerpf(GREYS[i], DEEP[i], day)
 		var v: Vector3 = Vector3.ONE * g * low.lerp(high, smoothstep(0.15, 0.75, g))
 		c.append(Color(v.x, v.y, v.z).lerp(Color(g, g, g), smoothstep(0.8, 1.0, g)))
 	_grade.gradient.colors = c
@@ -386,7 +389,7 @@ func _process(delta: float) -> void:
 		_t = minf(_t + delta / _dur, 1.0)
 		_blend(smoothstep(0.0, 1.0, _t))
 	flash = move_toward(flash, 0.0, delta * 2.5)
-	env.tonemap_exposure = (lerpf(1.62, 1.14, _now.day) if _moon.visible else 1.9) + flash
+	env.tonemap_exposure = (lerpf(1.62, 1.22, _now.day) if _moon.visible else 1.9) + flash
 	_time += delta
 	# Wind comes in gusts that everything in the open feels together
 	var gust := 0.72 + 0.28 * sin(_time * 0.37) * sin(_time * 0.21 + 1.3) + 0.22 * maxf(sin(_time * 0.83) * sin(_time * 0.17), 0.0)

@@ -459,7 +459,7 @@ func _notification(what: int) -> void:
 ## The title: the hunter stands before the burning square, and something with horns stands beyond the fire.
 func _stage_title() -> void:
 	var c := valley.terrain.ground(Vector3(2, 0, 303))
-	var man := Actor.make(self, "matthias", valley.terrain.ground(c + Vector3(1.6, 0, 9.5)), PI, "stance")
+	var man := Actor.make(self, "matthias", valley.terrain.ground(c + Vector3(-4.0, 0, 10.5)), PI - 0.37, "stance")
 	man.person.hold(Mats.weapon("axe_3"), "r")
 	var beast := Actor.make(self, "krampus", valley.terrain.ground(c + Vector3(3.6, 0, -9.0)), 0.0, "boss_idle")
 	beast.person.hold(Mats.weapon("chain_flail"), "r")
@@ -469,8 +469,9 @@ func _stage_title() -> void:
 func _turn(dt: float) -> void:
 	_spin += dt * 0.05
 	var c := valley.terrain.ground(Vector3(2, 0, 303))
-	_cam.global_position = c + Vector3(3.4 + sin(_spin) * 0.7, 1.35, 13.4 + cos(_spin * 0.8) * 0.4)
-	_cam.look_at(c + Vector3(-4.2, 2.6, -6.0))
+	_cam.global_position = c + Vector3(-3.0 + sin(_spin) * 0.35, 1.35, 14.5 + cos(_spin * 0.8) * 0.4)
+	# The words stand on the right: man, fire and beast share the rest
+	_cam.look_at(c + Vector3(0.5, 2.6, -5.2))
 
 
 func _process(dt: float) -> void:

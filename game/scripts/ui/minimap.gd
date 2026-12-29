@@ -38,7 +38,7 @@ func _ready() -> void:
 ## Off under the earth and wherever the country does not go on outside.
 func _shown() -> bool:
 	var p := hud.player
-	return Game.settings.minimap and p and is_instance_valid(p) and p.global_position.y > -50.0 and not p.run_only and Game.state.mission >= 0
+	return Game.settings.small_map and p and is_instance_valid(p) and p.global_position.y > -50.0 and not p.run_only and Game.state.mission >= 0
 
 
 func _process(dt: float) -> void:

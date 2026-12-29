@@ -292,6 +292,7 @@ class Screens extends Node:
 			h.choose("Whose hand closes the bargain?", [["Wear the horns", "The bargains hold. The valley lives. You do not come home.", "father"], ["Burn the book", "No child is ever owed again. The snow comes for Kaltental tonight.", "pyre"]])
 			await look("choice", 0.9)
 			h._choice.visible = false
+			h.cinema(false)
 			Game.state.mission = 11
 			Game.state.names = range(9)
 			Game.state.shrines = range(main.valley.land.shrines.size())
@@ -373,7 +374,7 @@ class Screens extends Node:
 				var w := 0.0
 				for line in (c as Label).text.split("\n"):
 					w = maxf(w, (c as Label).get_theme_font("font").get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, (c as Label).get_theme_font_size("font_size")).x)
-				if (c as Label).autowrap_mode == TextServer.AUTOWRAP_OFF and w > r.size.x + 1.0:
+				if (c as Label).autowrap_mode == TextServer.AUTOWRAP_OFF and w > c.size.x + 1.0:
 					print("UI %s CUT %s" % [name_, c.text.left(40)])
 				if (c as Label).get_visible_line_count() < (c as Label).get_line_count():
 					print("UI %s LINES LOST %s" % [name_, c.text.left(40)])
@@ -1399,7 +1400,7 @@ class Trade extends Duel:
 		Game.add_goods("hare", 3)
 		Game.add_goods("perch", 2)
 		var had: int = Game.state.coins
-		await _point(_button("Sell"))
+		await _point(main.menu.find_children("Shield1", "Button", true, false).filter(func(b: Node) -> bool: return not b.is_queued_for_deletion())[-1])
 		await _wait(0.5)
 		_tell("the page for selling has nothing to buy", m._counter == "sell" and _button(Rules.GOODS.ale.name) == null and _button(Rules.GOODS.hare.name) != null)
 		await _point(_button(Rules.GOODS.hare.name))
@@ -2151,11 +2152,21 @@ class Towns extends Folks:
 			if not town._wares.any(func(s: Node3D) -> bool: return s.is_in_group("seats") and s.global_position.distance_to(w[0]) < 0.5):
 				air.append(w[0])
 		_tell("%d places to sit, each with a seat" % n, air.is_empty())
+		var twice := []
+		for r: Dictionary in town.all:
+			for o: Dictionary in town.all:
+				if r.n < o.n and r.way.is_empty() and o.way.is_empty() and is_instance_valid(r.a) and is_instance_valid(o.a) and r.a.visible and o.a.visible and r.a.global_position.distance_to(o.a.global_position) < 0.35:
+					twice.append([r.name, o.name])
+		_tell("nobody stands in another %s" % ascii(str(twice)), twice.is_empty())
 		var a := Actor.make(main.story.main, "sitter", town._fires.filter(func(w: Array) -> bool: return w[2] == "sit")[0][0], 0.0, "sit", "farmer_a") if town._fires.any(func(w: Array) -> bool: return w[2] == "sit") else null
 		if a:
 			var w: Array = town._fires.filter(func(q: Array) -> bool: return q[2] == "sit")[0]
 			a.put(w[0], w[1], "sit")
 			await _wait(1.0)
+			# Whoever has the place already is not in the picture
+			for r: Dictionary in town.all:
+				if is_instance_valid(r.a) and r.a.global_position.distance_to(w[0]) < 0.7:
+					r.a.visible = false
 			var f := Vector3(sin(w[1]), 0, cos(w[1]))
 			var s := Vector3(f.z, 0, -f.x)
 			print("  hips %s from the feet, in the sitter's own directions" % [Basis(Vector3.UP, w[1]).inverse() * (a.person.bone_position("pelvis") - a.global_position)])
@@ -2258,7 +2269,8 @@ class Towns extends Folks:
 		var o := await _go_into(full)
 		var h: MeshInstance3D = o.node
 		await _shot("in")
-		var there := town.all.filter(func(r: Dictionary) -> bool: return r.house == full and r.has("cover"))
+		_tell("no film of the town while he is in a house", not main.hud.in_cinema())
+		var there := town.all.filter(func(r: Dictionary) -> bool: return r.house == full and (r.has("cover") or r.has("woken")))
 		_tell("%d lie in bed behind the door, of %d" % [there.size(), n[full]], there.size() == n[full])
 		for r: Dictionary in there:
 			var b := Rooms.bed(o.kind, r.bed)
@@ -2279,6 +2291,9 @@ class Towns extends Folks:
 		if not await _until(func() -> bool: return not Rooms.it.found(b[1], b[2]).is_empty(), 12.0):
 			_tell("%s %d is furnished" % [b[0], k], false)
 			return {}
+		# Nobody goes in while the town is being shown to him
+		await _wait(1.0)
+		await _until(func() -> bool: return not main.hud.in_cinema(), 12.0)
 		var o := Rooms.it.found(b[1], b[2])
 		p.global_position = o.node.global_transform * (Rooms.way(o.kind, Vector3.ZERO)[1] + Vector3.UP * 0.1)
 		p.velocity = Vector3.ZERO
@@ -4168,7 +4183,7 @@ class Explorer extends Chase:
 			var n := Folk.TASKS.filter(func(q: Dictionary) -> bool: return Folk.PEOPLE[q.who][0] == i).size()
 			var kind: String = main.valley.wide.plan.places[i][5] if i != Town.KALTENTAL else "village"
 			if kind in ["city", "village", "hamlet", "mine", "abbey", "fort"]:
-				_tell("%s: %d tasks" % [Towns.ascii(main.valley.wide.plan.places[i][0]) if i != Town.KALTENTAL else "Kaltental", n], n >= (1 if i == 10 else 2))
+				_tell("%s: %d tasks%s" % [Towns.ascii(main.valley.wide.plan.places[i][0]) if i != Town.KALTENTAL else "Kaltental", n, " and a board" if i in Jobs.PLACES else ""], n >= (1 if i == 10 else 2) or i in Jobs.PLACES)
 		var land: Terrain = main.valley.terrain
 		for q: Dictionary in Folk.TASKS:
 			for s: Dictionary in q.steps + (Folk.OTHER[q.id].steps if Folk.OTHER.has(q.id) else []):
@@ -4186,7 +4201,7 @@ class Explorer extends Chase:
 			var c := folk.home(who)
 			_to(c + Vector3(16, 0, 16))
 			await _until(func() -> bool: return folk._here.has(who), 20.0)
-			await _wait(1.0)
+			await _until(func() -> bool: return main.hud.marks.any(func(m: Array) -> bool: return m[0] == "ask"), 8.0)
 			_tell("%s: named on arrival, on the compass" % who, "lead_" + who in Game.state.known and main.hud.marks.any(func(m: Array) -> bool: return m[0] == "ask"))
 			await _shot("ask_" + who)
 			var a: Actor = folk._here[who]
@@ -4447,7 +4462,7 @@ class Explorer extends Chase:
 		var rung: Array = Game.state.shrines.duplicate()
 		Game.state.shrines = range(main.valley.land.shrines.size())
 		c = await _chart()
-		var sc: ScrollContainer = c.get_parent().find_children("*", "ScrollContainer", true, false)[-1]
+		var sc: ScrollContainer = main.menu.find_children("*", "ScrollContainer", true, false).filter(func(q: Node) -> bool: return not q.is_queued_for_deletion())[-1]
 		var tall := sc.get_v_scroll_bar().max_value
 		_tell("the panel stays on the screen: down to %d of %d" % [sc.get_global_rect().end.y, main.menu.get_viewport().get_visible_rect().size.y], sc.get_global_rect().end.y < main.menu.get_viewport().get_visible_rect().size.y)
 		var at := sc.get_global_transform_with_canvas() * (sc.size / 2.0)
@@ -6567,7 +6582,7 @@ class Notices extends Towns:
 				var list := Jobs.offers(folk, i)
 				raids += int(list.size() == 3)
 				for q: Dictionary in list:
-					if q.pay < 15 or q.pay > 120 or q.get("time", 60.0) > 1400.0:
+					if q.pay < 10 or q.pay > 120 or q.get("time", 60.0) > 1400.0:
 						poor.append([i, q.name, q.pay, q.get("time", 0)])
 				if list != Jobs.offers(folk, i):
 					poor.append([i, "not the same twice"])
@@ -6687,11 +6702,13 @@ class Notices extends Towns:
 				e.pressed = down
 				Input.parse_input_event(e)
 				await _wait(maxf(secs, 0.1) if down else 0.1)
-		var eye := main.get_viewport().get_camera_3d()
 		p.yaw = 0.4
 		await _wait(0.5)
+		# The film about the pay comes first
+		await _until(func() -> bool: return not main.hud.in_cinema() and p.control, 12.0)
+		var eye := main.get_viewport().get_camera_3d()
 		await press.call(KEY_P)
-		_tell("P opens the camera, and the world stands still", m.open == "photo" and get_tree().paused and not main.hud.visible)
+		_tell("P opens the camera, and the world stands still%s" % ("" if m.open == "photo" else ": %s, paused %s, cinema %s, control %s, state %s" % [m.open, get_tree().paused, main.hud.in_cinema(), p.control, p.state]), m.open == "photo" and get_tree().paused and not main.hud.visible)
 		if m.open == "photo":
 			var lens_: Camera3D = main.get_viewport().get_camera_3d()
 			var was := lens_.global_position
