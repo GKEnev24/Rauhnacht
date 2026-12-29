@@ -3,6 +3,7 @@ shader_type canvas_item;
 uniform vec2 span = vec2(1.0); // how many times the valley fits into this sheet
 uniform float laid = 0.0;      // lies on another sheet: soft edges, not worn ones
 uniform vec3 disc = vec3(0.0);                          // cut round: middle and radius on the screen; none if the radius is 0
+uniform float shown = 1.0;     // how much of it there is to see
 varying vec2 there;
 
 void vertex() {
@@ -32,7 +33,7 @@ void fragment() {
 	c *= mix(mix(0.38, 1.0, smoothstep(-0.01, 0.11, worn)), 1.0, laid);
 	vec2 fold = abs(fract(UV * vec2(3.0, 2.0)) - 0.5);
 	c *= 1.0 - (0.13 - 0.13 * laid) * max(smoothstep(0.493, 0.5, fold.x), smoothstep(0.495, 0.5, fold.y));
-	COLOR = vec4(c, mix(1.0, smoothstep(0.0, 0.07, worn), laid));
+	COLOR = vec4(c, mix(1.0, smoothstep(0.0, 0.07, worn), laid) * shown);
 	if (disc.z > 0.0) {
 		COLOR.a *= 1.0 - smoothstep(disc.z - 2.5, disc.z - 1.0, distance(there, disc.xy));
 		COLOR.rgb *= 1.0 - 0.35 * smoothstep(disc.z * 0.72, disc.z, distance(there, disc.xy));

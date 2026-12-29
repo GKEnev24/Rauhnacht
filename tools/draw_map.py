@@ -70,8 +70,8 @@ def crown(r, colour, rng):
     return im.resize((s, s), Image.LANCZOS)
 
 
-def paint(h, step, corner, wood, wet, roads, trees, buildings, tall, big):
-    """h: heights at every point; step: metres to a point; corner: x and z of the first one; trees: x, z, size; tall: metres across a drawn crown; big: how much larger than life houses are."""
+def paint(h, step, corner, wood, wet, roads, trees, buildings, big, swell):
+    """h: heights at every point; step: metres to a point; corner: x and z of the first one; trees: x, z, metres across the drawn crown, colour from 0 to 1; big: how much larger than life houses are; swell: 1 where roads are as broad as on the sheet of the country, 0 where they are as broad as they are."""
     H, W = h.shape
     rng = np.random.default_rng(4)
     px = lambda x, z: ((x - corner[0]) / step, (z - corner[1]) / step)
@@ -85,6 +85,12 @@ def paint(h, step, corner, wood, wet, roads, trees, buildings, tall, big):
     # As in terrain.gdshader: steep ground sheds its snow
     bare = np.clip((1 - 1 / np.sqrt(1 + steep ** 2) + (rough - .5) * .16 - .15) / .16, 0, 1)
     bare = bare * bare * (3 - 2 * bare) * .92
+    # A snowfield is round, whatever edges the land has under it: its light changes slowly, and no rock nearby has a say in it
+    snow = 1.001 - bare
+    k = max(int(30 / step), 1)
+    small = lambda a: gaussian_filter(gaussian_filter(a, k / 2)[::k, ::k], 130 / step / k)
+    soft = map_coordinates(small(light * snow) / small(snow), np.mgrid[0:H, 0:W].astype("f4") / k, order=1, mode="nearest")
+    light = light * bare + soft * (1 - bare)
     m = m * (1 - bare[..., None]) + tone(ROCK) * bare[..., None]
     # Moss and needles between the crowns
     floor = np.clip(gaussian_filter(wood, 7 / step) * 1.5 - .42, 0, 1)[..., None]
@@ -131,24 +137,22 @@ def paint(h, step, corner, wood, wet, roads, trees, buildings, tall, big):
         m = lay(m, over, W)
     # Woods: crown beside crown, those in front over those behind
     over = Image.new("RGBA", (W * 2, H * 2))
-    r = tall / step
+    across = np.geomspace(trees[:, 2].min(), trees[:, 2].max(), max(int(np.log(trees[:, 2].max() / trees[:, 2].min()) / .11), 2))
     pick = [i for i, (_, n) in enumerate(CROWNS) for _ in range(n)]
-    stamps = [[crown(r * k, tuple(int(v * rng.uniform(.93, 1.07)) for v in c), rng) for k in (.80, .92, 1.0, 1.12) for _ in range(5)] for c, _ in CROWNS]
+    stamps = [[crown(k / step, tuple(int(v * rng.uniform(.93, 1.07)) for v in c), rng) for k in across for _ in range(5)] for c, _ in CROWNS]
     solid = [[Image.merge("RGBA", (*s.split()[:3], Image.new("L", s.size, 255))) for s in row] for row in stamps]
-    kind = cloud((H, W), [(900 / step, .5), (240 / step, .5)], 9)
-    kind = np.clip((kind - kind.mean()) / kind.std() * .30 + .5, 0, .999)
-    for x_, z_, size in trees[np.argsort(trees[:, 1])]:
+    for x_, z_, k, hue in trees[np.argsort(trees[:, 1])]:
         a, b = px(x_, z_)
-        if not (2 < a < W - 2 and 2 < b < H - 2) or far[int(b), int(a)] < tall * .42 + 3 or wet[int(b), int(a)]:
+        if not (2 < a < W - 2 and 2 < b < H - 2) or far[int(b), int(a)] < k * .42 + 3 or wet[int(b), int(a)]:
             continue
-        n = pick[int(np.clip(kind[int(b), int(a)] + rng.normal(0, .13), 0, .999) * len(pick))]
-        i = int(np.clip((size - .8) / .4 * 4, 0, 3)) * 5 + rng.integers(5)
+        n = pick[int(hue * len(pick))]
+        i = int(np.abs(across - k).argmin()) * 5 + rng.integers(5)
         s = stamps[n][i]
         over.paste(solid[n][i], (int(a * 2) - s.width // 2, int(b * 2) - s.height // 2), s)
     m = lay(m, over, W, True)
     # Roads: a pale track between two inked edges
     for wide, colour in ((6.4, (92, 60, 42)), (3.9, (232, 204, 156))):
-        k = np.clip((max(wide, 1.25 * step * wide / 3.4) - far) / step + .5, 0, 1)[..., None]
+        k = np.clip((wide * (1 + .96 * swell) - far) / step + .5, 0, 1)[..., None]
         m = m * (1 - k) + np.array(colour, "f4") * k
     # Houses: a roof with a light half and a dark one, a ridge, and the ink round it
     over = Image.new("RGBA", (W * 2, H * 2))
@@ -183,6 +187,13 @@ def joined(lines):
     return out
 
 
+def rim(x, z):
+    """How near the edge of the valley a place is, 0 inside to 1 at the edge: a rounded, ragged ring, so that nobody sees that its sheet is square."""
+    d = 768 - (np.abs(x) ** 4 + np.abs(z) ** 4) ** .25 + 60 * np.sin(x / 97 + 1.3 * np.sin(z / 143)) * np.sin(z / 81 + 1.7 * np.sin(x / 171))
+    k = np.clip((470 - d) / 390, 0, 1)
+    return k * k * (3 - 2 * k)
+
+
 def draw(out=LAND):
     land, wide, steads = (json.loads((LAND / f).read_text("utf8")) for f in ("land.json", "wide.json", "steads.json"))
     roads = joined([np.array(r)[:, :2] for r in land["paths"] + wide["roads"]])
@@ -197,28 +208,46 @@ def draw(out=LAND):
     zz, xx = (a.ravel() for a in np.mgrid[0:H - c, 0:W - c][:, ::c, ::c])
     zz, xx = zz + dots.integers(0, c, len(zz)), xx + dots.integers(0, c, len(xx))
     some = wood[zz, xx] > dots.uniform(.25, .75, len(zz))
-    firs = np.stack([xx[some] * step - HX, zz[some] * step - HZ, dots.uniform(.8, 1.15, some.sum())], 1)
-    w = paint(zoom(h, 1.5, order=1), step, (-HX, -HZ), wood, wet, roads, firs, home + away, 30.0, 2.4)
+    kind = cloud((H, W), [(900 / step, .5), (240 / step, .5)], 9)
+    kind = (kind - kind.mean()) / kind.std() * .30 + .5
+    hue = lambda x, z: np.clip(kind[((z + HZ) / step).astype(int), ((x + HX) / step).astype(int)] + np.random.default_rng(6).normal(0, .13, len(x)), 0, .999)
+    x, z = xx[some] * step - HX, zz[some] * step - HZ
+    firs = np.stack([x, z, 30 * dots.uniform(.8, 1.15, len(x)), hue(x, z)], 1)
+    # In the valley stand the trees of the valley; along its edge those of the country, on both sheets
+    trees = np.fromfile(LAND / "trees.bin", "<f4").reshape(-1, 6)
+    trees = np.stack([trees[:, 0], trees[:, 2], .85 + .3 * (trees[:, 3] % 1), hue(trees[:, 0], trees[:, 2])], 1)
+    trees = np.random.default_rng(8).permutation(trees[rim(trees[:, 0], trees[:, 1]) < .8])
+
+    def thinned(a, width):
+        """One tree to a square, the wider they are drawn the fewer."""
+        a, level = np.column_stack([a[:, :2], a[:, 2] * width, a[:, 3]]), np.round(np.log(width) / .18)
+        cell = np.exp(level * .18) * .93
+        _, one = np.unique(np.stack([level, a[:, 0] // cell, a[:, 1] // cell], 1).astype(int), axis=0, return_index=True)
+        return a[one]
+
+    edge = firs[((np.abs(firs[:, 0]) > 768) | (np.abs(firs[:, 1]) > 768)) | (rim(firs[:, 0], firs[:, 1]) >= .8)]
+    ground = np.asarray(Image.open(LAND / "mask.png")).astype("f4")       # blue: the lake, 0.6 at its shore
+    i, j = (np.mgrid[0:H, 0:W][:, H // 2 - 143:H // 2 + 143, W // 2 - 143:W // 2 + 143])
+    wet[i, j] |= map_coordinates(ground[..., 2], [i * step - HZ + 768, j * step - HX + 768], order=1) > .6 * 255
+    w = paint(zoom(h, 1.5, order=1), step, (-HX, -HZ), wood, wet, roads, np.vstack([edge, thinned(trees, np.full(len(trees), 30.0))]), home + away, 2.4, 1.0)
     Image.fromarray(w.astype("u1")).save(out / "wide_map.jpg", quality=90)
     # The valley
     n, side = 2048, 1536.0
     step = side / n
     z, x = (np.mgrid[0:n, 0:n] + .5) * step
     at = lambda a: map_coordinates(a, [z, x], order=1, mode="nearest")
-    trees = np.fromfile(LAND / "trees.bin", "<f4").reshape(-1, 6)
-    _, one = np.unique((trees[:, [0, 2]] // 13).astype(int), axis=0, return_index=True)
-    trees = trees[one]
-    ground = np.asarray(Image.open(LAND / "mask.png")).astype("f4")
-    wet = at(ground[..., 2]) > .6 * 255       # blue: the lake, 0.6 at its shore
+    where = [(z - side / 2 + HZ) * W / HX / 2, (x - side / 2 + HX) * W / HX / 2]
+    near = rim(x - side / 2, z - side / 2)
+    wood = at(ground[..., 1]) / 255 * (1 - near) + map_coordinates(wood, where, order=1) * near
+    wet = at(ground[..., 2]) > .6 * 255
     # The pool of the Veil and the brook out of it, as in falls.gd
     dx, dz = x - side / 2 - 232, z - side / 2 + 222
     t, s = dx * .3753 + dz * .9269, dx * .9269 - dz * .3753
     wet |= ((t - 11.5) / 11) ** 2 + (s / 10) ** 2 < 1
     wet |= (t > 18) & (t < 60) & (np.abs(s - 3.2 * np.sin((t - 20) * .16) * np.clip((t - 20) / 10, 0, 1)) < 2.6)
-    m = paint(at(np.fromfile(LAND / "height.bin", "<f4").reshape(1537, 1537)), step, (-side / 2, -side / 2), at(ground[..., 1]) / 255, wet, roads, np.stack([trees[:, 0], trees[:, 2], .85 + .3 * (trees[:, 3] % 1)], 1),
-              home, 13.5, 1.5)
+    m = paint(at(np.fromfile(LAND / "height.bin", "<f4").reshape(1537, 1537)), step, (-side / 2, -side / 2), wood, wet, roads,
+              np.vstack([edge, thinned(trees, 13.5 * (30 / 13.5) ** rim(trees[:, 0], trees[:, 1]))]), home, 1.5, near)
     # Towards its edges it becomes the other sheet
-    where = [(z - side / 2 + HZ) * W / HX / 2, (x - side / 2 + HX) * W / HX / 2]
     w = np.stack([map_coordinates(w[..., i], where, order=1) for i in range(3)], 2)
     edge = np.clip(np.minimum(np.minimum(x, side - x), np.minimum(z, side - z)) / 110, 0, 1)[..., None]
     edge = edge * edge * (3 - 2 * edge)

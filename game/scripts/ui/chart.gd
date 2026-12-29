@@ -39,7 +39,7 @@ var aim := []
 ## The bell the pointer rests on, here or in the list beside the map
 var chosen := -1
 var _paper := TextureRect.new()
-## The valley itself is drawn finer than the country round it, and lies on top.
+## The valley itself is drawn finer than the country round it, and lies on top as soon as one is near enough to see the difference.
 var _heart := TextureRect.new()
 var _veil := Cloudcover.new(true)
 var _signs := Control.new()
@@ -98,6 +98,8 @@ func look_at_place(to: Vector2) -> void:
 	_paper.position = spot(-LAND.x / 2.0, -LAND.y / 2.0)
 	_heart.size = Vector2(VALLEY, VALLEY) * _scale
 	_heart.position = spot(-VALLEY / 2.0, -VALLEY / 2.0)
+	(_heart.material as ShaderMaterial).set_shader_parameter("shown", smoothstep(0.17, 0.27, _scale))
+	_heart.visible = _scale > 0.17
 	_veil.lay(_middle, _scale, size / 2.0, size / 2.0)
 	_signs.queue_redraw()
 
