@@ -17,12 +17,15 @@ const MADE := {
 static var _of := {}
 
 
-## The material of an icon, or nothing for a plain sign.
+## The material of an icon, or nothing for a plain sign. What he can carry is not pressed but painted, in assets/goods.
 static func made(id: String) -> String:
 	if _of.is_empty():
 		for m: String in MADE:
 			for i: String in MADE[m].split(" "):
 				_of[i] = m
+		for f in ResourceLoader.list_directory("res://assets/goods"):
+			if f.ends_with(".png"):
+				_of[f.get_basename()] = "paint"
 	return _of.get(id, "")
 
 

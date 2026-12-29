@@ -241,6 +241,14 @@ func new_game() -> void:
 	Fog.read("")
 
 
+## Seconds of play since the start; it stands still while the game is paused. Rests between attacks are counted by it.
+var clock := 0.0
+
+
+func _physics_process(delta: float) -> void:
+	clock += delta
+
+
 ## The next step of the world. The tree's own signal also comes while the game is paused; whoever counts, runs or falls by it would go on
 ## behind the menu.
 func tick() -> void:

@@ -109,6 +109,8 @@ The generated files are committed, so this is only needed after changing a scrip
     blender -b -P tools/blender/fire.py -- torch        and again with pyre; then:
     python tools/make_fx.py                 cracked ground, the sheet of flames
     python tools/make_icons.py              the icons of the menus and the display
+    blender -b -P tools/blender/goods.py -- <folder> [part/parts] [only=name,name]      raw pictures of all items; then:
+    python tools/make_goods.py <folder>     ink and brush, into game/assets/goods
     python tools/make_carving.py            frames, parchment, cloth, shields, bars and the pointer of the screens; with a file name, a sheet of all of them
     blender -b -P tools/blender/buildings.py
     blender -b -P tools/blender/weapons.py

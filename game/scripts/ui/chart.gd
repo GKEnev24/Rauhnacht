@@ -12,8 +12,6 @@ const MARKS := 12
 
 const LAND := Vector2(30720, 30720)
 const VALLEY := 1536.0
-## Where the valley lies on the whole sheet: corner and size.
-const HEART := Vector4(0.5 - VALLEY / LAND.x / 2.0, 0.5 - VALLEY / LAND.y / 2.0, VALLEY / LAND.x, VALLEY / LAND.y)
 const TASK := Color("8a6a2c")
 const HOME := Color("8a3f1c")
 const GAME := Color("5d6f7a")
@@ -43,6 +41,7 @@ var chosen := -1
 var _paper := TextureRect.new()
 ## The valley itself is drawn finer than the country round it, and lies on top.
 var _heart := TextureRect.new()
+var _veil := Cloudcover.new(true)
 var _signs := Control.new()
 ## The spot in the middle of the view, and how many units of the screen a metre takes
 var _middle := Vector2.ZERO
@@ -56,7 +55,7 @@ var still := false
 
 func _ready() -> void:
 	clip_contents = true
-	for q: Array in [[_paper, "wide_map", {"span": LAND / VALLEY, "seen": Fog.picture(), "clouds": Fog.CLOUDS, "veiled": 1.0}], [_heart, "map", {"laid": 1.0, "seen": Fog.picture(), "clouds": Fog.CLOUDS, "veiled": 1.0, "part": HEART}]]:
+	for q: Array in [[_paper, "wide_map", {"span": LAND / VALLEY}], [_heart, "map", {"laid": 1.0}]]:
 		q[0].texture = load("res://assets/land/%s.jpg" % q[1])
 		q[0].expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		q[0].stretch_mode = TextureRect.STRETCH_SCALE
@@ -65,6 +64,7 @@ func _ready() -> void:
 	_signs.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_paper)
 	add_child(_heart)
+	add_child(_veil)
 	add_child(Look.fill(_signs))
 	_signs.draw.connect(_draw_signs)
 	if player and player.global_position.y > -50.0:
@@ -98,6 +98,7 @@ func look_at_place(to: Vector2) -> void:
 	_paper.position = spot(-LAND.x / 2.0, -LAND.y / 2.0)
 	_heart.size = Vector2(VALLEY, VALLEY) * _scale
 	_heart.position = spot(-VALLEY / 2.0, -VALLEY / 2.0)
+	_veil.lay(_middle, _scale, size / 2.0, size / 2.0)
 	_signs.queue_redraw()
 
 

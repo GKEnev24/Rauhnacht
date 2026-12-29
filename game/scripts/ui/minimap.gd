@@ -12,6 +12,7 @@ var _paper := TextureRect.new()
 var _heart := TextureRect.new()
 var _signs := Control.new()
 var _reach := 115.0
+var _veil := Cloudcover.new()
 var _t := 0.0
 var _way := PackedVector2Array()
 ## What stands about: [x, z, size, icon, colour]
@@ -23,12 +24,13 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	size = Vector2.ONE * R * 2.0
 	add_child(_holder)
-	for q: Array in [[_paper, "wide_map", {"span": Chart.LAND / Chart.VALLEY, "seen": Fog.picture(), "clouds": Fog.CLOUDS, "veiled": 1.0}], [_heart, "map", {"laid": 1.0, "seen": Fog.picture(), "clouds": Fog.CLOUDS, "veiled": 1.0, "part": Chart.HEART}]]:
+	for q: Array in [[_paper, "wide_map", {"span": Chart.LAND / Chart.VALLEY}], [_heart, "map", {"laid": 1.0}]]:
 		q[0].texture = load("res://assets/land/%s.jpg" % q[1])
 		q[0].expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		q[0].stretch_mode = TextureRect.STRETCH_SCALE
 		q[0].material = Mats.shader("map", q[2])
 		_holder.add_child(q[0])
+	_holder.add_child(_veil)
 	add_child(Look.fill(_signs))
 	_signs.draw.connect(_draw_signs)
 	for c: Control in [_holder, _paper, _heart, _signs]:
@@ -62,7 +64,8 @@ func _process(dt: float) -> void:
 	_heart.size = Vector2.ONE * Chart.VALLEY * k
 	_heart.position = -(here + Vector2.ONE * Chart.VALLEY / 2.0) * k
 	var middle := global_position + Vector2.ONE * R
-	for c: TextureRect in [_paper, _heart]:
+	_veil.lay(here, k, Vector2.ZERO, Vector2.ONE * R)
+	for c: Control in [_paper, _heart, _veil]:
 		(c.material as ShaderMaterial).set_shader_parameter("disc", Vector3(middle.x, middle.y, R))
 	_signs.queue_redraw()
 

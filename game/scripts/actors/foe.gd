@@ -935,7 +935,7 @@ func _choose(d: float) -> Dictionary:
 	for i: int in pool:
 		var m: Dictionary = data.moves[i]
 		var far: float = m.get("far", m.get("reach", 2.0) * size + m.get("lunge", 0.0) * 0.6)
-		if m.w <= 0 or d > far + target.radius or d < m.get("min", 0.0) or not _rested(_costly(m)):
+		if m.w <= 0 or d > far + target.radius or d < m.get("min", 0.0) or not _ready_for(m):
 			continue
 		if m.get("special", "") == "ring" and _asleep_near().is_empty() and summons >= 2:
 			continue
@@ -954,23 +954,38 @@ func _choose(d: float) -> Dictionary:
 
 
 ## What a move is that nobody wants to see twice in half a minute.
-static func _costly(m: Dictionary) -> String:
-	return "call" if m.get("special", "") in ["call", "ring"] else ("leap" if m.anim == "leap" else "")
+func _costly(m: Dictionary) -> String:
+	var sp: String = m.get("special", "")
+	return "call" if sp in ["call", "ring"] else ("leap" if m.anim == "leap" else (sp if boss() and Rules.PAUSES.has(sp) else ""))
+
+
+## Whether a move cannot be parried, itself or the one it leads to.
+func _hard(m: Dictionary) -> bool:
+	return boss() and (m.get("hard", false) or m.has("next") and data.moves[m.next].get("hard", false))
+
+
+func _ready_for(m: Dictionary) -> bool:
+	return _rested(_costly(m)) and (not _hard(m) or _rested("hard"))
 
 
 func _rested(what: String) -> bool:
 	if what == "" or team != 1:
 		return true
-	return _seconds() - (_mine if boss() else _ours).get(what, -INF) > Rules.PAUSE
+	return _seconds() - _book(what).get(what, -INF) > Rules.PAUSES.get(what, Rules.PAUSE)
+
+
+## Bosses each keep their own time, common foes one together; and what cannot be parried is one for all.
+func _book(what: String) -> Dictionary:
+	return _mine if boss() and what != "hard" else _ours
 
 
 static func _seconds() -> float:
-	return Engine.get_physics_frames() / float(Engine.physics_ticks_per_second)
+	return Game.clock
 
 
 func _spend(what: String) -> void:
 	if what != "" and team == 1:
-		(_mine if boss() else _ours)[what] = _seconds()
+		_book(what)[what] = _seconds()
 
 
 func _helpers() -> int:
@@ -987,6 +1002,8 @@ func _asleep_near() -> Array:
 
 func _begin(m: Dictionary) -> void:
 	_spend(_costly(m))
+	if _hard(m):
+		_spend("hard")
 	_rush = false
 	_aim_t = m.get("aim", 0.0)
 	_fired = false

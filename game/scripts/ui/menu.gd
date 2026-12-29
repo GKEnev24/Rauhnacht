@@ -993,7 +993,7 @@ func _experience(side: VBoxContainer) -> void:
 
 ## The head of a page that is about one thing: its icon, large, and its name.
 func _portrait(side: Control, id: String, kind: String, title_: String, color: Color) -> void:
-	var m := Look.medal(id, 168, color)
+	var m: Control = Look.pic(id, 200, color) if Look.painted(id) else Look.medal(id, 168, color)
 	m.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	side.add_child(m)
 	side.add_child(Look.gap(4))
@@ -1229,10 +1229,13 @@ func _book(body: HBoxContainer, page: String, rows: Array, heads := [], tabs := 
 			_turn(page)))
 		var only: Array = tabs[part][3]
 		var under := ""
-		rows = rows.filter(func(q: Array) -> bool:
+		var shown := []
+		for q: Array in rows:
 			if q.size() == 1:
 				under = q[0]
-			return only.is_empty() or under in only)
+			if only.is_empty() or under in only:
+				shown.append(q)
+		rows = shown
 	var band := Control.new()
 	band.custom_minimum_size.y = 38
 	band.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1283,7 +1286,7 @@ func _book(body: HBoxContainer, page: String, rows: Array, heads := [], tabs := 
 			list.add_child(room)
 			continue
 		var color: Color = {Look.BONE: Look.INKED, Look.DIM: Color("5e4c35")}.get(q[3], Look.PALE)
-		var b := Look.mark(Look.dress(Button.new(), 26, false, "text"), q[5], 32, Color("a8977c") if Press.made(q[5]) != "" else color)
+		var b := Look.mark(Look.dress(Button.new(), 26, false, "text"), q[5], 42 if Look.painted(q[5]) else 32, Color.WHITE if Look.painted(q[5]) else (Color("a8977c") if Press.made(q[5]) != "" else color))
 		b.text = q[1]
 		b.add_theme_color_override("font_color", color)
 		if color == Look.PALE:
@@ -1382,7 +1385,7 @@ func _page(side: Control, id: String, kind: String, title_: String, words: Strin
 		return
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 22)
-	h.add_child(Look.medal(id, 112))
+	h.add_child(Look.pic(id, 120) if Look.painted(id) else Look.medal(id, 112))
 	var v := VBoxContainer.new()
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -1675,7 +1678,11 @@ func _glimpse(at: Vector3, id: String, wax: Color) -> Control:
 	pic.stretch_mode = TextureRect.STRETCH_SCALE
 	pic.custom_minimum_size = size
 	pic.set_meta("glimpse", true)
-	pic.material = Mats.shader("map", {"seen": Fog.picture(), "clouds": Fog.CLOUDS, "veiled": 1.0, "part": Vector4(0, 0, 1, 1) if abroad else Chart.HEART})
+	pic.material = Mats.shader("map")
+	pic.clip_contents = true
+	var veil := Cloudcover.new()
+	pic.add_child(Look.fill(veil))
+	veil.resized.connect(func() -> void: veil.lay(corner + part / 2.0, veil.size.x / part.x, veil.size / 2.0, veil.size / 2.0))
 	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var over := Control.new()
 	over.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1785,12 +1792,12 @@ func _inventory(body: HBoxContainer) -> void:
 			if Waysides.found("wagon%d" % i):
 				var w: Array = Waysides.WAGONS[i]
 				rows.append(["wagon%d" % i, w[3], "", Look.BONE, func(s: Control) -> void: _page(s, "letter", "Letter", w[3], w[4]), "letter"])
-	_book(body, "inventory", rows, ["Number", "Worth"], [["All", "all", "inventory", []], ["Gear", "arms", "blade", ["Carried"]], ["Food", "food", "ham", ["Food and drink"]], ["Herbs", "herbs", "juniper", ["Herbs and tobacco"]], ["Game", "game", "hunter", ["Game, fish and hides", "Other things"]], ["Powers", "power", "winter", ["Powers"]], ["Keepsakes", "keep", "ledger", ["Keepsakes", "Lost names"]], ["Writings", "book", "letter", ["Wayside crosses", "Letters"]]], [], 500.0)
+	_book(body, "inventory", rows, ["Number", "Worth"], [["All", "all", "inventory", []], ["Gear", "arms", "blade", ["Carried", "Other things"]], ["Food", "food", "ham", ["Food and drink"]], ["Herbs", "herbs", "juniper", ["Herbs and tobacco"]], ["Game", "game", "hunter", ["Game, fish and hides"]], ["Powers", "power", "winter", ["Powers"]], ["Keepsakes", "keep", "ledger", ["Keepsakes", "Lost names"]], ["Writings", "book", "letter", ["Wayside crosses", "Letters"]]], [], 500.0)
 	_post(body)
 	_figure(body)
 
 
-const BAGS := [["Food and drink", ["food", "drink", "now", "edge"]], ["Herbs and tobacco", ["herb", "leaf", "pipe", "smoke"]], ["Game, fish and hides", ["meat", "fish", "pelt"]], ["Other things", ["ammo", "trim", "service"]]]
+const BAGS := [["Food and drink", ["food", "drink"]], ["Herbs and tobacco", ["herb", "leaf", "pipe", "smoke"]], ["Game, fish and hides", ["meat", "fish", "pelt"]], ["Other things", ["ammo", "edge", "now", "trim", "service"]]]
 
 
 ## Whether he has it on or in his hand.
@@ -1813,7 +1820,7 @@ func _figure(body: HBoxContainer) -> void:
 		for q: Array in slots:
 			var r := Rect2(1.0 + q[0] * 437.0, 70.0 + q[1] * 118.0, 61, 61)
 			c.draw_texture_rect(Look.piece("slot_blue" if q[2] != "" else "slot"), r, false)
-			Look.sign(c, q[2] if q[2] != "" else q[3], r.get_center(), 20.0, Look.BONE if q[2] != "" else Color(1, 1, 1, 0.10))
+			Look.sign(c, q[2] if q[2] != "" else q[3], r.get_center(), 27.0 if Look.painted(q[2]) else 20.0, Look.BONE if q[2] != "" else Color(1, 1, 1, 0.10))
 			var n := str(player.flasks if player else Game.state.flasks) if q[2] == "flask" else (str(Game.count("bolt")) if q[2] == "bolt" else "")
 			if n != "":
 				c.draw_string_outline(Look.font("text", 600), r.end + Vector2(-38, -9), n, HORIZONTAL_ALIGNMENT_RIGHT, 30, 21, 6, Look.INK)
@@ -2233,7 +2240,7 @@ func table(game: String, who: String) -> void:
 
 func _good_row(id: String) -> Array:
 	var g: Dictionary = Rules.GOODS[id]
-	return [id, g.name, str(Game.count(id)) if not g.kind in Rules.KEPT else "", Look.BONE, func(s: Control) -> void: _good_page(s, id, false), id, _worn(id) if g.kind in Rules.GEAR else (str(Rules.fetches(id)) if g.has("sells") else "")]
+	return [id, g.name, str(Game.count(id)) if not g.kind in Rules.KEPT else "", Look.BONE, func(s: Control) -> void: _good_page(s, id, false), g.get("icon", id), _worn(id) if g.kind in Rules.GEAR else (str(Rules.fetches(id)) if g.has("sells") else "")]
 
 
 func _here() -> Vector2:

@@ -242,7 +242,7 @@ static func build(root: Node3D, spots: Array, i: int, ways: Waysides) -> void:
 				var before := Waysides.signs().size()
 				Fog.reveal(at.x, at.z, Fog.HEIGHT)
 				for c in Waysides.CAMPS.size():
-					if Vector2(Waysides.CAMPS[c][1] - at.x, Waysides.CAMPS[c][2] - at.z).length() < Fog.HEIGHT:
+					if Vector2(Waysides.CAMPS[c][1] - at.x, Waysides.CAMPS[c][2] - at.z).length() < 1250.0:
 						Waysides.know("camp%d" % c)
 				Game.add_xp(25)
 				Sound.play("choir", -14.0)

@@ -69,6 +69,9 @@ const AXES := [
 const ABILITY_ORDER := ["chain", "ember", "frost", "hour"]
 ## Seconds before a power, a leap through the air or a call for help can come again.
 const PAUSE := 30.0
+## Seconds before a boss does again what cannot be parried: the same thing, by its special; and any two of them, whoever of the bosses
+## in the fight did the last one. Vanishing can be parried even less, and is as tiresome.
+const PAUSES := {"charge": 26.0, "rocks": 22.0, "ice": 18.0, "light": 18.0, "years": 18.0, "vanish": 20.0, "hard": 8.0}
 const ABILITIES := {
 	"chain": {"name": "Krampus Chain", "cost": 20.0, "rest": PAUSE, "text": "Drag an enemy to your feet. Ready again after half a minute."},
 	"ember": {"name": "Ember Edge", "cost": 35.0, "rest": PAUSE, "text": "The axe burns. More damage, and wounds that keep burning. Ready again after half a minute."},
@@ -180,7 +183,7 @@ const GOODS := {
 	"bolt": {"kind": "ammo", "name": "Crossbow Bolts", "price": 6, "pack": 6, "text": "Six in a bundle, with goose feathers. Skin what you shoot, and you get them back."},
 	"hook": {"kind": "tool", "name": "Hook and Line", "price": 12, "text": "Horsehair, a float, and a hook made from a needle. There are holes in the ice on every lake, close to the shore, and no two lakes hold the same fish."},
 	"horseshoe": {"kind": "tool", "name": "Winter Horseshoes", "price": 90, "text": "Four studs on each, sharp as teeth. Whatever horse you ride, she stops fighting the ice, and her gallop lasts a third longer."},
-	"map": {"kind": "tool", "name": "The Drovers' Map", "price": 70, "text": "Every place between the two cities where a man can sleep under a roof, drawn by people who had to find them in the dark. It goes straight onto your own map."},
+	"map": {"kind": "tool", "icon": "chart", "name": "The Drovers' Map", "price": 70, "text": "Every place between the two cities where a man can sleep under a roof, drawn by people who had to find them in the dark. It goes straight onto your own map."},
 	"apples": {"kind": "trim", "name": "Red Apples", "price": 5, "text": "Kept in straw since October. They were hanging on trees like this before anything else did."},
 	"brass_star": {"kind": "trim", "name": "Brass Star", "price": 25, "text": "Eight points, filed by hand after the forge was closed. For the very top."},
 	"straws": {"kind": "trim", "name": "Straw Stars", "price": 6, "text": "Rye straw, soaked, split and tied with thread. Rosa makes them when she cannot sleep, so there are plenty."},

@@ -1423,8 +1423,50 @@ class Trade extends Duel:
 				await _wait(0.4)
 				get_viewport().get_texture().get_image().save_jpg(args.shots + "playing.jpg", 0.9)
 		Game.state = kept
+		await _sections()
 		m.shop("ottilie")
 		await _wait(0.3)
+
+	## Every part of the bag and of the quest book, clicked one after another: each row is in one of them, and in the right one.
+	func _sections() -> void:
+		var m := main.menu
+		var kept: Dictionary = Game.state.duplicate(true)
+		for id: String in Rules.GOODS:
+			if Rules.GOODS[id].kind in Rules.KEPT:
+				if not Game.owns(id):
+					Game.state.gear.append(id)
+			elif Rules.GOODS[id].kind != "service":
+				Game.state.goods[id] = 2
+		Game.state.names = [0, 3]
+		Game.set_flag("cross0")
+		var rows := func() -> Array:
+			return m.find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b.has_meta("stays") and b.focus_mode != Control.FOCUS_NONE and b.is_visible_in_tree() and not b.is_queued_for_deletion()).map(func(b: Button) -> String: return b.text)
+		var home := {"weapon": 1, "body": 1, "arms": 1, "tool": 1, "ammo": 1, "edge": 1, "now": 1, "trim": 1, "food": 2, "drink": 2, "herb": 3, "leaf": 3, "pipe": 3, "smoke": 3, "meat": 4, "fish": 4, "pelt": 4}
+		for page: int in [3, 2]:
+			m.journal(page)
+			await _wait(0.6)
+			var n := m.find_children("Shield*", "Button", true, false).size()
+			var everything: Array = rows.call()
+			var parts := []
+			for i in range(1, n):
+				await _point(m.find_children("Shield%d" % i, "Button", true, false).filter(func(b: Node) -> bool: return not b.is_queued_for_deletion())[-1])
+				await _wait(0.4)
+				parts.append(rows.call())
+				if args.has("shots"):
+					get_viewport().get_texture().get_image().save_jpg(args.shots + "part_%d_%d.jpg" % [page, i], 0.9)
+			var together := []
+			for q: Array in parts:
+				together.append_array(q)
+			var lost := everything.filter(func(w: String) -> bool: return not w in together)
+			_tell("%s: %d rows, in the parts %s; missing %s" % [["", "", "quests", "inventory"][page], everything.size(), parts.map(func(q: Array) -> int: return q.size()), Towns.ascii(str(lost))], everything.size() > 3 and lost.is_empty() and together.size() == everything.size())
+			if page == 3:
+				var wrong := Rules.GOODS.keys().filter(func(id: String) -> bool:
+					var g: Dictionary = Rules.GOODS[id]
+					return id != "axe" and g.kind != "service" and not g.name in parts[home.get(g.kind, 1) - 1])
+				_tell("every good lies where one looks for it %s" % [wrong], wrong.is_empty())
+			await _point(m.find_children("Shield0", "Button", true, false).filter(func(b: Node) -> bool: return not b.is_queued_for_deletion())[-1])
+			await _wait(0.3)
+		Game.state = kept
 
 	func _ready() -> void:
 		process_mode = Node.PROCESS_MODE_ALWAYS
@@ -2588,6 +2630,8 @@ class Explorer extends Chase:
 			await _smooth()
 		if part.contains("tired"):
 			await _tired()
+		if part.contains("sextons"):
+			await _sextons()
 		if part.contains("scenes"):
 			await _scenes()
 		if part.contains("enter"):
@@ -2607,11 +2651,25 @@ class Explorer extends Chase:
 				await _shot("atlas_" + q[0])
 				main.menu.close()
 				await _wait(0.3)
+			# The small map with a cloud in its corner: they lift before he sees one there, so they are put back for the picture
+			Game.settings.small_map = true
+			await _wait(0.6)
+			var gone := Fog.gone.duplicate()
+			Fog.gone.fill(0)
+			await get_tree().process_frame
+			await _shot("atlas_mini_cloud")
+			Fog.gone = gone
+			print("  the hour %.1f, sky %s" % [Town.hour(), main.story.air.current])
+			Game.settings.small_map = false
 			# The whole sheet, as if he had been everywhere
 			Fog.reveal(0.0, 0.0, 40000.0)
+			_tell("no square that no cloud ever covered", is_equal_approx(Fog.share(), 1.0))
 			_to(main.valley.terrain.ground(Vector3(-12, 0, 330)))
 			await _wait(9.0)
+			Game.settings.small_map = true
+			await _wait(0.6)
 			await _shot("atlas_mini")
+			Game.settings.small_map = false
 			for q: Array in [["all", 0.04], ["country", 0.12], ["villages", 0.3], ["valley", 0.75], ["near", 1.6]]:
 				var c := await _chart()
 				c.zoom(q[1] / c._scale, c.size / 2.0)
@@ -2700,7 +2758,7 @@ class Explorer extends Chase:
 		await _shot("trip_foot")
 		var off := (j._stand.position + j._stand.size / 2.0).distance_to(j._chart.spot(j._point(j._at).x, j._point(j._at).y))
 		_tell("the figure stands on its road: %.1f km, %.1f points off" % [j._long / 1000.0, off], off < 1.0)
-		_tell("the clouds have parted behind it, not before it", Fog.seen(j._point(j._at * 0.6).x, j._point(j._at * 0.6).y) and not Fog.seen(j._point(j._at + 900.0).x, j._point(j._at + 900.0).y))
+		_tell("the clouds have parted behind it, not before it", Fog.seen(j._point(j._at * 0.6).x, j._point(j._at * 0.6).y) and range(int(j._at) + 900, int(j._long), 100).any(func(d: int) -> bool: return not Fog.seen(j._point(d).x, j._point(d).y)))
 		var long := j._long
 		await _until(func() -> bool: return main.menu.open == "" and p.control, 25.0)
 		await _wait(0.8)
@@ -4012,6 +4070,47 @@ class Explorer extends Chase:
 		p.bot = {"move": Vector2.ZERO}
 		_tell("he catches up, to %.1f m; doubt at most %.2f; %.0f s in all" % [near, most, (Time.get_ticks_msec() - began) / 1000.0], near < 1.0 and most < 0.25 and not story.quiet)
 
+	## The two brothers at once, for 75 seconds: what cannot be parried comes one at a time, with a pause, and yet it comes.
+	func _sextons() -> void:
+		_to(Vector3(30, 0, 520))
+		await _wait(2.0)
+		var two: Array[Foe] = []
+		for i in 2:
+			var f := Foe.spawn(main, "sexton_%d" % (i + 1), main.valley.terrain.ground(p.global_position + p.forward() * 8.0 + p.global_basis.x * (i * 6.0 - 3.0)))
+			f.terrain = main.valley.terrain
+			f.arena = p.global_position
+			f.arena_r = 16.0
+			f.wake()
+			two.append(f)
+		var last := {}
+		var hard := []
+		var kinds := {}
+		var plain := 0
+		var from := Foe._seconds()
+		while Foe._seconds() - from < 75.0:
+			await get_tree().physics_frame
+			var now := Foe._seconds()
+			p.bot = {"move": Vector2(0, 1) if fmod(now, 9.0) < 2.5 else Vector2.ZERO}
+			for f in two:
+				var on: Variant = f.move if f.state == "attack" else null
+				if on != null and (not last.has(f) or last[f] != on):
+					var what: String = on.get("special", on.anim)
+					if on.get("hard", false):
+						hard.append(now)
+						kinds[what] = kinds.get(what, []) + [snappedf(now - from, 0.1)]
+					else:
+						plain += 1
+				last[f] = on
+		p.bot = {}
+		var least := INF
+		for i in range(1, hard.size()):
+			least = minf(least, hard[i] - hard[i - 1])
+		print("  in 75 seconds: %d that can be parried; the others at %s" % [plain, kinds])
+		_tell("unparryable blows of the two: %d, at least %.1f s apart" % [hard.size(), least], hard.size() >= 3 and least >= Rules.PAUSES.hard - 0.1 and plain > hard.size())
+		_tell("one charge in %d s" % Rules.PAUSES.charge, range(1, kinds.get("charge", []).size()).all(func(i: int) -> bool: return kinds.charge[i] - kinds.charge[i - 1] >= Rules.PAUSES.charge - 0.2))
+		for f in two:
+			f.queue_free()
+
 	## Every kind of short scene; each ends by itself, gives him back his hands and the camera, and can be cut short.
 	func _scenes() -> void:
 		var story: Director = main.story
@@ -4065,6 +4164,13 @@ class Explorer extends Chase:
 		var one: bool = f._rested("leap")
 		Foe._ours["leap"] = Foe._seconds() - Rules.PAUSE - 0.1
 		_tell("a leap comes back after half a minute, not before", not one and f._rested("leap"))
+		var before := Game.clock
+		get_tree().paused = true
+		await get_tree().create_timer(0.7, true, false, true).timeout
+		var stood := Game.clock == before
+		get_tree().paused = false
+		await _wait(0.3)
+		_tell("rests do not run out while the game is paused", stood and Game.clock > before)
 		f.queue_free()
 
 	## The mare: every gait from the side, whether a hoof that carries stays where it is, his seat, a leap, and a beam at the height of his head.
@@ -4445,7 +4551,10 @@ class Explorer extends Chase:
 		_to(Vector3(road[30][0], 0, road[30][1]))
 		await _until(func() -> bool: return Fog.share() > 0.0, 12.0)
 		var one := Waysides.signs().size()
-		_tell("where he stands is on the map, %.2f %% of all" % (Fog.share() * 100.0), Fog.seen(p.global_position.x, p.global_position.z) and not Fog.seen(p.global_position.x + 700.0, p.global_position.z))
+		_tell("where he stands is on the map, %.2f %% of all" % (Fog.share() * 100.0), Fog.seen(p.global_position.x, p.global_position.z) and not Fog.seen(p.global_position.x + 6000.0, p.global_position.z))
+		var here := Vector2(p.global_position.x, p.global_position.z)
+		_tell("no cloud is left that he stands under", range(Fog.clouds.size()).all(func(i: int) -> bool: return Fog.gone[i] == 1 or ((Fog.clouds[i] - here) / Fog.OVAL).length() >= 1.0))
+		_tell("what was under it alone is all gone", range(Fog.clouds.size()).all(func(i: int) -> bool: return (Fog.gone[i] == 1) == Fog.seen(clampf(Fog.clouds[i].x, -15300, 15300), clampf(Fog.clouds[i].y, -15300, 15300))))
 		var c := await _chart()
 		c.zoom(0.45, c.size / 2.0)
 		await _wait(0.3)

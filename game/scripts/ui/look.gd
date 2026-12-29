@@ -368,7 +368,7 @@ static func icon(id: String) -> Texture2D:
 	if _icons.is_empty():
 		for f in ResourceLoader.list_directory("res://assets/icons"):
 			var n := f.get_basename()
-			if f.ends_with(".png") and Press.made(n) != "":
+			if f.ends_with(".png") and not Press.made(n) in ["", "paint"]:
 				var img: Image = load("res://assets/icons/" + f).get_image()
 				img.decompress()
 				_icons[n] = ImageTexture.create_from_image(img)
@@ -377,8 +377,13 @@ static func icon(id: String) -> Texture2D:
 		return _icons[id]
 	var k := "icon_" + id
 	if not _f.has(k):
-		_f[k] = load("res://assets/icons/%s.png" % id)
+		_f[k] = load("res://assets/%s/%s.png" % ["goods" if painted(id) else "icons", id])
 	return _f[k]
+
+
+## Whether there is a painting of it, which needs no shield behind it and may be larger.
+static func painted(id: String) -> bool:
+	return Press.made(id) == "paint"
 
 
 ## Bone, brass and grey only say how bright an icon with a colour of its own is; a real colour, like red for danger, still tints it.
@@ -433,7 +438,7 @@ static func mark(b: Button, id: String, size := 30, color := BRASS) -> Button:
 	b.add_theme_constant_override("h_separation", 16)
 	b.add_theme_color_override("icon_normal_color", lit(id, color))
 	for st: String in ["hover", "focus", "pressed", "hover_pressed"]:
-		b.add_theme_color_override("icon_%s_color" % st, INKED if Press.made(id) == "" else Color("6e5a3c"))   # dark on the gold leaf
+		b.add_theme_color_override("icon_%s_color" % st, INKED if Press.made(id) == "" else (Color.WHITE if painted(id) else Color("6e5a3c")))   # dark on the gold leaf
 	b.add_theme_color_override("icon_disabled_color", Color(FAINT, 0.6))
 	return b
 
