@@ -2270,8 +2270,12 @@ class Towns extends Folks:
 		var h: MeshInstance3D = o.node
 		await _shot("in")
 		_tell("no film of the town while he is in a house", not main.hud.in_cinema())
-		var there := town.all.filter(func(r: Dictionary) -> bool: return r.house == full and (r.has("cover") or r.has("woken")))
-		_tell("%d lie in bed behind the door, of %d" % [there.size(), n[full]], there.size() == n[full])
+		var there := town.all.filter(func(r: Dictionary) -> bool: return r.house == full and (r.has("cover") or r.has("woken") or r.want == "bed" and r.has("room")))
+		_tell("%d lie in bed behind the door or are on their way to it, of %d" % [there.size(), n[full]], there.size() == n[full])
+		# Who came home behind him goes round him and up to bed
+		var t0 := Time.get_ticks_msec()
+		await _until(func() -> bool: return there.all(func(r: Dictionary) -> bool: return r.has("cover")), 30.0)
+		_tell("and all of them get there, after %.0f s" % ((Time.get_ticks_msec() - t0) / 1000.0), there.all(func(r: Dictionary) -> bool: return r.has("cover")))
 		for r: Dictionary in there:
 			var b := Rooms.bed(o.kind, r.bed)
 			var back := h.global_transform.affine_inverse()
